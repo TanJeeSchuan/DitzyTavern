@@ -1,3 +1,5 @@
+import { defaultFilter } from "cmdk";
+
 export interface ModelSelectionProfile {
 	readonly discoveryCatalog: readonly string[];
 	readonly pinnedModels: readonly string[];
@@ -8,6 +10,18 @@ export interface ProfileModelGroup<Profile extends ModelSelectionProfile = Model
 	readonly profile: Profile;
 	readonly known: string[];
 	readonly custom: string | null;
+}
+
+const CUSTOM_OVERRIDE_KEYWORD = "__ditzy_custom_override__";
+export const CUSTOM_OVERRIDE_KEYWORDS = [CUSTOM_OVERRIDE_KEYWORD];
+
+export function customModelOverride(known: readonly string[], query: string): string | null {
+	const trimmed = query.trim();
+	return trimmed.length === 0 || known.includes(trimmed) ? null : trimmed;
+}
+
+export function rankComboboxOption(itemValue: string, query: string, keywords?: string[]): number {
+	return keywords?.includes(CUSTOM_OVERRIDE_KEYWORD) ? Number.MIN_VALUE : defaultFilter(itemValue, query, keywords);
 }
 
 // @approved
@@ -28,7 +42,7 @@ function suggestModels(profile: ModelSelectionProfile, query: string) {
 		known.splice(exactIndex, 1);
 		known.unshift(trimmed);
 	}
-	return { known, custom: exactIndex === -1 ? trimmed : null };
+	return { known, custom: customModelOverride(known, query) };
 }
 
 export function orderProfileModelGroups<Profile extends ModelSelectionProfile>(

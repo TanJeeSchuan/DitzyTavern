@@ -158,5 +158,24 @@ describe("Model discovery", () => {
 				"models/local-gguf",
 			],
 		});
+
+		const googleCatalogForGatewayRequest = await discoverModels(
+			{
+				profile: {
+					...profile,
+					requestUrl: "https://gateway.invalid/v1/",
+					modelsUrl: "https://generativelanguage.googleapis.com/v1beta/openai/models",
+				},
+			},
+			{
+				fetch: async () => Response.json({
+					data: [{ id: "models/gemini-4-carbon", owned_by: "google" }],
+				}),
+			},
+		);
+		expect(googleCatalogForGatewayRequest).toEqual({
+			outcome: "success",
+			catalog: ["models/gemini-4-carbon"],
+		});
 	});
 });

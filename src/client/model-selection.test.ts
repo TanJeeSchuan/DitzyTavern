@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { commitModelId, orderProfileModelGroups, togglePinnedModel } from "./model-selection";
+import { CUSTOM_OVERRIDE_KEYWORDS, commitModelId, customModelOverride, orderProfileModelGroups, rankComboboxOption, togglePinnedModel } from "./model-selection";
 
 const single = (
 	profile: { discoveryCatalog: string[]; pinnedModels: string[]; textOnlyModels: string[] },
@@ -62,5 +62,17 @@ describe("model selection state", () => {
 		expect(togglePinnedModel(["first", "second"], "second")).toEqual(["first"]);
 		expect(togglePinnedModel(["first"], "second")).toEqual(["first", "second"]);
 		expect(togglePinnedModel(["second"], "first")).toEqual(["second", "first"]);
+	});
+
+	test("shares custom-override eligibility and ranks every positive fuzzy match above the custom row", () => {
+		expect(customModelOverride(["Alpha"], "  ")).toBeNull();
+		expect(customModelOverride(["Alpha"], "Alpha")).toBeNull();
+		expect(customModelOverride(["Alpha"], "alpha")).toBe("alpha");
+
+		const customScore = rankComboboxOption("mtlm3bnsrc", "mtlm3bnsrc", CUSTOM_OVERRIDE_KEYWORDS);
+		expect(customScore).toBeGreaterThan(0);
+		expect(rankComboboxOption("meta-llama/llama-3.3-70b-instruct", "mtlm3bnsrc")).toBeGreaterThan(customScore);
+		expect(rankComboboxOption("gpt-4o", "gpt4o")).toBeGreaterThan(customScore);
+		expect(rankComboboxOption("gpt-4o", "gpt-4o")).toBeGreaterThan(rankComboboxOption("azure/gpt-4o", "gpt-4o"));
 	});
 });
