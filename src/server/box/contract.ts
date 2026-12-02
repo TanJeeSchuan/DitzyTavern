@@ -18,6 +18,7 @@ type BoxCompletion = {
 	readonly responseBudget: number;
 	readonly signal?: AbortSignal;
 	readonly onContent?: (text: string) => void;
+	readonly responseSchema?: TSchema;
 };
 
 /** @approved What `advance.run` and `digest.run` receive, the same for every Box: each host service, and `signal`, which aborts when the server shuts down or, in a digest, when the job is superseded or cancelled. */

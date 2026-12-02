@@ -33,7 +33,8 @@ export const boxServices = (database: Database, fetch: ModelFetch | undefined, s
 		if (profile === undefined) return undefined;
 		const client = createModelClient({ profile, secrets: connections.getProfileSecrets(profileId), fetch });
 		return {
-			complete: ({ model, prompt, contextLimit, responseBudget, signal: limit, onContent }) => collectModelClientGeneration(client, {
+			complete: ({ model, prompt, contextLimit, responseBudget, signal: limit, onContent, responseSchema }) => collectModelClientGeneration(client, {
+				responseSchema,
 				promptPlan: { blocks: [{ kind: "instruction", role: "system", content: prompt }], warnings: [], images: [] },
 				modelId: model,
 				generationSettings: { temperature: null, topP: null, frequencyPenalty: null, presencePenalty: null, contextLimit, responseBudget, requestOverrides: {} },
