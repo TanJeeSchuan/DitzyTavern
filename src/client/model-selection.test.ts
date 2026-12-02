@@ -74,5 +74,7 @@ describe("model selection state", () => {
 		expect(rankComboboxOption("meta-llama/llama-3.3-70b-instruct", "mtlm3bnsrc")).toBeGreaterThan(customScore);
 		expect(rankComboboxOption("gpt-4o", "gpt4o")).toBeGreaterThan(customScore);
 		expect(rankComboboxOption("gpt-4o", "gpt-4o")).toBeGreaterThan(rankComboboxOption("azure/gpt-4o", "gpt-4o"));
+		expect(rankComboboxOption("gpt-4o", "  gpt-4o  ")).toBeGreaterThan(rankComboboxOption("azure/gpt-4o", "  gpt-4o  "));
+		expect(rankComboboxOption("gpt-4o", "   ")).toBe(1);
 	});
 });

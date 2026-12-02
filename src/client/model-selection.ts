@@ -16,12 +16,14 @@ const CUSTOM_OVERRIDE_KEYWORD = "__ditzy_custom_override__";
 export const CUSTOM_OVERRIDE_KEYWORDS = [CUSTOM_OVERRIDE_KEYWORD];
 
 export function customModelOverride(known: readonly string[], query: string): string | null {
-	const trimmed = query.trim();
-	return trimmed.length === 0 || known.includes(trimmed) ? null : trimmed;
+	const modelId = commitModelId(query);
+	return modelId === null || known.includes(modelId) ? null : modelId;
 }
 
 export function rankComboboxOption(itemValue: string, query: string, keywords?: string[]): number {
-	return keywords?.includes(CUSTOM_OVERRIDE_KEYWORD) ? Number.MIN_VALUE : defaultFilter(itemValue, query, keywords);
+	if (keywords?.includes(CUSTOM_OVERRIDE_KEYWORD)) return Number.MIN_VALUE;
+	const trimmed = commitModelId(query);
+	return trimmed === null ? 1 : defaultFilter(itemValue, trimmed, keywords);
 }
 
 // @approved
