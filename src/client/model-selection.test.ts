@@ -43,9 +43,19 @@ describe("model selection state", () => {
 			known,
 			custom,
 		}))).toEqual([
-			{ name: "OpenRouter", known: ["google/gemini-4-carbon"], custom: "gemini-4" },
 			{ name: "Google AI Studio", known: ["gemini-4-carbon"], custom: "gemini-4" },
+			{ name: "OpenRouter", known: ["google/gemini-4-carbon"], custom: "gemini-4" },
 			{ name: "Local", known: [], custom: "gemini-4" },
+		]);
+
+		expect(orderProfileModelGroups(profiles, "gemini4c").map(({ profile, known, custom }) => ({
+			name: profile.name,
+			known,
+			custom,
+		}))).toEqual([
+			{ name: "Google AI Studio", known: ["gemini-4-carbon"], custom: "gemini4c" },
+			{ name: "OpenRouter", known: ["google/gemini-4-carbon"], custom: "gemini4c" },
+			{ name: "Local", known: [], custom: "gemini4c" },
 		]);
 	});
 

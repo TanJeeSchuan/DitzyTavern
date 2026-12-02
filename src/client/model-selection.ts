@@ -26,26 +26,6 @@ export function rankComboboxOption(itemValue: string, query: string, keywords?: 
 	return trimmed === null ? 1 : defaultFilter(itemValue, trimmed, keywords);
 }
 
-// @approved
-//  Opening the combobox is intentionally a small curated view. Once the user
-// types, the complete advisory catalog becomes searchable without turning it
-// into an allowlist; pinned IDs absent from discovery remain available too.
-// Text-only marks stay listed so a mistaken mark is always reachable to undo.
-function suggestModels(profile: ModelSelectionProfile, normalizedQuery: string | null) {
-	const curated = unique([...profile.pinnedModels, ...profile.textOnlyModels]);
-	if (normalizedQuery === null) return { known: curated, custom: null };
-	const lowered = normalizedQuery.toLocaleLowerCase();
-	const known = unique([...profile.discoveryCatalog, ...curated]).filter((model) =>
-		model.toLocaleLowerCase().includes(lowered),
-	);
-	const exactIndex = known.indexOf(normalizedQuery);
-	if (exactIndex > 0) {
-		known.splice(exactIndex, 1);
-		known.unshift(normalizedQuery);
-	}
-	return { known, custom: exactIndex === -1 ? normalizedQuery : null };
-}
-
 export function orderProfileModelGroups<Profile extends ModelSelectionProfile>(
 	profiles: readonly Profile[],
 	query: string,
@@ -54,10 +34,24 @@ export function orderProfileModelGroups<Profile extends ModelSelectionProfile>(
 	const groups = profiles
 		.map((profile) => ({ profile, ...suggestModels(profile, normalizedQuery) }))
 		.filter(({ known, custom }) => known.length > 0 || custom !== null);
-	if (normalizedQuery === null) return groups;
-	const rank = (group: ProfileModelGroup<Profile>) =>
-		group.known[0] === normalizedQuery ? 0 : group.known.length > 0 ? 1 : 2;
-	return groups.sort((left, right) => rank(left) - rank(right));
+	if (normalizedQuery !== null) groups.sort((left, right) => right.topScore - left.topScore);
+	return groups.map(({ profile, known, custom }) => ({ profile, known, custom }));
+}
+
+// @approved
+//  Opening the combobox is intentionally a small curated view. Once the user
+// types, the complete advisory catalog becomes searchable without turning it
+// into an allowlist; pinned IDs absent from discovery remain available too.
+// Text-only marks stay listed so a mistaken mark is always reachable to undo.
+function suggestModels(profile: ModelSelectionProfile, normalizedQuery: string | null) {
+	const curated = unique([...profile.pinnedModels, ...profile.textOnlyModels]);
+	if (normalizedQuery === null) return { known: curated, custom: null, topScore: 0 };
+	const scored = unique([...profile.discoveryCatalog, ...curated])
+		.map((model) => ({ model, score: rankComboboxOption(model, normalizedQuery) }))
+		.filter(({ score }) => score > 0)
+		.sort((left, right) => right.score - left.score);
+	const known = scored.map(({ model }) => model);
+	return { known, custom: customModelOverride(known, normalizedQuery), topScore: scored[0]?.score ?? 0 };
 }
 
 export function commitModelId(value: string): string | null {

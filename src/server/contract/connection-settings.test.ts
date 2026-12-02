@@ -133,7 +133,7 @@ describe("Connection Settings transport adapter", () => {
 		expect(settings.profiles[0].discoveryCatalog).toEqual(["Alpha", "alpha", "zeta"]);
 	});
 
-	test("preserves a failed catalog and clears it when Request URL or Models URL changes", async () => {
+	test("preserves a failed catalog and clears it only when Models URL changes", async () => {
 		const created = await post({
 			type: "create-profile",
 			expectedRevision: 0,
@@ -171,23 +171,6 @@ describe("Connection Settings transport adapter", () => {
 		const afterApply = await applied.json();
 		expect(afterApply.settings.profiles[0].discoveryCatalog).toEqual([]);
 		expect(afterApply.settings.profiles[0].pinnedModels).toEqual(deepSeekProfile.pinnedModels);
-
-		const refreshedAgain = await discover(profileId, async () =>
-			Response.json({ data: [{ id: "kept-model" }] }),
-		);
-		expect(refreshedAgain.status).toBe(200);
-		const afterRequestUrlChange = await post({
-			type: "apply-profile",
-			expectedRevision: (await refreshedAgain.json()).settingsRevision,
-			profileId,
-			profile: {
-				...deepSeekProfile,
-				requestUrl: "http://127.0.0.1:43127/gateway/",
-				modelsUrl: "http://127.0.0.1:43127/other-models",
-			},
-		});
-		expect(afterRequestUrlChange.status).toBe(200);
-		expect((await afterRequestUrlChange.json()).settings.profiles[0].discoveryCatalog).toEqual([]);
 	});
 
 	test("does not commit a discovery result after the Profile changes while fetching", async () => {

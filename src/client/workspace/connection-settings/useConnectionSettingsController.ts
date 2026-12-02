@@ -66,6 +66,7 @@ export type ConnectionSettingsController = {
 	testResult: TestConnectionResult | null;
 	testPending: boolean;
 	discoveryPending: boolean;
+	discoveryCatalog: readonly string[];
 	pendingDeletionProfileId: number | null;
 	editorOpen: boolean;
 	canSave: boolean;
@@ -260,6 +261,7 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 	const pendingDeletionProfile = settings?.profiles.find((profile) => profile.id === pendingDeletionProfileId);
 	const unsavedEndpointUrl = selectedProfile?.modelsUrl.trim() !== draft.modelsUrl.trim()
 		|| selectedProfile?.requestUrl.trim() !== draft.requestUrl.trim();
+	const discoveryCatalog = unsavedEndpointUrl ? [] : (selectedProfile?.discoveryCatalog ?? []);
 	const refreshModelsDisabledReason = selectedProfileId === null
 		? "Save this connection before refreshing."
 		: draft.modelsUrl.trim().length === 0
@@ -390,6 +392,7 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 		testResult,
 		testPending: test.isPending,
 		discoveryPending: refresh.isPending,
+		discoveryCatalog,
 		pendingDeletionProfileId,
 		editorOpen,
 		canSave,
