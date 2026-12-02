@@ -31,33 +31,32 @@ export function rankComboboxOption(itemValue: string, query: string, keywords?: 
 // types, the complete advisory catalog becomes searchable without turning it
 // into an allowlist; pinned IDs absent from discovery remain available too.
 // Text-only marks stay listed so a mistaken mark is always reachable to undo.
-function suggestModels(profile: ModelSelectionProfile, query: string) {
-	const trimmed = query.trim();
+function suggestModels(profile: ModelSelectionProfile, normalizedQuery: string | null) {
 	const curated = unique([...profile.pinnedModels, ...profile.textOnlyModels]);
-	if (trimmed.length === 0) return { known: curated, custom: null };
-	const lowered = trimmed.toLocaleLowerCase();
+	if (normalizedQuery === null) return { known: curated, custom: null };
+	const lowered = normalizedQuery.toLocaleLowerCase();
 	const known = unique([...profile.discoveryCatalog, ...curated]).filter((model) =>
 		model.toLocaleLowerCase().includes(lowered),
 	);
-	const exactIndex = known.indexOf(trimmed);
+	const exactIndex = known.indexOf(normalizedQuery);
 	if (exactIndex > 0) {
 		known.splice(exactIndex, 1);
-		known.unshift(trimmed);
+		known.unshift(normalizedQuery);
 	}
-	return { known, custom: customModelOverride(known, query) };
+	return { known, custom: exactIndex === -1 ? normalizedQuery : null };
 }
 
 export function orderProfileModelGroups<Profile extends ModelSelectionProfile>(
 	profiles: readonly Profile[],
 	query: string,
 ): ProfileModelGroup<Profile>[] {
-	const trimmed = query.trim();
+	const normalizedQuery = commitModelId(query);
 	const groups = profiles
-		.map((profile) => ({ profile, ...suggestModels(profile, query) }))
+		.map((profile) => ({ profile, ...suggestModels(profile, normalizedQuery) }))
 		.filter(({ known, custom }) => known.length > 0 || custom !== null);
-	if (trimmed.length === 0) return groups;
+	if (normalizedQuery === null) return groups;
 	const rank = (group: ProfileModelGroup<Profile>) =>
-		group.known[0] === trimmed ? 0 : group.known.length > 0 ? 1 : 2;
+		group.known[0] === normalizedQuery ? 0 : group.known.length > 0 ? 1 : 2;
 	return groups.sort((left, right) => rank(left) - rank(right));
 }
 

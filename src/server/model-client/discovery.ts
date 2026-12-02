@@ -62,7 +62,7 @@ export async function discoverModels(
 	} catch {
 		return failure("endpoint", "The Models URL must be a valid HTTP or HTTPS URL.");
 	}
-	const googleEndpoint = isGoogleAiStudioUrl(modelsUrl) && isGoogleAiStudioUrl(input.profile.requestUrl);
+	const googleEndpoint = isGoogleAiStudioHost(parsedUrl.hostname) && isGoogleAiStudioUrl(input.profile.requestUrl);
 
 	const credential = input.secrets?.credential ?? null;
 	const customHeaders = { ...input.secrets?.headers };
@@ -130,9 +130,13 @@ function normalizeDiscoveryCatalog(models: readonly ModelCatalogEntry[], googleE
 	return [...unique].sort(compareModelIds);
 }
 
+function isGoogleAiStudioHost(hostname: string): boolean {
+	return hostname.toLocaleLowerCase().replace(/\.+$/, "") === GOOGLE_AI_STUDIO_HOST;
+}
+
 function isGoogleAiStudioUrl(raw: string): boolean {
 	try {
-		return new URL(raw.trim()).hostname.toLocaleLowerCase().replace(/\.+$/, "") === GOOGLE_AI_STUDIO_HOST;
+		return isGoogleAiStudioHost(new URL(raw.trim()).hostname);
 	} catch {
 		return false;
 	}

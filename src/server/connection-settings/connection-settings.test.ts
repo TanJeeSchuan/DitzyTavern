@@ -349,4 +349,27 @@ describe("Connection Settings", () => {
 		expect(settings.get().profiles).toHaveLength(1);
 	});
 
+	test("clears the persisted discovery catalog when Request URL or Models URL changes", () => {
+		const settings = createConnectionSettingsModule(database, { masterKey: key });
+		const created = settings.createProfile({ expectedRevision: 0, profile: deepSeekDraft() });
+		const profileId = created.profiles[0]!.id;
+		settings.replaceDiscoveryCatalog(profileId, ["cached-model"], created.revision, deepSeekDraft().modelsUrl);
+
+		const afterRequestUrl = settings.applyProfile({
+			expectedRevision: created.revision,
+			profileId,
+			profile: { ...deepSeekDraft(), requestUrl: "https://gateway.example/v1/" },
+		});
+		expect(afterRequestUrl.profiles[0]?.discoveryCatalog).toEqual([]);
+		expect(afterRequestUrl.profiles[0]?.pinnedModels).toEqual(deepSeekDraft().pinnedModels);
+
+		settings.replaceDiscoveryCatalog(profileId, ["cached-model"], afterRequestUrl.revision, deepSeekDraft().modelsUrl);
+		const afterModelsUrl = settings.applyProfile({
+			expectedRevision: afterRequestUrl.revision,
+			profileId,
+			profile: { ...deepSeekDraft(), requestUrl: "https://gateway.example/v1/", modelsUrl: "https://gateway.example/v1/models" },
+		});
+		expect(afterModelsUrl.profiles[0]?.discoveryCatalog).toEqual([]);
+	});
+
 });
