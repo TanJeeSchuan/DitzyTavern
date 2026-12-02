@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState, type ReactElement } from "react";
 import { saveConnectionCommand, setTextOnlyModel, type ConnectionProfile } from "./connection-settings";
 import { useQueryClient } from "@tanstack/react-query";
 import { publishConnectionSettings, useConnectionSettingsQuery } from "./connection-settings-query";
-import { commitModelId, modelSuggestions, togglePinnedModel } from "./model-selection";
+import { commitModelId, orderProfileModelGroups, togglePinnedModel } from "./model-selection";
 
 export interface ProfileModelChoice {
 	connectionProfileId: number | null;
@@ -31,10 +31,7 @@ export function ProfileModelPicker({ apiFormat = "chat-completions", selected, o
 	const [notice, setNotice] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const profiles = useMemo(() => (settings?.profiles ?? []).filter((profile) => profile.apiFormat === apiFormat), [settings, apiFormat]);
-	const groups = useMemo(() => profiles.map((profile) => ({
-		profile,
-		models: modelSuggestions({ query, discoveryCatalog: profile.discoveryCatalog, pinnedModels: profile.pinnedModels, textOnlyModels: profile.textOnlyModels }),
-	})).filter(({ models }) => models.length > 0), [profiles, query]);
+	const groups = useMemo(() => orderProfileModelGroups(profiles, query), [profiles, query]);
 	const busy = disabled || pending;
 	const selectedProfile = settings?.profiles.find((profile) => profile.id === selected?.connectionProfileId);
 	useEffect(() => {
@@ -131,11 +128,16 @@ export function ProfileModelPicker({ apiFormat = "chat-completions", selected, o
 				<Command shouldFilter={false}>
 					<CommandInput aria-label="Search models" value={query} disabled={busy} autoFocus={matchMedia("(pointer: fine)").matches} placeholder="Search or enter a model ID" onValueChange={setQuery} />
 					<CommandList aria-label="Model choices">
-						{groups.map(({ profile, models }) => <CommandGroup heading={profile.displayName} key={profile.id}>
-							{models.map((modelId) => {
-								const isPinned = profile.pinnedModels.includes(modelId);
-								const isTextOnly = profile.textOnlyModels.includes(modelId);
-								const isCustom = !profile.discoveryCatalog.includes(modelId) && !isPinned && !isTextOnly;
+						{groups.map(({ profile, known, custom }) => {
+							const pinned = new Set(profile.pinnedModels);
+							const textOnly = new Set(profile.textOnlyModels);
+							const entries = custom === null
+								? known.map((modelId) => ({ modelId, isCustom: false }))
+								: [...known.map((modelId) => ({ modelId, isCustom: false })), { modelId: custom, isCustom: true }];
+							return <CommandGroup heading={profile.displayName} key={profile.id}>
+							{entries.map(({ modelId, isCustom }) => {
+								const isPinned = pinned.has(modelId);
+								const isTextOnly = textOnly.has(modelId);
 								return <div className="model-selector-option" key={modelId}>
 									<CommandItem value={`${profile.id}/${modelId}`} disabled={busy} onSelect={() => void choose(profile, modelId)}>
 										<span className="truncate" title={modelId}>{isCustom ? <>Use “{modelId}”</> : modelId}</span>
@@ -171,7 +173,8 @@ export function ProfileModelPicker({ apiFormat = "chat-completions", selected, o
 									</button>
 								</div>;
 							})}
-						</CommandGroup>)}
+						</CommandGroup>;
+						})}
 						{settings !== null && profiles.length === 0 && <p className="model-selector-empty">{emptyLabel}</p>}
 						{profiles.length > 0 && groups.length === 0 && <p className="model-selector-empty">Search or enter a model ID to choose it for a connection.</p>}
 						{(error !== null || connections.isError) && <p className="model-selector-empty is-error" role="alert">{error ?? "Connection Settings could not be loaded."}</p>}

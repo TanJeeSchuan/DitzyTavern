@@ -121,8 +121,13 @@ test("Google AI Studio discovery strips models/ prefixes and the chat picker kee
 
 	await page.getByRole("button", { name: "Model:" }).click();
 	await page.getByRole("combobox", { name: "Search models" }).fill("gemini-4");
-	await page.getByRole("option", { name: "Use “gemini-4”" }).last().click();
-	await expect(page.getByRole("button", { name: "Model: gemini-4" })).toBeVisible();
+	const options = page.getByRole("dialog").getByRole("option");
+	await expect(options.first()).toHaveText("gemini-4-carbon");
+	const googleGroup = page.getByRole("group", { name: "Google AI Studio" });
+	await googleGroup.getByRole("option", { name: "Use “gemini-4”", exact: true }).click();
+	const selector = page.getByRole("button", { name: "Model: gemini-4" });
+	await expect(selector).toBeVisible();
+	await expect(selector).toHaveAttribute("title", "Google AI Studio / gemini-4");
 
 	const calls = (await llm.log()).calls;
 	expect(firstCall(calls, isChatModelCall).body.model).toBe("gemini-4-carbon");

@@ -1,4 +1,4 @@
-import { catalogBody, modelCatalogEntry, modelCatalogOwner, type ModelCatalogEntry } from "../../shared/contract/provider-response";
+import { catalogBody, modelCatalogEntry, type ModelCatalogEntry } from "../../shared/contract/provider-response";
 import { Value } from "@sinclair/typebox/value";
 import type {
 	ConnectionProfileDraft,
@@ -62,7 +62,7 @@ export async function discoverModels(
 	} catch {
 		return failure("endpoint", "The Models URL must be a valid HTTP or HTTPS URL.");
 	}
-	const googleEndpoint = parsedUrl.hostname.toLocaleLowerCase() === GOOGLE_AI_STUDIO_HOST;
+	const googleEndpoint = parsedUrl.hostname.toLocaleLowerCase().replace(/\.+$/, "") === GOOGLE_AI_STUDIO_HOST;
 
 	const credential = input.secrets?.credential ?? null;
 	const customHeaders = { ...input.secrets?.headers };
@@ -132,9 +132,7 @@ function normalizeDiscoveryCatalog(models: readonly ModelCatalogEntry[], googleE
 
 function normalizeDiscoveredModelId(entry: ModelCatalogEntry, googleEndpoint: boolean): string {
 	const trimmed = entry.id.trim();
-	const isGoogleResource = googleEndpoint
-		|| (Value.Check(modelCatalogOwner, entry.owned_by) && entry.owned_by.trim().toLocaleLowerCase() === "google");
-	if (isGoogleResource && trimmed.startsWith(GOOGLE_MODEL_RESOURCE_PREFIX)) {
+	if (googleEndpoint && trimmed.startsWith(GOOGLE_MODEL_RESOURCE_PREFIX)) {
 		return trimmed.slice(GOOGLE_MODEL_RESOURCE_PREFIX.length).trim();
 	}
 	return trimmed;

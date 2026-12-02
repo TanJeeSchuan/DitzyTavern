@@ -1,9 +1,15 @@
+import { defaultFilter } from "cmdk";
 import { ChevronsUpDown, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { matchModelOptions } from "../../model-selection";
+
+const CUSTOM_OVERRIDE_KEYWORD = "__ditzy_custom_override__";
+const CUSTOM_OVERRIDE_KEYWORDS = [CUSTOM_OVERRIDE_KEYWORD];
+
+const rankOption = (itemValue: string, query: string, keywords?: string[]) =>
+	keywords?.includes(CUSTOM_OVERRIDE_KEYWORD) ? 0.0001 : defaultFilter(itemValue, query, keywords);
 
 export function ModelCombobox({ id, value, options, onChange, refreshDisabledReason, refreshing, onRefresh }: {
 	id: string;
@@ -16,7 +22,8 @@ export function ModelCombobox({ id, value, options, onChange, refreshDisabledRea
 }) {
 	const [open, setOpen] = useState(false);
 	const [search, setSearch] = useState("");
-	const suggestions = matchModelOptions(options, search);
+	const typed = search.trim();
+	const showCustom = typed.length > 0 && !options.includes(typed);
 	const choose = (modelId: string) => { onChange(modelId); setOpen(false); setSearch(""); };
 	return (
 		<Popover open={open} onOpenChange={setOpen}>
@@ -27,20 +34,18 @@ export function ModelCombobox({ id, value, options, onChange, refreshDisabledRea
 				</button>
 			</PopoverTrigger>
 			<PopoverContent align="start" className="w-(--radix-popover-trigger-width) min-w-64 p-0">
-				<Command shouldFilter={false}>
+				<Command filter={rankOption}>
 					<CommandInput placeholder="Search or type a model ID" value={search} onValueChange={setSearch} />
 					<CommandList>
 						<CommandEmpty>No suggestions. Refresh the catalog or type an ID.</CommandEmpty>
-						{suggestions.length > 0 && (
+						<CommandGroup>
+							{options.map((modelId) => (
+								<CommandItem key={modelId} value={modelId} data-checked={modelId === value} className="font-mono text-xs" onSelect={() => choose(modelId)}>{modelId}</CommandItem>
+							))}
+						</CommandGroup>
+						{showCustom && (
 							<CommandGroup>
-								{suggestions.map((modelId) => {
-									const isCustom = !options.includes(modelId);
-									return (
-										<CommandItem key={modelId} value={modelId} data-checked={modelId === value} className={isCustom ? undefined : "font-mono text-xs"} onSelect={() => choose(modelId)}>
-											{isCustom ? <>Use “<span className="font-mono">{modelId}</span>”</> : modelId}
-										</CommandItem>
-									);
-								})}
+								<CommandItem value={typed} keywords={CUSTOM_OVERRIDE_KEYWORDS} onSelect={() => choose(typed)}>Use “<span className="font-mono">{typed}</span>”</CommandItem>
 							</CommandGroup>
 						)}
 					</CommandList>
