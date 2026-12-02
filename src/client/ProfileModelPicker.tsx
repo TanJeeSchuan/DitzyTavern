@@ -135,9 +135,10 @@ export function ProfileModelPicker({ apiFormat = "chat-completions", selected, o
 							{models.map((modelId) => {
 								const isPinned = profile.pinnedModels.includes(modelId);
 								const isTextOnly = profile.textOnlyModels.includes(modelId);
+								const isCustom = !profile.discoveryCatalog.includes(modelId) && !isPinned && !isTextOnly;
 								return <div className="model-selector-option" key={modelId}>
 									<CommandItem value={`${profile.id}/${modelId}`} disabled={busy} onSelect={() => void choose(profile, modelId)}>
-										<span className="truncate" title={modelId}>{modelId}</span>
+										<span className="truncate" title={modelId}>{isCustom ? <>Use “{modelId}”</> : modelId}</span>
 									{isTextOnly && <span className="model-text-only-tag">text only</span>}
 										{profile.id === selected?.connectionProfileId && modelId === selected.modelId && <span className="sr-only">Current model</span>}
 									</CommandItem>

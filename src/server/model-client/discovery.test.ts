@@ -107,4 +107,52 @@ describe("Model discovery", () => {
 			message: "The Models endpoint did not respond in time.",
 		});
 	});
+
+	test("strips Google's models/ resource prefix without mangling non-Google IDs", async () => {
+		const googleProfile = {
+			...profile,
+			requestUrl: "https://generativelanguage.googleapis.com/v1beta/openai/",
+			modelsUrl: "https://generativelanguage.googleapis.com/v1beta/openai/models",
+		};
+		const fromGoogleHost = await discoverModels(
+			{ profile: googleProfile },
+			{
+				fetch: async () => Response.json({
+					data: [
+						{ id: "models/gemini-4-carbon", owned_by: "google" },
+						{ id: "gemini-4-carbon", owned_by: "google" },
+						{ id: "models/gemma-4-31b-it" },
+						{ id: "models/", owned_by: "google" },
+					],
+				}),
+			},
+		);
+		expect(fromGoogleHost).toEqual({
+			outcome: "success",
+			catalog: ["gemini-4-carbon", "gemma-4-31b-it"],
+		});
+
+		const fromProxy = await discoverModels(
+			{ profile },
+			{
+				fetch: async () => Response.json({
+					data: [
+						{ id: "models/gemini-4-carbon", owned_by: "google" },
+						{ id: "google/gemini-4-carbon", owned_by: "google" },
+						{ id: "models/local-gguf", owned_by: "vllm" },
+						{ id: "models/unowned-local", owned_by: null },
+					],
+				}),
+			},
+		);
+		expect(fromProxy).toEqual({
+			outcome: "success",
+			catalog: [
+				"gemini-4-carbon",
+				"google/gemini-4-carbon",
+				"models/local-gguf",
+				"models/unowned-local",
+			],
+		});
+	});
 });

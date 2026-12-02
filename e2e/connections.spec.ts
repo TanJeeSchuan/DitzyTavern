@@ -97,3 +97,33 @@ test.describe("Semantic Trigger settings read failure", () => {
 		expect(saved.decisionModel).toBe("cloudflare/clef-flash");
 	});
 });
+
+test("Google AI Studio discovery strips models/ prefixes and the chat picker keeps exact typed overrides", async ({ page, llm }) => {
+	await llm.models(["models/gemini-4-carbon"]);
+	await llm.chat({ chunks: ["pong"] });
+	await page.goto("/");
+	await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Connections" }).click();
+	await page.getByRole("button", { name: "Add chat connection" }).click();
+	await page.getByRole("menuitem", { name: /OpenAI Compatible/ }).click();
+	await page.getByRole("textbox", { name: "Name" }).fill("Google AI Studio");
+	await page.getByRole("textbox", { name: "Request URL" }).fill("https://generativelanguage.googleapis.com/v1beta/openai/");
+	await page.getByRole("textbox", { name: "Models URL" }).fill("https://generativelanguage.googleapis.com/v1beta/openai/models");
+	await page.getByRole("textbox", { name: "API key" }).fill("sk-google-secret");
+	await page.getByRole("button", { name: "Save" }).click();
+	await expect(page.getByRole("textbox", { name: "API key" })).toHaveAttribute("placeholder", "Saved · type to replace");
+
+	await page.getByRole("combobox", { name: "Default model" }).click();
+	await page.getByRole("dialog").getByRole("button", { name: "Refresh" }).click();
+	await page.getByRole("option", { name: "gemini-4-carbon", exact: true }).click();
+	await page.getByRole("button", { name: "Save" }).click();
+	await page.getByRole("button", { name: "Test connection" }).click();
+	await expect(page.getByText("Connection succeeded. The provider answered the test request.")).toBeVisible();
+
+	await page.getByRole("button", { name: "Model:" }).click();
+	await page.getByRole("combobox", { name: "Search models" }).fill("gemini-4");
+	await page.getByRole("option", { name: "Use “gemini-4”" }).last().click();
+	await expect(page.getByRole("button", { name: "Model: gemini-4" })).toBeVisible();
+
+	const calls = (await llm.log()).calls;
+	expect(firstCall(calls, isChatModelCall).body.model).toBe("gemini-4-carbon");
+});
