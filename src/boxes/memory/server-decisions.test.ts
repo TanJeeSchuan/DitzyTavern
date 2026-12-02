@@ -75,6 +75,18 @@ test.each([{ retain: 0.8, confidence: 0.01, kept: 1 }, { retain: 0.59, confidenc
 	}
 });
 
+test("Memory extraction asks the provider for its JSON schema, without app-only keywords", async () => {
+	prepareExtraction();
+	let responseFormat: unknown;
+	await digestPassage(content, (messageId) => async (url, init) => {
+		if (String(url).endsWith("/systemone")) return Response.json({ answers: choices() });
+		responseFormat = JSON.parse(String(init?.body)).response_format;
+		return extractionResponse(messageId);
+	});
+	expect(responseFormat).toMatchObject({ type: "json_schema", json_schema: { strict: true, schema: { properties: { candidates: { items: { properties: { evidence: { items: { properties: { messageId: { type: "integer" } } } } } } } } } } });
+	expect(JSON.stringify(responseFormat)).not.toContain("rowReference");
+});
+
 test.each([
 	{ status: 422, body: JSON.stringify({ detail: [{ loc: ["body", "questions", "candidate_0_support"], msg: "Invalid question", type: "value_error" }], credential: "shared-key", header: "DitzyTavern" }), expected: '"msg":"Invalid question"' },
 	{ status: 503, body: "Decision provider unavailable", expected: "Decision provider unavailable" },
