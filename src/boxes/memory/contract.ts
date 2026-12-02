@@ -66,7 +66,7 @@ export const memoryLabels = Type.Object({ identities: memoryIdentities, merges: 
 export const memoryExtractionResponse = Type.Object({
 	candidates: Type.Array(Type.Object({
 		claim: Type.String(), attribution: Type.String(), people: Type.Array(Type.String()),
-		evidence: Type.Array(Type.Object({ messageId: MessageId, excerpt: Type.String() }, { additionalProperties: false })),
+		evidence: Type.Array(Type.Object({ messageId: Type.Integer(), excerpt: Type.String() }, { additionalProperties: false })),
 	}, { additionalProperties: false }), { maxItems: 16 }),
 }, { additionalProperties: false });
 export type MemoryExtractionResponse = Static<typeof memoryExtractionResponse>;

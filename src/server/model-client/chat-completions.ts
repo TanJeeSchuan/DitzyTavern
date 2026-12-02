@@ -1,4 +1,4 @@
-import { streamText, type LanguageModelUsage } from "ai";
+import { Output, streamText, type LanguageModelUsage } from "ai";
 import { getErrorMessage } from "@ai-sdk/provider";
 import type {
 	ConnectionProfile,
@@ -176,6 +176,7 @@ async function* generateOpenAICompatibleStream(options: {
 			frequencyPenalty: settings.frequencyPenalty ?? undefined,
 			presencePenalty: settings.presencePenalty ?? undefined,
 			maxOutputTokens: settings.responseBudget,
+			output: options.input.responseSchema === undefined ? undefined : { ...Output.text(), responseFormat: Promise.resolve({ type: "json" as const, schema: options.input.responseSchema }) },
 		};
 		const result = streamText(streamOptions);
 		let finishReason: string | null = null;
