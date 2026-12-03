@@ -1,8 +1,41 @@
-export interface ModelSelectionInput {
-	readonly query: string;
+import { defaultFilter } from "cmdk";
+
+export interface ModelSelectionProfile {
 	readonly discoveryCatalog: readonly string[];
 	readonly pinnedModels: readonly string[];
 	readonly textOnlyModels: readonly string[];
+}
+
+export interface ProfileModelGroup<Profile extends ModelSelectionProfile = ModelSelectionProfile> {
+	readonly profile: Profile;
+	readonly known: string[];
+	readonly custom: string | null;
+}
+
+const CUSTOM_OVERRIDE_KEYWORD = "__ditzy_custom_override__";
+export const CUSTOM_OVERRIDE_KEYWORDS = [CUSTOM_OVERRIDE_KEYWORD];
+
+export function customModelOverride(known: readonly string[], query: string): string | null {
+	const modelId = commitModelId(query);
+	return modelId === null || known.includes(modelId) ? null : modelId;
+}
+
+export function rankComboboxOption(itemValue: string, query: string, keywords?: string[]): number {
+	if (keywords?.includes(CUSTOM_OVERRIDE_KEYWORD)) return Number.MIN_VALUE;
+	const trimmed = commitModelId(query);
+	return trimmed === null ? 1 : defaultFilter(itemValue, trimmed, keywords);
+}
+
+export function orderProfileModelGroups<Profile extends ModelSelectionProfile>(
+	profiles: readonly Profile[],
+	query: string,
+): ProfileModelGroup<Profile>[] {
+	const normalizedQuery = commitModelId(query);
+	const groups = profiles
+		.map((profile) => ({ profile, ...suggestModels(profile, normalizedQuery) }))
+		.filter(({ known, custom }) => known.length > 0 || custom !== null);
+	if (normalizedQuery !== null) groups.sort((left, right) => right.topScore - left.topScore);
+	return groups.map(({ profile, known, custom }) => ({ profile, known, custom }));
 }
 
 // @approved
@@ -10,18 +43,15 @@ export interface ModelSelectionInput {
 // types, the complete advisory catalog becomes searchable without turning it
 // into an allowlist; pinned IDs absent from discovery remain available too.
 // Text-only marks stay listed so a mistaken mark is always reachable to undo.
-export function modelSuggestions(input: ModelSelectionInput): string[] {
-	const query = input.query.trim().toLocaleLowerCase();
-	const curated = unique([...input.pinnedModels, ...input.textOnlyModels]);
-	if (query.length === 0) return curated;
-	const catalog = input.discoveryCatalog.filter((model) =>
-		model.toLocaleLowerCase().includes(query),
-	);
-	const pinnedOnly = curated.filter(
-		(model) => !input.discoveryCatalog.includes(model) && model.toLocaleLowerCase().includes(query),
-	);
-	const matches = unique([...catalog, ...pinnedOnly]);
-	return matches.length > 0 ? matches : [input.query.trim()];
+function suggestModels(profile: ModelSelectionProfile, normalizedQuery: string | null) {
+	const curated = unique([...profile.pinnedModels, ...profile.textOnlyModels]);
+	if (normalizedQuery === null) return { known: curated, custom: null, topScore: 0 };
+	const scored = unique([...profile.discoveryCatalog, ...curated])
+		.map((model) => ({ model, score: rankComboboxOption(model, normalizedQuery) }))
+		.filter(({ score }) => score > 0)
+		.sort((left, right) => right.score - left.score);
+	const known = scored.map(({ model }) => model);
+	return { known, custom: customModelOverride(known, normalizedQuery), topScore: scored[0]?.score ?? 0 };
 }
 
 export function commitModelId(value: string): string | null {

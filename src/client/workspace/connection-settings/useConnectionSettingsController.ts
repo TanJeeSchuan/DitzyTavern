@@ -66,6 +66,7 @@ export type ConnectionSettingsController = {
 	testResult: TestConnectionResult | null;
 	testPending: boolean;
 	discoveryPending: boolean;
+	discoveryCatalog: readonly string[];
 	pendingDeletionProfileId: number | null;
 	editorOpen: boolean;
 	canSave: boolean;
@@ -258,12 +259,15 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 
 	const selectedProfile = settings?.profiles.find((profile) => profile.id === selectedProfileId);
 	const pendingDeletionProfile = settings?.profiles.find((profile) => profile.id === pendingDeletionProfileId);
+	const unsavedEndpointUrl = selectedProfile?.modelsUrl.trim() !== draft.modelsUrl.trim()
+		|| selectedProfile?.requestUrl.trim() !== draft.requestUrl.trim();
+	const discoveryCatalog = unsavedEndpointUrl ? [] : (selectedProfile?.discoveryCatalog ?? []);
 	const refreshModelsDisabledReason = selectedProfileId === null
 		? "Save this connection before refreshing."
 		: draft.modelsUrl.trim().length === 0
 			? "Enter a Models URL before refreshing."
-			: selectedProfile?.modelsUrl.trim() !== draft.modelsUrl.trim()
-				? "Save the Models URL before refreshing."
+			: unsavedEndpointUrl
+				? "Save URL changes before refreshing."
 				: refresh.isPending
 					? "A model refresh is already in progress."
 					: undefined;
@@ -319,7 +323,7 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 	const refreshModels = async () => {
 		if (selectedProfileId === null) { dispatch({ type: "set-error", message: "Save this connection before refreshing its Models URL." }); return; }
 		if (draft.modelsUrl.trim().length === 0) { dispatch({ type: "set-error", message: "Refresh requires an exact Models URL." }); return; }
-		if (selectedProfile?.modelsUrl.trim() !== draft.modelsUrl.trim()) { dispatch({ type: "set-error", message: "Save the Models URL change before refreshing the catalog." }); return; }
+		if (unsavedEndpointUrl) { dispatch({ type: "set-error", message: "Save URL changes before refreshing the catalog." }); return; }
 		dispatch({ type: "refresh-started" });
 		refresh.mutate(selectedProfileId);
 	};
@@ -388,6 +392,7 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 		testResult,
 		testPending: test.isPending,
 		discoveryPending: refresh.isPending,
+		discoveryCatalog,
 		pendingDeletionProfileId,
 		editorOpen,
 		canSave,

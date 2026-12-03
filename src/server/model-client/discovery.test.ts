@@ -107,4 +107,75 @@ describe("Model discovery", () => {
 			message: "The Models endpoint did not respond in time.",
 		});
 	});
+
+	test("strips models/ only for generativelanguage.googleapis.com, including FQDN hostnames", async () => {
+		for (const modelsUrl of [
+			"https://generativelanguage.googleapis.com/v1beta/openai/models",
+			"https://generativelanguage.googleapis.com./v1beta/openai/models",
+		]) {
+			const fromGoogleHost = await discoverModels(
+				{
+					profile: {
+						...profile,
+						requestUrl: "https://generativelanguage.googleapis.com/v1beta/openai/",
+						modelsUrl,
+					},
+				},
+				{
+					fetch: async () => Response.json({
+						data: [
+							{ id: "models/gemini-4-carbon", owned_by: "google" },
+							{ id: "gemini-4-carbon", owned_by: "google" },
+							{ id: "models/gemma-4-31b-it" },
+							{ id: "models/", owned_by: "google" },
+						],
+					}),
+				},
+			);
+			expect(fromGoogleHost).toEqual({
+				outcome: "success",
+				catalog: ["gemini-4-carbon", "gemma-4-31b-it"],
+			});
+		}
+
+		const fromNonGoogleGateway = await discoverModels(
+			{ profile },
+			{
+				fetch: async () => Response.json({
+					data: [
+						{ id: "models/gemini-4-carbon", owned_by: "google" },
+						{ id: "google/gemini-4-carbon", owned_by: "google" },
+						{ id: "models/local-gguf", owned_by: "vllm" },
+					],
+				}),
+			},
+		);
+		expect(fromNonGoogleGateway).toEqual({
+			outcome: "success",
+			catalog: [
+				"google/gemini-4-carbon",
+				"models/gemini-4-carbon",
+				"models/local-gguf",
+			],
+		});
+
+		const googleCatalogForGatewayRequest = await discoverModels(
+			{
+				profile: {
+					...profile,
+					requestUrl: "https://gateway.invalid/v1/",
+					modelsUrl: "https://generativelanguage.googleapis.com/v1beta/openai/models",
+				},
+			},
+			{
+				fetch: async () => Response.json({
+					data: [{ id: "models/gemini-4-carbon", owned_by: "google" }],
+				}),
+			},
+		);
+		expect(googleCatalogForGatewayRequest).toEqual({
+			outcome: "success",
+			catalog: ["models/gemini-4-carbon"],
+		});
+	});
 });

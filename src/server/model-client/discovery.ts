@@ -12,6 +12,8 @@ import { compareModelIds } from "../../shared/model-identifier";
 
 const MAX_DISCOVERY_RESPONSE_BYTES = 2 * 1024 * 1024;
 const DISCOVERY_TIMEOUT_MS = 10_000;
+const GOOGLE_AI_STUDIO_HOST = "generativelanguage.googleapis.com";
+const GOOGLE_MODEL_RESOURCE_PREFIX = "models/";
 
 type DiscoveryFailureKind =
 	| "authentication"
@@ -46,19 +48,21 @@ export async function discoverModels(
 	if (modelsUrl.length === 0) {
 		return failure("endpoint", "Refresh requires an exact Models URL.");
 	}
+	let parsedUrl: URL;
 	try {
-		const parsed = new URL(modelsUrl);
+		parsedUrl = new URL(modelsUrl);
 		if (
-			(parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
-			parsed.username.length > 0 ||
-			parsed.password.length > 0 ||
-			parsed.hash.length > 0
+			(parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") ||
+			parsedUrl.username.length > 0 ||
+			parsedUrl.password.length > 0 ||
+			parsedUrl.hash.length > 0
 		) {
 			return failure("endpoint", "The Models URL must use HTTP or HTTPS without user information or a fragment.");
 		}
 	} catch {
 		return failure("endpoint", "The Models URL must be a valid HTTP or HTTPS URL.");
 	}
+	const googleEndpoint = isGoogleAiStudioHost(parsedUrl.hostname) && isGoogleAiStudioUrl(input.profile.requestUrl);
 
 	const credential = input.secrets?.credential ?? null;
 	const customHeaders = { ...input.secrets?.headers };
@@ -95,7 +99,13 @@ export async function discoverModels(
 			if (!Value.Check(catalogBody, parsed)) {
 				return failure("malformed-response", "The Models endpoint did not return a data array.");
 			}
-			return { outcome: "success", catalog: normalizeDiscoveryCatalog(parsed.data.filter((entry): entry is ModelCatalogEntry => Value.Check(modelCatalogEntry, entry))) };
+			return {
+				outcome: "success",
+				catalog: normalizeDiscoveryCatalog(
+					parsed.data.filter((entry): entry is ModelCatalogEntry => Value.Check(modelCatalogEntry, entry)),
+					googleEndpoint,
+				),
+			};
 		});
 	} catch (error) {
 		if (error instanceof ModelFetchTimeoutError) {
@@ -111,13 +121,33 @@ export async function discoverModels(
 	}
 }
 
-function normalizeDiscoveryCatalog(models: readonly ModelCatalogEntry[]): string[] {
+function normalizeDiscoveryCatalog(models: readonly ModelCatalogEntry[], googleEndpoint: boolean): string[] {
 	const unique = new Set<string>();
 	for (const model of models) {
-		const normalized = model.id.trim();
+		const normalized = normalizeDiscoveredModelId(model, googleEndpoint);
 		if (normalized.length > 0) unique.add(normalized);
 	}
 	return [...unique].sort(compareModelIds);
+}
+
+function isGoogleAiStudioHost(hostname: string): boolean {
+	return hostname.toLocaleLowerCase().replace(/\.+$/, "") === GOOGLE_AI_STUDIO_HOST;
+}
+
+function isGoogleAiStudioUrl(raw: string): boolean {
+	try {
+		return isGoogleAiStudioHost(new URL(raw.trim()).hostname);
+	} catch {
+		return false;
+	}
+}
+
+function normalizeDiscoveredModelId(entry: ModelCatalogEntry, googleEndpoint: boolean): string {
+	const trimmed = entry.id.trim();
+	if (googleEndpoint && trimmed.startsWith(GOOGLE_MODEL_RESOURCE_PREFIX)) {
+		return trimmed.slice(GOOGLE_MODEL_RESOURCE_PREFIX.length).trim();
+	}
+	return trimmed;
 }
 
 function failure(kind: DiscoveryFailureKind, message: string): DiscoveryResult {

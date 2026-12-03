@@ -97,3 +97,42 @@ test.describe("Semantic Trigger settings read failure", () => {
 		expect(saved.decisionModel).toBe("cloudflare/clef-flash");
 	});
 });
+
+test("Google AI Studio discovery strips models/ prefixes and the chat picker keeps exact typed overrides", async ({ page, llm }) => {
+	await llm.models(["models/gemini-4-carbon"]);
+	await llm.chat({ chunks: ["pong"] });
+	await page.goto("/");
+	await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Connections" }).click();
+	await page.getByRole("button", { name: "Add chat connection" }).click();
+	await page.getByRole("menuitem", { name: /OpenAI Compatible/ }).click();
+	await page.getByRole("textbox", { name: "Name" }).fill("Google AI Studio");
+	await page.getByRole("textbox", { name: "Request URL" }).fill("https://generativelanguage.googleapis.com/v1beta/openai/");
+	await page.getByRole("textbox", { name: "Models URL" }).fill("https://generativelanguage.googleapis.com/v1beta/openai/models");
+	await page.getByRole("textbox", { name: "API key" }).fill("sk-google-secret");
+	await page.getByRole("button", { name: "Save" }).click();
+	await expect(page.getByRole("textbox", { name: "API key" })).toHaveAttribute("placeholder", "Saved · type to replace");
+
+	await page.getByRole("combobox", { name: "Default model" }).click();
+	await page.getByRole("dialog").getByRole("button", { name: "Refresh" }).click();
+	await page.getByPlaceholder("Search or type a model ID").fill("gemini4c");
+	const defaultOptions = page.getByRole("dialog").getByRole("option");
+	await expect(defaultOptions.first()).toHaveText("gemini-4-carbon");
+	await expect(defaultOptions.nth(1)).toHaveText("Use “gemini4c”");
+	await defaultOptions.first().click();
+	await page.getByRole("button", { name: "Save" }).click();
+	await page.getByRole("button", { name: "Test connection" }).click();
+	await expect(page.getByText("Connection succeeded. The provider answered the test request.")).toBeVisible();
+
+	await page.getByRole("button", { name: "Model:" }).click();
+	await page.getByRole("combobox", { name: "Search models" }).fill("gemini-4");
+	const options = page.getByRole("dialog").getByRole("option");
+	await expect(options.first()).toHaveText("gemini-4-carbon");
+	const googleGroup = page.getByRole("group", { name: "Google AI Studio" });
+	await googleGroup.getByRole("option", { name: "Use “gemini-4”", exact: true }).click();
+	const selector = page.getByRole("button", { name: "Model: gemini-4" });
+	await expect(selector).toBeVisible();
+	await expect(selector).toHaveAttribute("title", "Google AI Studio / gemini-4");
+
+	const calls = (await llm.log()).calls;
+	expect(firstCall(calls, isChatModelCall).body.model).toBe("gemini-4-carbon");
+});
