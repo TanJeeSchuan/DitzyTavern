@@ -8,6 +8,21 @@ import { readProviderDiagnostic, redactProviderDiagnostic } from "./diagnostics"
 import { formatProviderError, isTextualContentType, providerErrorFields, snapshotProviderError } from "./provider-errors";
 import type { ModelFetch } from "./model-fetch";
 
+const imageExtensions = new Map([["image/png", "png"], ["image/jpeg", "jpg"], ["image/webp", "webp"], ["image/gif", "gif"]]);
+const isUnnamedBlob = (value: FormDataEntryValue): value is File => typeof value !== "string" && !value.name;
+
+function nameMultipartImages(source: FormData): FormData {
+	const result = new FormData();
+	let index = 0;
+	for (const [key, value] of source.entries()) {
+		if (isUnnamedBlob(value)) {
+			const mediaType = value.type.split(";", 1)[0]?.trim().toLowerCase() ?? "";
+			result.append(key, value, `image-${++index}.${imageExtensions.get(mediaType) ?? "bin"}`);
+		} else result.append(key, value);
+	}
+	return result;
+}
+
 export async function paintImage(input: {
 	profile: ConnectionProfileDraft;
 	modelId: string;
@@ -38,7 +53,8 @@ export async function paintImage(input: {
 	const secretValues = [credential ?? "", ...Object.values(headers), requestUrl, ...querySecrets];
 	const model = createImageModelAdapter({ adapter: profile.adapter, modelId: input.modelId, requestUrl, credential: credential ?? "", headers,
 		fetch: async (_url, init) => {
-			const response = await (input.fetch ?? fetch)(requestUrl, { ...init, headers: authenticatedHeaders(init?.headers, credential, headers), redirect: "error" });
+			const body = init?.body instanceof FormData ? nameMultipartImages(init.body) : init?.body;
+			const response = await (input.fetch ?? fetch)(requestUrl, { ...init, body, headers: authenticatedHeaders(init?.headers, credential, headers), redirect: "error" });
 			if (response.ok) return response;
 			const contentType = response.headers.get("content-type");
 			if (contentType !== null && !isTextualContentType(contentType)) {
@@ -50,7 +66,7 @@ export async function paintImage(input: {
 		},
 	});
 	const timeout = AbortSignal.timeout(profile.timeoutMs);
-	const aspectRatioOptions = profile.adapter === "openrouter" ? { aspectRatio: input.aspectRatio } : { providerOptions: { "ditzytavern-openai-compatible": { aspect_ratio: input.aspectRatio } } };
+	const aspectRatioOptions = profile.adapter === "openrouter" ? { aspectRatio: input.aspectRatio } : { providerOptions: { ditzytavernOpenaiCompatible: { aspect_ratio: input.aspectRatio } } };
 	const prompt = images.length === 0 ? projectImageAnchors(input.brief) : { text: projectImageAnchors(input.brief), images };
 	const abortSignal = input.signal ? AbortSignal.any([input.signal, timeout]) : timeout;
 	try {
