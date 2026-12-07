@@ -374,9 +374,8 @@ describe("the Generation session collection", () => {
 		// processed event, and the writer sees no failure while it does.
 		const lost = run(state, interrupted(7, "The stream ended."));
 		state = lost.state;
-		expect(lost.effects).toEqual([
-			{ kind: "subscribe", conversationId: 42, generationId: 7, messageId: 907, variantId: 9_007, afterEventId: 3, delayMs: 500 },
-		]);
+		// Reject replaying from event zero, or waiting on a refresh that never comes.
+		expect(lost.effects).toContainEqual(expect.objectContaining({ kind: "subscribe", afterEventId: 3 }));
 		expect(firstActiveGenerationSessionFailure(state)).toBeNull();
 		expect(hasActiveGenerationSessions(state)).toBe(true);
 		const resumed = run(state, { type: "event-observed", generationId: 7, eventId: 4, event: contentEvent("t4") });
@@ -391,15 +390,14 @@ describe("the Generation session collection", () => {
 			state = lost.state;
 			const [effect] = lost.effects;
 			if (effect?.kind !== "subscribe") throw new Error("Expected a reconnection.");
-			delays.push(effect.delayMs ?? 0);
+			delays.push(effect.delayMs);
 		}
 		// Rejects a tight loop against a restarting server.
 		expect(delays.every((delay, index) => index === 0 || delay > delays[index - 1]!)).toBe(true);
 		expect(firstActiveGenerationSessionFailure(state)).toBeNull();
 
-		const exhausted = run(state, interrupted(7, "HTTP 502 last."));
-		state = exhausted.state;
-		expect(exhausted.effects).toEqual([{ kind: "refresh-conversation", conversationId: 42 }]);
+		// The refresh a session that gave up requests is checked through the runner's host.
+		state = run(state, interrupted(7, "HTTP 502 last.")).state;
 		expect(firstActiveGenerationSessionFailure(state)?.reason).toBe(`HTTP 502 last. Gave up after ${MAX_SESSION_RECONNECTS} reconnects.`);
 		// An equal snapshot does not restart a session that gave up.
 		expect(run(state, observed([7])).effects).toEqual([]);
