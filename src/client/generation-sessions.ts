@@ -537,7 +537,7 @@ const settleStopped = (
 		sessions.set(session.generationId, { ...session, stopPending: false, error: session.terminal === null ? outcome.reason : session.error });
 		return [];
 	}
-	sessions.set(session.generationId, { ...session, stopPending: false, phase: "terminal", terminal: { outcome: outcome.outcome } });
+	sessions.set(session.generationId, { ...session, stopPending: false, phase: "terminal", terminal: { outcome: outcome.outcome }, error: null });
 	const effects: GenerationSessionEffect[] = livePhases.has(session.phase) ? [{ kind: "unsubscribe", generationId: session.generationId }] : [];
 	if (session.conversationId === state.activeConversationId) effects.push({ kind: "refresh-conversation", conversationId: session.conversationId });
 	return effects;

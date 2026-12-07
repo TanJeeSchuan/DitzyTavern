@@ -143,7 +143,7 @@ export async function subscribeConversationGeneration(
 			return interrupted(`could not open: HTTP ${response.status} ${response.statusText} (${describeResponse(response, body)})`);
 		}
 		// A proxy's sign-in or error page can answer 200; it is not a stream to parse.
-		if (response.headers.get("content-type")?.startsWith("text/event-stream") !== true) {
+		if (response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== "text/event-stream") {
 			return interrupted(`opened as something other than an event stream: HTTP ${response.status} (${describeResponse(response, await readBody(response))})`);
 		}
 		if (response.body === null) return interrupted("opened without a body");
@@ -199,13 +199,15 @@ async function consumeGenerationStream(
 		target: GenerationAttemptTarget;
 		onDelta: (event: GenerationStreamDelta, eventId: number) => void;
 		onState?: (state: GenerationStreamState) => void;
+		afterEventId?: number;
 		heard: () => void;
 		interrupted: (what: string) => GenerationStreamResult;
 	},
 ): Promise<GenerationStreamResult> {
 	const decoder = new TextDecoder();
 	let result: GenerationStreamResult | null = null;
-	let lastEventId = 0;
+	// The server replays only after the requested position.
+	let lastEventId = input.afterEventId ?? 0;
 	let frames = 0;
 	let lastData = performance.now();
 	const progress = () => `${frames} frames, last event ${lastEventId}, last data ${seconds(performance.now() - lastData)} before`;

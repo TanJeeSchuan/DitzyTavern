@@ -51,19 +51,11 @@ const giveUp = (state: GenerationSessionsState, generationId: number, reason?: s
 };
 
 describe("the Generation session collection", () => {
-	test("creates subscribing sessions for newly observed targets and subscribes from event zero", () => {
-		const { state, effects } = run(createGenerationSessions(), observed([7, 8]));
-
-		expect(state.activeConversationId).toBe(42);
-		expect([...state.sessions.keys()]).toEqual([7, 8]);
-		expect(state.sessions.get(7)?.phase).toBe("subscribing");
-		expect(state.sessions.get(7)?.lastEventId).toBe(0);
-		expect(state.sessions.get(7)?.stopPending).toBe(false);
-		expect(effects).toMatchObject([
-			{ kind: "subscribe", conversationId: 42, generationId: 7, messageId: 907, variantId: 9_007, afterEventId: 0 },
-			{ kind: "subscribe", conversationId: 42, generationId: 8, messageId: 908, variantId: 9_008, afterEventId: 0 },
-		]);
+	test("observed Active Generations make the Chat generating, with no Stop pending", () => {
+		// Which subscriptions open, and from where, is checked through the runner's adapter.
+		const { state } = run(createGenerationSessions(), observed([7, 8]));
 		expect(hasActiveGenerationSessions(state)).toBe(true);
+		expect(hasPendingGenerationStop(state)).toBe(false);
 	});
 
 	test("reconciliation with unchanged targets is a no-op", () => {
@@ -420,6 +412,16 @@ describe("the Generation session collection", () => {
 		expect(hasActiveGenerationSessions(failedStop)).toBe(true);
 	});
 
+	test("a Stop that succeeds after reconnection gave up retires the give-up notice", () => {
+		let state = sessionOf(42, targetsFor(7));
+		state = run(state, { type: "stop-started", generationId: 7 }).state;
+		state = giveUp(state, 7);
+		expect(firstActiveGenerationSessionFailure(state)).not.toBeNull();
+		state = run(state, { type: "stop-settled", generationId: 7, outcome: { outcome: "stopped" } }).state;
+		// Reject a toast saying the stream was lost for a Generation the writer stopped.
+		expect(firstActiveGenerationSessionFailure(state)).toBeNull();
+	});
+
 	test("Stop All applies across the collection", () => {
 		let state = sessionOf(42, targetsFor(7, 8));
 
@@ -452,30 +454,13 @@ describe("the Generation session collection", () => {
 		expect(firstActiveGenerationSessionFailure(state)?.reason ?? null).toBe("Generations could not be stopped.");
 	});
 
-	test("a Conversation switch detaches local subscriptions and resets cursors with discarded text", () => {
+	test("a left Chat is no longer generating, and is again when reopened", () => {
+		// Closing only the local streams, and replaying discarded text on return, are checked through the runner.
 		let state = sessionOf(42, targetsFor(7, 8));
 		state = run(state, { type: "event-observed", generationId: 7, eventId: 5, event: contentEvent("kept") }).state;
-
-		const switched = run(state, { type: "conversation-switched" });
-		state = switched.state;
-		// Only the local subscriptions close; no stop command exists in the
-		// effect vocabulary, so navigation can never cancel server work.
-		expect(switched.effects).toEqual([
-			{ kind: "unsubscribe", generationId: 7 },
-			{ kind: "unsubscribe", generationId: 8 },
-		]);
-		expect(state.activeConversationId).toBeNull();
-		expect(stateText(state, 7)?.phase).toBe("detached");
-		expect(stateText(state, 7)?.lastEventId).toBe(0);
-		expect(stateText(state, 8)?.phase).toBe("detached");
+		state = run(state, { type: "conversation-switched" }).state;
 		expect(hasActiveGenerationSessions(state)).toBe(false);
-
-		// Reject skipping text that was discarded when leaving the Chat.
-		const returned = run(state, observed([7, 8]));
-		expect(returned.effects).toMatchObject([
-			{ kind: "subscribe", conversationId: 42, generationId: 7, messageId: 907, variantId: 9_007, afterEventId: 0 },
-			{ kind: "subscribe", conversationId: 42, generationId: 8, messageId: 908, variantId: 9_008, afterEventId: 0 },
-		]);
+		expect(hasActiveGenerationSessions(run(state, observed([7, 8])).state)).toBe(true);
 	});
 
 	test.each(["failed", "applied", "stopped"] as const)("a live session missing from a refreshed snapshot still observes its %s terminal outcome", (outcome) => {

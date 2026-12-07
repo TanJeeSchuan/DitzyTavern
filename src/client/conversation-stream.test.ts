@@ -333,6 +333,26 @@ describe("server-owned Generation client", () => {
 			expect(unreadable).toEqual({ outcome: "interrupted" as const, reason: expect.stringContaining("HTTP 502  (text/plain, body unreadable)") });
 		});
 
+		test("the event-stream media type is matched exactly, ignoring case and parameters", async () => {
+			const frame = `event: complete\ndata: ${terminalPayload({ outcome: "applied", latestEventId: 3 })}\n\n`;
+			installFetch(async () => new Response(frame, { headers: { "content-type": "Text/Event-Stream; charset=utf-8" } }));
+			expect(await subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, onDelta: () => {} })).toEqual({ outcome: "applied" });
+			installFetch(async () => new Response(frame, { headers: { "content-type": "text/event-streamx" } }));
+			expect(await subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, onDelta: () => {} })).toEqual({ outcome: "interrupted" as const, reason: expect.stringContaining("other than an event stream") });
+		});
+
+		test("a resumed stream that drops before any new event reports the position it resumed from", async () => {
+			let pulls = 0;
+			installFetch(async () => new Response(new ReadableStream({
+				pull(controller) {
+					if (pulls++ === 0) controller.enqueue(new TextEncoder().encode(": keep-alive\n\n"));
+					else controller.error(new TypeError("network error"));
+				},
+			}), eventStream));
+			const result = await subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, afterEventId: 12, onDelta: () => {} });
+			expect(result).toEqual({ outcome: "interrupted" as const, reason: expect.stringContaining("last event 12") });
+		});
+
 		test("a stream that drops mid-flight reports the error and how far it got", async () => {
 			let pulls = 0;
 			installFetch(async () => new Response(new ReadableStream({

@@ -43,6 +43,7 @@ import {
 import { hasMoves, pickMoves, seatBound, type BoxMoves } from "../../shared/contract/box-generation";
 import { chatBoxDescriptor } from "../box-windows/registry";
 import { createVariantStreams } from "../story/variant-streams";
+import { publishConversation } from "../conversation-query";
 import { clientFormattingContext } from "../lib/formatting-context";
 import { useAssemblyController } from "./useAssemblyController";
 
@@ -245,14 +246,19 @@ export function useGenerationController({
 		mutationKey: ["conversation", conversation?.id, "stop-generation"],
 		mutationFn: ({ conversationId, generationId }: { conversationId: number; generationId: number; signal: AbortSignal }) => stopConversationGeneration(conversationId, generationId),
 		onSuccess: (outcome, submission) => {
-			if (!submission.signal.aborted) runner.dispatch({ type: "stop-settled", generationId: submission.generationId, outcome: stopCommandOutcome(outcome) });
+			if (submission.signal.aborted) return;
+			runner.dispatch({ type: "stop-settled", generationId: submission.generationId, outcome: stopCommandOutcome(outcome) });
+			// The answer carries the Chat without the stopped Generation, so the next Stop cannot pick it again.
+			if (outcome.outcome === "available") publishConversation(client, outcome.value.conversation);
 		},
 	});
 	const stopAll = useMutation({
 		mutationKey: ["conversation", conversation?.id, "stop-all-generations"],
 		mutationFn: ({ conversationId }: { conversationId: number; signal: AbortSignal }) => stopAllConversationGenerations(conversationId),
 		onSuccess: (outcome, submission) => {
-			if (!submission.signal.aborted) runner.dispatch({ type: "stop-all-settled", outcome: stopCommandOutcome(outcome) });
+			if (submission.signal.aborted) return;
+			runner.dispatch({ type: "stop-all-settled", outcome: stopCommandOutcome(outcome) });
+			if (outcome.outcome === "available") publishConversation(client, outcome.value.conversation);
 		},
 	});
 	const stopGeneration = async (generationId: number) => {
