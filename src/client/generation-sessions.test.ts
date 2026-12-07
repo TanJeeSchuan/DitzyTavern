@@ -347,15 +347,24 @@ describe("the Generation session collection", () => {
 		expect(hasActiveGenerationSessions(state)).toBe(true);
 	});
 
-	test("a stream lost past its quick reconnects reports the last diagnosis, and a resumed connection clears it", () => {
+	test("a stream lost past its quick reconnects reports the last diagnosis until it shows life again", () => {
 		let state = sessionOf(42, targetsFor(7));
 		for (let attempt = 0; attempt < MAX_SESSION_RECONNECTS; attempt += 1) state = run(state, interrupted(7, `HTTP 502 #${attempt}.`)).state;
 		expect(firstActiveGenerationSessionFailure(state)).toBeNull();
 		state = run(state, interrupted(7, "HTTP 502 last.")).state;
 		expect(firstActiveGenerationSessionFailure(state)?.reason).toBe("HTTP 502 last. Retrying every 30 s.");
 		expect(hasActiveGenerationSessions(state)).toBe(true);
-		state = run(state, { type: "connection-resumed" }).state;
+		state = run(state, { type: "event-observed", generationId: 7, eventId: 1, event: contentEvent("back") }).state;
 		expect(firstActiveGenerationSessionFailure(state)).toBeNull();
+	});
+
+	test("a resumed connection keeps a Stop failure in view", () => {
+		let state = run(sessionOf(42, targetsFor(7)), interrupted(7)).state;
+		state = run(state, { type: "stop-started", generationId: 7 }).state;
+		state = run(state, { type: "stop-settled", generationId: 7, outcome: { outcome: "failed", reason: "Generation could not be stopped." } }).state;
+		state = run(state, { type: "connection-resumed" }).state;
+		// Reject a tab switch dismissing a notice it has nothing to do with.
+		expect(firstActiveGenerationSessionFailure(state)?.reason).toBe("Generation could not be stopped.");
 	});
 
 	test("a Generation the server no longer lists ends once its stream was lost, but not while a fresh one opens", () => {

@@ -573,7 +573,8 @@ const resumeConnection = (state: GenerationSessionsState): GenerationSessionsTra
 		if (session.conversationId !== state.activeConversationId || session.terminal !== null || session.reconnects === 0) continue;
 		// A reconnection waiting or in flight restarts now with a fresh budget,
 		// so a failure from before the network came back counts for nothing.
-		sessions.set(generationId, { ...session, phase: "subscribing", reconnects: 0, error: null });
+		// The notice stays until the stream shows life or the Generation ends; the slot may hold a Stop failure.
+		sessions.set(generationId, { ...session, phase: "subscribing", reconnects: 0 });
 		effects.push(subscribeEffect(session));
 	}
 	return effects.length === 0 ? unchanged(state) : { state: { ...state, sessions }, effects };

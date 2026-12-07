@@ -8,7 +8,10 @@ let notFound: string[] = [];
 test.beforeEach(({ page }) => {
 	firstEvents = undefined;
 	notFound = [];
-	page.on("request", (request) => { if (request.url().includes("/events?")) firstEvents ??= new URL(request.url()).pathname; });
+	page.on("request", (request) => {
+		const path = new URL(request.url()).pathname;
+		if (/^\/api\/conversations\/\d+\/generations\/\d+\/events$/.test(path)) firstEvents ??= path;
+	});
 	page.on("response", (response) => { if (response.status() === 404) notFound.push(new URL(response.url()).pathname); });
 });
 // Reject hiding any 404 but the reconnect to the Generation the test started.
