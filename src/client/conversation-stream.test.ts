@@ -1,6 +1,7 @@
 import { installFetch } from "./test-fixtures/conversation";
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import type { GenerationStreamDelta, GenerationStreamState } from "./conversation-stream";
+import { SSE_HEARTBEAT_MS } from "../shared/contract/sse";
 
 const originalFetch = globalThis.fetch;
 const {
@@ -9,6 +10,8 @@ const {
 	stopAllConversationGenerations,
 } = await import("./conversation");
 const { generationStreamAdapter, subscribeConversationGeneration } = await import("./conversation-stream");
+
+const closedWithoutTerminal = { outcome: "interrupted" as const, reason: expect.stringContaining("closed without a terminal frame") };
 
 const attemptTarget = {
 	conversationId: 42,
@@ -20,10 +23,20 @@ const attemptTarget = {
 const terminalPayload = <Payload extends object>(payload: Payload): string =>
 	JSON.stringify({ ...attemptTarget, ...payload });
 
-
+// The page state an interruption reports; the suite shares no DOM.
+const pageGlobals = { document: { visibilityState: "hidden" }, navigator: { onLine: false } };
+const savedGlobals = Object.fromEntries(Object.keys(pageGlobals).map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
+beforeEach(() => {
+	for (const [name, value] of Object.entries(pageGlobals)) Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
+});
 
 afterEach(() => {
+	jest.useRealTimers();
 	globalThis.fetch = originalFetch;
+	for (const [name, descriptor] of Object.entries(savedGlobals)) {
+		if (descriptor === undefined) Reflect.deleteProperty(globalThis, name);
+		else Object.defineProperty(globalThis, name, descriptor);
+	}
 });
 
 describe("server-owned Generation client", () => {
@@ -116,7 +129,7 @@ describe("server-owned Generation client", () => {
 			onDelta: (delta) => deltas.push(delta),
 		});
 		expect(deltas).toEqual([]);
-		expect(result).toEqual({ outcome: "interrupted", reason: "Generation ended without a terminal result." });
+		expect(result).toEqual(closedWithoutTerminal);
 	});
 
 	test("starts acceptance through JSON and leaves event observation to a separate request", async () => {
@@ -260,7 +273,7 @@ describe("server-owned Generation client", () => {
 			});
 
 			expect(observations).toEqual([1]);
-			expect(result).toEqual({ outcome: "interrupted", reason: "Generation ended without a terminal result." });
+			expect(result).toEqual(closedWithoutTerminal);
 		});
 
 		test("a typed error status response is a server-declared outcome; an opaque one is an interruption", async () => {
@@ -280,7 +293,7 @@ describe("server-owned Generation client", () => {
 			});
 			expect(missing).toEqual({ outcome: "not-found" });
 
-			installFetch(async () => new Response("server exploded", { status: 500 }));
+			installFetch(async () => new Response("", { status: 502, statusText: "Bad Gateway", headers: { "content-type": "text/plain", via: "1.1 proxy" } }));
 			const unreachable = await generationStreamAdapter.subscribe({
 				conversationId: 42,
 				generationId: 7,
@@ -291,8 +304,37 @@ describe("server-owned Generation client", () => {
 				onEvent: () => {},
 				onState: () => {},
 			});
-			expect(unreachable).toEqual({ outcome: "interrupted", reason: "Generation subscription could not be opened." });
+			// The reason names the status and who answered, so a proxy's failure is told from the server's.
+			expect(unreachable).toEqual({ outcome: "interrupted" as const, reason: expect.stringContaining("could not open: HTTP 502 Bad Gateway (text/plain, via 1.1 proxy, empty body)") });
 		});
+
+		test("a stream that drops mid-flight reports the error and how far it got", async () => {
+			let pulls = 0;
+			installFetch(async () => new Response(new ReadableStream({
+				pull(controller) {
+					if (pulls++ === 0) controller.enqueue(new TextEncoder().encode("id: 1\nevent: generation\ndata: {\"type\":\"content\",\"text\":\"A\"}\n\n"));
+					else controller.error(new TypeError("network error"));
+				},
+			})));
+			const result = await subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, onDelta: () => {} });
+			expect(result).toEqual({ outcome: "interrupted" as const, reason: expect.stringContaining("dropped (TypeError: network error; 1 frames, last event 1") });
+			// Reject losing whether the writer had switched away or lost the network.
+			expect(result).toEqual({ outcome: "interrupted" as const, reason: expect.stringContaining("Page hidden, offline.") });
+		});
+
+		test("a stream that goes silent past the heartbeats is abandoned instead of hanging", async () => {
+			jest.useFakeTimers();
+			const fetched = Promise.withResolvers<void>();
+			installFetch(async () => {
+				fetched.resolve();
+				return new Response(new ReadableStream({ start() {} }));
+			});
+			const subscription = subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, onDelta: () => {} });
+			await fetched.promise;
+			await Promise.resolve();
+			jest.advanceTimersByTime(3 * SSE_HEARTBEAT_MS);
+			expect(await subscription).toEqual({ outcome: "interrupted" as const, reason: expect.stringContaining("went silent for 45.0 s") });
+		}, 1_000);
 	});
 
 	describe("shared schema decoding at the stream seam", () => {
@@ -301,7 +343,6 @@ describe("server-owned Generation client", () => {
 				{ type: "content", text: "Hello" },
 				{ type: "reasoning", text: "Thinking." },
 				{ type: "usage", usage: { inputTokens: 4, totalTokens: 4 } },
-				{ type: "keepalive" },
 				{ type: "finished", finishReason: "length" },
 				{ type: "failed", kind: "inactivity", message: "The provider went quiet." },
 			];
@@ -359,7 +400,7 @@ data: ${terminalPayload({ outcome: "failed", reason: "Images unsupported.", imag
 			});
 
 			expect(deltas).toEqual([{ type: "content", text: "Valid." }]);
-			expect(result).toEqual({ outcome: "interrupted", reason: "Generation ended without a terminal result." });
+			expect(result).toEqual(closedWithoutTerminal);
 		});
 
 		test("decodes the authoritative state snapshot through the shared schema", async () => {
@@ -395,7 +436,7 @@ data: ${terminalPayload({ outcome: "failed", reason: "Images unsupported.", imag
 			});
 
 			expect(states).toEqual([state, failed]);
-			expect(result).toEqual({ outcome: "interrupted", reason: "Generation ended without a terminal result." });
+			expect(result).toEqual(closedWithoutTerminal);
 		});
 
 		test("rejects state and terminal frames for a different attempt target", async () => {
@@ -431,10 +472,7 @@ data: ${terminalPayload({ outcome: "failed", reason: "Images unsupported.", imag
 				});
 
 				expect(states).toEqual([]);
-				expect(result).toEqual({
-					outcome: "interrupted",
-					reason: "Generation ended without a terminal result.",
-				});
+				expect(result).toEqual(closedWithoutTerminal);
 			}
 		});
 
@@ -470,7 +508,7 @@ data: ${terminalPayload({ outcome: "failed", reason: "Images unsupported.", imag
 				variantId: 10,
 				onDelta: () => {},
 			});
-			expect(unknownOutcome).toEqual({ outcome: "interrupted", reason: "Generation ended without a terminal result." });
+			expect(unknownOutcome).toEqual(closedWithoutTerminal);
 		});
 	});
 });

@@ -30,12 +30,11 @@ export type GenerationSessionTarget = Omit<GenerationAttemptTarget, "conversatio
 	readonly initialEventId?: number;
 };
 
-// @approved
-//  Subscription lifecycle of one observed Generation:
+// Subscription lifecycle of one observed Generation:
 // - `subscribing`: a subscribe effect is outstanding (opening or reconnecting).
 // - `observing`: events or an authoritative snapshot have flowed.
-// - `detached`: the subscription ended without a terminal outcome; the
-//   session keeps its cursor and awaits reconciliation for reattachment.
+// - `detached`: the view left the Chat, or reconnection gave up; the session
+//   awaits reconciliation or a resumed connection to reattach.
 // - `terminal`: a terminal outcome was observed; the session is inert until
 //   a Conversation switch garbage-collects it.
 type GenerationSessionPhase = "subscribing" | "observing" | "detached" | "terminal";
@@ -64,9 +63,7 @@ interface GenerationSession {
 	// liveness or an acknowledged notice.
 	readonly error: string | null;
 	readonly terminal: GenerationSessionTerminal | null;
-	// @approved
-	//  Consecutive failed subscriptions without observed liveness; bounds the
-	// refresh-reattach reconnect loop.
+	// Consecutive failed subscriptions without observed liveness; bounds reconnection.
 	readonly reconnects: number;
 }
 
@@ -105,6 +102,8 @@ export type GenerationSessionsAction =
 	| { type: "stop-settled"; generationId: number; outcome: GenerationStopCommandOutcome }
 	| { type: "stop-all-started" }
 	| { type: "stop-all-settled"; outcome: GenerationStopCommandOutcome }
+	// The page is visible or online again: sessions that gave up reconnecting try again.
+	| { type: "connection-resumed" }
 	// @approved
 	//  The user moved on (new start, new Stop): session errors stop being news.
 	| { type: "errors-acknowledged" };
@@ -122,6 +121,8 @@ export type GenerationSessionEffect =
 			messageId: number;
 			variantId: number;
 			afterEventId: number;
+			// A reconnection waits this long first, so a restarting server is not hammered.
+			delayMs: number;
 	  }
 	// @approved
 	//  Close this Generation's local subscription. This is teardown only: the
@@ -147,10 +148,22 @@ interface GenerationSessionMapChange {
 	effects: GenerationSessionEffect[];
 }
 
-// @approved
-//  How many times a detached session may be reattached without observing any
-// liveness before the refresh-reattach loop stands down.
+// How many times a lost subscription reconnects without observing any
+// liveness before it detaches and reports why.
 export const MAX_SESSION_RECONNECTS = 5;
+
+// 0.5, 1, 2, 4, 8 s: the attempts span a server restart.
+const reconnectDelayMs = (attempt: number) => Math.min(500 * 2 ** (attempt - 1), 8_000);
+
+const subscribeEffect = (session: GenerationSession, delayMs = 0): GenerationSessionEffect => ({
+	kind: "subscribe",
+	conversationId: session.conversationId,
+	generationId: session.generationId,
+	messageId: session.messageId,
+	variantId: session.variantId,
+	afterEventId: session.lastEventId,
+	delayMs,
+});
 
 export const createGenerationSessions = (): GenerationSessionsState => ({
 	activeConversationId: null,
@@ -242,22 +255,15 @@ const reconcileTargets = (
 			// @approved
 			//  A detached session whose Generation is still server-active
 			// reattaches from its own cursor, bounded by the reconnect cap.
-			if (existing.phase === "detached" && existing.reconnects < MAX_SESSION_RECONNECTS) {
+			if (existing.phase === "detached" && existing.reconnects <= MAX_SESSION_RECONNECTS) {
 				changed = true;
 				const current = sessions.get(target.generationId) ?? existing;
 				sessions.set(target.generationId, { ...current, phase: "subscribing" });
-				effects.push({
-					kind: "subscribe",
-					conversationId,
-					generationId: target.generationId,
-					messageId: target.messageId,
-					variantId: target.variantId,
-					afterEventId: current.lastEventId,
-				});
+				effects.push(subscribeEffect(current));
 			}
 			continue;
 		}
-		sessions.set(target.generationId, {
+		const session: GenerationSession = {
 			conversationId,
 			generationId: target.generationId,
 			messageId: target.messageId,
@@ -268,16 +274,10 @@ const reconcileTargets = (
 			error: null,
 			terminal: null,
 			reconnects: 0,
-		});
+		};
+		sessions.set(target.generationId, session);
 		changed = true;
-		effects.push({
-			kind: "subscribe",
-			conversationId,
-			generationId: target.generationId,
-			messageId: target.messageId,
-			variantId: target.variantId,
-			afterEventId: target.initialEventId ?? 0,
-		});
+		effects.push(subscribeEffect(session));
 	}
 	for (const [generationId, session] of sessions) {
 		if (
@@ -451,15 +451,21 @@ const settleSubscription = (
 			terminal: { outcome: action.result.outcome },
 		};
 	} else if (action.result.outcome === "interrupted") {
-		// @approved
-		//  The subscription was lost, not the Generation: detach with the error
-		// and ask for the authoritative snapshot, whose reconciliation
-		// reattaches from the cursor while the Generation is still active.
+		// The subscription was lost, not the Generation: reconnect from the
+		// cursor, and the server answers not-found if the Generation is gone.
+		// Only a stream that stays lost detaches, reports why, and asks for the
+		// authoritative snapshot.
+		const reconnects = session.reconnects + 1;
+		if (reconnects <= MAX_SESSION_RECONNECTS) {
+			const sessions = new Map(state.sessions);
+			sessions.set(action.generationId, { ...session, phase: "subscribing", reconnects });
+			return { state: { ...state, sessions }, effects: [subscribeEffect(session, reconnectDelayMs(reconnects))] };
+		}
 		next = {
 			...session,
 			phase: "detached",
-			error: action.result.reason,
-			reconnects: session.reconnects + 1,
+			error: `${action.result.reason} Gave up after ${MAX_SESSION_RECONNECTS} reconnects.`,
+			reconnects,
 		};
 	} else {
 		// @approved
@@ -559,6 +565,17 @@ const settleStopAll = (
 	return { state: { ...state, sessions }, effects };
 };
 
+const resumeConnection = (state: GenerationSessionsState): GenerationSessionsTransition => {
+	const sessions = new Map(state.sessions);
+	const effects: GenerationSessionEffect[] = [];
+	for (const [generationId, session] of sessions) {
+		if (session.conversationId !== state.activeConversationId || session.phase !== "detached" || session.terminal !== null) continue;
+		sessions.set(generationId, { ...session, phase: "subscribing", reconnects: 0, error: null });
+		effects.push(subscribeEffect(session));
+	}
+	return effects.length === 0 ? unchanged(state) : { state: { ...state, sessions }, effects };
+};
+
 const acknowledgeErrors = (state: GenerationSessionsState): GenerationSessionsTransition => {
 	const sessions = new Map(state.sessions);
 	for (const [generationId, session] of sessions) {
@@ -599,6 +616,8 @@ export function reduceGenerationSessions(
 			return startStopAll(state);
 		case "stop-all-settled":
 			return settleStopAll(state, action.outcome);
+		case "connection-resumed":
+			return resumeConnection(state);
 		case "errors-acknowledged":
 			return acknowledgeErrors(state);
 	}

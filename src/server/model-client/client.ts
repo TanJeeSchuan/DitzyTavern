@@ -74,8 +74,6 @@ export async function collectModelClientGeneration(
 				case "usage":
 					usage = event.usage;
 					break;
-				case "keepalive":
-					break;
 				case "finished":
 					finished = event;
 					break;

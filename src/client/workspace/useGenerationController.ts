@@ -147,6 +147,17 @@ export function useGenerationController({
 		};
 	}, [runner]);
 
+	// A phone resuming the page, or a network coming back, retries sessions that gave up reconnecting.
+	useEffect(() => {
+		const resume = () => { if (document.visibilityState === "visible") runner.dispatch({ type: "connection-resumed" }); };
+		window.addEventListener("visibilitychange", resume);
+		window.addEventListener("online", resume);
+		return () => {
+			window.removeEventListener("visibilitychange", resume);
+			window.removeEventListener("online", resume);
+		};
+	}, [runner]);
+
 	// @approved
 	//  Authoritative snapshots reconcile the session collection. The dispatch
 	// is idempotent, so re-observing unchanged targets has no effect and no

@@ -41,6 +41,15 @@ const sessionOf = (conversationId: number, targets: readonly GenerationSessionTa
 	return state;
 };
 
+const interrupted = (generationId: number, reason = "stream lost") =>
+	({ type: "subscription-settled", generationId, result: { outcome: "interrupted", reason } }) as const;
+
+// Every reconnection fails until the session stops trying.
+const giveUp = (state: GenerationSessionsState, generationId: number, reason?: string) => {
+	for (let attempt = 0; attempt <= MAX_SESSION_RECONNECTS; attempt += 1) state = run(state, interrupted(generationId, reason)).state;
+	return state;
+};
+
 describe("the Generation session collection", () => {
 	test("creates subscribing sessions for newly observed targets and subscribes from event zero", () => {
 		const { state, effects } = run(createGenerationSessions(), observed([7, 8]));
@@ -51,8 +60,8 @@ describe("the Generation session collection", () => {
 		expect(state.sessions.get(7)?.lastEventId).toBe(0);
 		expect(state.sessions.get(7)?.stopPending).toBe(false);
 		expect(effects).toEqual([
-			{ kind: "subscribe", conversationId: 42, generationId: 7, messageId: 907, variantId: 9_007, afterEventId: 0 },
-			{ kind: "subscribe", conversationId: 42, generationId: 8, messageId: 908, variantId: 9_008, afterEventId: 0 },
+			{ kind: "subscribe", conversationId: 42, generationId: 7, messageId: 907, variantId: 9_007, afterEventId: 0, delayMs: 0 },
+			{ kind: "subscribe", conversationId: 42, generationId: 8, messageId: 908, variantId: 9_008, afterEventId: 0, delayMs: 0 },
 		]);
 		expect(hasActiveGenerationSessions(state)).toBe(true);
 	});
@@ -113,7 +122,6 @@ describe("the Generation session collection", () => {
 
 		const silent: GenerationEvent[] = [
 			{ type: "usage", usage: { totalTokens: 9 } },
-			{ type: "keepalive" },
 			{ type: "finished", finishReason: "stop" },
 		];
 		let cursor = 2;
@@ -153,12 +161,7 @@ describe("the Generation session collection", () => {
 	});
 
 	test("a detached session observes nothing; reattachment is reconciliation's job", () => {
-		let state = sessionOf(42, targetsFor(7));
-		state = run(state, {
-			type: "subscription-settled",
-			generationId: 7,
-			result: { outcome: "interrupted", reason: "stream lost" },
-		}).state;
+		const state = giveUp(sessionOf(42, targetsFor(7)), 7);
 		expect(stateText(state, 7)?.phase).toBe("detached");
 
 		const lateEvent = run(state, { type: "event-observed", generationId: 7, eventId: 1, event: contentEvent("x") });
@@ -366,65 +369,59 @@ describe("the Generation session collection", () => {
 			}).state;
 		}
 
-		const failed = run(state, {
-			type: "subscription-settled",
-			generationId: 7,
-			result: { outcome: "interrupted", reason: "The stream ended." },
-		});
-		state = failed.state;
-		expect(stateText(state, 7)?.phase).toBe("detached");
-		expect(stateText(state, 7)?.error).toBe("The stream ended.");
-		expect(stateText(state, 7)?.lastEventId).toBe(3);
-		expect(firstActiveGenerationSessionFailure(state)?.reason ?? null).toBe("The stream ended.");
-		expect(failed.effects).toEqual([{ kind: "refresh-conversation", conversationId: 42 }]);
-
-		// Reconciliation while the server still lists the Generation resumes the
-		// subscription after the latest processed event, never from event zero.
-		const reattached = run(state, observed([7]));
-		state = reattached.state;
-		expect(reattached.effects).toEqual([
-			{ kind: "subscribe", conversationId: 42, generationId: 7, messageId: 907, variantId: 9_007, afterEventId: 3 },
+		// A refreshed snapshot equal to the cached one never reaches the
+		// reducer, so the lost stream reconnects by itself, after the latest
+		// processed event, and the writer sees no failure while it does.
+		const lost = run(state, interrupted(7, "The stream ended."));
+		state = lost.state;
+		expect(lost.effects).toEqual([
+			{ kind: "subscribe", conversationId: 42, generationId: 7, messageId: 907, variantId: 9_007, afterEventId: 3, delayMs: 500 },
 		]);
-		expect(stateText(state, 7)?.phase).toBe("subscribing");
-		expect(stateText(state, 7)?.lastEventId).toBe(3);
+		expect(firstActiveGenerationSessionFailure(state)).toBeNull();
+		expect(hasActiveGenerationSessions(state)).toBe(true);
+		const resumed = run(state, { type: "event-observed", generationId: 7, eventId: 4, event: contentEvent("t4") });
+		expect(resumed.effects).toHaveLength(1);
 	});
 
-	test("reconnection attempts are bounded and re-armed by observed liveness", () => {
+	test("reconnection backs off, gives up with the last diagnosis, and a resumed connection retries", () => {
 		let state = sessionOf(42, targetsFor(7));
+		const delays: number[] = [];
 		for (let attempt = 0; attempt < MAX_SESSION_RECONNECTS; attempt += 1) {
-			const failed = run(state, {
-				type: "subscription-settled",
-				generationId: 7,
-				result: { outcome: "interrupted", reason: "down" },
-			});
-			state = failed.state;
-			expect(failed.effects.map((effect) => effect.kind)).toEqual(["refresh-conversation"]);
-			const reattached = run(state, observed([7]));
-			state = reattached.state;
-			expect(reattached.effects.map((effect) => effect.kind)).toEqual(
-				attempt < MAX_SESSION_RECONNECTS - 1 ? ["subscribe"] : [],
-			);
+			const lost = run(state, interrupted(7, `HTTP 502 #${attempt}.`));
+			state = lost.state;
+			const [effect] = lost.effects;
+			if (effect?.kind !== "subscribe") throw new Error("Expected a reconnection.");
+			delays.push(effect.delayMs ?? 0);
 		}
-		expect(stateText(state, 7)?.phase).toBe("detached");
+		// Rejects a tight loop against a restarting server.
+		expect(delays.every((delay, index) => index === 0 || delay > delays[index - 1]!)).toBe(true);
+		expect(firstActiveGenerationSessionFailure(state)).toBeNull();
 
-		// Automatic reconnection stands down at the cap; navigation is the
-		// user-paced escape hatch that re-arms the budget.
-		state = run(state, { type: "conversation-switched" }).state;
-		const rearmed = run(state, observed([7]));
-		expect(rearmed.effects.map((effect) => effect.kind)).toEqual(["subscribe"]);
+		const exhausted = run(state, interrupted(7, "HTTP 502 last."));
+		state = exhausted.state;
+		expect(exhausted.effects).toEqual([{ kind: "refresh-conversation", conversationId: 42 }]);
+		expect(firstActiveGenerationSessionFailure(state)?.reason).toBe(`HTTP 502 last. Gave up after ${MAX_SESSION_RECONNECTS} reconnects.`);
+		// An equal snapshot does not restart a session that gave up.
+		expect(run(state, observed([7])).effects).toEqual([]);
+
+		const resumed = run(state, { type: "connection-resumed" });
+		expect(resumed.effects.map((effect) => effect.kind)).toEqual(["subscribe"]);
+		expect(firstActiveGenerationSessionFailure(resumed.state)).toBeNull();
+		// The resumed session has a fresh budget.
+		expect(run(resumed.state, interrupted(7)).effects.map((effect) => effect.kind)).toEqual(["subscribe"]);
 	});
 
-	test("observing liveness clears a stale error", () => {
+	test("observed liveness re-arms the reconnection budget", () => {
 		let state = sessionOf(42, targetsFor(7));
-		state = run(state, {
-			type: "subscription-settled",
-			generationId: 7,
-			result: { outcome: "interrupted", reason: "blip" },
-		}).state;
-		state = run(state, observed([7])).state;
+		for (let attempt = 0; attempt < MAX_SESSION_RECONNECTS; attempt += 1) state = run(state, interrupted(7)).state;
 		state = run(state, { type: "event-observed", generationId: 7, eventId: 1, event: contentEvent("back") }).state;
-		expect(stateText(state, 7)?.error).toBeNull();
-		expect(firstActiveGenerationSessionFailure(state)?.reason ?? null).toBeNull();
+		expect(run(state, interrupted(7)).effects.map((effect) => effect.kind)).toEqual(["subscribe"]);
+	});
+
+	test("navigation re-arms a session that gave up", () => {
+		let state = giveUp(sessionOf(42, targetsFor(7)), 7);
+		state = run(state, { type: "conversation-switched" }).state;
+		expect(run(state, observed([7])).effects.map((effect) => effect.kind)).toEqual(["subscribe"]);
 	});
 
 	test("Stop marks one session pending and its settled outcome keeps the stream or refreshes", () => {
@@ -449,11 +446,7 @@ describe("the Generation session collection", () => {
 
 		// A detached session receives no terminal frame, so the settled Stop
 		// requests the authoritative refresh instead.
-		state = run(state, {
-			type: "subscription-settled",
-			generationId: 8,
-			result: { outcome: "interrupted", reason: "stream lost" },
-		}).state;
+		state = giveUp(state, 8);
 		state = run(state, { type: "stop-started", generationId: 8 }).state;
 		const settledDetached = run(state, {
 			type: "stop-settled",
@@ -527,8 +520,8 @@ describe("the Generation session collection", () => {
 		// Reject skipping text that was discarded when leaving the Chat.
 		const returned = run(state, observed([7, 8]));
 		expect(returned.effects).toEqual([
-			{ kind: "subscribe", conversationId: 42, generationId: 7, messageId: 907, variantId: 9_007, afterEventId: 0 },
-			{ kind: "subscribe", conversationId: 42, generationId: 8, messageId: 908, variantId: 9_008, afterEventId: 0 },
+			{ kind: "subscribe", conversationId: 42, generationId: 7, messageId: 907, variantId: 9_007, afterEventId: 0, delayMs: 0 },
+			{ kind: "subscribe", conversationId: 42, generationId: 8, messageId: 908, variantId: 9_008, afterEventId: 0, delayMs: 0 },
 		]);
 	});
 
@@ -548,7 +541,7 @@ describe("the Generation session collection", () => {
 	test("a Conversation switch drops terminal sessions and sessions the server settled elsewhere", () => {
 		let state = sessionOf(42, targetsFor(7, 8, 9));
 		state = run(state, { type: "subscription-settled", generationId: 7, result: { outcome: "applied" } }).state;
-		state = run(state, { type: "subscription-settled", generationId: 9, result: { outcome: "interrupted", reason: "Server restarted." } }).state;
+		state = giveUp(state, 9, "Server restarted.");
 		// Generation 9's disconnected subscription cannot supply a terminal result.
 		state = run(state, observed([7, 8])).state;
 		expect(state.sessions.has(9)).toBe(false);

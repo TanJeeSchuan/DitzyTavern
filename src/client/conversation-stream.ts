@@ -23,6 +23,7 @@ import {
 	type GenerationImageModel,
 	type GenerationStatePayload,
 } from "../shared/contract/generation-events";
+import { SSE_HEARTBEAT_MS } from "../shared/contract/sse";
 import { decodeWirePayload } from "./lib/wire-decode";
 
 export type GenerationStreamResult =
@@ -97,34 +98,79 @@ export async function subscribeConversationGeneration(
 	const query = new URLSearchParams();
 	if (input.afterEventId !== undefined) query.set("after", String(input.afterEventId));
 	const suffix = query.size === 0 ? "" : `?${query.toString()}`;
-	const response = await fetch(
-		`/api/conversations/${conversationId}/generations/${generationId}/events${suffix}`,
-		{ method: "GET", signal: input.signal },
-	);
-	if (!response.ok) {
-		// @approved
-		// The subscription never opened. A typed error response is a
-		//  server-declared outcome (the Generation is not observable); anything
-		// else is an interruption the observer may recover from.
-		const declared = decodeWirePayload(
-			generationSubscriptionFailurePayload,
-			await response.json().catch(() => null),
-		);
-		if (declared !== null) {
-			return declared.outcome === "not-found"
-				? { outcome: "not-found" }
-				: { outcome: declared.outcome, reason: declared.reason };
-		}
-		return { outcome: "interrupted", reason: "Generation subscription could not be opened." };
-	}
-	if (response.body === null) {
-		return { outcome: "interrupted", reason: "Generation stream had no body." };
-	}
-	return consumeGenerationStream(response, {
-		...input,
-		target: { conversationId, generationId, messageId: input.messageId, variantId: input.variantId },
+	const started = performance.now();
+	// The server sends a byte every heartbeat, so a stream that stays silent
+	// past several of them is dead even when no proxy closed it.
+	const silence = new AbortController();
+	let silenceTimer: ReturnType<typeof setTimeout> | undefined;
+	let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+	const heard = () => {
+		clearTimeout(silenceTimer);
+		silenceTimer = setTimeout(() => {
+			silence.abort();
+			void reader?.cancel().catch(() => undefined);
+		}, STREAM_SILENCE_MS);
+	};
+	// Every interruption names what failed, when, and the page's state, so a
+	// writer's report of one can name its cause.
+	const interrupted = (what: string): GenerationStreamResult => ({
+		outcome: "interrupted",
+		reason: `The Generation stream ${what} after ${seconds(performance.now() - started)}.${pageState()}`,
 	});
+	heard();
+	try {
+		let response: Response;
+		try {
+			response = await fetch(
+				`/api/conversations/${conversationId}/generations/${generationId}/events${suffix}`,
+				{ method: "GET", signal: input.signal === undefined ? silence.signal : AbortSignal.any([input.signal, silence.signal]) },
+			);
+		} catch (error) {
+			return interrupted(silence.signal.aborted ? `got no response for ${seconds(STREAM_SILENCE_MS)}` : `request failed (${String(error)})`);
+		}
+		if (!response.ok) {
+			// @approved
+			// The subscription never opened. A typed error response is a
+			//  server-declared outcome (the Generation is not observable); anything
+			// else is an interruption the observer may recover from.
+			const body = await response.text().catch(() => "");
+			const declared = decodeWirePayload(generationSubscriptionFailurePayload, parseStreamPayload(body));
+			if (declared !== null) {
+				return declared.outcome === "not-found"
+					? { outcome: "not-found" }
+					: { outcome: declared.outcome, reason: declared.reason };
+			}
+			return interrupted(`could not open: HTTP ${response.status} ${response.statusText} (${describeResponse(response, body)})`);
+		}
+		if (response.body === null) return interrupted("opened without a body");
+		reader = response.body.getReader();
+		return await consumeGenerationStream(reader, {
+			...input,
+			heard,
+			interrupted: (what) => interrupted(silence.signal.aborted ? `went silent for ${seconds(STREAM_SILENCE_MS)}; ${what}` : what),
+			target: { conversationId, generationId, messageId: input.messageId, variantId: input.variantId },
+		});
+	} finally {
+		clearTimeout(silenceTimer);
+	}
 }
+
+// Three heartbeats of silence: one late heartbeat is not a dead stream.
+const STREAM_SILENCE_MS = 3 * SSE_HEARTBEAT_MS;
+
+const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+
+// The headers that tell Bun's answer from a proxy's: Vite and tailscale answer with their own.
+const describeResponse = (response: Response, body: string) => {
+	const text = body.replace(/\s+/g, " ").trim();
+	return [
+		response.headers.get("content-type") ?? "no content-type",
+		...["server", "via"].flatMap((name) => response.headers.has(name) ? [`${name} ${response.headers.get(name)}`] : []),
+		text === "" ? "empty body" : `body "${text.slice(0, 160)}"`,
+	].join(", ");
+};
+
+const pageState = () => ` Page ${document.visibilityState}, ${navigator.onLine ? "online" : "offline"}.`;
 
 // @approved
 // The SSE data line is the transport's JSON parse target; the decoded value
@@ -141,22 +187,23 @@ const parseStreamPayload = (serialized: string): JsonValue | null => {
 };
 
 async function consumeGenerationStream(
-	response: Response,
+	reader: ReadableStreamDefaultReader<Uint8Array>,
 	input: {
 		target: GenerationAttemptTarget;
 		onDelta: (event: GenerationStreamDelta, eventId: number) => void;
 		onState?: (state: GenerationStreamState) => void;
+		heard: () => void;
+		interrupted: (what: string) => GenerationStreamResult;
 	},
 ): Promise<GenerationStreamResult> {
-	const body = response.body;
-	if (body === null) {
-		return { outcome: "interrupted", reason: "Generation stream had no body." };
-	}
-	const reader = body.getReader();
 	const decoder = new TextDecoder();
 	let result: GenerationStreamResult | null = null;
 	let lastEventId = 0;
+	let frames = 0;
+	let lastData = performance.now();
+	const progress = () => `${frames} frames, last event ${lastEventId}, last data ${seconds(performance.now() - lastData)} before`;
 	const parser = createParser({ onEvent: ({ event: eventType, id, data }) => {
+		frames += 1;
 		const frameId = id === undefined ? undefined : Number(id);
 		if (frameId !== undefined && (!Number.isSafeInteger(frameId) || frameId < 1)) return;
 		const payload = parseStreamPayload(data);
@@ -206,12 +253,16 @@ async function consumeGenerationStream(
 			const next = await reader.read();
 			parser.feed(decoder.decode(next.value, { stream: !next.done }));
 			if (next.done) break;
+			input.heard();
+			lastData = performance.now();
 		}
+	} catch (error) {
+		return result ?? input.interrupted(`dropped (${String(error)}; ${progress()})`);
 	} finally {
 		reader.releaseLock();
 	}
 
-	return result ?? { outcome: "interrupted", reason: "Generation ended without a terminal result." };
+	return result ?? input.interrupted(`closed without a terminal frame (${progress()})`);
 }
 
 // @approved

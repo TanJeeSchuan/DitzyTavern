@@ -129,7 +129,7 @@ export function createGenerationSessionRunner(host: GenerationSessionRunnerHost)
 				previous?.abort();
 				const controller = new AbortController();
 				controllers.set(effect.generationId, controller);
-				void host.adapter.subscribe({
+				const open = () => void host.adapter.subscribe({
 					conversationId: effect.conversationId,
 					generationId: effect.generationId,
 					messageId: effect.messageId,
@@ -153,12 +153,17 @@ export function createGenerationSessionRunner(host: GenerationSessionRunnerHost)
 							state: payload,
 						});
 					},
-				}).catch((): GenerationStreamResult => ({
-					outcome: "interrupted", reason: "Generation subscription was interrupted.",
+				}).catch((error: Error): GenerationStreamResult => ({
+					outcome: "interrupted", reason: `Generation subscription threw: ${String(error)}.`,
 				})).then((result: GenerationStreamResult) => {
 					if (controllers.get(effect.generationId) === controller) controllers.delete(effect.generationId);
 					if (!controller.signal.aborted) dispatch({ type: "subscription-settled", generationId: effect.generationId, result });
 				});
+				if (effect.delayMs === 0) open();
+				else {
+					const timer = setTimeout(open, effect.delayMs);
+					controller.signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
+				}
 				return;
 			}
 			case "unsubscribe": {
