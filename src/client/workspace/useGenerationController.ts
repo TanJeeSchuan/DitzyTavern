@@ -27,6 +27,7 @@ import {
 	firstActiveGenerationSessionFailure,
 	hasActiveGenerationSessions,
 	hasPendingGenerationStop,
+	type GenerationSessionsAction,
 	type GenerationSessionsState,
 	type GenerationSessionTarget,
 	type GenerationStopCommandOutcome,
@@ -242,24 +243,21 @@ export function useGenerationController({
 		runner.dispatch({ type: "conversation-switched" });
 	};
 
+	// The answer carries the Chat without the stopped Generations, so the next Stop cannot pick one again.
+	const settleStop = (outcome: GenerationStopResult, signal: AbortSignal, settled: (outcome: GenerationStopCommandOutcome) => GenerationSessionsAction) => {
+		if (signal.aborted) return;
+		runner.dispatch(settled(stopCommandOutcome(outcome)));
+		if (outcome.outcome === "available") publishConversation(client, outcome.value.conversation);
+	};
 	const stop = useMutation({
 		mutationKey: ["conversation", conversation?.id, "stop-generation"],
 		mutationFn: ({ conversationId, generationId }: { conversationId: number; generationId: number; signal: AbortSignal }) => stopConversationGeneration(conversationId, generationId),
-		onSuccess: (outcome, submission) => {
-			if (submission.signal.aborted) return;
-			runner.dispatch({ type: "stop-settled", generationId: submission.generationId, outcome: stopCommandOutcome(outcome) });
-			// The answer carries the Chat without the stopped Generation, so the next Stop cannot pick it again.
-			if (outcome.outcome === "available") publishConversation(client, outcome.value.conversation);
-		},
+		onSuccess: (outcome, { generationId, signal }) => settleStop(outcome, signal, (settled) => ({ type: "stop-settled", generationId, outcome: settled })),
 	});
 	const stopAll = useMutation({
 		mutationKey: ["conversation", conversation?.id, "stop-all-generations"],
 		mutationFn: ({ conversationId }: { conversationId: number; signal: AbortSignal }) => stopAllConversationGenerations(conversationId),
-		onSuccess: (outcome, submission) => {
-			if (submission.signal.aborted) return;
-			runner.dispatch({ type: "stop-all-settled", outcome: stopCommandOutcome(outcome) });
-			if (outcome.outcome === "available") publishConversation(client, outcome.value.conversation);
-		},
+		onSuccess: (outcome, { signal }) => settleStop(outcome, signal, (settled) => ({ type: "stop-all-settled", outcome: settled })),
 	});
 	const stopGeneration = async (generationId: number) => {
 		const conversationId = conversation?.id;
