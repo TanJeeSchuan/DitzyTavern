@@ -155,7 +155,11 @@ export const MAX_SESSION_RECONNECTS = 5;
 
 // 0.5, 1, 2, 4, 8 s span a server restart; after that a proxy may recover
 // without the browser noticing, so retries continue at a slow pace.
-const reconnectDelayMs = (attempt: number) => attempt > MAX_SESSION_RECONNECTS ? 30_000 : 500 * 2 ** (attempt - 1);
+const SLOW_RETRY_MS = 30_000;
+const reconnectDelayMs = (attempt: number) => attempt > MAX_SESSION_RECONNECTS ? SLOW_RETRY_MS : 500 * 2 ** (attempt - 1);
+
+// A session past its quick reconnects: its stream stays lost, and it shows why.
+const lostStream = (session: GenerationSession) => session.reconnects > MAX_SESSION_RECONNECTS;
 
 const subscribeEffect = (session: GenerationSession, delayMs = 0): GenerationSessionEffect => ({
 	kind: "subscribe",
@@ -254,9 +258,8 @@ const reconcileTargets = (
 					lastEventId: initialEventId,
 				});
 			}
-			// @approved
-			//  A detached session whose Generation is still server-active
-			// reattaches from its own cursor, bounded by the reconnect cap.
+			// A detached session whose Generation is still server-active
+			// reattaches from its own cursor.
 			if (existing.phase === "detached") {
 				changed = true;
 				const current = sessions.get(target.generationId) ?? existing;
@@ -282,13 +285,14 @@ const reconcileTargets = (
 		effects.push(subscribeEffect(session));
 	}
 	for (const [generationId, session] of sessions) {
-		// A live session the snapshot lacks may be one the read missed by racing
-		// its acceptance; one that has lost its stream is not, and is gone.
+		// A live session the snapshot lacks may be one an older read missed, or
+		// one whose terminal frame is still on its way; a stream that stays lost
+		// will deliver neither, so the snapshot settles it.
 		if (
 			action.type === "targets-observed" &&
 			session.conversationId === conversationId &&
 			session.terminal === null &&
-			(session.phase === "detached" || session.reconnects > 0) &&
+			(session.phase === "detached" || lostStream(session)) &&
 			!knownTargets.has(generationId)
 		) {
 			changed = true;
@@ -309,7 +313,7 @@ const switchConversation = (state: GenerationSessionsState): GenerationSessionsT
 	// gets a fresh reconnect budget for the eventual return.
 	let sessions = detached.sessions;
 	for (const [generationId, session] of sessions) {
-		if (session.conversationId === state.activeConversationId && session.reconnects > 0) {
+		if (session.conversationId === state.activeConversationId && (session.reconnects > 0 || session.error !== null)) {
 			sessions.set(generationId, { ...session, reconnects: 0, error: null });
 		}
 	}
@@ -468,7 +472,7 @@ const settleSubscription = (
 			...session,
 			phase: "subscribing",
 			reconnects,
-			error: lost ? `${action.result.reason} Retrying every 30 s.` : session.error,
+			error: lost ? `${action.result.reason} Retrying every ${SLOW_RETRY_MS / 1_000} s.` : session.error,
 		});
 		const reconnect = subscribeEffect(session, reconnectDelayMs(reconnects));
 		return { state: { ...state, sessions }, effects: lost ? [reconnect, { kind: "refresh-conversation", conversationId: session.conversationId }] : [reconnect] };
@@ -543,11 +547,14 @@ const settleStopped = (
 		sessions.set(session.generationId, { ...session, stopPending: false, error: session.terminal === null ? outcome.reason : session.error });
 		return [];
 	}
-	if (outcome.outcome === "not-found" || !outcome.generationIds.includes(session.generationId)) {
+	// Not found may mean a provider settled it first, which a live stream still
+	// reports; a stream that stays lost never will.
+	const stopped = outcome.outcome === "not-found" ? lostStream(session) : outcome.generationIds.includes(session.generationId);
+	if (!stopped) {
 		sessions.set(session.generationId, { ...session, stopPending: false });
 		return [];
 	}
-	sessions.set(session.generationId, { ...session, stopPending: false, phase: "terminal", terminal: { outcome: "stopped" }, error: null });
+	sessions.set(session.generationId, { ...session, stopPending: false, phase: "terminal", terminal: { outcome: outcome.outcome === "not-found" ? "not-found" : "stopped" }, error: null });
 	const effects: GenerationSessionEffect[] = livePhases.has(session.phase) ? [{ kind: "unsubscribe", generationId: session.generationId }] : [];
 	if (session.conversationId === state.activeConversationId) effects.push({ kind: "refresh-conversation", conversationId: session.conversationId });
 	return effects;
@@ -559,7 +566,9 @@ const settleStopAll = (
 ): GenerationSessionsTransition => {
 	const sessions = new Map(state.sessions);
 	const effects = [...state.sessions.values()]
-		.filter((session) => session.stopPending)
+		// Every Generation the server stopped settles, even one this page began
+		// observing after the click.
+		.filter((session) => session.stopPending || (outcome.outcome === "stopped" && session.terminal === null && outcome.generationIds.includes(session.generationId)))
 		.flatMap((session) => settleStopped(state, sessions, session, outcome));
 	const unsubscribes = effects.filter((effect) => effect.kind !== "refresh-conversation");
 	const refresh = effects.find((effect) => effect.kind === "refresh-conversation");

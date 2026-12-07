@@ -1,21 +1,25 @@
+import type { Request } from "@playwright/test";
 import { test, expect, send, story } from "./fixtures";
 
 // Every test restarts the server under an open page, whose reconnect learns its Generation is gone from a 404.
 test.use({ allowedBrowserErrors: /net::ERR_|^Unable to load Conversation|status of 404/ });
 
-let firstEvents: string | undefined;
-let notFound: string[] = [];
+let firstEvents: Request | undefined;
+let unexpected: string[] = [];
 test.beforeEach(({ page }) => {
 	firstEvents = undefined;
-	notFound = [];
+	unexpected = [];
 	page.on("request", (request) => {
-		const path = new URL(request.url()).pathname;
-		if (/^\/api\/conversations\/\d+\/generations\/\d+\/events$/.test(path)) firstEvents ??= path;
+		if (/^\/api\/conversations\/\d+\/generations\/\d+\/events$/.test(new URL(request.url()).pathname)) firstEvents ??= request;
 	});
-	page.on("response", (response) => { if (response.status() === 404) notFound.push(new URL(response.url()).pathname); });
+	page.on("response", (response) => {
+		const path = new URL(response.url()).pathname;
+		const reconnect = firstEvents !== undefined && response.request() !== firstEvents && path === new URL(firstEvents.url()).pathname;
+		if (response.status() === 404 && !reconnect) unexpected.push(path);
+	});
 });
-// Reject hiding any 404 but the reconnect to the Generation the test started.
-test.afterEach(() => { expect(notFound.filter((path) => path !== firstEvents)).toEqual([]); });
+// Reject hiding any 404 but a reconnect to the Generation the test started.
+test.afterEach(() => { expect(unexpected).toEqual([]); });
 
 const chatCalls = async (llm: import("./harness").E2eServer) => (await llm.log()).calls.filter((call) => call.kind === "chat");
 

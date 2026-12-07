@@ -354,7 +354,23 @@ describe("server-owned Generation client", () => {
 			const subscription = subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, onDelta: () => {} });
 			await new Promise((resolve) => setImmediate(resolve));
 			jest.advanceTimersByTime(2_000);
-			expect(await subscription).toEqual({ outcome: "interrupted" as const, reason: expect.stringContaining("body \"<html>Sign in\"") });
+			expect(await subscription).toEqual({ outcome: "interrupted" as const, reason: expect.stringContaining("body \"<html>Sign in…\"") });
+		}, 1_000);
+
+		test("a rejected answer that sends no body in time is not reported as empty", async () => {
+			jest.useFakeTimers();
+			installFetch(async () => new Response(new ReadableStream({ start() {} }), { status: 502, headers: { "content-type": "text/plain" } }));
+			const subscription = subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, onDelta: () => {} });
+			await new Promise((resolve) => setImmediate(resolve));
+			jest.advanceTimersByTime(2_000);
+			expect(await subscription).toEqual({ outcome: "interrupted" as const, reason: expect.stringContaining("(text/plain, no body within 2 s)") });
+		}, 1_000);
+
+		test("a huge rejected answer is previewed from its first KiB", async () => {
+			installFetch(async () => new Response(`<html>${"x".repeat(8 * 1024 * 1024)}`, { status: 200, headers: { "content-type": "text/html" } }));
+			const result = await subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, onDelta: () => {} });
+			// Reject a preview longer than the diagnosis shows, or a body taken for whole.
+			expect(result).toEqual({ outcome: "interrupted" as const, reason: expect.stringMatching(/body "<html>x{154}…"/) });
 		}, 1_000);
 
 		test("the event-stream media type is matched exactly, ignoring case and parameters", async () => {

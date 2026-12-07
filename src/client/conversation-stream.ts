@@ -134,7 +134,8 @@ export async function subscribeConversationGeneration(
 			//  server-declared outcome (the Generation is not observable); anything
 			// else is an interruption the observer may recover from.
 			const body = await readBody(response);
-			const declared = body === null ? null : decodeWirePayload(generationSubscriptionFailurePayload, parseStreamPayload(body));
+			// Only a whole body can be a typed answer; a preview cut short is evidence, not an outcome.
+			const declared = body?.ended === true ? decodeWirePayload(generationSubscriptionFailurePayload, parseStreamPayload(body.text)) : null;
 			if (declared !== null) {
 				return declared.outcome === "not-found"
 					? { outcome: "not-found" }
@@ -165,12 +166,14 @@ const STREAM_SILENCE_MS = 3 * SSE_HEARTBEAT_MS;
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
 // The headers that tell Bun's answer from a proxy's: Vite and tailscale answer with their own.
-const describeResponse = (response: Response, body: string | null) => {
-	const text = body?.replace(/\s+/g, " ").trim();
+const describeResponse = (response: Response, body: BodyPreview | null) => {
+	const text = body?.text.replace(/\s+/g, " ").trim();
 	return [
 		response.headers.get("content-type") ?? "no content-type",
 		...["server", "via"].flatMap((name) => response.headers.has(name) ? [`${name} ${response.headers.get(name)}`] : []),
-		text === undefined ? "body unreadable" : text === "" ? "empty body" : `body "${text.slice(0, 160)}"`,
+		body === null ? "body unreadable"
+			: text === "" ? (body.ended ? "empty body" : "no body within 2 s")
+			: `body "${text!.slice(0, 160)}${body.ended && text!.length <= 160 ? "" : "…"}"`,
 	].join(", ");
 };
 
@@ -182,24 +185,31 @@ const drain = (reader: ReadableStreamDefaultReader<Uint8Array>) => {
 	})();
 };
 
-// Enough of a rejected answer to diagnose it: at most 1 KiB or 2 s, then the
-// rest is dropped. null when nothing could be read.
-const readBody = async (response: Response): Promise<string | null> => {
-	if (response.body === null) return "";
+// Enough of a rejected answer to diagnose it: at most 1 KiB or 2 s, then
+// the rest is dropped. `ended` says the whole body arrived. null when
+// nothing could be read.
+type BodyPreview = { text: string; ended: boolean };
+const readBody = async (response: Response): Promise<BodyPreview | null> => {
+	if (response.body === null) return { text: "", ended: true };
 	const reader = response.body.getReader();
-	const decoder = new TextDecoder();
-	const deadline = setTimeout(() => void reader.cancel().catch(() => undefined), 2_000);
-	let text = "";
+	let timedOut = false;
+	const deadline = setTimeout(() => { timedOut = true; void reader.cancel().catch(() => undefined); }, 2_000);
+	// One byte past the preview tells a body that ended at 1 KiB from one that went on.
+	const kept = new Uint8Array(1_025);
+	let bytes = 0;
+	const preview = (ended: boolean): BodyPreview => ({ text: new TextDecoder().decode(kept.subarray(0, Math.min(bytes, 1_024))), ended });
 	try {
-		while (text.length < 1_024) {
+		while (bytes < kept.length) {
 			const next = await reader.read();
-			if (next.done) return text + decoder.decode();
-			text += decoder.decode(next.value, { stream: true });
+			if (next.done) return preview(!timedOut);
+			const taken = next.value.subarray(0, kept.length - bytes);
+			kept.set(taken, bytes);
+			bytes += taken.length;
 		}
 		void reader.cancel().catch(() => undefined);
-		return text;
+		return preview(false);
 	} catch {
-		return text === "" ? null : text;
+		return bytes === 0 ? null : preview(false);
 	} finally {
 		clearTimeout(deadline);
 	}

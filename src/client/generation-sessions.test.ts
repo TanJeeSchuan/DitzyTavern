@@ -367,12 +367,23 @@ describe("the Generation session collection", () => {
 		expect(firstActiveGenerationSessionFailure(state)?.reason).toBe("Generation could not be stopped.");
 	});
 
-	test("a Generation the server no longer lists ends once its stream was lost, but not while a fresh one opens", () => {
-		// Reject dropping a just-accepted Generation a racing read missed.
+	test("a Generation the server no longer lists ends only once its stream stays lost", () => {
+		// Reject dropping a just-accepted Generation an older read missed.
 		expect(hasActiveGenerationSessions(run(sessionOf(42, targetsFor(7)), observed([])).state)).toBe(true);
-		const lost = run(sessionOf(42, targetsFor(7)), interrupted(7)).state;
-		// Reject a Chat writing forever for a Generation the server finished.
+		// Reject cancelling a quick reconnect that may still replay how the Generation ended.
+		const reconnecting = run(sessionOf(42, targetsFor(7)), interrupted(7)).state;
+		expect(hasActiveGenerationSessions(run(reconnecting, observed([])).state)).toBe(true);
+		// Reject a Chat writing forever behind a proxy that never recovers.
+		const lost = exhaust(sessionOf(42, targetsFor(7)), 7);
 		expect(hasActiveGenerationSessions(run(lost, observed([])).state)).toBe(false);
+	});
+
+	test("leaving a Chat retires its stream notice, even after a resumed connection", () => {
+		let state = exhaust(sessionOf(42, targetsFor(7)), 7);
+		state = run(state, { type: "connection-resumed" }).state;
+		state = run(state, { type: "conversation-switched" }).state;
+		state = run(state, observed([7])).state;
+		expect(firstActiveGenerationSessionFailure(state)).toBeNull();
 	});
 
 	for (const rearm of ["observed liveness", "a resumed connection"] as const) test(`${rearm} during reconnection keeps the next failure from giving up`, () => {
@@ -433,6 +444,22 @@ describe("the Generation session collection", () => {
 		expect(hasPendingGenerationStop(single)).toBe(false);
 	});
 
+	test("a Stop the server cannot find ends a Generation whose stream stays lost", () => {
+		let state = exhaust(sessionOf(42, targetsFor(7)), 7);
+		state = run(state, { type: "stop-started", generationId: 7 }).state;
+		state = run(state, { type: "stop-settled", generationId: 7, outcome: { outcome: "not-found" } }).state;
+		// Reject leaving the writer no way out of a Generation the server has forgotten.
+		expect(hasActiveGenerationSessions(state)).toBe(false);
+	});
+
+	test("Stop All ends every Generation the server stopped, even one observed after the click", () => {
+		let state = sessionOf(42, targetsFor(7, 8));
+		state = run(state, { type: "stop-all-started" }).state;
+		state = run(state, observed([7, 8, 9])).state;
+		state = run(state, { type: "stop-all-settled", outcome: { outcome: "stopped", generationIds: [7, 8, 9] } }).state;
+		expect(hasActiveGenerationSessions(state)).toBe(false);
+	});
+
 	test("Stop All applies across the collection", () => {
 		let state = sessionOf(42, targetsFor(7, 8));
 
@@ -487,18 +514,18 @@ describe("the Generation session collection", () => {
 		expect(run(settled.state, { type: "errors-acknowledged" }).state.sessions.get(7)?.error).toBeNull();
 	});
 
-	test("a Conversation switch drops terminal sessions and sessions the server settled elsewhere", () => {
+	test("returning to a Chat resumes only the Generations the server still runs", () => {
 		let state = sessionOf(42, targetsFor(7, 8, 9));
 		state = run(state, { type: "subscription-settled", generationId: 7, result: { outcome: "applied" } }).state;
 		state = exhaust(state, 9, "Server restarted.");
-		// Generation 9's disconnected subscription cannot supply a terminal result.
+		// Generation 9's lost stream cannot supply a terminal result, so the snapshot settles it.
 		state = run(state, observed([7, 8])).state;
-		expect(state.sessions.has(9)).toBe(false);
-
-		const switched = run(state, { type: "conversation-switched" });
-		expect(switched.effects).toEqual([{ kind: "unsubscribe", generationId: 8 }]);
-		expect(switched.state.sessions.has(7)).toBe(false);
-		expect(switched.state.sessions.has(8)).toBe(true);
+		state = run(state, { type: "conversation-switched" }).state;
+		state = run(state, observed([8])).state;
+		expect(hasActiveGenerationSessions(state)).toBe(true);
+		state = run(state, { type: "subscription-settled", generationId: 8, result: { outcome: "applied" } }).state;
+		// Reject 7 or 9 coming back as generating.
+		expect(hasActiveGenerationSessions(state)).toBe(false);
 	});
 
 	test("state snapshots with any mismatched target identity are rejected", () => {
