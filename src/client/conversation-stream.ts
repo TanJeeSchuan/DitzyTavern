@@ -174,6 +174,14 @@ const describeResponse = (response: Response, body: string | null) => {
 	].join(", ");
 };
 
+// Reads what follows a terminal frame to its end, giving up after 1 s.
+const drain = (reader: ReadableStreamDefaultReader<Uint8Array>) => {
+	const cutoff = setTimeout(() => void reader.cancel().catch(() => undefined), 1_000);
+	void (async () => {
+		try { while (!(await reader.read()).done); } catch { /* the cutoff or a dropped connection ends it */ } finally { clearTimeout(cutoff); }
+	})();
+};
+
 // Enough of a rejected answer to diagnose it: at most 1 KiB or 2 s, then the
 // rest is dropped. null when nothing could be read.
 const readBody = async (response: Response): Promise<string | null> => {
@@ -284,19 +292,19 @@ async function consumeGenerationStream(
 			const next = await reader.read();
 			parser.feed(decoder.decode(next.value, { stream: !next.done }));
 			if (next.done) break;
-			// A proxy may hold the response open after the terminal frame; the outcome is already known.
+			// The outcome is known at the terminal frame. The server closes right
+			// after it; a proxy may hold the response open, so it is cut off soon.
 			if (result !== null) {
-				void reader.cancel().catch(() => undefined);
-				break;
+				drain(reader);
+				return result;
 			}
 			input.heard();
 			lastData = performance.now();
 		}
 	} catch (error) {
 		return result ?? input.interrupted(`dropped (${String(error)}; ${progress()})`);
-	} finally {
-		reader.releaseLock();
 	}
+	reader.releaseLock();
 
 	return result ?? input.interrupted(`closed without a terminal frame (${progress()})`);
 }
