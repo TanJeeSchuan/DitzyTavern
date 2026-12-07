@@ -172,7 +172,8 @@ const describeResponse = (response: Response, body: BodyPreview | null) => {
 		response.headers.get("content-type") ?? "no content-type",
 		...["server", "via"].flatMap((name) => response.headers.has(name) ? [`${name} ${response.headers.get(name)}`] : []),
 		body === null ? "body unreadable"
-			: text === "" ? (body.ended ? "empty body" : "no body within 2 s")
+			: body.bytes === 0 ? (body.ended ? "empty body" : `no body within ${seconds(PREVIEW_MS)}`)
+			: text === "" ? `${body.bytes} blank bytes`
 			: `body "${text!.slice(0, 160)}${body.ended && text!.length <= 160 ? "" : "…"}"`,
 	].join(", ");
 };
@@ -188,16 +189,17 @@ const drain = (reader: ReadableStreamDefaultReader<Uint8Array>) => {
 // Enough of a rejected answer to diagnose it: at most 1 KiB or 2 s, then
 // the rest is dropped. `ended` says the whole body arrived. null when
 // nothing could be read.
-type BodyPreview = { text: string; ended: boolean };
+type BodyPreview = { text: string; ended: boolean; bytes: number };
+const PREVIEW_MS = 2_000;
 const readBody = async (response: Response): Promise<BodyPreview | null> => {
-	if (response.body === null) return { text: "", ended: true };
+	if (response.body === null) return { text: "", ended: true, bytes: 0 };
 	const reader = response.body.getReader();
 	let timedOut = false;
-	const deadline = setTimeout(() => { timedOut = true; void reader.cancel().catch(() => undefined); }, 2_000);
+	const deadline = setTimeout(() => { timedOut = true; void reader.cancel().catch(() => undefined); }, PREVIEW_MS);
 	// One byte past the preview tells a body that ended at 1 KiB from one that went on.
 	const kept = new Uint8Array(1_025);
 	let bytes = 0;
-	const preview = (ended: boolean): BodyPreview => ({ text: new TextDecoder().decode(kept.subarray(0, Math.min(bytes, 1_024))), ended });
+	const preview = (ended: boolean): BodyPreview => ({ text: new TextDecoder().decode(kept.subarray(0, Math.min(bytes, 1_024))), ended, bytes });
 	try {
 		while (bytes < kept.length) {
 			const next = await reader.read();
@@ -312,6 +314,8 @@ async function consumeGenerationStream(
 			lastData = performance.now();
 		}
 	} catch (error) {
+		// A throwing observer leaves the body open; close it before the retry opens another.
+		void reader.cancel().catch(() => undefined);
 		return result ?? input.interrupted(`dropped (${String(error)}; ${progress()})`);
 	}
 	reader.releaseLock();

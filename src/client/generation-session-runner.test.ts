@@ -78,8 +78,9 @@ const host = (): Host => ({
 // Lets the runner's promise reactions settle before assertions; setImmediate stays real under fake timers.
 const flushSubscriptions = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
-// Fires each retry timer as soon as the previous attempt has failed, until `done` settles or the bound is spent.
-const retryUntil = async (done: Promise<void>, bound = 20): Promise<void> => {
+// Fires each retry timer as soon as the previous attempt has failed, until `done` settles or 20 timers are spent.
+const retryUntil = async (done: Promise<void>): Promise<void> => {
+	const bound = 20;
 	let settled = false;
 	void done.then(() => { settled = true; });
 	for (let timers = 0; !settled; timers += 1) {
@@ -90,9 +91,9 @@ const retryUntil = async (done: Promise<void>, bound = 20): Promise<void> => {
 };
 
 // Fails the stream and every quick reconnection, until the session reports the loss and refreshes.
-const exhaust = async (stream: FakeStream, generationId = 7) => {
+const exhaust = async (stream: FakeStream) => {
 	for (let attempt = 0; attempt <= MAX_SESSION_RECONNECTS; attempt += 1) {
-		stream.settle(stream.requests.findLastIndex((request) => request.generationId === generationId), { outcome: "interrupted", reason: "Disconnected" });
+		stream.settle(stream.requests.findLastIndex((request) => request.generationId === 7), { outcome: "interrupted", reason: "Disconnected" });
 		await flushSubscriptions();
 		if (attempt < MAX_SESSION_RECONNECTS) jest.advanceTimersToNextTimer();
 	}

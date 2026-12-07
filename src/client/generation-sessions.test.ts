@@ -392,6 +392,16 @@ describe("the Generation session collection", () => {
 		expect(hasActiveGenerationSessions(run(lost, observed([])).state)).toBe(false);
 	});
 
+	test("a Chat left by observing another one is reopened without its old notice or slowed retries", () => {
+		let state = exhaust(sessionOf(42, targetsFor(7)), 7);
+		state = run(state, { type: "targets-observed", conversationId: 43, targets: [] }).state;
+		state = run(state, observed([7])).state;
+		expect(firstActiveGenerationSessionFailure(state)).toBeNull();
+		// A fresh budget: the first failure after returning reconnects quickly and reports nothing.
+		for (let attempt = 0; attempt < MAX_SESSION_RECONNECTS; attempt += 1) state = run(state, interrupted(7)).state;
+		expect(firstActiveGenerationSessionFailure(state)).toBeNull();
+	});
+
 	test("leaving a Chat retires its stream notice, even after a resumed connection", () => {
 		let state = exhaust(sessionOf(42, targetsFor(7)), 7);
 		state = run(state, { type: "connection-resumed" }).state;

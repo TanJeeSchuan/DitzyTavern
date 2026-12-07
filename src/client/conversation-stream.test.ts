@@ -363,15 +363,41 @@ describe("server-owned Generation client", () => {
 			const subscription = subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, onDelta: () => {} });
 			await new Promise((resolve) => setImmediate(resolve));
 			jest.advanceTimersByTime(2_000);
-			expect(await subscription).toEqual({ outcome: "interrupted" as const, reason: expect.stringContaining("(text/plain, no body within 2 s)") });
+			expect(await subscription).toEqual({ outcome: "interrupted" as const, reason: expect.stringContaining("(text/plain, no body within 2.0 s)") });
 		}, 1_000);
 
-		test("a huge rejected answer is previewed from its first KiB", async () => {
-			installFetch(async () => new Response(`<html>${"x".repeat(8 * 1024 * 1024)}`, { status: 200, headers: { "content-type": "text/html" } }));
+		test("a huge rejected answer is previewed from its first KiB and the rest is never read", async () => {
+			let pulls = 0;
+			let cancelled = false;
+			const chunk = new TextEncoder().encode(`<html>${"x".repeat(64 * 1024)}`);
+			installFetch(async () => new Response(new ReadableStream({
+				pull(controller) { pulls += 1; controller.enqueue(chunk); },
+				cancel() { cancelled = true; },
+			}, { highWaterMark: 0 }), { status: 200, headers: { "content-type": "text/html" } }));
 			const result = await subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, onDelta: () => {} });
-			// Reject a preview longer than the diagnosis shows, or a body taken for whole.
 			expect(result).toEqual({ outcome: "interrupted" as const, reason: expect.stringMatching(/body "<html>x{154}…"/) });
+			// Reject reading on to the end of a body only its first KiB is shown from.
+			expect(pulls).toBe(1);
+			expect(cancelled).toBe(true);
 		}, 1_000);
+
+		test("a rejected answer of blank bytes is not reported as empty", async () => {
+			installFetch(async () => new Response("\n\n", { status: 502, headers: { "content-type": "text/plain" } }));
+			const result = await subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, onDelta: () => {} });
+			expect(result).toEqual({ outcome: "interrupted" as const, reason: expect.stringContaining("(text/plain, 2 blank bytes)") });
+		});
+
+		test("an observer that throws closes the body before the retry", async () => {
+			let cancelled = false;
+			installFetch(async () => new Response(new ReadableStream({
+				start(controller) { controller.enqueue(new TextEncoder().encode("id: 1\nevent: generation\ndata: {\"type\":\"content\",\"text\":\"A\"}\n\n")); },
+				cancel() { cancelled = true; },
+			}), eventStream));
+			const result = await subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, onDelta: () => { throw new Error("observer broke"); } });
+			expect(result).toEqual({ outcome: "interrupted" as const, reason: expect.stringContaining("observer broke") });
+			// Reject leaving a connection open behind every retry.
+			expect(cancelled).toBe(true);
+		});
 
 		test("the event-stream media type is matched exactly, ignoring case and parameters", async () => {
 			const frame = `event: complete\ndata: ${terminalPayload({ outcome: "applied", latestEventId: 3 })}\n\n`;

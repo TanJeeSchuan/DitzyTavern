@@ -204,7 +204,10 @@ const detachConversationSessions = (
 	const effects: GenerationSessionEffect[] = [];
 	for (const [generationId, session] of next) {
 		if (session.conversationId !== conversationId || session.terminal !== null) continue;
-		next.set(generationId, { ...session, phase: "detached", lastEventId: 0, stopPending: false });
+		// @approved
+		//  Leaving a Conversation is a user-paced action: every session left behind
+		// gets a fresh reconnect budget for the eventual return.
+		next.set(generationId, { ...session, phase: "detached", lastEventId: 0, stopPending: false, reconnects: 0, error: null });
 		if (livePhases.has(session.phase)) effects.push({ kind: "unsubscribe", generationId });
 	}
 	return { sessions: next, effects };
@@ -308,16 +311,7 @@ const switchConversation = (state: GenerationSessionsState): GenerationSessionsT
 	if (state.activeConversationId === null) return state.start === null ? unchanged(state) : { state: { ...state, start: null }, effects: [] };
 	const effects: GenerationSessionEffect[] = [];
 	const detached = detachConversationSessions(state.sessions, state.activeConversationId);
-	// @approved
-	//  Leaving a Conversation is a user-paced action: every session left behind
-	// gets a fresh reconnect budget for the eventual return.
-	let sessions = detached.sessions;
-	for (const [generationId, session] of sessions) {
-		if (session.conversationId === state.activeConversationId && (session.reconnects > 0 || session.error !== null)) {
-			sessions.set(generationId, { ...session, reconnects: 0, error: null });
-		}
-	}
-	sessions = dropTerminalSessions(sessions);
+	const sessions = dropTerminalSessions(detached.sessions);
 	effects.push(...detached.effects);
 	return { state: { ...state, activeConversationId: null, start: null, sessions }, effects };
 };
