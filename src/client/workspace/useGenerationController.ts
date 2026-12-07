@@ -28,6 +28,7 @@ import {
 	hasActiveGenerationSessions,
 	hasPendingGenerationStop,
 	type GenerationSessionsState,
+	type GenerationSessionTarget,
 	type GenerationStopCommandOutcome,
 } from "../generation-sessions";
 import {
@@ -57,6 +58,13 @@ const stopCommandOutcome = (
 	if (result.outcome === "available") return { outcome: "stopped" };
 	return { outcome: "failed", reason: "Generation could not be stopped." };
 };
+
+// A snapshot's Active Generations, each resuming after the event its page checkpoint already holds.
+const sessionTargets = (conversation: ConversationSummary, messages: readonly StoryMessage[]): GenerationSessionTarget[] =>
+	conversation.activeGenerations.map(({ generationId, messageId, variantId }) => {
+		const variant = messages.find((message) => message.id === messageId)?.swipes.find((entry) => entry.id === variantId);
+		return { generationId, messageId, variantId, initialEventId: variant?.generationId === generationId ? variant.lastEventId : undefined };
+	});
 
 type GenerationControllerOptions = {
 	/** @approved The Chat visit's signal: work it started settles nothing once the writer selects a Chat again. */
@@ -132,7 +140,8 @@ export function useGenerationController({
 			getVariant: (messageId, variantId) => latestStory.current.messages
 				.find((message) => message.id === messageId)?.swipes.find((variant) => variant.id === variantId),
 			refreshConversation: async (conversationId, signal) => {
-				await refreshStory(conversationId, signal);
+				const refreshed = await refreshStory(conversationId, signal);
+				return refreshed === null ? null : sessionTargets(refreshed, latestStory.current.messages);
 			},
 		});
 	}
@@ -166,23 +175,7 @@ export function useGenerationController({
 	useEffect(() => {
 		if (conversation === null) return;
 		streams.checkpoint(story.messages.flatMap((message) => message.swipes));
-		runner.dispatch({
-			type: "targets-observed",
-			conversationId: conversation.id,
-			targets: conversation.activeGenerations.map(({ generationId, messageId, variantId }) => {
-				const variant = story.messages
-					.find((message) => message.id === messageId)
-					?.swipes.find((entry) => entry.id === variantId);
-				return {
-					generationId,
-					messageId,
-					variantId,
-					initialEventId: variant?.generationId === generationId
-						? variant.lastEventId
-						: undefined,
-				};
-			}),
-		});
+		runner.dispatch({ type: "targets-observed", conversationId: conversation.id, targets: sessionTargets(conversation, story.messages) });
 	}, [runner, streams, conversation, story.messages]);
 
 	// @approved

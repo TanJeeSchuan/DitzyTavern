@@ -48,7 +48,7 @@ async function assemblyHarness(handler: (request: Request) => Promise<Response>,
 		adapter: { subscribe: (target) => { effects.push("subscribed"); targets.push(target); return new Promise(() => {}); } },
 		streams: createVariantStreams(),
 		getVariant: () => undefined,
-		refreshConversation: async () => {},
+		refreshConversation: async () => null,
 	});
 	const stories: StoryAction[] = [];
 	let visit = new AbortController();

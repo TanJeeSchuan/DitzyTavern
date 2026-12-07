@@ -112,6 +112,17 @@ describe("server-owned Generation client", () => {
 		expect(result.outcome).toBe("interrupted");
 	});
 
+	test("a terminal frame settles the subscription though the response stays open", async () => {
+		const encoder = new TextEncoder();
+		installFetch(async () => new Response(new ReadableStream({
+			start(controller) {
+				controller.enqueue(encoder.encode(`event: complete\ndata: ${terminalPayload({ outcome: "applied", latestEventId: 3 })}\n\n`));
+			},
+		}), eventStream));
+		// Reject waiting for the watchdog when a proxy never closes the response.
+		expect(await subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, onDelta: () => {} })).toEqual({ outcome: "applied" });
+	}, 1_000);
+
 	test("accepts CR-only SSE framing", async () => {
 		installFetch(async () => new Response(`event: complete\rdata: ${terminalPayload({ outcome: "applied", latestEventId: 3 })}\r\r`, eventStream));
 		const result = await subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, onDelta: () => {} });

@@ -78,11 +78,12 @@ const host = (): Host => ({
 // Lets the runner's promise reactions settle before assertions; setImmediate stays real under fake timers.
 const flushSubscriptions = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
-// Fires each retry timer as soon as the previous attempt has failed, until `done` settles.
-const retryUntil = async (done: Promise<void>): Promise<void> => {
+// Fires each retry timer as soon as the previous attempt has failed, until `done` settles or the bound is spent.
+const retryUntil = async (done: Promise<void>, bound = 20): Promise<void> => {
 	let settled = false;
 	void done.then(() => { settled = true; });
-	while (!settled) {
+	for (let timers = 0; !settled; timers += 1) {
+		if (timers === bound) throw new Error(`Still unsettled after ${bound} retry timers.`);
 		await flushSubscriptions();
 		jest.advanceTimersToNextTimer();
 	}
@@ -102,7 +103,7 @@ const runnerWith = (stream: FakeStream, spy: Host) =>
 		adapter: stream.adapter,
 		streams: spy.streams,
 		getVariant: () => undefined,
-		refreshConversation: async (conversationId) => { spy.refreshes.push(conversationId); },
+		refreshConversation: async (conversationId) => { spy.refreshes.push(conversationId); return null; },
 	});
 
 const observeTargets = (generationIds: readonly number[]) =>
@@ -122,8 +123,8 @@ describe("the Generation session runner", () => {
 			getVariant: () => undefined,
 			refreshConversation: async () => {
 				if (++attempts < 3) throw new NetworkError("Server is down");
-				runner.dispatch(observeTargets([]));
 				recovered.resolve();
+				return [];
 			},
 		});
 		runner.dispatch(observeTargets([7]));
@@ -190,7 +191,7 @@ describe("the Generation session runner", () => {
 			getVariant: () => undefined,
 			refreshConversation: async () => {
 				if (++attempts === 1) throw new Error("Invalid Conversation response");
-				runner.dispatch(observeTargets([]));
+				return [];
 			},
 		});
 		try {
@@ -201,6 +202,28 @@ describe("the Generation session runner", () => {
 			expect(hasActiveGenerationSessions(runner.getSnapshot())).toBe(false);
 			expect(attempts).toBe(2);
 		} finally { runner.dispose(); }
+	});
+
+	test("a Generation the server dropped while its stream reconnected settles when the session gives up, though the refreshed summary is unchanged", async () => {
+		const stream = fakeStream();
+		const runner = createGenerationSessionRunner({
+			adapter: stream.adapter,
+			streams: createVariantStreams(),
+			getVariant: () => undefined,
+			// The refresh only returns what it read; nothing else reconciles.
+			refreshConversation: async () => [],
+		});
+		runner.dispatch(observeTargets([7]));
+		stream.settle(0, { outcome: "interrupted", reason: "Disconnected" });
+		await flushSubscriptions();
+		// A snapshot without the Generation arrives while its stream waits to reconnect.
+		runner.dispatch(observeTargets([]));
+		jest.advanceTimersToNextTimer();
+		await giveUp(stream);
+		await flushSubscriptions();
+		// Reject a Chat stuck writing for a Generation the server already finished.
+		expect(hasActiveGenerationSessions(runner.getSnapshot())).toBe(false);
+		runner.dispose();
 	});
 
 	test("opens subscriptions through the adapter and routes observations to Variant streams", () => {

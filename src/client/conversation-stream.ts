@@ -260,6 +260,11 @@ async function consumeGenerationStream(
 			const next = await reader.read();
 			parser.feed(decoder.decode(next.value, { stream: !next.done }));
 			if (next.done) break;
+			// A proxy may hold the response open after the terminal frame; the outcome is already known.
+			if (result !== null) {
+				void reader.cancel().catch(() => undefined);
+				break;
+			}
 			input.heard();
 			lastData = performance.now();
 		}

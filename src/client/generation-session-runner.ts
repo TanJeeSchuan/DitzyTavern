@@ -17,6 +17,7 @@ import {
 	type GenerationSessionEffect,
 	type GenerationSessionsAction,
 	type GenerationSessionsState,
+	type GenerationSessionTarget,
 } from "./generation-sessions";
 import type { StoryVariant } from "./story";
 import type { VariantStreams } from "./story/variant-streams";
@@ -29,7 +30,8 @@ export interface GenerationSessionRunnerHost {
 	adapter: GenerationStreamAdapter;
 	streams: VariantStreams;
 	getVariant: (messageId: number, variantId: number) => StoryVariant | undefined;
-	refreshConversation: (conversationId: number, signal: AbortSignal) => Promise<void>;
+	// Resolves to the refreshed Active Generation targets, or null when the read did not land.
+	refreshConversation: (conversationId: number, signal: AbortSignal) => Promise<readonly GenerationSessionTarget[] | null>;
 }
 
 export interface GenerationSessionRunner {
@@ -71,8 +73,11 @@ export function createGenerationSessionRunner(host: GenerationSessionRunnerHost)
 		const attempt = async (delay = 250): Promise<void> => {
 			pending.requested = false;
 			try {
-				await host.refreshConversation(conversationId, pending.controller.signal);
+				const targets = await host.refreshConversation(conversationId, pending.controller.signal);
 				if (pending.controller.signal.aborted) return;
+				// Reconcile against the read itself: a summary equal to the cached one
+				// never reaches the view, but can still settle a session that gave up.
+				if (targets !== null) dispatch({ type: "targets-observed", conversationId, targets });
 				retainStreams();
 				if (pending.requested) void attempt();
 				else refresh = null;
