@@ -1,6 +1,7 @@
 import { test, expect, send, story } from "./fixtures";
 
-test.use({ allowedBrowserErrors: /net::ERR_|^Unable to load Conversation/ });
+// A page reconnecting to a restarted server learns its Generation is gone from a 404.
+test.use({ allowedBrowserErrors: /net::ERR_|^Unable to load Conversation|status of 404/ });
 
 const chatCalls = async (llm: import("./harness").E2eServer) => (await llm.log()).calls.filter((call) => call.kind === "chat");
 
