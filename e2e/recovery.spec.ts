@@ -1,7 +1,6 @@
 import { test, expect, send, story } from "./fixtures";
 
-// A page reconnecting to a restarted server learns its Generation is gone from a 404.
-test.use({ allowedBrowserErrors: /net::ERR_|^Unable to load Conversation|status of 404/ });
+test.use({ allowedBrowserErrors: /net::ERR_|^Unable to load Conversation/ });
 
 const chatCalls = async (llm: import("./harness").E2eServer) => (await llm.log()).calls.filter((call) => call.kind === "chat");
 
@@ -68,12 +67,16 @@ test("a crash before any checkpoint removes the provisional reply but keeps the 
 	expect(await chatCalls(llm)).toHaveLength(1);
 });
 
-for (const mode of ["graceful", "crash"] as const) {
-	test(`an open page settles an interrupted Generation once the server is back after ${mode} restart`, async ({ page, llm }) => {
+test.describe(() => {
+	// A page reconnecting to a restarted server learns its Generation is gone from a 404.
+	test.use({ allowedBrowserErrors: /net::ERR_|^Unable to load Conversation|status of 404/ });
+	for (const mode of ["graceful", "crash"] as const) test(`an open page settles an interrupted Generation once the server is back after ${mode} restart`, async ({ page, llm }) => {
 		// The eighth content event crosses the one-second deadline, so the paragraphs before it are
 		// the durable checkpoint and the ninth leaves an uncheckpointed fragment.
 		await llm.checkpointClock(0, 0, 0, 0, 0, 0, 0, 0, 1_100);
 		await llm.chat({ chunks: ["The tide ", "turns ", "against ", "the pier.\n\n", "Gulls ", "scatter ", "from ", "the rail.\n\n", "Then the"], hold: true });
+		const notFound: string[] = [];
+		page.on("response", (response) => { if (response.status() === 404) notFound.push(new URL(response.url()).pathname); });
 		await page.goto("/");
 		await send(page, "Wait.");
 		await expect(story(page).getByText("Gulls scatter from the rail.")).toBeVisible();
@@ -85,5 +88,7 @@ for (const mode of ["graceful", "crash"] as const) {
 		await page.getByRole("textbox", { name: "Message draft" }).fill("Continue.");
 		await expect(story(page).getByText("Gulls scatter from the rail.")).toBeVisible();
 		expect(await chatCalls(llm)).toHaveLength(1);
+		// Reject hiding any 404 but the reconnect that finds the Generation gone.
+		expect(notFound.filter((path) => !/\/generations\/\d+\/events$/.test(path))).toEqual([]);
 	});
-}
+});

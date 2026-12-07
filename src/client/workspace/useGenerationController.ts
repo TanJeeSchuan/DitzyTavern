@@ -149,11 +149,12 @@ export function useGenerationController({
 
 	// A phone resuming the page, or a network coming back, retries sessions that gave up reconnecting.
 	useEffect(() => {
-		const resume = () => { if (document.visibilityState === "visible") runner.dispatch({ type: "connection-resumed" }); };
-		window.addEventListener("visibilitychange", resume);
+		const resume = () => runner.dispatch({ type: "connection-resumed" });
+		const shown = () => { if (document.visibilityState === "visible") resume(); };
+		window.addEventListener("visibilitychange", shown);
 		window.addEventListener("online", resume);
 		return () => {
-			window.removeEventListener("visibilitychange", resume);
+			window.removeEventListener("visibilitychange", shown);
 			window.removeEventListener("online", resume);
 		};
 	}, [runner]);

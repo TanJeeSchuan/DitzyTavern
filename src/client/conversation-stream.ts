@@ -133,14 +133,18 @@ export async function subscribeConversationGeneration(
 			// The subscription never opened. A typed error response is a
 			//  server-declared outcome (the Generation is not observable); anything
 			// else is an interruption the observer may recover from.
-			const body = await response.text().catch(() => "");
-			const declared = decodeWirePayload(generationSubscriptionFailurePayload, parseStreamPayload(body));
+			const body = await readBody(response);
+			const declared = body === null ? null : decodeWirePayload(generationSubscriptionFailurePayload, parseStreamPayload(body));
 			if (declared !== null) {
 				return declared.outcome === "not-found"
 					? { outcome: "not-found" }
 					: { outcome: declared.outcome, reason: declared.reason };
 			}
 			return interrupted(`could not open: HTTP ${response.status} ${response.statusText} (${describeResponse(response, body)})`);
+		}
+		// A proxy's sign-in or error page can answer 200; it is not a stream to parse.
+		if (response.headers.get("content-type")?.startsWith("text/event-stream") !== true) {
+			return interrupted(`opened as something other than an event stream: HTTP ${response.status} (${describeResponse(response, await readBody(response))})`);
 		}
 		if (response.body === null) return interrupted("opened without a body");
 		reader = response.body.getReader();
@@ -161,14 +165,17 @@ const STREAM_SILENCE_MS = 3 * SSE_HEARTBEAT_MS;
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
 // The headers that tell Bun's answer from a proxy's: Vite and tailscale answer with their own.
-const describeResponse = (response: Response, body: string) => {
-	const text = body.replace(/\s+/g, " ").trim();
+const describeResponse = (response: Response, body: string | null) => {
+	const text = body?.replace(/\s+/g, " ").trim();
 	return [
 		response.headers.get("content-type") ?? "no content-type",
 		...["server", "via"].flatMap((name) => response.headers.has(name) ? [`${name} ${response.headers.get(name)}`] : []),
-		text === "" ? "empty body" : `body "${text.slice(0, 160)}"`,
+		text === undefined ? "body unreadable" : text === "" ? "empty body" : `body "${text.slice(0, 160)}"`,
 	].join(", ");
 };
+
+// null when the body could not be read, such as when the watchdog gave up on it.
+const readBody = (response: Response) => response.text().catch(() => null);
 
 const pageState = () => ` Page ${document.visibilityState}, ${navigator.onLine ? "online" : "offline"}.`;
 

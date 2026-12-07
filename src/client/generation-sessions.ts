@@ -518,62 +518,57 @@ const settleStop = (
 ): GenerationSessionsTransition => {
 	const session = state.sessions.get(generationId);
 	if (session === undefined || !session.stopPending) return unchanged(state);
-	const effects: GenerationSessionEffect[] = [];
-	let next: GenerationSession = { ...session, stopPending: false };
-	if (outcome.outcome === "failed") {
-		next = { ...next, error: outcome.reason };
-	} else if (
-		next.phase === "detached" &&
-		session.conversationId === state.activeConversationId
-	) {
-		// @approved
-		//  No live stream will deliver the terminal frame; ask for the
-		// authoritative snapshot instead. A live stream settles on its own, and
-		// a Conversation the view already left is refreshed when reopened.
-		effects.push({ kind: "refresh-conversation", conversationId: session.conversationId });
-	}
 	const sessions = new Map(state.sessions);
-	sessions.set(generationId, next);
+	const effects = settleStopped(state, sessions, session, outcome);
 	return { state: { ...state, sessions }, effects };
+};
+
+// The server's Stop answer is authoritative: a stopped (or already gone)
+// Generation settles now instead of waiting for a stream that may be
+// reconnecting, and its local stream closes. A Conversation the view already
+// left is refreshed when reopened.
+const settleStopped = (
+	state: GenerationSessionsState,
+	sessions: Map<number, GenerationSession>,
+	session: GenerationSession,
+	outcome: GenerationStopCommandOutcome,
+): GenerationSessionEffect[] => {
+	if (outcome.outcome === "failed") {
+		sessions.set(session.generationId, { ...session, stopPending: false, error: session.terminal === null ? outcome.reason : session.error });
+		return [];
+	}
+	sessions.set(session.generationId, { ...session, stopPending: false, phase: "terminal", terminal: { outcome: outcome.outcome } });
+	const effects: GenerationSessionEffect[] = livePhases.has(session.phase) ? [{ kind: "unsubscribe", generationId: session.generationId }] : [];
+	if (session.conversationId === state.activeConversationId) effects.push({ kind: "refresh-conversation", conversationId: session.conversationId });
+	return effects;
 };
 
 const settleStopAll = (
 	state: GenerationSessionsState,
 	outcome: GenerationStopCommandOutcome,
 ): GenerationSessionsTransition => {
-	const effects: GenerationSessionEffect[] = [];
 	const sessions = new Map(state.sessions);
-	let detachedStopped = false;
-	for (const [generationId, session] of sessions) {
-		if (!session.stopPending) continue;
-		let next: GenerationSession = { ...session, stopPending: false };
-		if (outcome.outcome === "failed" && session.terminal === null) {
-			next = { ...next, error: outcome.reason };
-		}
-		if (
-			outcome.outcome !== "failed" &&
-			next.phase === "detached" &&
-			session.conversationId === state.activeConversationId
-		) {
-			detachedStopped = true;
-		}
-		sessions.set(generationId, next);
-	}
-	if (detachedStopped && state.activeConversationId !== null) {
-		effects.push({ kind: "refresh-conversation", conversationId: state.activeConversationId });
-	}
-	return { state: { ...state, sessions }, effects };
+	const effects = [...state.sessions.values()]
+		.filter((session) => session.stopPending)
+		.flatMap((session) => settleStopped(state, sessions, session, outcome));
+	const unsubscribes = effects.filter((effect) => effect.kind !== "refresh-conversation");
+	const refresh = effects.find((effect) => effect.kind === "refresh-conversation");
+	return { state: { ...state, sessions }, effects: refresh === undefined ? unsubscribes : [...unsubscribes, refresh] };
 };
 
 const resumeConnection = (state: GenerationSessionsState): GenerationSessionsTransition => {
 	const sessions = new Map(state.sessions);
 	const effects: GenerationSessionEffect[] = [];
+	let changed = false;
 	for (const [generationId, session] of sessions) {
-		if (session.conversationId !== state.activeConversationId || session.phase !== "detached" || session.terminal !== null) continue;
-		sessions.set(generationId, { ...session, phase: "subscribing", reconnects: 0, error: null });
-		effects.push(subscribeEffect(session));
+		if (session.conversationId !== state.activeConversationId || session.terminal !== null || session.reconnects === 0) continue;
+		changed = true;
+		// A reconnection still in flight gets a fresh budget, so its failure
+		// from before the network came back cannot give up.
+		sessions.set(generationId, { ...session, phase: session.phase === "detached" ? "subscribing" : session.phase, reconnects: 0, error: null });
+		if (session.phase === "detached") effects.push(subscribeEffect(session));
 	}
-	return effects.length === 0 ? unchanged(state) : { state: { ...state, sessions }, effects };
+	return changed ? { state: { ...state, sessions }, effects } : unchanged(state);
 };
 
 const acknowledgeErrors = (state: GenerationSessionsState): GenerationSessionsTransition => {

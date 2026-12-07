@@ -11,6 +11,8 @@ const {
 } = await import("./conversation");
 const { generationStreamAdapter, subscribeConversationGeneration } = await import("./conversation-stream");
 
+const eventStream = { headers: { "content-type": "text/event-stream" } };
+
 const closedWithoutTerminal = { outcome: "interrupted" as const, reason: expect.stringContaining("closed without a terminal frame") };
 
 const attemptTarget = {
@@ -55,7 +57,7 @@ describe("server-owned Generation client", () => {
 				controller.enqueue(encoder.encode(`event: complete\ndata: ${terminalPayload({ outcome: "applied", latestEventId: 3 })}\n\n`));
 				controller.close();
 			},
-		})));
+		}), eventStream));
 		const subscription = generationStreamAdapter.subscribe({
 			...attemptTarget, afterEventId: 0, signal: new AbortController().signal,
 			onEvent: ({ eventId }) => {
@@ -105,13 +107,13 @@ describe("server-owned Generation client", () => {
 	});
 
 	test("an unterminated terminal frame remains an interrupted subscription", async () => {
-		installFetch(async () => new Response(`event: complete\ndata: ${terminalPayload({ outcome: "applied", latestEventId: 3 })}\n`));
+		installFetch(async () => new Response(`event: complete\ndata: ${terminalPayload({ outcome: "applied", latestEventId: 3 })}\n`, eventStream));
 		const result = await subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, onDelta: () => {} });
 		expect(result.outcome).toBe("interrupted");
 	});
 
 	test("accepts CR-only SSE framing", async () => {
-		installFetch(async () => new Response(`event: complete\rdata: ${terminalPayload({ outcome: "applied", latestEventId: 3 })}\r\r`));
+		installFetch(async () => new Response(`event: complete\rdata: ${terminalPayload({ outcome: "applied", latestEventId: 3 })}\r\r`, eventStream));
 		const result = await subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, onDelta: () => {} });
 		expect(result.outcome).toBe("applied");
 	});
@@ -308,6 +310,18 @@ describe("server-owned Generation client", () => {
 			expect(unreachable).toEqual({ outcome: "interrupted" as const, reason: expect.stringContaining("could not open: HTTP 502 Bad Gateway (text/plain, via 1.1 proxy, empty body)") });
 		});
 
+		test("a proxy page answered as success, or an error body that cannot be read, still names what answered", async () => {
+			installFetch(async () => new Response("<html>Sign in</html>", { headers: { "content-type": "text/html" } }));
+			const signIn = await subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, onDelta: () => {} });
+			// Reject reporting a sign-in page as a stream that closed without a terminal frame.
+			expect(signIn).toEqual({ outcome: "interrupted" as const, reason: expect.stringContaining("other than an event stream: HTTP 200 (text/html, body \"<html>Sign in</html>\")") });
+
+			installFetch(async () => new Response(new ReadableStream({ pull(controller) { controller.error(new TypeError("aborted")); } }), { status: 502, headers: { "content-type": "text/plain" } }));
+			const unreadable = await subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, onDelta: () => {} });
+			// Reject calling a body the client never finished reading empty.
+			expect(unreadable).toEqual({ outcome: "interrupted" as const, reason: expect.stringContaining("HTTP 502  (text/plain, body unreadable)") });
+		});
+
 		test("a stream that drops mid-flight reports the error and how far it got", async () => {
 			let pulls = 0;
 			installFetch(async () => new Response(new ReadableStream({
@@ -315,7 +329,7 @@ describe("server-owned Generation client", () => {
 					if (pulls++ === 0) controller.enqueue(new TextEncoder().encode("id: 1\nevent: generation\ndata: {\"type\":\"content\",\"text\":\"A\"}\n\n"));
 					else controller.error(new TypeError("network error"));
 				},
-			})));
+			}), eventStream));
 			const result = await subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, onDelta: () => {} });
 			expect(result).toEqual({ outcome: "interrupted" as const, reason: expect.stringContaining("dropped (TypeError: network error; 1 frames, last event 1") });
 			// Reject losing whether the writer had switched away or lost the network.
@@ -327,7 +341,7 @@ describe("server-owned Generation client", () => {
 			const fetched = Promise.withResolvers<void>();
 			installFetch(async () => {
 				fetched.resolve();
-				return new Response(new ReadableStream({ start() {} }));
+				return new Response(new ReadableStream({ start() {} }), eventStream);
 			});
 			const subscription = subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, onDelta: () => {} });
 			await fetched.promise;
