@@ -358,6 +358,20 @@ describe("the Generation session collection", () => {
 		expect(firstActiveGenerationSessionFailure(state)).toBeNull();
 	});
 
+	test("slow retries neither bring back a dismissed notice nor replace a Stop failure", () => {
+		let dismissed = exhaust(sessionOf(42, targetsFor(7)), 7);
+		dismissed = run(dismissed, { type: "errors-acknowledged" }).state;
+		dismissed = run(dismissed, interrupted(7)).state;
+		// Reject a toast the writer closed reappearing every 30 s of the same outage.
+		expect(firstActiveGenerationSessionFailure(dismissed)).toBeNull();
+
+		let stopFailed = run(sessionOf(42, targetsFor(7)), { type: "stop-started", generationId: 7 }).state;
+		stopFailed = run(stopFailed, { type: "stop-settled", generationId: 7, outcome: { outcome: "failed", reason: "Generation could not be stopped." } }).state;
+		stopFailed = exhaust(stopFailed, 7);
+		stopFailed = run(stopFailed, interrupted(7)).state;
+		expect(firstActiveGenerationSessionFailure(stopFailed)?.reason).toBe("Generation could not be stopped.");
+	});
+
 	test("a resumed connection keeps a Stop failure in view", () => {
 		let state = run(sessionOf(42, targetsFor(7)), interrupted(7)).state;
 		state = run(state, { type: "stop-started", generationId: 7 }).state;

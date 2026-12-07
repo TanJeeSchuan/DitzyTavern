@@ -472,7 +472,8 @@ const settleSubscription = (
 			...session,
 			phase: "subscribing",
 			reconnects,
-			error: lost ? `${action.result.reason} Retrying every ${SLOW_RETRY_MS / 1_000} s.` : session.error,
+			// Reported once per outage: later retries keep a dismissal, or a Stop failure, in place.
+			error: reconnects === MAX_SESSION_RECONNECTS + 1 ? session.error ?? `${action.result.reason} Retrying every ${SLOW_RETRY_MS / 1_000} s.` : session.error,
 		});
 		const reconnect = subscribeEffect(session, reconnectDelayMs(reconnects));
 		return { state: { ...state, sessions }, effects: lost ? [reconnect, { kind: "refresh-conversation", conversationId: session.conversationId }] : [reconnect] };
