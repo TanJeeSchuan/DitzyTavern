@@ -123,6 +123,19 @@ describe("server-owned Generation client", () => {
 		expect(await subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, onDelta: () => {} })).toEqual({ outcome: "applied" });
 	}, 1_000);
 
+	test("frames after the terminal frame in the same chunk are ignored", async () => {
+		const deltas: GenerationStreamDelta[] = [];
+		installFetch(async () => new Response(
+			`event: complete\ndata: ${terminalPayload({ outcome: "applied", latestEventId: 3 })}\n\n` +
+			"id: 4\nevent: generation\ndata: {\"type\":\"content\",\"text\":\"late\"}\n\n" +
+			`event: stopped\ndata: ${terminalPayload({ outcome: "stopped" })}\n\n`,
+			eventStream,
+		));
+		const result = await subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, onDelta: (delta) => deltas.push(delta) });
+		expect(result).toEqual({ outcome: "applied" });
+		expect(deltas).toEqual([]);
+	});
+
 	test("accepts CR-only SSE framing", async () => {
 		installFetch(async () => new Response(`event: complete\rdata: ${terminalPayload({ outcome: "applied", latestEventId: 3 })}\r\r`, eventStream));
 		const result = await subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, onDelta: () => {} });
@@ -332,6 +345,17 @@ describe("server-owned Generation client", () => {
 			// Reject calling a body the client never finished reading empty.
 			expect(unreadable).toEqual({ outcome: "interrupted" as const, reason: expect.stringContaining("HTTP 502  (text/plain, body unreadable)") });
 		});
+
+		test("a rejected answer whose body never ends is diagnosed from what arrived, without waiting for the watchdog", async () => {
+			jest.useFakeTimers();
+			installFetch(async () => new Response(new ReadableStream({
+				start(controller) { controller.enqueue(new TextEncoder().encode("<html>Sign in")); },
+			}), { headers: { "content-type": "text/html" } }));
+			const subscription = subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, onDelta: () => {} });
+			await new Promise((resolve) => setImmediate(resolve));
+			jest.advanceTimersByTime(2_000);
+			expect(await subscription).toEqual({ outcome: "interrupted" as const, reason: expect.stringContaining("body \"<html>Sign in\"") });
+		}, 1_000);
 
 		test("the event-stream media type is matched exactly, ignoring case and parameters", async () => {
 			const frame = `event: complete\ndata: ${terminalPayload({ outcome: "applied", latestEventId: 3 })}\n\n`;

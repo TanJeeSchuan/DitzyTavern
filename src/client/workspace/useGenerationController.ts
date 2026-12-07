@@ -57,7 +57,7 @@ const stopCommandOutcome = (
 	result: GenerationStopResult,
 ): GenerationStopCommandOutcome => {
 	if (result.outcome === "not-found") return { outcome: "not-found" };
-	if (result.outcome === "available") return { outcome: "stopped" };
+	if (result.outcome === "available") return { outcome: "stopped", generationIds: "generationIds" in result.value ? result.value.generationIds : [result.value.generationId] };
 	return { outcome: "failed", reason: "Generation could not be stopped." };
 };
 

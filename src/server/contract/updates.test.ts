@@ -2,7 +2,6 @@ import { openInitializedDatabase } from "../database/database";
 import { afterEach, beforeEach, expect, jest, test } from "bun:test";
 import { createUpdateChecker } from "../updates";
 import { createUpdateRoutes } from "./updates";
-import { SSE_HEARTBEAT_MS } from "../../shared/contract/sse";
 
 let database: ReturnType<typeof openInitializedDatabase>;
 beforeEach(() => { database = openInitializedDatabase({ path: ":memory:" }); });
@@ -60,7 +59,8 @@ test("idle update subscriptions send SSE comments before the server timeout with
 	const frames: string[] = [];
 	const next = reader.read().then(async ({ value }) => frames.push(await new Response(value).text()));
 	try {
-		jest.advanceTimersByTime(SSE_HEARTBEAT_MS);
+		// Bun closes a connection idle for 30 s, the timeout Elysia's listen sets.
+		jest.advanceTimersByTime(29_000);
 		await Promise.resolve();
 		expect(frames).toEqual([": keep-alive\n\n"]);
 		expect(requests).toBe(0);

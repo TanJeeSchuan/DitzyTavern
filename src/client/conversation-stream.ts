@@ -174,8 +174,28 @@ const describeResponse = (response: Response, body: string | null) => {
 	].join(", ");
 };
 
-// null when the body could not be read, such as when the watchdog gave up on it.
-const readBody = (response: Response) => response.text().catch(() => null);
+// Enough of a rejected answer to diagnose it: at most 1 KiB or 2 s, then the
+// rest is dropped. null when nothing could be read.
+const readBody = async (response: Response): Promise<string | null> => {
+	if (response.body === null) return "";
+	const reader = response.body.getReader();
+	const decoder = new TextDecoder();
+	const deadline = setTimeout(() => void reader.cancel().catch(() => undefined), 2_000);
+	let text = "";
+	try {
+		while (text.length < 1_024) {
+			const next = await reader.read();
+			if (next.done) return text + decoder.decode();
+			text += decoder.decode(next.value, { stream: true });
+		}
+		void reader.cancel().catch(() => undefined);
+		return text;
+	} catch {
+		return text === "" ? null : text;
+	} finally {
+		clearTimeout(deadline);
+	}
+};
 
 const pageState = () => ` Page ${document.visibilityState}, ${navigator.onLine ? "online" : "offline"}.`;
 
@@ -212,6 +232,8 @@ async function consumeGenerationStream(
 	let lastData = performance.now();
 	const progress = () => `${frames} frames, last event ${lastEventId}, last data ${seconds(performance.now() - lastData)} before`;
 	const parser = createParser({ onEvent: ({ event: eventType, id, data }) => {
+		// The first validated terminal frame is final, even mid-chunk.
+		if (result !== null) return;
 		frames += 1;
 		const frameId = id === undefined ? undefined : Number(id);
 		if (frameId !== undefined && (!Number.isSafeInteger(frameId) || frameId < 1)) return;

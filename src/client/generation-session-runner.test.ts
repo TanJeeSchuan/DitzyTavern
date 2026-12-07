@@ -89,8 +89,8 @@ const retryUntil = async (done: Promise<void>, bound = 20): Promise<void> => {
 	}
 };
 
-// Fails the stream and every reconnection until the session gives up and refreshes.
-const giveUp = async (stream: FakeStream, generationId = 7) => {
+// Fails the stream and every quick reconnection, until the session reports the loss and refreshes.
+const exhaust = async (stream: FakeStream, generationId = 7) => {
 	for (let attempt = 0; attempt <= MAX_SESSION_RECONNECTS; attempt += 1) {
 		stream.settle(stream.requests.findLastIndex((request) => request.generationId === generationId), { outcome: "interrupted", reason: "Disconnected" });
 		await flushSubscriptions();
@@ -128,7 +128,7 @@ describe("the Generation session runner", () => {
 			},
 		});
 		runner.dispatch(observeTargets([7]));
-		await giveUp(stream);
+		await exhaust(stream);
 		await retryUntil(recovered.promise);
 		expect(attempts).toBe(3);
 		expect(runner.getSnapshot().sessions.has(7)).toBe(false);
@@ -171,7 +171,7 @@ describe("the Generation session runner", () => {
 				},
 			});
 			runner.dispatch(observeTargets([7]));
-			await giveUp(stream);
+			await exhaust(stream);
 			if (action === "dispose") runner.dispose();
 			else if (action === "switch") runner.dispatch({ type: "conversation-switched" });
 			else runner.dispatch({ type: "targets-observed", conversationId: 43, targets: [] });
@@ -196,7 +196,7 @@ describe("the Generation session runner", () => {
 		});
 		try {
 			runner.dispatch(observeTargets([7]));
-			await giveUp(stream);
+			await exhaust(stream);
 			jest.advanceTimersByTime(250);
 			await flushSubscriptions();
 			expect(hasActiveGenerationSessions(runner.getSnapshot())).toBe(false);
@@ -204,22 +204,24 @@ describe("the Generation session runner", () => {
 		} finally { runner.dispose(); }
 	});
 
-	test("a Generation the server dropped while its stream reconnected settles when the session gives up, though the refreshed summary is unchanged", async () => {
+	test("a Generation that finishes after the refresh that reported the lost stream still settles", async () => {
 		const stream = fakeStream();
+		let finished = false;
 		const runner = createGenerationSessionRunner({
 			adapter: stream.adapter,
 			streams: createVariantStreams(),
 			getVariant: () => undefined,
 			// The refresh only returns what it read; nothing else reconciles.
-			refreshConversation: async () => [],
+			refreshConversation: async () => finished ? [] : [target(7)],
 		});
 		runner.dispatch(observeTargets([7]));
-		stream.settle(0, { outcome: "interrupted", reason: "Disconnected" });
+		await exhaust(stream);
 		await flushSubscriptions();
-		// A snapshot without the Generation arrives while its stream waits to reconnect.
-		runner.dispatch(observeTargets([]));
-		jest.advanceTimersToNextTimer();
-		await giveUp(stream);
+		expect(hasActiveGenerationSessions(runner.getSnapshot())).toBe(true);
+		finished = true;
+		// No online event and no new snapshot: the slow retry alone must notice.
+		jest.advanceTimersByTime(30_000);
+		stream.settle(stream.requests.length - 1, { outcome: "not-found" });
 		await flushSubscriptions();
 		// Reject a Chat stuck writing for a Generation the server already finished.
 		expect(hasActiveGenerationSessions(runner.getSnapshot())).toBe(false);
@@ -295,7 +297,7 @@ describe("the Generation session runner", () => {
 			else if (end === "switch") runner.dispatch({ type: "conversation-switched" });
 			else if (end === "implicit-switch") runner.dispatch({ type: "targets-observed", conversationId: 43, targets: [] });
 			else if (end === "deleted") {
-				await giveUp(stream);
+				await exhaust(stream);
 				runner.dispatch(observeTargets([8]));
 			} else if (end === "snapshot") stream.requests[0]!.onState({ ...stateSnapshot({ content: "Final", latestEventId: 2 }), status: "complete" });
 			else {
@@ -377,24 +379,36 @@ describe("the Generation session runner", () => {
 		runner.dispose();
 	});
 
-	test("a session that gave up stays down on an equal snapshot, and reopens from its cursor when the connection resumes or the Chat is reopened", async () => {
+	test("a stream lost past its quick reconnects retries every 30 s, and at once from its cursor when the connection resumes", async () => {
 		const stream = fakeStream();
 		const runner = runnerWith(stream, host());
 		runner.dispatch(observeTargets([7]));
 		stream.requests[0]!.onEvent({ eventId: 5, event: contentEvent("Saved") });
-		await giveUp(stream);
-		const given = stream.requests.length;
+		await exhaust(stream);
+		const lost = stream.requests.length;
 		runner.dispatch(observeTargets([7]));
-		expect(stream.requests).toHaveLength(given);
-		runner.dispatch({ type: "connection-resumed" });
-		expect(stream.requests).toHaveLength(given + 1);
-		expect(stream.requests.at(-1)!.afterEventId).toBe(5);
+		jest.advanceTimersByTime(29_000);
+		expect(stream.requests).toHaveLength(lost);
+		jest.advanceTimersByTime(1_000);
+		expect(stream.requests).toHaveLength(lost + 1);
 
-		await giveUp(stream);
+		runner.dispatch({ type: "connection-resumed" });
+		// Reject keeping the old attempt alongside the resumed one.
+		expect(stream.requests.at(-2)!.signal.aborted).toBe(true);
+		expect(stream.requests).toHaveLength(lost + 2);
+		expect(stream.requests.at(-1)!.afterEventId).toBe(5);
+		runner.dispose();
+	});
+
+	test("reopening a Chat whose stream was lost reconnects it", async () => {
+		const stream = fakeStream();
+		const runner = runnerWith(stream, host());
+		runner.dispatch(observeTargets([7]));
+		await exhaust(stream);
 		runner.dispatch({ type: "conversation-switched" });
 		runner.dispatch(observeTargets([7]));
 		expect(stream.requests.at(-1)!.signal.aborted).toBe(false);
-		expect(stream.requests).toHaveLength(given + MAX_SESSION_RECONNECTS + 2);
+		expect(firstSessionError(runner.getSnapshot())).toBeNull();
 		runner.dispose();
 	});
 
@@ -406,7 +420,7 @@ describe("the Generation session runner", () => {
 		stream.settle(0, { outcome: "interrupted", reason: "Disconnected" });
 		await flushSubscriptions();
 		runner.dispatch({ type: "stop-started", generationId: 7 });
-		runner.dispatch({ type: "stop-settled", generationId: 7, outcome: { outcome: "stopped" } });
+		runner.dispatch({ type: "stop-settled", generationId: 7, outcome: { outcome: "stopped", generationIds: [7] } });
 		// Reject waiting for a stopped frame the reconnecting stream may never deliver.
 		expect(hasActiveGenerationSessions(runner.getSnapshot())).toBe(false);
 		expect(spy.refreshes).toEqual([42]);
@@ -415,14 +429,14 @@ describe("the Generation session runner", () => {
 		runner.dispose();
 	});
 
-	test("a session that gave up refreshes and reports why", async () => {
+	test("a stream lost past its quick reconnects refreshes and reports why", async () => {
 		const stream = fakeStream();
 		const spy = host();
 		const runner = runnerWith(stream, spy);
 		runner.dispatch(observeTargets([7]));
-		await giveUp(stream);
+		await exhaust(stream);
 		expect(spy.refreshes).toEqual([42]);
-		expect(firstSessionError(runner.getSnapshot())).toBe(`Disconnected Gave up after ${MAX_SESSION_RECONNECTS} reconnects.`);
+		expect(firstSessionError(runner.getSnapshot())).toBe("Disconnected Retrying every 30 s.");
 		runner.dispose();
 	});
 
