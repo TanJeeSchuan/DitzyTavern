@@ -59,7 +59,6 @@ export const generationEvent = Type.Union([
 	Type.Object({ type: Type.Literal("content"), text: Type.String() }),
 	Type.Object({ type: Type.Literal("reasoning"), text: Type.String() }),
 	Type.Object({ type: Type.Literal("usage"), usage: generationUsage }),
-	Type.Object({ type: Type.Literal("keepalive") }),
 	Type.Object({ type: Type.Literal("finished"), finishReason: generationFinishReason }),
 	Type.Object({
 		type: Type.Literal("failed"),

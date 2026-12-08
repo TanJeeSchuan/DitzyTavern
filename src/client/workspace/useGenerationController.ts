@@ -27,7 +27,9 @@ import {
 	firstActiveGenerationSessionFailure,
 	hasActiveGenerationSessions,
 	hasPendingGenerationStop,
+	type GenerationSessionsAction,
 	type GenerationSessionsState,
+	type GenerationSessionTarget,
 	type GenerationStopCommandOutcome,
 } from "../generation-sessions";
 import {
@@ -42,6 +44,7 @@ import {
 import { hasMoves, pickMoves, seatBound, type BoxMoves } from "../../shared/contract/box-generation";
 import { chatBoxDescriptor } from "../box-windows/registry";
 import { createVariantStreams } from "../story/variant-streams";
+import { publishConversation } from "../conversation-query";
 import { clientFormattingContext } from "../lib/formatting-context";
 import { useAssemblyController } from "./useAssemblyController";
 
@@ -54,9 +57,16 @@ const stopCommandOutcome = (
 	result: GenerationStopResult,
 ): GenerationStopCommandOutcome => {
 	if (result.outcome === "not-found") return { outcome: "not-found" };
-	if (result.outcome === "available") return { outcome: "stopped" };
+	if (result.outcome === "available") return { outcome: "stopped", generationIds: "generationIds" in result.value ? result.value.generationIds : [result.value.generationId] };
 	return { outcome: "failed", reason: "Generation could not be stopped." };
 };
+
+// A snapshot's Active Generations, each resuming after the event its page checkpoint already holds.
+const sessionTargets = (conversation: ConversationSummary, messages: readonly StoryMessage[]): GenerationSessionTarget[] =>
+	conversation.activeGenerations.map(({ generationId, messageId, variantId }) => {
+		const variant = messages.find((message) => message.id === messageId)?.swipes.find((entry) => entry.id === variantId);
+		return { generationId, messageId, variantId, initialEventId: variant?.generationId === generationId ? variant.lastEventId : undefined };
+	});
 
 type GenerationControllerOptions = {
 	/** @approved The Chat visit's signal: work it started settles nothing once the writer selects a Chat again. */
@@ -132,7 +142,8 @@ export function useGenerationController({
 			getVariant: (messageId, variantId) => latestStory.current.messages
 				.find((message) => message.id === messageId)?.swipes.find((variant) => variant.id === variantId),
 			refreshConversation: async (conversationId, signal) => {
-				await refreshStory(conversationId, signal);
+				const refreshed = await refreshStory(conversationId, signal);
+				return refreshed === null ? null : sessionTargets(refreshed, latestStory.current.messages);
 			},
 		});
 	}
@@ -147,6 +158,18 @@ export function useGenerationController({
 		};
 	}, [runner]);
 
+	// A phone resuming the page, or a network coming back, retries sessions that gave up reconnecting.
+	useEffect(() => {
+		const resume = () => runner.dispatch({ type: "connection-resumed" });
+		const shown = () => { if (document.visibilityState === "visible") resume(); };
+		window.addEventListener("visibilitychange", shown);
+		window.addEventListener("online", resume);
+		return () => {
+			window.removeEventListener("visibilitychange", shown);
+			window.removeEventListener("online", resume);
+		};
+	}, [runner]);
+
 	// @approved
 	//  Authoritative snapshots reconcile the session collection. The dispatch
 	// is idempotent, so re-observing unchanged targets has no effect and no
@@ -154,23 +177,7 @@ export function useGenerationController({
 	useEffect(() => {
 		if (conversation === null) return;
 		streams.checkpoint(story.messages.flatMap((message) => message.swipes));
-		runner.dispatch({
-			type: "targets-observed",
-			conversationId: conversation.id,
-			targets: conversation.activeGenerations.map(({ generationId, messageId, variantId }) => {
-				const variant = story.messages
-					.find((message) => message.id === messageId)
-					?.swipes.find((entry) => entry.id === variantId);
-				return {
-					generationId,
-					messageId,
-					variantId,
-					initialEventId: variant?.generationId === generationId
-						? variant.lastEventId
-						: undefined,
-				};
-			}),
-		});
+		runner.dispatch({ type: "targets-observed", conversationId: conversation.id, targets: sessionTargets(conversation, story.messages) });
 	}, [runner, streams, conversation, story.messages]);
 
 	// @approved
@@ -236,19 +243,21 @@ export function useGenerationController({
 		runner.dispatch({ type: "conversation-switched" });
 	};
 
+	// The answer carries the Chat without the stopped Generations, so the next Stop cannot pick one again.
+	const settleStop = (outcome: GenerationStopResult, signal: AbortSignal, settled: (outcome: GenerationStopCommandOutcome) => GenerationSessionsAction) => {
+		if (signal.aborted) return;
+		runner.dispatch(settled(stopCommandOutcome(outcome)));
+		if (outcome.outcome === "available") publishConversation(client, outcome.value.conversation);
+	};
 	const stop = useMutation({
 		mutationKey: ["conversation", conversation?.id, "stop-generation"],
 		mutationFn: ({ conversationId, generationId }: { conversationId: number; generationId: number; signal: AbortSignal }) => stopConversationGeneration(conversationId, generationId),
-		onSuccess: (outcome, submission) => {
-			if (!submission.signal.aborted) runner.dispatch({ type: "stop-settled", generationId: submission.generationId, outcome: stopCommandOutcome(outcome) });
-		},
+		onSuccess: (outcome, { generationId, signal }) => settleStop(outcome, signal, (settled) => ({ type: "stop-settled", generationId, outcome: settled })),
 	});
 	const stopAll = useMutation({
 		mutationKey: ["conversation", conversation?.id, "stop-all-generations"],
 		mutationFn: ({ conversationId }: { conversationId: number; signal: AbortSignal }) => stopAllConversationGenerations(conversationId),
-		onSuccess: (outcome, submission) => {
-			if (!submission.signal.aborted) runner.dispatch({ type: "stop-all-settled", outcome: stopCommandOutcome(outcome) });
-		},
+		onSuccess: (outcome, { signal }) => settleStop(outcome, signal, (settled) => ({ type: "stop-all-settled", outcome: settled })),
 	});
 	const stopGeneration = async (generationId: number) => {
 		const conversationId = conversation?.id;

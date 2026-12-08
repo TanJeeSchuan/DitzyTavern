@@ -1,6 +1,25 @@
+import type { Request } from "@playwright/test";
 import { test, expect, send, story } from "./fixtures";
 
-test.use({ allowedBrowserErrors: /net::ERR_|^Unable to load Conversation/ });
+// Every test restarts the server under an open page, whose reconnect learns its Generation is gone from a 404.
+test.use({ allowedBrowserErrors: /net::ERR_|^Unable to load Conversation|status of 404/ });
+
+let firstEvents: Request | undefined;
+let unexpected: string[] = [];
+test.beforeEach(({ page }) => {
+	firstEvents = undefined;
+	unexpected = [];
+	page.on("request", (request) => {
+		if (/^\/api\/conversations\/\d+\/generations\/\d+\/events$/.test(new URL(request.url()).pathname)) firstEvents ??= request;
+	});
+	page.on("response", (response) => {
+		const path = new URL(response.url()).pathname;
+		const reconnect = firstEvents !== undefined && response.request() !== firstEvents && path === new URL(firstEvents.url()).pathname;
+		if (response.status() === 404 && !reconnect) unexpected.push(path);
+	});
+});
+// Reject hiding any 404 but a reconnect to the Generation the test started.
+test.afterEach(() => { expect(unexpected).toEqual([]); });
 
 const chatCalls = async (llm: import("./harness").E2eServer) => (await llm.log()).calls.filter((call) => call.kind === "chat");
 
@@ -67,8 +86,7 @@ test("a crash before any checkpoint removes the provisional reply but keeps the 
 	expect(await chatCalls(llm)).toHaveLength(1);
 });
 
-for (const mode of ["graceful", "crash"] as const) {
-	test(`an open page settles an interrupted Generation once the server is back after ${mode} restart`, async ({ page, llm }) => {
+for (const mode of ["graceful", "crash"] as const) test(`an open page settles an interrupted Generation once the server is back after ${mode} restart`, async ({ page, llm }) => {
 		// The eighth content event crosses the one-second deadline, so the paragraphs before it are
 		// the durable checkpoint and the ninth leaves an uncheckpointed fragment.
 		await llm.checkpointClock(0, 0, 0, 0, 0, 0, 0, 0, 1_100);
@@ -85,4 +103,3 @@ for (const mode of ["graceful", "crash"] as const) {
 		await expect(story(page).getByText("Gulls scatter from the rail.")).toBeVisible();
 		expect(await chatCalls(llm)).toHaveLength(1);
 	});
-}
