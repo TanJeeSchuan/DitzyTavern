@@ -1,0 +1,114 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import type { Database } from "bun:sqlite";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createApp } from "../app";
+import { openInitializedDatabase } from "../database/database";
+import { createConversationWithHistory, openObservedDatabase, participantSeed } from "../test-fixtures/conversation";
+import { emptyPromptChannels } from "../../shared/definition";
+import { acceptGeneration } from "../conversation";
+import { captureGeneration } from "../workflows/generate-capture";
+import { capturedAcceptanceFields } from "../workflows/generate-capture-projections";
+import { pngFixture } from "./image-fixtures";
+import { imageLookup, sweepOrphanedImages, uploadImage } from ".";
+
+describe("Image store and orphan sweep", () => {
+	let database: Database;
+
+	beforeEach(() => {
+		database = openInitializedDatabase({ path: ":memory:" });
+	});
+
+	afterEach(() => {
+		try { database.close(); } catch {}
+	});
+
+	const plan = (query: string) =>
+		database.query<{ detail: string }, []>(`EXPLAIN QUERY PLAN ${query}`).all().map(({ detail }) => detail).join(" | ");
+
+	test("image metadata, dimension lookup, expiry delete, and capture reference scan avoid reading BLOB rows", () => {
+		expect(plan("SELECT hash, orphaned_at FROM image")).toContain("COVERING INDEX image_metadata_index");
+		expect(plan("SELECT width, height FROM image INDEXED BY image_metadata_index WHERE hash = 'a'")).toContain("COVERING INDEX image_metadata_index");
+		expect(plan("DELETE FROM image WHERE orphaned_at < 100")).toContain("INDEX image_orphaned_at_index");
+		expect(plan(`SELECT "image_references" FROM "generation_capture" WHERE "image_references" LIKE '%image:%' OR "image_references" GLOB '${"[0-9a-f]".repeat(64)}'`))
+			.toContain("COVERING INDEX generation_capture_image_references_index");
+	});
+
+	test("imageLookup returns dimensions via the covering index", async () => {
+		const { hash } = await uploadImage(database, pngFixture({ width: 7, height: 9 }));
+		expect(imageLookup(database)(hash)).toEqual({ width: 7, height: 9 });
+	});
+
+	test("non-owning hash columns such as embedding_cache.text_hash do not keep orphaned Images alive", async () => {
+		const { hash } = await uploadImage(database, pngFixture({ width: 4 }));
+		database.query("INSERT INTO embedding_cache (space_key, text_hash, vector) VALUES ('space', ?, ?)").run(hash, new Uint8Array([1, 2, 3, 4]));
+		const expiredAt = Date.now() + 24 * 60 * 60 * 1000 + 1;
+		sweepOrphanedImages(database, expiredAt);
+		expect(database.query("SELECT hash FROM image").all()).toEqual([]);
+	});
+
+	test("multi-column table scan retains Images referenced alongside non-hash 64-char text and exits early when empty", async () => {
+		expect(sweepOrphanedImages(database).changes).toBe(0);
+		const { hash } = await uploadImage(database, pngFixture({ width: 5 }));
+		database.query("INSERT INTO lorebook (id, name, description) VALUES (1, ?, ?)").run("x".repeat(64), `Keep ![art](image:${hash})`);
+		sweepOrphanedImages(database, Date.now() + 48 * 60 * 60 * 1000);
+		expect(database.query("SELECT hash, orphaned_at FROM image").all()).toEqual([{ hash, orphaned_at: null }]);
+	});
+
+	test("createApp defers the startup orphan sweep past return and close cancels it before it fires", async () => {
+		const directory = mkdtempSync(join(tmpdir(), "ditzy-image-sweep-"));
+		const path = join(directory, "test.sqlite");
+		try {
+			const fileDb = openInitializedDatabase({ path });
+			const { hash } = await uploadImage(fileDb, pngFixture({ width: 6 }));
+			fileDb.query("UPDATE image SET orphaned_at = 0 WHERE hash = ?").run(hash);
+			const { close } = await createApp({ database: fileDb, imageSweepDelayMs: 25 });
+			expect(fileDb.query("SELECT hash FROM image").all()).toEqual([{ hash }]);
+			await close();
+			await Bun.sleep(60);
+			const reopened = openInitializedDatabase({ path });
+			try {
+				expect(reopened.query("SELECT hash FROM image").all()).toEqual([{ hash }]);
+			} finally {
+				reopened.close();
+			}
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
+		}
+	});
+
+	test("createApp runs the deferred startup sweep after the delay when no Generation is active", async () => {
+		const { hash } = await uploadImage(database, pngFixture({ width: 8 }));
+		database.query("UPDATE image SET orphaned_at = 0 WHERE hash = ?").run(hash);
+		const { close } = await createApp({ database, imageSweepDelayMs: 15 });
+		expect(database.query("SELECT hash FROM image").all()).toEqual([{ hash }]);
+		await Bun.sleep(60);
+		expect(database.query("SELECT hash FROM image").all()).toEqual([]);
+		await close();
+	});
+
+	test("createApp defers the startup sweep while a live Generation is active", async () => {
+		const observed = openObservedDatabase();
+		try {
+			const { hash } = await uploadImage(observed, pngFixture({ width: 9 }));
+			observed.query("UPDATE image SET orphaned_at = 0 WHERE hash = ?").run(hash);
+			const { close } = await createApp({ database: observed, imageSweepDelayMs: 25 });
+			const chat = createConversationWithHistory(observed, {
+				name: "Chat",
+				participants: [
+					participantSeed("Writer", { prompt: emptyPromptChannels() }),
+					participantSeed("Maren", { prompt: emptyPromptChannels() }),
+				],
+				control: { human: 0, model: 1 },
+			});
+			const captured = await captureGeneration(observed, { kind: "send", content: "Hello" }, { connection: null, conversationId: chat.id });
+			acceptGeneration(observed, capturedAcceptanceFields(captured, "2026-10-04T00:00:00.000Z"), { kind: "send", expectedRevision: chat.revision, content: "Hello" });
+			await Bun.sleep(60);
+			expect(observed.query("SELECT hash FROM image").all()).toEqual([{ hash }]);
+			await close();
+		} finally {
+			try { observed.close(); } catch {}
+		}
+	});
+});

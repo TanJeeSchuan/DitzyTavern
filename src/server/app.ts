@@ -22,6 +22,7 @@ export interface AppOptions extends ConversationRouteOptions {
 	artifactDirectory?: string;
 	updates?: UpdateCheckerOptions;
 	authoring?: AuthoringFolders;
+	imageSweepDelayMs?: number;
 }
 
 export async function createApp(options: AppOptions) {
@@ -44,7 +45,6 @@ export async function createApp(options: AppOptions) {
 		await loadChatVersions(database, conversationId).catch((error: Error) => console.error(`[boxes] Chat ${conversationId}'s Box versions did not load:`, error));
 	}
 	reportRecovery("Startup", recoverActiveGenerations(database));
-	sweepOrphanedImages(database);
 
 	const serveIndex = async (request: Request) => revalidatedText(request, await bootIndex(database), {
 		"content-type": "text/html;charset=utf-8",
@@ -67,10 +67,33 @@ export async function createApp(options: AppOptions) {
 			if (code === "NOT_FOUND" && !path.startsWith("/api/") && !/\.\w+$/.test(path)) return serveIndex(request);
 		});
 	updates.start();
+	// @approved
+	//  Orphaned Images have a 24-hour grace window, so scheduling the startup
+	// sweep after createApp finishes lets app.listen() bind immediately. If a
+	// live Generation is streaming when the timer fires, defer again so a
+	// Reference straddling two checkpoint deltas is never missed.
+	let imageSweep: ReturnType<typeof setTimeout> | undefined;
+	const sweepDelayMs = options.imageSweepDelayMs ?? 10_000;
+	const scheduleImageSweep = (delayMs: number) => {
+		imageSweep = setTimeout(() => {
+			imageSweep = undefined;
+			try { void database.inTransaction; } catch { return; }
+			if (database.query("SELECT 1 FROM active_generation LIMIT 1").get() !== null) {
+				scheduleImageSweep(Math.max(delayMs, 60_000));
+				return;
+			}
+			try { sweepOrphanedImages(database); } catch (error) { console.error("[images] Startup orphan sweep failed:", error); }
+		}, delayMs);
+		imageSweep.unref();
+	};
+	scheduleImageSweep(sweepDelayMs);
 
 	let closing: Promise<void> | undefined;
-	const close = (stopHttp: () => Promise<void> = async () => {}) =>
-		closing ??= shutdownApplication(database, async () => { stopChanges(); await Promise.all([updates.stop(), authoring.close()]); await stopHttp(); }, stopBoxDigests);
+	const close = (stopHttp: () => Promise<void> = async () => {}) => {
+		if (imageSweep !== undefined) clearTimeout(imageSweep);
+		imageSweep = undefined;
+		return closing ??= shutdownApplication(database, async () => { stopChanges(); await Promise.all([updates.stop(), authoring.close()]); await stopHttp(); }, stopBoxDigests);
+	};
 	return { app, close };
 }
 

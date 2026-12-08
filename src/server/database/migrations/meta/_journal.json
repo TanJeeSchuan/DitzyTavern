@@ -330,6 +330,13 @@
       "when": 1795244947778,
       "tag": "0046_illustration_references",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "6",
+      "when": 1796714021559,
+      "tag": "0047_image_sweep_indexes",
+      "breakpoints": true
     }
   ]
 }
