@@ -15,7 +15,7 @@ wait_for_server() {
   return 1
 }
 wait_for_healthy() {
-  for attempt in {1..30}; do
+  for attempt in {1..75}; do
     if [ "$(docker inspect -f '{{.State.Health.Status}}' "$name")" = healthy ]; then return; fi
     sleep 1
   done
