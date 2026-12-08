@@ -1,7 +1,15 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createApp } from "../app";
 import { openInitializedDatabase } from "../database/database";
+import { createConversationWithHistory, openObservedDatabase, participantSeed } from "../test-fixtures/conversation";
+import { emptyPromptChannels } from "../../shared/definition";
+import { acceptGeneration } from "../conversation";
+import { captureGeneration } from "../workflows/generate-capture";
+import { capturedAcceptanceFields } from "../workflows/generate-capture-projections";
 import { pngFixture } from "./image-fixtures";
 import { imageLookup, sweepOrphanedImages, uploadImage } from ".";
 
@@ -48,11 +56,59 @@ describe("Image store and orphan sweep", () => {
 		expect(database.query("SELECT hash, orphaned_at FROM image").all()).toEqual([{ hash, orphaned_at: null }]);
 	});
 
-	test("createApp defers the startup orphan sweep past return and close cancels it cleanly", async () => {
-		const { hash } = await uploadImage(database, pngFixture({ width: 6 }));
+	test("createApp defers the startup orphan sweep past return and close cancels it before it fires", async () => {
+		const directory = mkdtempSync(join(tmpdir(), "ditzy-image-sweep-"));
+		const path = join(directory, "test.sqlite");
+		try {
+			const fileDb = openInitializedDatabase({ path });
+			const { hash } = await uploadImage(fileDb, pngFixture({ width: 6 }));
+			fileDb.query("UPDATE image SET orphaned_at = 0 WHERE hash = ?").run(hash);
+			const { close } = await createApp({ database: fileDb, imageSweepDelayMs: 25 });
+			expect(fileDb.query("SELECT hash FROM image").all()).toEqual([{ hash }]);
+			await close();
+			await Bun.sleep(60);
+			const reopened = openInitializedDatabase({ path });
+			try {
+				expect(reopened.query("SELECT hash FROM image").all()).toEqual([{ hash }]);
+			} finally {
+				reopened.close();
+			}
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
+		}
+	});
+
+	test("createApp runs the deferred startup sweep after the delay when no Generation is active", async () => {
+		const { hash } = await uploadImage(database, pngFixture({ width: 8 }));
 		database.query("UPDATE image SET orphaned_at = 0 WHERE hash = ?").run(hash);
-		const { close } = await createApp({ database });
+		const { close } = await createApp({ database, imageSweepDelayMs: 15 });
 		expect(database.query("SELECT hash FROM image").all()).toEqual([{ hash }]);
+		await Bun.sleep(60);
+		expect(database.query("SELECT hash FROM image").all()).toEqual([]);
 		await close();
+	});
+
+	test("createApp defers the startup sweep while a live Generation is active", async () => {
+		const observed = openObservedDatabase();
+		try {
+			const { hash } = await uploadImage(observed, pngFixture({ width: 9 }));
+			observed.query("UPDATE image SET orphaned_at = 0 WHERE hash = ?").run(hash);
+			const { close } = await createApp({ database: observed, imageSweepDelayMs: 25 });
+			const chat = createConversationWithHistory(observed, {
+				name: "Chat",
+				participants: [
+					participantSeed("Writer", { prompt: emptyPromptChannels() }),
+					participantSeed("Maren", { prompt: emptyPromptChannels() }),
+				],
+				control: { human: 0, model: 1 },
+			});
+			const captured = await captureGeneration(observed, { kind: "send", content: "Hello" }, { connection: null, conversationId: chat.id });
+			acceptGeneration(observed, capturedAcceptanceFields(captured, "2026-10-04T00:00:00.000Z"), { kind: "send", expectedRevision: chat.revision, content: "Hello" });
+			await Bun.sleep(60);
+			expect(observed.query("SELECT hash FROM image").all()).toEqual([{ hash }]);
+			await close();
+		} finally {
+			try { observed.close(); } catch {}
+		}
 	});
 });
