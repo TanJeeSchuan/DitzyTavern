@@ -60,7 +60,7 @@ export const sweepOrphanedImages = (database: Database, now = Date.now()) => dat
 	for (const [table, entries] of Map.groupBy(textColumns, ({ table }) => table)) {
 		const columns = entries.map(({ column }) => `"${column}"`);
 		const predicate = columns.map((column) => `${column} LIKE '%image:%' OR ${column} ${bareHash}`).join(" OR ");
-		for (const row of database.query<Record<string, string | null>, []>(`SELECT ${columns.join(", ")} FROM "${table}" WHERE ${predicate}`).all()) {
+		for (const row of database.query<Record<string, string | null>, []>(`SELECT ${columns.join(", ")} FROM "${table}" WHERE ${predicate}`).iterate()) {
 			for (const value of Object.values(row)) {
 				if (value === null) continue;
 				if (value.length === 64 && exactHash.test(value)) {
