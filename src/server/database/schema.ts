@@ -34,7 +34,10 @@ export const imageTable = sqliteTable("image", {
 	width: int().notNull(),
 	height: int().notNull(),
 	orphaned_at: int(),
-});
+}, (table) => [
+	index("image_metadata_index").on(table.hash, table.orphaned_at, table.width, table.height),
+	index("image_orphaned_at_index").on(table.orphaned_at),
+]);
 
 function portraitColumns() {
 	return {
@@ -824,6 +827,7 @@ export const generationCaptureTable = sqliteTable(
 		// References in TEXT columns and cannot read the compressed capture.
 		image_references: text().notNull(),
 	},
+	(table) => [index("generation_capture_image_references_index").on(table.image_references)],
 );
 
 // @approved

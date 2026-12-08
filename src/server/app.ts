@@ -44,7 +44,15 @@ export async function createApp(options: AppOptions) {
 		await loadChatVersions(database, conversationId).catch((error: Error) => console.error(`[boxes] Chat ${conversationId}'s Box versions did not load:`, error));
 	}
 	reportRecovery("Startup", recoverActiveGenerations(database));
-	sweepOrphanedImages(database);
+	// @approved
+	//  Orphaned Images have a 24-hour grace window, so running the sweep after
+	// startup lets the HTTP server bind and answer health checks immediately
+	// instead of blocking boot on a database scan.
+	const imageSweep = setTimeout(() => {
+		try { void database.inTransaction; } catch { return; }
+		try { sweepOrphanedImages(database); } catch (error) { console.error("[images] Startup orphan sweep failed:", error); }
+	}, 10_000);
+	imageSweep.unref();
 
 	const serveIndex = async (request: Request) => revalidatedText(request, await bootIndex(database), {
 		"content-type": "text/html;charset=utf-8",
@@ -69,8 +77,10 @@ export async function createApp(options: AppOptions) {
 	updates.start();
 
 	let closing: Promise<void> | undefined;
-	const close = (stopHttp: () => Promise<void> = async () => {}) =>
-		closing ??= shutdownApplication(database, async () => { stopChanges(); await Promise.all([updates.stop(), authoring.close()]); await stopHttp(); }, stopBoxDigests);
+	const close = (stopHttp: () => Promise<void> = async () => {}) => {
+		clearTimeout(imageSweep);
+		return closing ??= shutdownApplication(database, async () => { stopChanges(); await Promise.all([updates.stop(), authoring.close()]); await stopHttp(); }, stopBoxDigests);
+	};
 	return { app, close };
 }
 
