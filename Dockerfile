@@ -35,5 +35,5 @@ COPY --from=build /app/src/server/build-metadata.json ./src/server/build-metadat
 RUN mkdir data && chown bun:bun data
 USER bun
 EXPOSE 3000
-HEALTHCHECK --interval=60s --timeout=10s --start-period=20s --start-interval=5s --retries=3 CMD curl -fsS -o /dev/null "http://127.0.0.1:${PORT:-3000}/api/health"
+HEALTHCHECK --interval=60s --timeout=10s --start-period=20s --start-interval=5s --retries=3 CMD code=$(curl --noproxy '*' -fsS -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT:-3000}/api/health") && [ "$code" = 200 ]
 CMD ["bun", "src/server/index.ts"]
