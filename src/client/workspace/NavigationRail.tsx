@@ -1,3 +1,4 @@
+import { AppIcon } from "../AppIcon";
 import { BoxIcon } from "../box-windows/BoxBoundary";
 import { boxClients } from "../box-windows/registry";
 import { boxMetadata } from "../../shared/contract/box";
@@ -27,7 +28,7 @@ export function NavigationRail({
 }) {
 	return (
 		<nav className="navigation-rail" aria-label="Workspace">
-			<img className="brand-mark" src="/favicon.svg" alt="DitzyTavern" />
+			<AppIcon className="brand-mark" alt="DitzyTavern" />
 			<div className="rail-actions">
 				<RailButton
 					disabled={inspecting}
