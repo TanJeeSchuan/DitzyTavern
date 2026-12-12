@@ -1,5 +1,6 @@
 import { ChevronDown, Info, UsersRound, Variable, type LucideIcon } from "lucide-react";
 import type { ComponentType } from "react";
+import { AppIcon } from "../AppIcon";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { boxMetadata, type BoxId } from "../../shared/contract/box";
@@ -53,7 +54,7 @@ export function StoryHeader({
 	return (
 		<header className="story-header">
 			<button className="brand-mark navigation-button" type="button" onClick={onOpenNavigation} aria-label="Open navigation">
-				<img src="/favicon.svg" alt="" />
+				<AppIcon alt="" />
 			</button>
 			<div className="story-title">
 				<span>Active Chat</span>

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
+<defs>
+  <linearGradient id="paper" x2=".3" y2="1">
+    <stop stop-color="#ffba46"/><stop offset="1" stop-color="#ff6939"/>
+  </linearGradient>
+  <linearGradient id="shade" x2=".4" y2=".8">
+    <stop stop-color="#ff7743"/><stop offset="1" stop-color="#dc3339"/>
+  </linearGradient>
+</defs>
+<path fill="#18213d" d="M5 9 51 28q13-3 26 0l46-19-9 46 8 15-5 1 8 25q-35 0-61 25Q38 96 3 96l8-25-5-1 8-15Z"/>
+<path fill="#fff0d7" d="m18 60-7 24q27 0 53 27 26-27 53-27l-7-24Z"/>
+<path fill="#fb9e62" d="m11 87-1 4q29 0 47 17Q39 88 11 87m106 0 1 4q-29 0-47 17 18-20 46-21"/>
+<path fill="#f77447" d="m13 19 7 37 28-21Z"/>
+<path fill="#b7293c" d="m115 19-7 37-28-21Z"/>
+<path fill="#623043" d="m22 32 5 25 15-16Z"/>
+<path fill="#401d39" d="m106 32-5 25-15-16Z"/>
+<path fill="url(#paper)" d="m64 105-22-31-30-7q13-34 52-34Z"/>
+<path fill="url(#shade)" d="m64 105 22-31 30-7Q103 33 64 33Z"/>
+<path fill="#18213d" d="M33 57q17-1 19 13-16 0-19-13m62 0q-17-1-19 13 16 0 19-13M55 96q9-5 18 0l-9 10Z"/>
+</svg>

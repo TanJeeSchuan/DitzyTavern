@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import "../index.css";
 import { registerWireFormats } from "../shared/contract/wire-formats";
 import { App } from "./App";
+import { AppIconProvider } from "./AppIcon";
 import { loadBoxClients, loadedBoxes } from "./box-windows/registry";
 import { ImageDialogProvider } from "./ImageDialog";
 import { followServerChanges } from "./server-changes";
@@ -40,5 +41,9 @@ const entryGone = () => fetch(import.meta.url, { method: "HEAD", cache: "no-stor
 const staleBuild = async () => [...loadedBoxes().values()].some((box) => "failure" in box) && await entryGone();
 void loadBoxClients().catch((error) => console.error("Boxes did not load:", error)).then(async () => {
 	if (await staleBuild()) return location.reload();
-	createRoot(root).render(<QueryClientProvider client={queryClient}><ImageDialogProvider><App /></ImageDialogProvider></QueryClientProvider>);
+	createRoot(root).render(
+		<QueryClientProvider client={queryClient}>
+			<AppIconProvider><ImageDialogProvider><App /></ImageDialogProvider></AppIconProvider>
+		</QueryClientProvider>,
+	);
 });

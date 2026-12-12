@@ -86,6 +86,11 @@
 
 .settings-panel-body section > .field + .field { margin-top: 16px; }
 
+.app-icon-picker { margin-top: 1rem; }
+.app-icon-picker .segmented-control-item { padding: 0.4rem 0.2rem; }
+.app-icon-picker .segmented-control-item[data-state="checked"] { box-shadow: inset 0 0 0 2px var(--accent); }
+.app-icon-picker img { width: 2rem; max-width: 100%; }
+
 .settings-section {
 	margin-top: 1.4rem;
 	padding-top: 1.25rem;

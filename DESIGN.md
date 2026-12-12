@@ -109,7 +109,7 @@ DitzyTavern supports an adaptive daylight and evening theme from the start.
 - Both modes use the same neutral family and preserve equivalent hierarchy.
 - Muted coral is the single interface accent across both themes.
 
-The brand mark (the wine and amber tavern sign in `public/favicon.svg`) keeps its own colors in both themes. It is identity, not a second interface accent.
+The app icon keeps its own colors in both themes. Settings → Appearance lets each browser choose the icon for the navigation rail, mobile header, and browser tab. Foxtail is the default and the installed app icon.
 
 Muted coral carries focus, selection, active authorship, and important actions. It should be calm enough for long sessions, with stronger values reserved for focus and primary action states.
 
