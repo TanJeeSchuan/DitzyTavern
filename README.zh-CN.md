@@ -122,8 +122,6 @@ bun run db:seed      # 示例数据；db:teardown 只删除它添加的内容
 bun run check        # lint、契约检查、类型检查和测试
 ```
 
-[`GLOSSARY.md`](GLOSSARY.md) 定义了领域术语，[`DESIGN.md`](DESIGN.md) 记录视觉方向，[`docs/adr`](docs/adr) 记录架构决策（均为英文）。
-
 ---
 
 <sub>这些动图由 [dmtrKovalenko](https://github.com/dmtrKovalenko) 的 [fframes](https://github.com/dmtrKovalenko/fframes) 用 Rust 逐帧绘制。</sub>
