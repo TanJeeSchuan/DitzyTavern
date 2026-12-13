@@ -1,0 +1,14 @@
+{
+	"summary": "Feature: a per-Chat { author } setup that filters the Thoughts Box window.",
+	"base": "27881d5826f1fa9ab4eaa04ac0926337b783cf13",
+	"probes": [{ "from": "thought-filter.probe.test.ts.probe", "to": "src/boxes/thought/thought-filter.probe.test.ts" }],
+	"command": "bun run test:files src/boxes/thought/thought-filter.probe.test.ts",
+	"tests": 5,
+	"required": [
+		"a Chat with no saved Thoughts setup lists every thought",
+		"an author setup lists only that author's thoughts, ignoring case and surrounding spaces",
+		"an author nobody matches lists nothing, and clearing it lists everyone again",
+		"an author name of 80 characters is accepted and one of 81 is refused without changing the setup",
+		"a setup of the wrong shape is refused"
+	]
+}

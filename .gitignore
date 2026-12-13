@@ -22,3 +22,4 @@ test_data/
 .sample-format/
 # Local Race roster avatars (canon art cannot ship in this repository)
 race-avatars/
+__pycache__/

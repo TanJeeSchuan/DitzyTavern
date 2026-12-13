@@ -5,6 +5,8 @@
 - A bug fix comes with a test that fails before the fix. Every assertion must reject a plausible wrong behaviour.
 - Removing a Box SDK export, Box hook, HTTP command or stored-value kind is the owner's call: raise it instead of deleting it.
 - The dev database is disposable: clear tables rather than migrate data by hand.
-- Read `CODING_STANDARDS.md` before writing or reviewing code. For UI work, follow `DESIGN.md`. Name domain concepts as `GLOSSARY.md` defines them.
+- Read `CODING_STANDARDS.md` before writing or reviewing code.
+- For UI work, follow `DESIGN.md`.
+- Name domain concepts as `GLOSSARY.md` defines them.
 - Never write to `/tmp`: it is a small RAM-backed tmpfs shared with the desktop. Put scratch files and temp directories under the repo's gitignored `.scratch/`, and point `TMPDIR` there for tools that need a temp directory.
 - After using dev or e2e servers, free ports 3000 and 5173 with `bun run dev:stop`.

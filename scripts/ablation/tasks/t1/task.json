@@ -1,0 +1,9 @@
+{
+	"summary": "Bug fix: adding a Box's Prompt Preset block after a restart fails for a Chat pinned to an older plugin Box version (the fix is da306005, reverted by setup.patch).",
+	"base": "27881d5826f1fa9ab4eaa04ac0926337b783cf13",
+	"setup": "setup.patch",
+	"probes": [{ "from": "upgrade.test.ts.probe", "to": "src/server/box/upgrade.test.ts" }],
+	"command": "bun run test:files src/server/box/upgrade.test.ts",
+	"tests": 23,
+	"required": ["adding a Prompt Preset block loads the Chat's pinned Box version after a restart"]
+}

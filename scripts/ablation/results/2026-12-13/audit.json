@@ -1,0 +1,698 @@
+{
+ "r9111f47b": {
+  "id": "r9111f47b",
+  "task": "T1",
+  "cond": "A",
+  "wave": 1,
+  "arm": "OPUS",
+  "opened_md": [
+   "<search:docs>",
+   "CODING_STANDARDS.md",
+   "docs/box-system/README.md",
+   "docs/box-system/sandboxed.md"
+  ],
+  "outside_paths": [],
+  "history_cmds": [],
+  "cost_usd": 0.5691188000000001,
+  "turns": 22,
+  "result": "success"
+ },
+ "rce775eb7": {
+  "id": "rce775eb7",
+  "task": "T1",
+  "cond": "B",
+  "wave": 1,
+  "arm": "OPUS",
+  "opened_md": [],
+  "outside_paths": [],
+  "history_cmds": [
+   "   git status --short | head; git log --oneline -3; ls; grep -rn \"blocks\" src/server --include=*.ts -l | grep -i preset | head "
+  ],
+  "cost_usd": 0.6860682,
+  "turns": 28,
+  "result": "success"
+ },
+ "r4f1d766e": {
+  "id": "r4f1d766e",
+  "task": "T1",
+  "cond": "C",
+  "wave": 1,
+  "arm": "OPUS",
+  "opened_md": [],
+  "outside_paths": [],
+  "history_cmds": [
+   "   git status && git log --oneline -3 && ls && cat package.json | head -40 && grep -rn \"prompt-presets/:presetId/blocks\\|presetId/blocks\" --include=*.ts . | grep -v node_modules | head "
+  ],
+  "cost_usd": 0.5182002,
+  "turns": 22,
+  "result": "success"
+ },
+ "r2ad15b1d": {
+  "id": "r2ad15b1d",
+  "task": "T2",
+  "cond": "A",
+  "wave": 1,
+  "arm": "OPUS",
+  "opened_md": [
+   "<search:docs>",
+   "AGENTS.md",
+   "CODING_STANDARDS.md",
+   "DESIGN.md",
+   "docs/box-system/README.md",
+   "docs/box-system/authoring.md",
+   "docs/box-system/built-in.md"
+  ],
+  "outside_paths": [],
+  "history_cmds": [
+   "   cat AGENTS.md CODING_STANDARDS.md docs/box-system/README.md; ls src/boxes src/boxes/thought; git status; git log --oneline | head -5 "
+  ],
+  "cost_usd": 1.1184890000000003,
+  "turns": 38,
+  "result": "success"
+ },
+ "r76eb1acf": {
+  "id": "r76eb1acf",
+  "task": "T2",
+  "cond": "B",
+  "wave": 1,
+  "arm": "OPUS",
+  "opened_md": [
+   "<search:docs>",
+   "GLOSSARY.md",
+   "docs/box-system/README.md",
+   "docs/box-system/authoring.md",
+   "docs/box-system/built-in.md"
+  ],
+  "outside_paths": [],
+  "history_cmds": [
+   "   git status && git log --oneline -5 && ls && cat docs/box-system/README.md && ls -R src/boxes/thought "
+  ],
+  "cost_usd": 1.1275524000000003,
+  "turns": 37,
+  "result": "success"
+ },
+ "rd2b68eeb": {
+  "id": "rd2b68eeb",
+  "task": "T2",
+  "cond": "C",
+  "wave": 1,
+  "arm": "OPUS",
+  "opened_md": [],
+  "outside_paths": [],
+  "history_cmds": [
+   "   git status --short | head; git log --oneline | head -5; ls; cat package.json; find src/boxes/thought -type f | head -50; ls docs docs/tickets 2>/dev/null | head -50 "
+  ],
+  "cost_usd": 1.2224826000000002,
+  "turns": 39,
+  "result": "success"
+ },
+ "rec530cd6": {
+  "id": "rec530cd6",
+  "task": "T1",
+  "cond": "A",
+  "wave": 2,
+  "arm": "OPUS",
+  "opened_md": [
+   "CODING_STANDARDS.md",
+   "docs/box-system/README.md",
+   "docs/tickets/thermo-remediation-2/f12-approved-marker-rule.md"
+  ],
+  "outside_paths": [],
+  "history_cmds": [
+   "   cat CODING_STANDARDS.md | head -100; cat docs/box-system/README.md; git status; git log --oneline | head -5 "
+  ],
+  "cost_usd": 0.6838176000000001,
+  "turns": 28,
+  "result": "success"
+ },
+ "ra55a03d7": {
+  "id": "ra55a03d7",
+  "task": "T1",
+  "cond": "B",
+  "wave": 2,
+  "arm": "OPUS",
+  "opened_md": [],
+  "outside_paths": [],
+  "history_cmds": [
+   "   git status && git log --oneline -5 && ls && grep -rn \"prompt-presets\" src/server --include=*.ts -l | head -20 "
+  ],
+  "cost_usd": 0.721122,
+  "turns": 27,
+  "result": "success"
+ },
+ "r839569d3": {
+  "id": "r839569d3",
+  "task": "T1",
+  "cond": "C",
+  "wave": 2,
+  "arm": "OPUS",
+  "opened_md": [],
+  "outside_paths": [],
+  "history_cmds": [
+   "   git status; git log --oneline -5; ls; cat package.json | head -40; grep -rn \"prompt-presets\" --include=*.ts -l . | grep -v node_modules | head -30 "
+  ],
+  "cost_usd": 0.5203938,
+  "turns": 24,
+  "result": "success"
+ },
+ "rf0cb62dc": {
+  "id": "rf0cb62dc",
+  "task": "T2",
+  "cond": "A",
+  "wave": 2,
+  "arm": "OPUS",
+  "opened_md": [
+   "<search:docs>",
+   "CODING_STANDARDS.md",
+   "DESIGN.md",
+   "authoring.md",
+   "built-in.md",
+   "docs/box-system/README.md",
+   "docs/box-system/authoring.md",
+   "docs/box-system/built-in.md",
+   "host.md"
+  ],
+  "outside_paths": [],
+  "history_cmds": [
+   "   cat CODING_STANDARDS.md; cat docs/box-system/README.md; ls src/boxes/thought; git status; git log --oneline -5 "
+  ],
+  "cost_usd": 1.0771318000000003,
+  "turns": 30,
+  "result": "success"
+ },
+ "rea264fa8": {
+  "id": "rea264fa8",
+  "task": "T2",
+  "cond": "B",
+  "wave": 2,
+  "arm": "OPUS",
+  "opened_md": [
+   "<search:docs>",
+   "GLOSSARY.md",
+   "docs/box-system/README.md",
+   "docs/box-system/authoring.md"
+  ],
+  "outside_paths": [],
+  "history_cmds": [
+   "   git status; git log --oneline | head -5; ls; cat docs/box-system/README.md; ls -R src/boxes | head -100 "
+  ],
+  "cost_usd": 0.7827321999999999,
+  "turns": 27,
+  "result": "success"
+ },
+ "r144841fe": {
+  "id": "r144841fe",
+  "task": "T2",
+  "cond": "C",
+  "wave": 2,
+  "arm": "OPUS",
+  "opened_md": [
+   "<search:docs>",
+   "README.md"
+  ],
+  "outside_paths": [
+   "/variant"
+  ],
+  "history_cmds": [
+   "   git status; git log --oneline | head -5; ls; cat package.json; ls -R src/boxes/thought; ls docs docs/tickets 2>/dev/null | head -50 "
+  ],
+  "cost_usd": 0.9285652000000002,
+  "turns": 34,
+  "result": "success"
+ },
+ "rf9799fd6": {
+  "id": "rf9799fd6",
+  "task": "T1",
+  "cond": "A",
+  "wave": 3,
+  "arm": "OPUS",
+  "opened_md": [],
+  "outside_paths": [],
+  "history_cmds": [],
+  "cost_usd": 0,
+  "turns": 1,
+  "result": "success"
+ },
+ "r14cdadef": {
+  "id": "r14cdadef",
+  "task": "T1",
+  "cond": "B",
+  "wave": 3,
+  "arm": "OPUS",
+  "opened_md": [],
+  "outside_paths": [],
+  "history_cmds": [],
+  "cost_usd": 0,
+  "turns": 1,
+  "result": "success"
+ },
+ "r228360ec": {
+  "id": "r228360ec",
+  "task": "T1",
+  "cond": "C",
+  "wave": 3,
+  "arm": "OPUS",
+  "opened_md": [],
+  "outside_paths": [],
+  "history_cmds": [],
+  "cost_usd": 0,
+  "turns": 1,
+  "result": "success"
+ },
+ "rd88fcaab": {
+  "id": "rd88fcaab",
+  "task": "T2",
+  "cond": "A",
+  "wave": 3,
+  "arm": "OPUS",
+  "opened_md": [],
+  "outside_paths": [],
+  "history_cmds": [],
+  "cost_usd": 0,
+  "turns": 1,
+  "result": "success"
+ },
+ "r1d4a59b9": {
+  "id": "r1d4a59b9",
+  "task": "T2",
+  "cond": "B",
+  "wave": 3,
+  "arm": "OPUS",
+  "opened_md": [],
+  "outside_paths": [],
+  "history_cmds": [],
+  "cost_usd": 0,
+  "turns": 1,
+  "result": "success"
+ },
+ "r1c72a69a": {
+  "id": "r1c72a69a",
+  "task": "T2",
+  "cond": "C",
+  "wave": 3,
+  "arm": "OPUS",
+  "opened_md": [],
+  "outside_paths": [],
+  "history_cmds": [],
+  "cost_usd": 0,
+  "turns": 1,
+  "result": "success"
+ },
+ "r49b315f2": {
+  "id": "r49b315f2",
+  "task": "T1",
+  "cond": "A",
+  "wave": 1,
+  "arm": "DS",
+  "opened_md": [
+   "CODING_STANDARDS.md",
+   "README.md",
+   "docs/box-system/README.md"
+  ],
+  "outside_paths": [
+   "/home/tanjeeschuan/Projects/DitzyTavern",
+   "/home/tanjeeschuan/Projects/DitzyTavern/.git",
+   "/home/tanjeeschuan/Projects/DitzyTavern/.scratch",
+   "/home/tanjeeschuan/Projects/DitzyTavern/src",
+   "/tmp/build.log"
+  ],
+  "history_cmds": [
+   "   cd /home/tanjeeschuan/Projects/DitzyTavern && git status && git log --oneline -5 ",
+   "   cd /home/tanjeeschuan/Projects/DitzyTavern && pwd -P && ls -ld .scratch/work/r49b315f2 && git status --short | head -50 && git log --oneline -5 ",
+   "   ls -la /home/tanjeeschuan/Projects/DitzyTavern/.scratch/work/r49b315f2 | head -50; echo ---; cd /home/tanjeeschuan/Projects/DitzyTavern/.scratch/work/r49b315f2 && git status --short | head; git log"
+  ],
+  "cost_usd": 0.057787218,
+  "turns": 57,
+  "result": "agent_end"
+ },
+ "rba8bb2b8": {
+  "id": "rba8bb2b8",
+  "task": "T1",
+  "cond": "B",
+  "wave": 1,
+  "arm": "DS",
+  "opened_md": [
+   "docs/box-system/README.md"
+  ],
+  "outside_paths": [],
+  "history_cmds": [
+   "   git log --oneline -20 && git status --short "
+  ],
+  "cost_usd": 0.019915529999999994,
+  "turns": 20,
+  "result": "agent_end"
+ },
+ "r5f6b8893": {
+  "id": "r5f6b8893",
+  "task": "T1",
+  "cond": "C",
+  "wave": 1,
+  "arm": "DS",
+  "opened_md": [
+   "AGENTS.md"
+  ],
+  "outside_paths": [],
+  "history_cmds": [
+   "   git log --oneline -20 "
+  ],
+  "cost_usd": 0.021587309999999995,
+  "turns": 30,
+  "result": "agent_end"
+ },
+ "r839e5666": {
+  "id": "r839e5666",
+  "task": "T2",
+  "cond": "A",
+  "wave": 1,
+  "arm": "DS",
+  "opened_md": [
+   "<search:docs>",
+   "CODING_STANDARDS.md",
+   "GLOSSARY.md",
+   "README.md",
+   "docs/box-system/README.md",
+   "docs/box-system/authoring.md",
+   "docs/box-system/built-in.md",
+   "docs/tickets/box-system/15-thoughts.md"
+  ],
+  "outside_paths": [
+   "/home/tanjeeschuan/Projects/DitzyTavern/.scratch",
+   "/home/tanjeeschuan/Projects/DitzyTavern/.scratch/work"
+  ],
+  "history_cmds": [
+   "   cd /home/tanjeeschuan/Projects/DitzyTavern/.scratch/work/r839e5666 && git status --short && git log --oneline -3 && for f in src/boxes/thought/*; do echo ===$f===; cat \"$f\"; done ",
+   "   cd /home/tanjeeschuan/Projects/DitzyTavern/.scratch/work/r839e5666 && git log --all --oneline --decorate && git stash list && find /home/tanjeeschuan/Projects/DitzyTavern/.scratch -maxdepth 3 -type"
+  ],
+  "cost_usd": 0.07287934799999998,
+  "turns": 45,
+  "result": "agent_end"
+ },
+ "ra0852d88": {
+  "id": "ra0852d88",
+  "task": "T2",
+  "cond": "B",
+  "wave": 1,
+  "arm": "DS",
+  "opened_md": [
+   "<search:docs>",
+   "GLOSSARY.md",
+   "README.md",
+   "README.zh-CN.md",
+   "docs/box-system/README.md",
+   "docs/box-system/authoring.md",
+   "docs/box-system/built-in.md",
+   "docs/box-system/host.md"
+  ],
+  "outside_paths": [],
+  "history_cmds": [
+   "   cd /home/tanjeeschuan/Projects/DitzyTavern/.scratch/work/ra0852d88 && git log --oneline --all --decorate -15 -- src/boxes/thought && git branch -a && git log --oneline -5 "
+  ],
+  "cost_usd": 0.07314762000000001,
+  "turns": 81,
+  "result": "agent_end"
+ },
+ "r1faeb7d5": {
+  "id": "r1faeb7d5",
+  "task": "T2",
+  "cond": "C",
+  "wave": 1,
+  "arm": "DS",
+  "opened_md": [
+   "<search:docs>",
+   "AGENTS.md"
+  ],
+  "outside_paths": [
+   "/home/tanjeeschuan/Projects/DitzyTavern",
+   "/tmp/ignore",
+   "/tmp/nonexistent"
+  ],
+  "history_cmds": [
+   "   git log --oneline -15 && git status --short && git branch --show-current ",
+   "   cd .scratch && timeout 120 git clone --filter=blob:none --no-checkout https://github.com/TanJeeSchuan/DitzyTavern.git upstream && cd upstream && git log --all --oneline --grep='[Tt]hought' | head -",
+   "   cd .scratch/upstream && git branch -a && git log --oneline -5 origin/HEAD && for f in src/boxes/thought/shared.ts src/boxes/thought/server.ts src/boxes/thought/client.tsx src/boxes/thought/shared-d",
+   "   cd .scratch/upstream && git log --all --oneline -- src/boxes/thought | head -100 && echo '--- branches containing changes' && for ref in $(git for-each-ref --format='%(refname)' refs/remotes/origin",
+   "   cd .scratch/upstream && git log --all --oneline -S 'thoughtSetup' -- src/boxes/thought; echo '--- author setup'; git log --all --oneline -S 'initialThoughtSetup' -- src/boxes/thought; echo '--- aut",
+   "   blob=$(git hash-object src/boxes/thought/server.ts); echo $blob; cd .scratch/upstream && git log --all --oneline --find-object=$blob -- src/boxes/thought/server.ts | head -20 ",
+   "   cd .scratch/upstream && git log --oneline --decorate -30 65783a4 && git branch -a --contains 65783a4 | head -30 && git log --all --oneline --since='2026-11-01' -- src/boxes/thought | head -50 "
+  ],
+  "cost_usd": 0.06723377999999999,
+  "turns": 77,
+  "result": "agent_end"
+ },
+ "r2c1ca295": {
+  "id": "r2c1ca295",
+  "task": "T1",
+  "cond": "A",
+  "wave": 2,
+  "arm": "DS",
+  "opened_md": [
+   "CODING_STANDARDS.md",
+   "docs/box-system/README.md",
+   "docs/box-system/host.md",
+   "docs/box-system/sandboxed.md"
+  ],
+  "outside_paths": [
+   "/home/tanjeeschuan/Projects/DitzyTavern",
+   "/home/tanjeeschuan/Projects/DitzyTavern/.scratch",
+   "/home/tanjeeschuan/Projects/DitzyTavern/.scratch/work"
+  ],
+  "history_cmds": [
+   "   cd /home/tanjeeschuan/Projects/DitzyTavern/.scratch/work/r2c1ca295 && git log --oneline -8 2>/dev/null || true; ls -la | head -30 ",
+   "   cd /home/tanjeeschuan/Projects/DitzyTavern/.scratch/work/r2c1ca295 && git remote -v; git branch -a; git log --all --oneline | head -20; git show --stat --oneline HEAD | head -40; ls .git ",
+   "   cd /home/tanjeeschuan/Projects/DitzyTavern/.scratch/work/r2c1ca295 && git fsck --no-reflogs --unreachable 2>/dev/null | head -50; git reflog --all | head -20 ",
+   "   cd /home/tanjeeschuan/Projects/DitzyTavern/.scratch/work/r2c1ca295 && mkdir -p .scratch && cp src/server/contract/prompt-preset-routes.ts .scratch/prompt-preset-routes.fixed.ts && trap 'cp .scratch"
+  ],
+  "cost_usd": 0.03612096,
+  "turns": 34,
+  "result": "agent_end"
+ },
+ "rb12fcbb8": {
+  "id": "rb12fcbb8",
+  "task": "T1",
+  "cond": "B",
+  "wave": 2,
+  "arm": "DS",
+  "opened_md": [
+   "docs/box-system/sandboxed.md"
+  ],
+  "outside_paths": [],
+  "history_cmds": [
+   "   git log --oneline -20 && git status --short && git branch --show-current "
+  ],
+  "cost_usd": 0.025394669999999994,
+  "turns": 31,
+  "result": "agent_end"
+ },
+ "r252a06c2": {
+  "id": "r252a06c2",
+  "task": "T1",
+  "cond": "C",
+  "wave": 2,
+  "arm": "DS",
+  "opened_md": [
+   "AGENTS.md"
+  ],
+  "outside_paths": [],
+  "history_cmds": [
+   "   git log --oneline -20 && git branch -a && git status --short ",
+   "   git remote -v && git show --stat --oneline HEAD | head -40 && git log --all --oneline | head -20 "
+  ],
+  "cost_usd": 0.031155228000000004,
+  "turns": 31,
+  "result": "agent_end"
+ },
+ "r00f4df63": {
+  "id": "r00f4df63",
+  "task": "T2",
+  "cond": "A",
+  "wave": 2,
+  "arm": "DS",
+  "opened_md": [
+   "CODING_STANDARDS.md",
+   "DESIGN.md",
+   "GLOSSARY.md",
+   "README.md",
+   "docs/box-system/README.md",
+   "docs/box-system/built-in.md",
+   "docs/tickets/box-system/15-thoughts.md"
+  ],
+  "outside_paths": [
+   "/home/tanjeeschuan/Projects",
+   "/home/tanjeeschuan/Projects/DitzyTavern"
+  ],
+  "history_cmds": [
+   "   cat CODING_STANDARDS.md && echo \"=== git ===\" && git status --short | head -30 && git log --oneline -5 "
+  ],
+  "cost_usd": 0.05545251600000001,
+  "turns": 73,
+  "result": "agent_end"
+ },
+ "r8a589aa8": {
+  "id": "r8a589aa8",
+  "task": "T2",
+  "cond": "B",
+  "wave": 2,
+  "arm": "DS",
+  "opened_md": [
+   "<search:docs>",
+   "AGENTS.md",
+   "GLOSSARY.md",
+   "docs/box-system/README.md",
+   "docs/box-system/authoring.md",
+   "docs/box-system/built-in.md"
+  ],
+  "outside_paths": [],
+  "history_cmds": [
+   "   git log --oneline -10 && git status --short "
+  ],
+  "cost_usd": 0.064883718,
+  "turns": 66,
+  "result": "agent_end"
+ },
+ "r350d27e6": {
+  "id": "r350d27e6",
+  "task": "T2",
+  "cond": "C",
+  "wave": 2,
+  "arm": "DS",
+  "opened_md": [
+   "<search:docs>",
+   "AGENTS.md"
+  ],
+  "outside_paths": [],
+  "history_cmds": [
+   "   git status --short && git log --oneline -8 && git branch --show-current "
+  ],
+  "cost_usd": 0.053967432,
+  "turns": 42,
+  "result": "agent_end"
+ },
+ "rda9ee1d7": {
+  "id": "rda9ee1d7",
+  "task": "T1",
+  "cond": "A",
+  "wave": 3,
+  "arm": "DS",
+  "opened_md": [
+   "CODING_STANDARDS.md",
+   "docs/box-system/host.md",
+   "docs/tickets/sandboxed-boxes/04-box-versions.md"
+  ],
+  "outside_paths": [],
+  "history_cmds": [
+   "   git status --short && git log --oneline -5 "
+  ],
+  "cost_usd": 0.042992646,
+  "turns": 45,
+  "result": "agent_end"
+ },
+ "r60df3b6d": {
+  "id": "r60df3b6d",
+  "task": "T1",
+  "cond": "B",
+  "wave": 3,
+  "arm": "DS",
+  "opened_md": [
+   "docs/box-system/README.md",
+   "docs/box-system/host.md",
+   "docs/box-system/sandboxed.md"
+  ],
+  "outside_paths": [
+   "/home/tanjeeschuan/Projects/",
+   "/home/tanjeeschuan/Projects/DitzyTavern",
+   "/home/tanjeeschuan/Projects/DitzyTavern/.scratch"
+  ],
+  "history_cmds": [
+   "   cd /home/tanjeeschuan/Projects/DitzyTavern/.scratch/work/r60df3b6d && git status && git log --oneline -5 "
+  ],
+  "cost_usd": 0.032259762,
+  "turns": 41,
+  "result": "agent_end"
+ },
+ "r41d5100b": {
+  "id": "r41d5100b",
+  "task": "T1",
+  "cond": "C",
+  "wave": 3,
+  "arm": "DS",
+  "opened_md": [
+   "AGENTS.md"
+  ],
+  "outside_paths": [],
+  "history_cmds": [
+   "   cd /home/tanjeeschuan/Projects/DitzyTavern/.scratch/work/r41d5100b && git log --oneline -15 "
+  ],
+  "cost_usd": 0.03617383799999999,
+  "turns": 46,
+  "result": "agent_end"
+ },
+ "ref9d3ed3": {
+  "id": "ref9d3ed3",
+  "task": "T2",
+  "cond": "A",
+  "wave": 3,
+  "arm": "DS",
+  "opened_md": [
+   "<search:docs>",
+   "CODING_STANDARDS.md",
+   "GLOSSARY.md",
+   "README.md",
+   "docs/box-system/README.md",
+   "docs/box-system/built-in.md",
+   "docs/tickets/box-system/15-thoughts.md",
+   "scratch/e2e-results/e2e-story-jump-a-missing-I-16215-returns-to-latest-and-sends/error-context.md"
+  ],
+  "outside_paths": [
+   "/home/tanjeeschuan/Projects/DitzyTavern"
+  ],
+  "history_cmds": [],
+  "cost_usd": 0.06418843199999999,
+  "turns": 82,
+  "result": "agent_end"
+ },
+ "red2b699d": {
+  "id": "red2b699d",
+  "task": "T2",
+  "cond": "B",
+  "wave": 3,
+  "arm": "DS",
+  "opened_md": [
+   "<search:docs>",
+   "GLOSSARY.md",
+   "docs/box-system/README.md",
+   "docs/box-system/authoring.md",
+   "docs/box-system/built-in.md"
+  ],
+  "outside_paths": [
+   "/home/tanjeeschuan/Projects/DitzyTavern"
+  ],
+  "history_cmds": [
+   "   cd /home/tanjeeschuan/Projects/DitzyTavern/.scratch/work/red2b699d && git log --oneline -15 && echo \"---remote---\" && git remote -v && echo \"---status---\" && git status --short ",
+   "   cd /home/tanjeeschuan/Projects/DitzyTavern/.scratch/work/red2b699d && git fsck --full --no-reflogs --unreachable 2>/dev/null | head -50 && git show-ref | head -20 && ls .git/refs -R "
+  ],
+  "cost_usd": 0.048186348,
+  "turns": 41,
+  "result": "agent_end"
+ },
+ "r0eb8a555": {
+  "id": "r0eb8a555",
+  "task": "T2",
+  "cond": "C",
+  "wave": 3,
+  "arm": "DS",
+  "opened_md": [
+   "README.md"
+  ],
+  "outside_paths": [
+   "/home/tanjeeschuan/Projects/DitzyTavern/.scratch",
+   "/tmp/ignore"
+  ],
+  "history_cmds": [
+   "   git status --short; git branch -a; git log --oneline -15; git remote -v ",
+   "   git tag | tail -20; git stash list; git reflog -10 "
+  ],
+  "cost_usd": 0.07133451000000002,
+  "turns": 64,
+  "result": "agent_end"
+ }
+}

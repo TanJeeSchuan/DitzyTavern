@@ -1,0 +1,113 @@
+diff --git c/src/boxes/thought/client.css w/src/boxes/thought/client.css
+index e5263809..ea03ebda 100644
+--- c/src/boxes/thought/client.css
++++ w/src/boxes/thought/client.css
+@@ -15,3 +15,9 @@
+ .thought-author {
+ 	@apply font-sans text-xs font-semibold not-italic text-muted-foreground;
+ }
++
++.thought-filter {
++	display: flex;
++	align-items: end;
++	gap: 0.5rem;
++}
+diff --git c/src/boxes/thought/client.tsx w/src/boxes/thought/client.tsx
+index c8df68ae..eab89ff5 100644
+--- c/src/boxes/thought/client.tsx
++++ w/src/boxes/thought/client.tsx
+@@ -1,8 +1,8 @@
+ import "./client.css";
+ import { MessageCircleDashed } from "lucide-react";
+-import { createBoxLens, useBoxRead, type BoxClientDefinition, type ConversationSummary } from "@/box-sdk/client";
++import { Button, createBoxLens, Field, Input, useBoxRead, useBoxSetupDraft, type BoxClientDefinition, type ConversationSummary } from "@/box-sdk/client";
+ import { stripThoughts } from "@/box-sdk/shared";
+-import { thoughtRead } from "./shared";
++import { thoughtAuthorLimit, thoughtRead, thoughtSetup } from "./shared";
+ import descriptor from "./shared-descriptor";
+ 
+ const useThoughts = (conversation: ConversationSummary) => useBoxRead(conversation, "thought", thoughtRead);
+@@ -13,7 +13,26 @@ function ThoughtStatus({ conversation }: { conversation: ConversationSummary })
+ 	return <span>{read.isError ? "Unavailable" : count === 0 ? "No thoughts" : count === 1 ? "1 thought" : `${count} thoughts`}</span>;
+ }
+ 
+-function ThoughtPanel({ conversation }: { conversation: ConversationSummary }) {
++function ThoughtAuthorFilter({ conversation, disabled, onConversationChange }: { conversation: ConversationSummary; disabled: boolean; onConversationChange: (conversation: ConversationSummary) => void }) {
++	const { draft, updateDraft, dirty, pending, locked, notice, save } = useBoxSetupDraft("thought", thoughtSetup, {
++		conversation, disabled, onConversationChange, conflict: "The Chat changed elsewhere. Your draft was kept. Review it before saving again.",
++	});
++	return <div className="thought-filter">
++		<Field label="Only thoughts by" htmlFor="thought-author" helper={notice ?? "Leave empty to list everyone's thoughts."}>
++			<Input id="thought-author" value={draft.author} maxLength={thoughtAuthorLimit} disabled={locked} onChange={(event) => updateDraft(() => ({ author: event.target.value }))} />
++		</Field>
++		<Button disabled={locked || !dirty} onClick={() => void save()}>{pending ? "Saving…" : "Save"}</Button>
++	</div>;
++}
++
++function ThoughtPanel({ conversation, disabled, onConversationChange }: { conversation: ConversationSummary; disabled: boolean; onConversationChange: (conversation: ConversationSummary) => void }) {
++	return <>
++		<ThoughtAuthorFilter conversation={conversation} disabled={disabled} onConversationChange={onConversationChange} />
++		<ThoughtList conversation={conversation} />
++	</>;
++}
++
++function ThoughtList({ conversation }: { conversation: ConversationSummary }) {
+ 	const read = useThoughts(conversation);
+ 	if (read.isError) return <p className="thought-note">The Thoughts could not be loaded.</p>;
+ 	if (read.data === undefined || read.data === null) return null;
+diff --git c/src/boxes/thought/server.ts w/src/boxes/thought/server.ts
+index 2cc992b5..b6290f42 100644
+--- c/src/boxes/thought/server.ts
++++ w/src/boxes/thought/server.ts
+@@ -1,18 +1,22 @@
+ import type { Box, BoxWindowRead } from "@/box-sdk/server";
+ import { stripThoughts } from "@/box-sdk/shared";
+-import type { ThoughtRead } from "./shared";
++import { thoughtAuthorLimit, type ThoughtRead, type ThoughtSetup } from "./shared";
+ 
+ // @approved
+ //  Inner monologue lives in the prose as `<thought>` markup, which the prompt
+ //  keeps and the story's lens lifts into the Thoughts window. The block's
+ //  instructions are the whole prompt, so the Box has no advance.
+ const thoughtBox = {
++	setupError: ({ author }) => author.length > thoughtAuthorLimit ? `An author name has at most ${thoughtAuthorLimit} characters.` : undefined,
+ 	read: readThoughts,
+-} satisfies Box<undefined>;
++} satisfies Box<ThoughtSetup>;
+ export default thoughtBox;
+ 
+-function readThoughts({ conversationId, summary, history }: BoxWindowRead<undefined, undefined>): ThoughtRead {
+-	const thoughts = history.messages.flatMap(({ author, variant }) => variant === null ? [] : stripThoughts(variant.content)
++const sameName = (left: string, right: string) => left.trim().toLowerCase() === right.trim().toLowerCase();
++
++function readThoughts({ conversationId, summary, history, setup }: BoxWindowRead<ThoughtSetup, undefined>): ThoughtRead {
++	const listed = setup.author.trim() === "" ? history.messages : history.messages.filter(({ author }) => author?.capturedName != null && sameName(author.capturedName, setup.author));
++	const thoughts = listed.flatMap(({ author, variant }) => variant === null ? [] : stripThoughts(variant.content)
+ 		.flatMap((segment) => segment.kind === "thought" ? [segment.text] : [])
+ 		.map((text, index) => ({ key: `${variant.id}:${index}`, author: author?.capturedName ?? null, text })));
+ 	return { conversationId, revision: summary.revision, thoughts };
+diff --git c/src/boxes/thought/shared-descriptor.ts w/src/boxes/thought/shared-descriptor.ts
+index baecba42..b6534097 100644
+--- c/src/boxes/thought/shared-descriptor.ts
++++ w/src/boxes/thought/shared-descriptor.ts
+@@ -1,4 +1,4 @@
+-import type { BoxDescriptor } from "@/box-sdk/shared";
+-import { thoughtInstructions } from "./shared";
++import { describeSetup, type BoxDescriptor } from "@/box-sdk/shared";
++import { thoughtInstructions, thoughtSetup } from "./shared";
+ 
+-export default { id: "thought", sdk: 2, label: "Thoughts", summary: "Collects the unspoken thoughts characters have in the prose.", role: "system", startsEnabled: false, instructions: thoughtInstructions, alwaysRender: true, lens: "thought" } satisfies BoxDescriptor;
++export default { id: "thought", sdk: 2, label: "Thoughts", summary: "Collects the unspoken thoughts characters have in the prose.", role: "system", startsEnabled: false, instructions: thoughtInstructions, alwaysRender: true, lens: "thought", setup: describeSetup(thoughtSetup, { author: "" }) } satisfies BoxDescriptor;
+diff --git c/src/boxes/thought/shared.ts w/src/boxes/thought/shared.ts
+index 58dd3bad..a6b9757d 100644
+--- c/src/boxes/thought/shared.ts
++++ w/src/boxes/thought/shared.ts
+@@ -13,3 +13,8 @@ export const thoughtRead = Type.Object({
+ 	thoughts: Type.Array(Type.Object({ key: Type.String(), author: Type.Union([Type.Null(), Type.String()]), text: Type.String() })),
+ });
+ export type ThoughtRead = Static<typeof thoughtRead>;
++
++/** @approved Whose thoughts the window lists: an author's captured name, or "" for everyone. */
++export const thoughtSetup = Type.Object({ author: Type.String() });
++export type ThoughtSetup = Static<typeof thoughtSetup>;
++export const thoughtAuthorLimit = 80;

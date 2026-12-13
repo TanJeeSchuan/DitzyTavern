@@ -1,0 +1,83 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import type { Database } from "bun:sqlite";
+import { openObservedDatabase, pairChat } from "../../server/test-fixtures/conversation";
+import { createContract } from "../../server/contract";
+import type { ConversationAction } from "../../shared/contract/conversation-schema";
+
+let database: Database;
+beforeEach(() => { database = openObservedDatabase(); });
+afterEach(() => database.close());
+
+type App = ReturnType<typeof createContract>;
+const revisionOf = (id: number) => database.query<{ revision: number }, [number]>("SELECT revision FROM conversation WHERE id = ?").get(id)!.revision;
+const command = async (app: App, id: number, action: ConversationAction) => {
+	const response = await app.handle(new Request(`http://localhost/api/conversations/${id}/commands`, {
+		method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ expectedRevision: revisionOf(id), action }),
+	}));
+	const body = await response.json().catch(() => null) as { outcome?: string } | null;
+	return response.status === 200 && body?.outcome === "applied";
+};
+const thoughts = async (app: App, id: number) => {
+	const response = await app.handle(new Request(`http://localhost/api/conversations/${id}/boxes/thought`));
+	expect(response.status).toBe(200);
+	return ((await response.json()) as { thoughts: { author: string | null; text: string }[] }).thoughts.map(({ text }) => text).sort();
+};
+const participant = (chat: number, name: string) => database.query<{ id: number }, [number, string]>("SELECT id FROM participant WHERE conversation_id = ? AND name = ?").get(chat, name)!.id;
+const passage = (chat: number, position: number, author: { id: number; name: string } | null, content: string) => {
+	const message = database.query<{ id: number }, [number, number, number | null, string | null]>(
+		"INSERT INTO messages (conversation_id, position, timestamp, author_participant_id, author_name) VALUES (?, ?, '2026-01-01', ?, ?) RETURNING id",
+	).get(chat, position, author?.id ?? null, author?.name ?? null)!;
+	database.query("INSERT INTO message_variant (message_id, position, content, timestamp, selected) VALUES (?, 0, ?, '2026-01-01', 1)").run(message.id, content);
+};
+const storyChat = async (app: App) => {
+	const chat = pairChat(database, "Thought Chat");
+	passage(chat.id, 10, { id: participant(chat.id, "Writer"), name: "Writer" }, "I knock. <thought>writer-one</thought>");
+	passage(chat.id, 11, { id: participant(chat.id, "Maren"), name: "Maren" }, "She nods. <thought>maren-one</thought> <thought>maren-two</thought>");
+	passage(chat.id, 12, null, "The wind rises. <thought>nobody-one</thought>");
+	expect(await command(app, chat.id, { type: "set-box-state", box: "thought", state: "enabled" })).toBe(true);
+	return chat.id;
+};
+const all = ["maren-one", "maren-two", "nobody-one", "writer-one"];
+
+test("a Chat with no saved Thoughts setup lists every thought", async () => {
+	const app = createContract(database);
+	const chat = await storyChat(app);
+	expect(await thoughts(app, chat)).toEqual(all);
+});
+
+test("an author setup lists only that author's thoughts, ignoring case and surrounding spaces", async () => {
+	const app = createContract(database);
+	const chat = await storyChat(app);
+	expect(await command(app, chat, { type: "set-box-setup", box: "thought", setup: { author: "  mAREN " } })).toBe(true);
+	expect(await thoughts(app, chat)).toEqual(["maren-one", "maren-two"]);
+	expect(await command(app, chat, { type: "set-box-setup", box: "thought", setup: { author: "Writer" } })).toBe(true);
+	expect(await thoughts(app, chat)).toEqual(["writer-one"]);
+});
+
+test("an author nobody matches lists nothing, and clearing it lists everyone again", async () => {
+	const app = createContract(database);
+	const chat = await storyChat(app);
+	expect(await command(app, chat, { type: "set-box-setup", box: "thought", setup: { author: "Mar" } })).toBe(true);
+	expect(await thoughts(app, chat)).toEqual([]);
+	expect(await command(app, chat, { type: "set-box-setup", box: "thought", setup: { author: "" } })).toBe(true);
+	expect(await thoughts(app, chat)).toEqual(all);
+});
+
+test("an author name of 80 characters is accepted and one of 81 is refused without changing the setup", async () => {
+	const app = createContract(database);
+	const chat = await storyChat(app);
+	expect(await command(app, chat, { type: "set-box-setup", box: "thought", setup: { author: "Maren" } })).toBe(true);
+	expect(await command(app, chat, { type: "set-box-setup", box: "thought", setup: { author: "x".repeat(81) } })).toBe(false);
+	expect(await thoughts(app, chat)).toEqual(["maren-one", "maren-two"]);
+	expect(await command(app, chat, { type: "set-box-setup", box: "thought", setup: { author: "x".repeat(80) } })).toBe(true);
+	expect(await thoughts(app, chat)).toEqual([]);
+});
+
+test("a setup of the wrong shape is refused", async () => {
+	const app = createContract(database);
+	const chat = await storyChat(app);
+	for (const setup of [{ author: 5 }, {}, "Maren", null]) {
+		expect(await command(app, chat, { type: "set-box-setup", box: "thought", setup } as ConversationAction)).toBe(false);
+	}
+	expect(await thoughts(app, chat)).toEqual(all);
+});
