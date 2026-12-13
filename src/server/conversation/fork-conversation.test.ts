@@ -1,6 +1,6 @@
 import { emptyPromptChannels } from "../../shared/definition";
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { openObservedDatabase, insertBox, readTestConversationSnapshot, participantSeed, pairChat, acceptTestGeneration } from "../test-fixtures/conversation";
+import { openObservedDatabase, insertBox, readTestConversationSnapshot, requireSnapshot, participantSeed, pairChat, acceptTestGeneration } from "../test-fixtures/conversation";
 import { DEFAULT_CONVERSATION_GENERATION_SETTINGS, executeConversationCommand, readConversationGenerationSettings, readConversationSummary, readChatHistory, deleteConversation, forkConversation, readMacroVariables } from ".";
 import type { Database } from "bun:sqlite";
 import { Value } from "@sinclair/typebox/value";
@@ -291,9 +291,9 @@ test("a fork of an imported Chat copies none of its import provenance or source 
 			(SELECT count(*) FROM participant_data d JOIN participant p ON p.id = d.participant_id WHERE p.conversation_id = ?4 AND d.namespace IN (?6, ?7)) +
 			(SELECT count(*) FROM artifact WHERE conversation_id = ?5) AS rows`).get(conversationId, conversationId, conversationId, conversationId, conversationId, IMPORT_NAMESPACE, ARCHIVE_NAMESPACE)!.rows;
 		expect(importOwned(source.id)).toBeGreaterThan(0);
-		const last = readTestConversationSnapshot(database, source.id).messages.at(-1)!;
+		const last = requireSnapshot(database, source.id).messages.at(-1)!;
 		const fork = forkConversation(database, { conversationId: source.id, expectedRevision: source.revision, at: { through: last.id, variantId: last.variants.find(({ selected }) => selected)!.id }, name: "Fork", trimVariants: false });
-		expect(readTestConversationSnapshot(database, fork.conversation.id).messages).toHaveLength(readTestConversationSnapshot(database, source.id).messages.length);
+		expect(requireSnapshot(database, fork.conversation.id).messages).toHaveLength(requireSnapshot(database, source.id).messages.length);
 		expect(importOwned(fork.conversation.id)).toBe(0);
 	} finally {
 		processStateFor(database).dispose();
