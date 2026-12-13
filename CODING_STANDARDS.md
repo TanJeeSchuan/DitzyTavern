@@ -13,8 +13,6 @@ A fact kept in two places needs code to keep the copies in agreement, and that c
 
 - On the client, server data lives in the query cache. A reducer or `useState` holds only what the user has done that the server does not know yet: a draft, a Preview, a requested selection. Everything else is derived at render.
 - Order responses with the query key or a component `key` that names what they belong to (the Chat, its revision, the preset). A response for an old key then has nowhere to land.
-- Declare a wire shape once in `src/shared/contract/` and derive its type with `Static<>`. The server, the client and tests import that declaration.
-- A Conversation's rows change through a Conversation command (`executeConversationCommand`). A module that needs a new write adds a command.
 - A stage in a pipeline passes its input along and adds fields. It builds a new shape only when the next stage needs different facts.
 - A parameter that every caller passes is required.
 - A route handler decodes the request, calls one domain function and encodes the result. A rule lives in the domain function.
