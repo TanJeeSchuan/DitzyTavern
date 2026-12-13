@@ -55,6 +55,7 @@ export default defineConfig({
 		"ditzy/no-contract-definition-outside-contract": "error",
 		"ditzy/no-em-dash-in-copy": "error",
 		"ditzy/no-layer-dependencies-in-shared": "error",
+		"ditzy/no-literal-input-limit": "error",
 		"ditzy/no-manual-conversation-transaction": "error",
 		"ditzy/no-conversation-internal-imports": "error",
 		"ditzy/no-server-runtime-imports-in-client": "error",

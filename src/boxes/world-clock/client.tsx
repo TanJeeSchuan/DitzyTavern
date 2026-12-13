@@ -40,7 +40,7 @@ function WorldClockPanel({ conversation, disabled, onConversationChange }: {
 			<Input id="world-clock-start" type="datetime-local" value={draft.start} disabled={locked} onChange={(event) => update({ start: event.target.value })} onBlur={() => setStartTouched(true)} />
 		</Field>
 		<Field label="Era" htmlFor="world-clock-era">
-			<Input id="world-clock-era" value={draft.era} maxLength={16} disabled={locked} onChange={(event) => update({ era: event.target.value })} />
+			<Input id="world-clock-era" value={draft.era} maxLength={worldClockSetup.properties.era.maxLength} disabled={locked} onChange={(event) => update({ era: event.target.value })} />
 		</Field>
 		<Field label="Climate">
 			<SegmentedControl label="Climate" value={draft.climate} disabled={locked} onValueChange={(climate) => update({ climate })}

@@ -1,7 +1,7 @@
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, ToggleGroup, ToggleGroupItem } from "@/box-sdk/client";
 import { useId, useState, type FormEvent } from "react";
 import { mergeMemoryLabels } from "./client-api";
-import { type ConversationMemories } from "./contract";
+import { memoryLabelMergeCommand, type ConversationMemories } from "./contract";
 import { labelledMemories } from "./client-view";
 
 export function MemoryLabelMergeDialog({ conversationId, memories, initialLabels, onClose, onMerged }: {
@@ -59,7 +59,7 @@ export function MemoryLabelMergeDialog({ conversationId, memories, initialLabels
 						list={listId}
 						placeholder="Choose an existing name or type a new one"
 						value={destination}
-						maxLength={1024}
+						maxLength={memoryLabelMergeCommand.properties.destination.maxLength}
 						onChange={(event) => setDestination(event.target.value)}
 						disabled={pending}
 						required

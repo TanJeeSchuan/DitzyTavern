@@ -2,7 +2,7 @@ import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogH
 import { useId, useState, type FormEvent } from "react";
 import { RadioGroup } from "radix-ui";
 import { applyMemoryPeople } from "./shared";
-import { type MemoryIdentity, type ConversationMemories } from "./contract";
+import { memoryPerson, type MemoryIdentity, type ConversationMemories } from "./contract";
 import { saveMemoryIdentity } from "./client-api";
 import { labelledMemories } from "./client-view";
 
@@ -71,7 +71,7 @@ export function MemoryIdentityDialog({ conversationId, participant, memories, in
 						list={listId}
 						placeholder="Choose an existing name or type a new one"
 						value={person}
-						maxLength={1024}
+						maxLength={memoryPerson.maxLength}
 						onChange={(event) => setPerson(event.target.value)}
 						disabled={pending}
 						required

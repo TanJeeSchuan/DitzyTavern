@@ -7,6 +7,7 @@ import { noConversationInternalImportsRule } from "./rules/no-conversation-inter
 import { noConversationTableWritesRule } from "./rules/no-conversation-table-writes.ts";
 import { noEmDashInCopyRule } from "./rules/no-em-dash-in-copy.ts";
 import { noLayerDependenciesInSharedRule } from "./rules/no-layer-dependencies-in-shared.ts";
+import { noLiteralInputLimitRule } from "./rules/no-literal-input-limit.ts";
 import { noManualConversationTransactionRule } from "./rules/no-manual-conversation-transaction.ts";
 import { noRawServerFetchRule } from "./rules/no-raw-server-fetch.ts";
 import { noReexportModuleRule } from "./rules/no-reexport-module.ts";
@@ -25,6 +26,7 @@ const ditzyPlugin = eslintCompatPlugin({
 		"no-conversation-table-writes": noConversationTableWritesRule,
 		"no-em-dash-in-copy": noEmDashInCopyRule,
 		"no-layer-dependencies-in-shared": noLayerDependenciesInSharedRule,
+		"no-literal-input-limit": noLiteralInputLimitRule,
 		"no-manual-conversation-transaction": noManualConversationTransactionRule,
 		"no-raw-server-fetch": noRawServerFetchRule,
 		"no-reexport-module": noReexportModuleRule,
