@@ -255,3 +255,32 @@ test("a created Profile settles against itself when a newer revision arrives dur
 	expect(editor.current.conflict).toBe(false);
 	expect(editor.current.draft.displayName).toBe("Created");
 });
+
+test("an unsaved Request URL change hides cached discovery options and blocks refresh", async () => {
+	const cache = client();
+	const googleProfile: ConnectionProfile = {
+		...profile("Google AI Studio"),
+		requestUrl: "https://generativelanguage.googleapis.com/v1beta/openai/",
+		modelsUrl: "https://generativelanguage.googleapis.com/v1beta/openai/models",
+		discoveryCatalog: ["gemini-4-carbon"],
+	};
+	cache.setQueryData(key, { revision: 1, profiles: [googleProfile] });
+	let refreshCalls = 0;
+	installFetch(async (url) => {
+		if (url.endsWith("/presets")) return Response.json({ presets: [] });
+		refreshCalls += 1;
+		return Response.json({ outcome: "success", settingsRevision: 1, profile: googleProfile });
+	});
+	const editor = await renderHook(useConnectionSettingsController, cache);
+	await editor.act(async () => editor.current.chooseProfile(googleProfile));
+	expect(editor.current.refreshModelsDisabledReason).toBeUndefined();
+	expect(editor.current.discoveryCatalog).toEqual(["gemini-4-carbon"]);
+
+	await editor.act(async () => editor.current.setDraft({ ...editor.current.draft, requestUrl: "https://gateway.invalid/v1/" }));
+	expect(editor.current.refreshModelsDisabledReason).toBe("Save URL changes before refreshing.");
+	expect(editor.current.discoveryCatalog).toEqual([]);
+
+	await editor.act(async () => { await editor.current.refreshModels(); });
+	expect(refreshCalls).toBe(0);
+	expect(editor.current.error).toBe("Save URL changes before refreshing the catalog.");
+});

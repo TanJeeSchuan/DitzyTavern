@@ -784,6 +784,37 @@ test("an old Stop mutation cannot settle a newer Stop after A to B to A", async 
 	client.clear();
 });
 
+test("after a Stop settles, the next Stop targets the Generation still running", async () => {
+	const { useGenerationController } = await import("./useGenerationController");
+	const { conversationKey, useConversationQuery } = await import("../conversation-query");
+	const active = (generationId: number) => ({ generationId, messageId: 100 + generationId, variantId: 1000 + generationId, startedAt: "2026-01-01T00:00:00.000Z" });
+	const conversation = { ...summary(), activeGenerations: [active(7), active(8)] };
+	const stopped: string[] = [];
+	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+	client.setQueryData(conversationKey(conversation.id), conversation);
+	installFetch((input: RequestInfo | URL, init?: RequestInit) => {
+		const stop = /generations\/(\d+)\/stop$/.exec(String(input));
+		if (stop === null) return new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("Detached")), { once: true }));
+		stopped.push(stop[1]!);
+		const remaining = conversation.activeGenerations.filter((generation) => String(generation.generationId) !== stop[1]);
+		return Promise.resolve(Response.json({ outcome: "stopped", generationId: Number(stop[1]), conversation: { ...conversation, revision: conversation.revision + 1, activeGenerations: remaining } }));
+	});
+	const hook = await renderHook(() => {
+		const current = useConversationQuery(conversation.id).data ?? conversation;
+		return useGenerationController({
+			signal: new AbortController().signal, conversation: current, story: readStory({ overlays: createStoryOverlays(), window: null, conversationId: conversation.id, historyFailed: false, loadingMore: false }), dispatchStory: () => {}, activeChatIdRef: { current: "1" },
+			refreshStory: async () => current, ensureLatest: async () => current, beforeInspect: (inspect) => inspect(),
+			inspectPromptPlanBeforeGenerating: false,
+		});
+	}, client);
+	await hook.act(async () => { await hook.current.cancelGeneration(); });
+	await hook.act(async () => { await hook.current.cancelGeneration(); });
+	// Reject stopping the finished Generation again while the other keeps running.
+	expect(stopped).toEqual(["7", "8"]);
+	await hook.unmount();
+	client.clear();
+});
+
 test("publication aborts a late summary read and every reader retains the newer revision", async () => {
 	const { conversationKey, useConversationQuery } = await import("../conversation-query");
 	const late = Promise.withResolvers<Response>();

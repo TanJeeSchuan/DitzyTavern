@@ -23,6 +23,7 @@ import {
 	type GenerationImageModel,
 	type GenerationStatePayload,
 } from "../shared/contract/generation-events";
+import { SSE_HEARTBEAT_MS } from "../shared/contract/sse";
 import { decodeWirePayload } from "./lib/wire-decode";
 
 export type GenerationStreamResult =
@@ -97,34 +98,126 @@ export async function subscribeConversationGeneration(
 	const query = new URLSearchParams();
 	if (input.afterEventId !== undefined) query.set("after", String(input.afterEventId));
 	const suffix = query.size === 0 ? "" : `?${query.toString()}`;
-	const response = await fetch(
-		`/api/conversations/${conversationId}/generations/${generationId}/events${suffix}`,
-		{ method: "GET", signal: input.signal },
-	);
-	if (!response.ok) {
-		// @approved
-		// The subscription never opened. A typed error response is a
-		//  server-declared outcome (the Generation is not observable); anything
-		// else is an interruption the observer may recover from.
-		const declared = decodeWirePayload(
-			generationSubscriptionFailurePayload,
-			await response.json().catch(() => null),
-		);
-		if (declared !== null) {
-			return declared.outcome === "not-found"
-				? { outcome: "not-found" }
-				: { outcome: declared.outcome, reason: declared.reason };
-		}
-		return { outcome: "interrupted", reason: "Generation subscription could not be opened." };
-	}
-	if (response.body === null) {
-		return { outcome: "interrupted", reason: "Generation stream had no body." };
-	}
-	return consumeGenerationStream(response, {
-		...input,
-		target: { conversationId, generationId, messageId: input.messageId, variantId: input.variantId },
+	const started = performance.now();
+	// The server sends a byte every heartbeat, so a stream that stays silent
+	// past several of them is dead even when no proxy closed it.
+	const silence = new AbortController();
+	let silenceTimer: ReturnType<typeof setTimeout> | undefined;
+	let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+	const heard = () => {
+		clearTimeout(silenceTimer);
+		silenceTimer = setTimeout(() => {
+			silence.abort();
+			void reader?.cancel().catch(() => undefined);
+		}, STREAM_SILENCE_MS);
+	};
+	// Every interruption names what failed, when, and the page's state, so a
+	// writer's report of one can name its cause.
+	const interrupted = (what: string): GenerationStreamResult => ({
+		outcome: "interrupted",
+		reason: `The Generation stream ${what} after ${seconds(performance.now() - started)}.${pageState()}`,
 	});
+	heard();
+	try {
+		let response: Response;
+		try {
+			response = await fetch(
+				`/api/conversations/${conversationId}/generations/${generationId}/events${suffix}`,
+				{ method: "GET", signal: input.signal === undefined ? silence.signal : AbortSignal.any([input.signal, silence.signal]) },
+			);
+		} catch (error) {
+			return interrupted(silence.signal.aborted ? `got no response for ${seconds(STREAM_SILENCE_MS)}` : `request failed (${String(error)})`);
+		}
+		if (!response.ok) {
+			// @approved
+			// The subscription never opened. A typed error response is a
+			//  server-declared outcome (the Generation is not observable); anything
+			// else is an interruption the observer may recover from.
+			const body = await readBody(response);
+			// Only a whole body can be a typed answer; a preview cut short is evidence, not an outcome.
+			const declared = body?.ended === true ? decodeWirePayload(generationSubscriptionFailurePayload, parseStreamPayload(body.text)) : null;
+			if (declared !== null) {
+				return declared.outcome === "not-found"
+					? { outcome: "not-found" }
+					: { outcome: declared.outcome, reason: declared.reason };
+			}
+			return interrupted(`could not open: HTTP ${response.status} ${response.statusText} (${describeResponse(response, body)})`);
+		}
+		// A proxy's sign-in or error page can answer 200; it is not a stream to parse.
+		if (response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== "text/event-stream") {
+			return interrupted(`opened as something other than an event stream: HTTP ${response.status} (${describeResponse(response, await readBody(response))})`);
+		}
+		if (response.body === null) return interrupted("opened without a body");
+		reader = response.body.getReader();
+		return await consumeGenerationStream(reader, {
+			...input,
+			heard,
+			interrupted: (what) => interrupted(silence.signal.aborted ? `went silent for ${seconds(STREAM_SILENCE_MS)}; ${what}` : what),
+			target: { conversationId, generationId, messageId: input.messageId, variantId: input.variantId },
+		});
+	} finally {
+		clearTimeout(silenceTimer);
+	}
 }
+
+// Three heartbeats of silence: one late heartbeat is not a dead stream.
+const STREAM_SILENCE_MS = 3 * SSE_HEARTBEAT_MS;
+
+const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+
+// The headers that tell Bun's answer from a proxy's: Vite and tailscale answer with their own.
+const describeResponse = (response: Response, body: BodyPreview | null) => {
+	const text = body?.text.replace(/\s+/g, " ").trim();
+	return [
+		response.headers.get("content-type") ?? "no content-type",
+		...["server", "via"].flatMap((name) => response.headers.has(name) ? [`${name} ${response.headers.get(name)}`] : []),
+		body === null ? "body unreadable"
+			: body.bytes === 0 ? (body.ended ? "empty body" : `no body within ${seconds(PREVIEW_MS)}`)
+			: text === "" ? `${body.bytes} blank bytes`
+			: `body "${text!.slice(0, 160)}${body.ended && text!.length <= 160 ? "" : "…"}"`,
+	].join(", ");
+};
+
+// Reads what follows a terminal frame to its end, giving up after 1 s.
+const drain = (reader: ReadableStreamDefaultReader<Uint8Array>) => {
+	const cutoff = setTimeout(() => void reader.cancel().catch(() => undefined), 1_000);
+	void (async () => {
+		try { while (!(await reader.read()).done); } catch { /* the cutoff or a dropped connection ends it */ } finally { clearTimeout(cutoff); }
+	})();
+};
+
+// Enough of a rejected answer to diagnose it: at most 1 KiB or 2 s, then
+// the rest is dropped. `ended` says the whole body arrived. null when
+// nothing could be read.
+type BodyPreview = { text: string; ended: boolean; bytes: number };
+const PREVIEW_MS = 2_000;
+const readBody = async (response: Response): Promise<BodyPreview | null> => {
+	if (response.body === null) return { text: "", ended: true, bytes: 0 };
+	const reader = response.body.getReader();
+	let timedOut = false;
+	const deadline = setTimeout(() => { timedOut = true; void reader.cancel().catch(() => undefined); }, PREVIEW_MS);
+	// One byte past the preview tells a body that ended at 1 KiB from one that went on.
+	const kept = new Uint8Array(1_025);
+	let bytes = 0;
+	const preview = (ended: boolean): BodyPreview => ({ text: new TextDecoder().decode(kept.subarray(0, Math.min(bytes, 1_024))), ended, bytes });
+	try {
+		while (bytes < kept.length) {
+			const next = await reader.read();
+			if (next.done) return preview(!timedOut);
+			const taken = next.value.subarray(0, kept.length - bytes);
+			kept.set(taken, bytes);
+			bytes += taken.length;
+		}
+		void reader.cancel().catch(() => undefined);
+		return preview(false);
+	} catch {
+		return bytes === 0 ? null : preview(false);
+	} finally {
+		clearTimeout(deadline);
+	}
+};
+
+const pageState = () => ` Page ${document.visibilityState}, ${navigator.onLine ? "online" : "offline"}.`;
 
 // @approved
 // The SSE data line is the transport's JSON parse target; the decoded value
@@ -141,22 +234,27 @@ const parseStreamPayload = (serialized: string): JsonValue | null => {
 };
 
 async function consumeGenerationStream(
-	response: Response,
+	reader: ReadableStreamDefaultReader<Uint8Array>,
 	input: {
 		target: GenerationAttemptTarget;
 		onDelta: (event: GenerationStreamDelta, eventId: number) => void;
 		onState?: (state: GenerationStreamState) => void;
+		afterEventId?: number;
+		heard: () => void;
+		interrupted: (what: string) => GenerationStreamResult;
 	},
 ): Promise<GenerationStreamResult> {
-	const body = response.body;
-	if (body === null) {
-		return { outcome: "interrupted", reason: "Generation stream had no body." };
-	}
-	const reader = body.getReader();
 	const decoder = new TextDecoder();
 	let result: GenerationStreamResult | null = null;
-	let lastEventId = 0;
+	// The server replays only after the requested position.
+	let lastEventId = input.afterEventId ?? 0;
+	let frames = 0;
+	let lastData = performance.now();
+	const progress = () => `${frames} frames, last event ${lastEventId}, last data ${seconds(performance.now() - lastData)} before`;
 	const parser = createParser({ onEvent: ({ event: eventType, id, data }) => {
+		// The first validated terminal frame is final, even mid-chunk.
+		if (result !== null) return;
+		frames += 1;
 		const frameId = id === undefined ? undefined : Number(id);
 		if (frameId !== undefined && (!Number.isSafeInteger(frameId) || frameId < 1)) return;
 		const payload = parseStreamPayload(data);
@@ -206,12 +304,23 @@ async function consumeGenerationStream(
 			const next = await reader.read();
 			parser.feed(decoder.decode(next.value, { stream: !next.done }));
 			if (next.done) break;
+			// The outcome is known at the terminal frame. The server closes right
+			// after it; a proxy may hold the response open, so it is cut off soon.
+			if (result !== null) {
+				drain(reader);
+				return result;
+			}
+			input.heard();
+			lastData = performance.now();
 		}
-	} finally {
-		reader.releaseLock();
+	} catch (error) {
+		// A throwing observer leaves the body open; close it before the retry opens another.
+		void reader.cancel().catch(() => undefined);
+		return result ?? input.interrupted(`dropped (${String(error)}; ${progress()})`);
 	}
+	reader.releaseLock();
 
-	return result ?? { outcome: "interrupted", reason: "Generation ended without a terminal result." };
+	return result ?? input.interrupted(`closed without a terminal frame (${progress()})`);
 }
 
 // @approved

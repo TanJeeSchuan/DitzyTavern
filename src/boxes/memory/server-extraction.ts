@@ -129,6 +129,7 @@ const extractCandidates = async (
 		contextLimit: memory.contextLimit,
 		responseBudget: memory.outputReserve,
 		signal: deadline,
+		responseSchema: memoryExtractionResponse,
 		onContent: (text) => {
 			collectedOutputBytes += encoder.encode(text).byteLength;
 			if (collectedOutputBytes > MAX_OUTPUT_BYTES) throw new Error("Memory extraction output exceeded 64 KiB.");

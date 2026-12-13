@@ -227,14 +227,14 @@ export function createConnectionSettingsModule(
 			mutate: ({ db, profile: current }) => {
 				ensureProfileNameAvailable(db, profile.displayName, input.profileId);
 				const currentSecret = readSecretState(db, input.profileId, getKey());
-				const modelsUrlChanged = current.models_url !== profile.modelsUrl;
+				const discoveryEndpointChanged = current.models_url !== profile.modelsUrl || current.request_url !== profile.requestUrl;
 
 				db.update(connectionProfileTable)
 					.set(toProfileRow(profile))
 					.where(eq(connectionProfileTable.id, input.profileId))
 					.run();
 				writePinnedModels(db, input.profileId, profile.pinnedModels);
-				if (modelsUrlChanged) {
+				if (discoveryEndpointChanged) {
 					db.delete(connectionProfileDiscoveryModelTable)
 						.where(eq(connectionProfileDiscoveryModelTable.profile_id, input.profileId))
 						.run();

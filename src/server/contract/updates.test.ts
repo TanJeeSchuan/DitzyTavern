@@ -59,7 +59,8 @@ test("idle update subscriptions send SSE comments before the server timeout with
 	const frames: string[] = [];
 	const next = reader.read().then(async ({ value }) => frames.push(await new Response(value).text()));
 	try {
-		jest.advanceTimersByTime(5_000);
+		// Bun closes a connection idle for 30 s, the timeout Elysia's listen sets.
+		jest.advanceTimersByTime(29_000);
 		await Promise.resolve();
 		expect(frames).toEqual([": keep-alive\n\n"]);
 		expect(requests).toBe(0);

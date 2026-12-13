@@ -43,6 +43,7 @@ export function createModelAdapter(options: ModelAdapterOptions) {
 			return createOpenAICompatible({
 				...providerOptions,
 				name: "ditzytavern-openai-compatible",
+				supportsStructuredOutputs: true,
 			}).languageModel(options.modelId, { url: () => options.requestUrl });
 		default: {
 			const _exhaustive: never = options.adapter;

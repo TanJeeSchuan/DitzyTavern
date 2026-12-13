@@ -2,6 +2,7 @@ import { GalleryHorizontal, List, Monitor, Moon, Sun } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { ReactNode } from "react";
+import { AppIconPicker } from "../AppIcon";
 import type { SwipeBrowsing, ThemePreference } from "../workspace";
 import { UpdateSettings } from "./UpdateSettings";
 
@@ -36,6 +37,7 @@ export function SettingsPanel({
 				<h3>Appearance</h3>
 				<p>Choose how the writing room responds to your display.</p>
 				<SegmentedControl value={theme} onValueChange={onThemeChange} label="Appearance" options={choices.map((choice) => ({ value: choice.value, label: <>{choice.icon}{choice.label}</> }))} />
+				<AppIconPicker />
 			</section>
 			<section className="settings-section">
 				<h3>Swipes</h3>

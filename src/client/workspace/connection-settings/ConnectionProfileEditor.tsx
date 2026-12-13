@@ -25,6 +25,7 @@ export function ConnectionProfileEditor({ controller }: { controller: Connection
 		testResult,
 		testPending,
 		discoveryPending,
+		discoveryCatalog,
 		refreshModelsDisabledReason,
 		resolvedRequestUrl,
 		setDraft,
@@ -34,7 +35,7 @@ export function ConnectionProfileEditor({ controller }: { controller: Connection
 	} = controller;
 	useSaveGuard({ dirty: controller.dirty, saving: controller.saving, save: controller.applyDraft, discard: controller.discardDraft });
 	const updateDraft = (patch: Partial<ConnectionProfileDraft>) => setDraft({ ...draft, ...patch });
-	const modelOptions = Array.from(new Set([...(selectedProfile?.discoveryCatalog ?? []), ...draft.pinnedModels]));
+	const modelOptions = Array.from(new Set([...discoveryCatalog, ...draft.pinnedModels]));
 	const updateModel = (value: string) => {
 		setTestModelId(value);
 		updateDraft({ pinnedModels: value.length > 0 ? [value, ...draft.pinnedModels.slice(1)] : [] });

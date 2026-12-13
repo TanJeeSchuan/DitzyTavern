@@ -17,6 +17,7 @@ import {
 	type GenerationSessionEffect,
 	type GenerationSessionsAction,
 	type GenerationSessionsState,
+	type GenerationSessionTarget,
 } from "./generation-sessions";
 import type { StoryVariant } from "./story";
 import type { VariantStreams } from "./story/variant-streams";
@@ -29,7 +30,8 @@ export interface GenerationSessionRunnerHost {
 	adapter: GenerationStreamAdapter;
 	streams: VariantStreams;
 	getVariant: (messageId: number, variantId: number) => StoryVariant | undefined;
-	refreshConversation: (conversationId: number, signal: AbortSignal) => Promise<void>;
+	// Resolves to the refreshed Active Generation targets, or null when the read did not land.
+	refreshConversation: (conversationId: number, signal: AbortSignal) => Promise<readonly GenerationSessionTarget[] | null>;
 }
 
 export interface GenerationSessionRunner {
@@ -71,8 +73,11 @@ export function createGenerationSessionRunner(host: GenerationSessionRunnerHost)
 		const attempt = async (delay = 250): Promise<void> => {
 			pending.requested = false;
 			try {
-				await host.refreshConversation(conversationId, pending.controller.signal);
+				const targets = await host.refreshConversation(conversationId, pending.controller.signal);
 				if (pending.controller.signal.aborted) return;
+				// Reconcile against the read itself: a summary equal to the cached one
+				// never reaches the view, but can still settle a session that gave up.
+				if (targets !== null) dispatch({ type: "targets-observed", conversationId, targets });
 				retainStreams();
 				if (pending.requested) void attempt();
 				else refresh = null;
@@ -129,7 +134,7 @@ export function createGenerationSessionRunner(host: GenerationSessionRunnerHost)
 				previous?.abort();
 				const controller = new AbortController();
 				controllers.set(effect.generationId, controller);
-				void host.adapter.subscribe({
+				const open = () => void host.adapter.subscribe({
 					conversationId: effect.conversationId,
 					generationId: effect.generationId,
 					messageId: effect.messageId,
@@ -153,12 +158,17 @@ export function createGenerationSessionRunner(host: GenerationSessionRunnerHost)
 							state: payload,
 						});
 					},
-				}).catch((): GenerationStreamResult => ({
-					outcome: "interrupted", reason: "Generation subscription was interrupted.",
+				}).catch((error: Error): GenerationStreamResult => ({
+					outcome: "interrupted", reason: `Generation subscription threw: ${String(error)}.`,
 				})).then((result: GenerationStreamResult) => {
 					if (controllers.get(effect.generationId) === controller) controllers.delete(effect.generationId);
 					if (!controller.signal.aborted) dispatch({ type: "subscription-settled", generationId: effect.generationId, result });
 				});
+				if (effect.delayMs === 0) open();
+				else {
+					const timer = setTimeout(open, effect.delayMs);
+					controller.signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
+				}
 				return;
 			}
 			case "unsubscribe": {

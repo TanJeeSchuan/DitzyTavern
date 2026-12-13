@@ -14,7 +14,16 @@ wait_for_server() {
   done
   return 1
 }
+wait_for_healthy() {
+  for attempt in {1..75}; do
+    if [ "$(docker inspect -f '{{.State.Health.Status}}' "$name")" = healthy ]; then return; fi
+    sleep 1
+  done
+  docker inspect -f '{{json .State.Health}}' "$name" >&2 || true
+  return 1
+}
 wait_for_server
+wait_for_healthy
 docker exec "$name" bun -e '
   const html = await (await fetch("http://127.0.0.1:3000/")).text();
   const asset = html.match(/src="([^"]+\.js)"/)?.[1];

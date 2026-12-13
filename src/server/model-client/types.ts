@@ -8,6 +8,7 @@
 // (src/shared/contract/generation-events): the same schema-owned union the
 // SSE seam publishes and every client decodes, so the Model Client, the
 // server, and the client can never drift into parallel shape declarations.
+import type { JSONSchema7 } from "@ai-sdk/provider";
 import type { PromptPlan } from "../prompt-compiler";
 import type { ChatApiFormat, SystemPlacement } from "../connection-settings/types";
 import type {
@@ -34,6 +35,7 @@ export interface ModelClientGenerationInput {
 	// A caller-owned signal targets only this Generation. The transport must
 	// never reuse it for another request or turn cancellation into retry.
 	signal?: AbortSignal;
+	responseSchema?: JSONSchema7;
 }
 
 export type ModelFetch = (

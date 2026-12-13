@@ -22,12 +22,15 @@ describe("Resumable generation transport", () => {
 	});
 	afterEach(() => database.close());
 
-	test("opens an idle subscription before the first provider event", async () => {
+	test("opens an idle subscription with a byte before the first provider event", async () => {
 		const runtime = new GenerationRuntime({ generationId: 1, conversationId: 1, messageId: 1, variantId: 1, startedAt: "2026-10-25T00:00:00Z" });
 		const app = new Elysia().get("/events", (context) => generationSubscriptionEvents(runtime, 0, context));
 		const response = await app.handle(new Request("http://localhost/events"));
 		expect(response.headers.get("content-type")).toContain("text/event-stream");
-		await response.body!.cancel();
+		// An empty first chunk lets Bun hold the headers until the idle timeout closes the socket.
+		const reader = response.body!.getReader();
+		expect(new TextDecoder().decode((await reader.read()).value)).toBe(": keep-alive\n\n");
+		await reader.cancel();
 	}, 1_000);
 
 	for (const terminal of ["complete", "stopped", "error"] as const) test(`replays an already ${terminal} generation through its terminal frame`, async () => {

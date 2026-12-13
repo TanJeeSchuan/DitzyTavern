@@ -15,7 +15,7 @@ import { tokenxEstimator } from "../../server/prompt-compiler";
 import { applyBoxDecisionSettings, readBoxDecisionSettings } from "../../server/box/decision-settings";
 import { createMemorySettingsModule } from "./server-settings";
 import { captureMemoryRecallSnapshot, judgeMemoryRecallCandidates } from "./server-recall";
-import { memoryRecord } from "./contract";
+import { memoryExtractionResponse, memoryRecord } from "./contract";
 
 let database: Database;
 const key = new Uint8Array(32).fill(7);
@@ -73,6 +73,27 @@ test.each([{ retain: 0.8, confidence: 0.01, kept: 1 }, { retain: 0.59, confidenc
 		expect(claims[0]?.judgment.probabilities["usefulness:retain"]).toBe(retain);
 		expect(claims[0]?.judgment.confidence.usefulness).toBe(confidence);
 	}
+});
+
+test("Memory extraction asks the provider for its JSON schema, without app-only keywords", async () => {
+	prepareExtraction();
+	let responseFormat: unknown;
+	await digestPassage(content, (messageId) => async (url, init) => {
+		if (String(url).endsWith("/systemone")) return Response.json({ answers: choices() });
+		responseFormat = JSON.parse(String(init?.body)).response_format;
+		return extractionResponse(messageId);
+	});
+	expect(responseFormat).toMatchObject({ type: "json_schema", json_schema: { strict: true, schema: { properties: { candidates: { items: { properties: { evidence: { items: { properties: { messageId: { type: "integer" } } } } } } } } } } });
+	expect(JSON.stringify(responseFormat)).not.toContain("rowReference");
+});
+
+test("a schema-constrained completion hands onContent each chunk as it arrives, even when it is not JSON", async () => {
+	prepareExtraction();
+	const stream = [...["Let me ", "think ", "first"].map(text => ({ choices: [{ index: 0, delta: { content: text }, finish_reason: null }] })), { choices: [{ index: 0, delta: {}, finish_reason: "stop" }] }];
+	const { llm } = boxServices(database, async () => new Response(`${stream.map(event => `data: ${JSON.stringify(event)}\n\n`).join("")}data: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } }), new AbortController().signal)("memory", { kind: "off" });
+	const chunks: string[] = [];
+	await llm(createMemorySettingsModule(database).get().extractionProfileId!)!.complete({ model: "writer", prompt: "Extract.", contextLimit: 4096, responseBudget: 512, responseSchema: memoryExtractionResponse, onContent: (text) => chunks.push(text) });
+	expect(chunks).toEqual(["Let me ", "think ", "first"]);
 });
 
 test.each([

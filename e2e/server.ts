@@ -313,7 +313,8 @@ const unsentPlans = async () => {
 const server = Bun.serve({
 	hostname: "127.0.0.1",
 	port: Number(process.env.E2E_PORT ?? 0),
-	idleTimeout: 0,
+	// Elysia's listen, which serves production, sets the same idle timeout.
+	idleTimeout: 30,
 	async fetch(request) {
 		if (request.url.includes("sandbox-escape")) probes.push(request.url);
 		switch (new URL(request.url).pathname) {

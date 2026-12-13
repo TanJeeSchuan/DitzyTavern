@@ -8,5 +8,6 @@
 - Read `CODING_STANDARDS.md` before writing or reviewing code.
 - For UI work, follow `DESIGN.md`.
 - Name domain concepts as `GLOSSARY.md` defines them.
+- To change a running app's settings over HTTP, read `docs/agents/http-api.md`.
 - Never write to `/tmp`: it is a small RAM-backed tmpfs shared with the desktop. Put scratch files and temp directories under the repo's gitignored `.scratch/`, and point `TMPDIR` there for tools that need a temp directory.
 - After using dev or e2e servers, free ports 3000 and 5173 with `bun run dev:stop`.
