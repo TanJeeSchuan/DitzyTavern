@@ -20,6 +20,9 @@ new RuleTester({ languageOptions: { parserOptions: { lang: "ts" } } }).run(
 		invalid: [
 			{ filename: "src/boxes/mood/helpers.ts", code: "export {};", errors: [{ messageId: "layer" }] },
 			{ filename: "src/boxes/mood/utils.tsx", code: "export {};", errors: [{ messageId: "layer" }] },
+			{ filename: "src/boxes/phone/helpers/format.ts", code: "export {};", errors: [{ messageId: "nested" }] },
+			{ filename: "src/boxes/phone/client/view.tsx", code: "export {};", errors: [{ messageId: "nested" }] },
+			{ filename: "src/boxes/phone/server/routes.test.ts", code: "export {};", errors: [{ messageId: "nested" }] },
 		],
 	},
 );
