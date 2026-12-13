@@ -14,6 +14,8 @@ import {
 import { StaleRevisionError } from "../revision";
 import { ConnectionSecretDecryptionError } from "../connection-secrets";
 import type { ConnectionProfileDraft } from "./types";
+import { readConversationGenerationSettings } from "../conversation";
+import { pairChat } from "../test-fixtures/conversation";
 
 const key = new Uint8Array(32).fill(7);
 
@@ -50,6 +52,19 @@ describe("Connection Settings", () => {
 			expect(() => settings.get()).toThrow("Connection Profile 1 is corrupt.");
 			database.query(`UPDATE connection_profile SET ${column} = ?`).run(valid);
 		}
+	});
+
+	test("only a chat Profile fills a Chat that has no writing connection", () => {
+		const settings = createConnectionSettingsModule(database, { masterKey: key });
+		const chat = pairChat(database, "Unconnected");
+		const selected = () => readConversationGenerationSettings(database, chat.id)?.connectionProfileId;
+		let revision = 0;
+		for (const apiFormat of ["embeddings", "images", "system-one"] as const) {
+			revision = settings.createProfile({ expectedRevision: revision, profile: { ...deepSeekDraft(), displayName: apiFormat, apiFormat, adapter: "openai-compatible" } }).revision;
+			expect(selected()).toBeNull();
+		}
+		const created = settings.createProfile({ expectedRevision: revision, profile: deepSeekDraft() });
+		expect(selected()).toBe(created.profiles.find(({ apiFormat }) => apiFormat === "chat-completions")?.id);
 	});
 
 	test("rejects a fractional persisted timeout instead of rounding it", () => {

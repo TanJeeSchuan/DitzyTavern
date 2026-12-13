@@ -15,7 +15,8 @@ export type MemoryCandidateJudgment = Static<typeof memoryCandidate>;
 /** @approved One Variant's Memory record: the claims its digest kept, or the Writer's whole corrected list. */
 export const memoryRecord = Type.Object({ claims: Type.Array(memoryCandidate) });
 export type MemoryRecord = Static<typeof memoryRecord>;
-const memoryIdentity = Type.Union([Type.Object({ kind: Type.Literal("themselves") }), Type.Object({ kind: Type.Literal("excluded") }), Type.Object({ kind: Type.Literal("plays"), person: Type.String({ minLength: 1, maxLength: 1024 }) })]);
+export const memoryPerson = Type.String({ minLength: 1, maxLength: 1024 });
+const memoryIdentity = Type.Union([Type.Object({ kind: Type.Literal("themselves") }), Type.Object({ kind: Type.Literal("excluded") }), Type.Object({ kind: Type.Literal("plays"), person: memoryPerson })]);
 export type MemoryIdentity = Static<typeof memoryIdentity>;
 const memoryIdentities = Type.Record(ParticipantKey, memoryIdentity);
 export type MemoryIdentities = Static<typeof memoryIdentities>;

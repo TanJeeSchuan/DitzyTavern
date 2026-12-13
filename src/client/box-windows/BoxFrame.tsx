@@ -94,7 +94,7 @@ type FrameProps = { box: BoxId; version: string | undefined; descriptor: BoxDesc
 // `commit-box` at the snapshot it names, and one that does not land answers
 // with the current read (or null if unavailable). A landed commit delivers
 // its refreshed read before acknowledgement unless that read fails or times
-// out, as docs/box-system/sandboxed.md specifies. An upload is stored and granted to
+// out. An upload is stored and granted to
 // this Box; and its unsaved work joins the window's save guard. A Worker
 // failure shows in the window. Tearing the frame down closes its token. A
 // versioned Box's frame runs one version: its token, its commits and its

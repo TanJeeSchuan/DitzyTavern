@@ -86,7 +86,7 @@ function PhonePanel({ visible, conversation, disabled, staging }: { visible: boo
 			{thread.texts.length + pending.length === 0 && <li className="phone-note">No texts with {thread.contact} yet.</li>}
 		</ol>
 		<form className="phone-compose" onSubmit={(event) => { event.preventDefault(); stage(); }}>
-			<Textarea aria-label={`Text ${thread.contact}`} placeholder={`Text ${thread.contact}`} value={draft} maxLength={2000} disabled={locked} rows={2}
+			<Textarea aria-label={`Text ${thread.contact}`} placeholder={`Text ${thread.contact}`} value={draft} maxLength={phoneMove.properties.text.maxLength} disabled={locked} rows={2}
 				onChange={(event) => setDraft(event.target.value)}
 				onKeyDown={(event) => {
 					if (event.key === "Enter" && !event.nativeEvent.isComposing && !event.shiftKey) { event.preventDefault(); stage(); }

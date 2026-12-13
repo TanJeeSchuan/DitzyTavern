@@ -1,0 +1,128 @@
+[
+ {
+  "id": "r9111f47b",
+  "task": "T1",
+  "cond": "A",
+  "wave": 1,
+  "arm": "OPUS"
+ },
+ {
+  "id": "rce775eb7",
+  "task": "T1",
+  "cond": "B",
+  "wave": 1,
+  "arm": "OPUS"
+ },
+ {
+  "id": "r4f1d766e",
+  "task": "T1",
+  "cond": "C",
+  "wave": 1,
+  "arm": "OPUS"
+ },
+ {
+  "id": "r2ad15b1d",
+  "task": "T2",
+  "cond": "A",
+  "wave": 1,
+  "arm": "OPUS"
+ },
+ {
+  "id": "r76eb1acf",
+  "task": "T2",
+  "cond": "B",
+  "wave": 1,
+  "arm": "OPUS"
+ },
+ {
+  "id": "rd2b68eeb",
+  "task": "T2",
+  "cond": "C",
+  "wave": 1,
+  "arm": "OPUS"
+ },
+ {
+  "id": "rec530cd6",
+  "task": "T1",
+  "cond": "A",
+  "wave": 2,
+  "arm": "OPUS"
+ },
+ {
+  "id": "ra55a03d7",
+  "task": "T1",
+  "cond": "B",
+  "wave": 2,
+  "arm": "OPUS"
+ },
+ {
+  "id": "r839569d3",
+  "task": "T1",
+  "cond": "C",
+  "wave": 2,
+  "arm": "OPUS"
+ },
+ {
+  "id": "rf0cb62dc",
+  "task": "T2",
+  "cond": "A",
+  "wave": 2,
+  "arm": "OPUS"
+ },
+ {
+  "id": "rea264fa8",
+  "task": "T2",
+  "cond": "B",
+  "wave": 2,
+  "arm": "OPUS"
+ },
+ {
+  "id": "r144841fe",
+  "task": "T2",
+  "cond": "C",
+  "wave": 2,
+  "arm": "OPUS"
+ },
+ {
+  "id": "rf9799fd6",
+  "task": "T1",
+  "cond": "A",
+  "wave": 3,
+  "arm": "OPUS"
+ },
+ {
+  "id": "r14cdadef",
+  "task": "T1",
+  "cond": "B",
+  "wave": 3,
+  "arm": "OPUS"
+ },
+ {
+  "id": "r228360ec",
+  "task": "T1",
+  "cond": "C",
+  "wave": 3,
+  "arm": "OPUS"
+ },
+ {
+  "id": "rd88fcaab",
+  "task": "T2",
+  "cond": "A",
+  "wave": 3,
+  "arm": "OPUS"
+ },
+ {
+  "id": "r1d4a59b9",
+  "task": "T2",
+  "cond": "B",
+  "wave": 3,
+  "arm": "OPUS"
+ },
+ {
+  "id": "r1c72a69a",
+  "task": "T2",
+  "cond": "C",
+  "wave": 3,
+  "arm": "OPUS"
+ }
+]

@@ -4,6 +4,19 @@ import { renderBlocks, revealedLength, settledFloor } from "./prose";
 const render = (text: string) => renderBlocks(text).join("");
 
 describe("renderBlocks", () => {
+	test("never loads a remote image, whatever URL scheme the model writes", () => {
+		for (const url of ["https://tracker.test/pixel.png", "http://tracker.test/p.gif", "//tracker.test/p.png", "data:image/png;base64,AAAA", "javascript:alert(1)"]) {
+			const html = render(`Look: ![pixel](${url}) and <img src="${url}">`);
+			// Escaped markup is text: only a real tag, which starts with "<", could load anything.
+			expect(html).not.toMatch(/<[a-z][^>]*\b(src|srcset|href)=/i);
+		}
+	});
+
+	test("renders a stored Image Reference as its local image", () => {
+		const hash = "a".repeat(64);
+		expect(render(`![map](image:${hash})`)).toContain(`<img src="/api/images/${hash}"`);
+	});
+
 	test("wraps dialogue in curly quotes, curls apostrophes, and nests emphasis inside it", () => {
 		expect(render("\"I don't *think* I'm in charge.\" He left.")).toBe(
 			"<p><span class=\"prose-dialogue\">“I don’t <em>think</em> I’m in charge.”</span> He left.</p>\n",

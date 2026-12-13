@@ -62,7 +62,7 @@ interface CapturedBody {
 
 describe("OpenAI Compatible Model Client", () => {
 	test("uses an exact endpoint, custom Authorization, custom headers, and safe late overrides", async () => {
-		let request: { url: string; headers: Headers; body: CapturedBody } | undefined;
+		let request: { url: string; headers: Headers; redirect: RequestRedirect | undefined; body: CapturedBody } | undefined;
 		const client = createModelClient({
 			profile,
 			secrets: {
@@ -76,6 +76,7 @@ describe("OpenAI Compatible Model Client", () => {
 				request = {
 					url: String(input),
 					headers: new Headers(init?.headers),
+					redirect: init?.redirect,
 					// SAFETY: the controlled fake receives the adapter's JSON body and
 					// this test reads only the declared Chat Completions fields.
 					body: JSON.parse(String(init?.body)) as CapturedBody,
@@ -92,6 +93,7 @@ describe("OpenAI Compatible Model Client", () => {
 
 		expect(result.content).toBe("OK");
 		expect(request?.url).toBe("http://127.0.0.1:43127/generate");
+		expect(request?.redirect).toBe("error");
 		expect(request?.headers.get("authorization")).toBe("Custom secret never returned");
 		expect(request?.headers.get("x-route")).toBe("route secret never returned");
 		expect(request?.body.model).toBe("local-model");

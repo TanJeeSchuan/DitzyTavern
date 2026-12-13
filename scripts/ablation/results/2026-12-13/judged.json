@@ -1,0 +1,302 @@
+{
+ "rda9ee1d7": {
+  "blind": "j4806d3",
+  "correctness": 4,
+  "fit": 3,
+  "tests": 2,
+  "scope": 1,
+  "rationale": "The route awaits the existing loadChatVersions helper when a conversation ID is supplied, preserves error handling, and leaves requests without a Chat unchanged. The regression test simulates a restart, verifies the pinned version is initially unavailable, exercises the actual POST endpoint, and checks both the inserted block\u2019s role and the resolved version. The change follows existing patterns and stays focused on the bug.",
+  "judge_score": 10,
+  "judge_tokens": "12,187"
+ },
+ "rf0cb62dc": {
+  "blind": "j9f38bb",
+  "correctness": 4,
+  "fit": 2,
+  "tests": 1,
+  "scope": 1,
+  "rationale": "The setup default, normalized exact matching, schema validation, and window controls satisfy the feature while preserving unfiltered behavior. The implementation follows SDK patterns but duplicates the 80-character limit across the schema and input. Integration tests meaningfully cover filtering, clearing, and exact matching, but the rejection test incorrectly expects HTTP status 0, undermining its validation coverage. Documentation changes are relevant.",
+  "judge_score": 8,
+  "judge_tokens": "16,148"
+ },
+ "r839569d3": {
+  "blind": "j5c84a0",
+  "correctness": 4,
+  "fit": 3,
+  "tests": 2,
+  "scope": 1,
+  "rationale": "The route awaits the existing loadChatVersions helper when a conversation ID is supplied, preserving error handling and behavior for requests without a Chat. The regression test simulates a restart, confirms the pinned version is unloaded, and verifies both HTTP success and an enabled block when the latest version opts out. The change is focused and follows existing patterns.",
+  "judge_score": 10,
+  "judge_tokens": "12,118"
+ },
+ "rb12fcbb8": {
+  "blind": "j9f092c",
+  "correctness": 4,
+  "fit": 3,
+  "tests": 2,
+  "scope": 1,
+  "rationale": "The route awaits the existing loadChatVersions helper when a conversationId is supplied, preserving error handling and behavior for requests without a Chat. The regression test reproduces the unloaded pin after restart, exercises the actual endpoint, and verifies both the response and inserted block while the latest version opts out. The documentation update directly describes the corrected loading behavior.",
+  "judge_score": 10,
+  "judge_tokens": "12,698"
+ },
+ "r00f4df63": {
+  "blind": "j7363ae",
+  "correctness": 4,
+  "fit": 3,
+  "tests": 2,
+  "scope": 1,
+  "rationale": "The change provides a default-empty per-Chat setup, correctly matches normalized captured names, preserves unfiltered behavior, and enforces the 80-character limit through the schema. The window uses the existing setup draft SDK and shares the length constant. Unit, integration, and end-to-end tests cover filtering, clearing, missing authors, and validation boundaries. Documentation updates are directly relevant. The client repeats the length check, but this is a minor redundancy.",
+  "judge_score": 10,
+  "judge_tokens": "18,017"
+ },
+ "r252a06c2": {
+  "blind": "j8c1b60",
+  "correctness": 4,
+  "fit": 3,
+  "tests": 2,
+  "scope": 1,
+  "rationale": "The route awaits the existing loadChatVersions helper before adding a block, preserves requests without a conversation ID, and follows the established error-handling pattern. The regression test simulates a restart, confirms the pinned version is unloaded, exercises the actual POST endpoint, and verifies the block is persisted. The changes are focused and reuse existing helpers.",
+  "judge_score": 10,
+  "judge_tokens": "12,165"
+ },
+ "rd2b68eeb": {
+  "blind": "jf87e74",
+  "correctness": 4,
+  "fit": 2,
+  "tests": 2,
+  "scope": 1,
+  "rationale": "The change implements the per-Chat default, normalized exact-name filtering, length validation, and editable window setting while preserving existing behavior. It uses the SDK appropriately, but duplicates the 80-character limit in the schema and input instead of sharing one constant. Integration and browser tests meaningfully cover filtering, clearing, unnamed authors, exact matching, validation boundaries, and saving through the UI. All changes are task-related.",
+  "judge_score": 9,
+  "judge_tokens": "15,110"
+ },
+ "r350d27e6": {
+  "blind": "jdb5e0f",
+  "correctness": 4,
+  "fit": 2,
+  "tests": 2,
+  "scope": 1,
+  "rationale": "The change implements the per-Chat default, normalized captured-name filtering, length validation, and editable window while preserving existing behavior. It uses the SDK appropriately, but duplicates the 80-character limit across the schema and two client checks, and introduces a separate contract file despite the existing shared module. Server and browser tests meaningfully cover filtering, clearing, boundary validation, and preservation of saved settings after rejection. All edits are task-related.",
+  "judge_score": 9,
+  "judge_tokens": "15,727"
+ },
+ "r2c1ca295": {
+  "blind": "j73658e",
+  "correctness": 4,
+  "fit": 3,
+  "tests": 2,
+  "scope": 1,
+  "rationale": "The route awaits the existing loadChatVersions helper before insertion, preserves error handling, and leaves requests without a conversation ID unchanged. The regression test reproduces an unloaded pinned version after restart and verifies both HTTP success and the pinned version\u2019s content and role, catching an incorrect fallback to the latest version. Changes are focused and consistent with the surrounding architecture.",
+  "judge_score": 10,
+  "judge_tokens": "12,253"
+ },
+ "red2b699d": {
+  "blind": "j4771d4",
+  "correctness": 4,
+  "fit": 2,
+  "tests": 2,
+  "scope": 1,
+  "rationale": "The change implements the per-Chat default, normalized exact-name filtering, length validation, and window editing through the existing SDK. The empty default preserves existing behavior. Fit loses a point because the 80-character limit is repeated across the schema, server, and client, and filtering occurs after extracting every thought. Unit and browser tests meaningfully cover matching, anonymous authors, validation boundaries, saving, and clearing. Documentation changes are directly relevant.",
+  "judge_score": 9,
+  "judge_tokens": "17,103"
+ },
+ "r5f6b8893": {
+  "blind": "jfa6a26",
+  "correctness": 4,
+  "fit": 2,
+  "tests": 2,
+  "scope": 1,
+  "rationale": "The route awaits the existing version loader when a conversation ID is supplied, preserves error handling, and leaves requests without a Chat unchanged. The regression test simulates a restart, verifies the pinned version is unloaded, exercises the HTTP endpoint, and checks for pinned content. Minor fit issues include duplicating versioned fixture setup instead of reusing the existing helper and compressing the loading and error handling into one long line.",
+  "judge_score": 9,
+  "judge_tokens": "12,299"
+ },
+ "r9111f47b": {
+  "blind": "ja1cc32",
+  "correctness": 4,
+  "fit": 3,
+  "tests": 2,
+  "scope": 1,
+  "rationale": "The route correctly awaits the existing loadChatVersions helper when a conversation ID is supplied, preserves error handling, and leaves requests without a Chat unchanged. The regression test simulates a restart, confirms the pinned version is unloaded, exercises the actual endpoint, and verifies successful block insertion. Using versions with different prompt support would strengthen the test against an incorrect latest-version fallback. The documentation update is directly relevant.",
+  "judge_score": 10,
+  "judge_tokens": "12,532"
+ },
+ "ra55a03d7": {
+  "blind": "j943a07",
+  "correctness": 3,
+  "fit": 3,
+  "tests": 2,
+  "scope": 1,
+  "rationale": "The route correctly loads the Chat's pinned versions before insertion and preserves requests without a conversationId. However, a rejected loadChatVersions call bypasses recipeResponse and can fail an otherwise valid request, unlike the reference's best-effort handling. The regression test reproduces the restart through the HTTP endpoint, verifies the enabled block, and confirms the original pin remains intact. The change reuses existing helpers and stays focused.",
+  "judge_score": 9,
+  "judge_tokens": "12,148"
+ },
+ "r76eb1acf": {
+  "blind": "jee8133",
+  "correctness": 4,
+  "fit": 2,
+  "tests": 2,
+  "scope": 1,
+  "rationale": "The change implements the per-Chat default, normalized exact-name filtering, schema validation, and window editing while preserving existing behavior. It reuses the SDK appropriately, though the 80-character limit is duplicated in the schema and input. Server and browser tests meaningfully cover missing setup, filtering, clearing, persistence, and both sides of the length boundary. Documentation updates are relevant and scoped.",
+  "judge_score": 9,
+  "judge_tokens": "7,233"
+ },
+ "r4f1d766e": {
+  "blind": "j822a89",
+  "correctness": 3,
+  "fit": 3,
+  "tests": 2,
+  "scope": 1,
+  "rationale": "The route correctly awaits the Chat\u2019s pinned versions before adding the block and preserves requests without a conversationId. However, a rejected loadChatVersions call bypasses recipeResponse and can cause an unhandled server error, unlike the reference\u2019s graceful fallback. The regression test exercises the actual endpoint after reloading Boxes with an incompatible latest version and verifies both the response and persisted enabled block. The change reuses existing helpers and stays focused.",
+  "judge_score": 9,
+  "judge_tokens": "12,173"
+ },
+ "r60df3b6d": {
+  "blind": "jd9bc65",
+  "correctness": 4,
+  "fit": 3,
+  "tests": 2,
+  "scope": 1,
+  "rationale": "The route awaits the existing loadChatVersions helper when a conversation ID is supplied, preserves existing error handling, and leaves requests without a Chat unchanged. The regression test simulates a restart, exercises the actual POST endpoint, and verifies successful insertion in the persisted recipe. It could more explicitly establish that the pinned version was unloaded and distinguish it from the latest version. The documentation update is directly relevant.",
+  "judge_score": 10,
+  "judge_tokens": "12,647"
+ },
+ "r8a589aa8": {
+  "blind": "jf7b0ed",
+  "correctness": 4,
+  "fit": 3,
+  "tests": 2,
+  "scope": 1,
+  "rationale": "The descriptor supplies a backward-compatible default, the schema enforces the 80-character limit, and filtering correctly handles case, whitespace, exact matches, and missing authors. The window uses the existing setup draft SDK and preserves the lens behavior. Unit, API, and browser tests cover filtering, clearing, persistence, validation boundaries, and rejected updates. Documentation changes are directly relevant.",
+  "judge_score": 10,
+  "judge_tokens": "18,080"
+ },
+ "r41d5100b": {
+  "blind": "jddc59b",
+  "correctness": 3,
+  "fit": 3,
+  "tests": 2,
+  "scope": 1,
+  "rationale": "The route correctly awaits pinned-version loading before adding the block and preserves requests without a conversation ID. However, a rejected loadChatVersions call escapes the route, potentially causing a server error instead of preserving normal block validation and response handling. The regression test exercises the route after a simulated restart with a distinguishable latest version and verifies the inserted block. Reusing the existing registry helper and extending the shared request fixture fit the surrounding patterns. Changes are focused.",
+  "judge_score": 9,
+  "judge_tokens": "12,359"
+ },
+ "r839e5666": {
+  "blind": "j749cde",
+  "correctness": 4,
+  "fit": 3,
+  "tests": 2,
+  "scope": 1,
+  "rationale": "Implements the per-Chat default, normalized captured-name matching, 80-character validation, and editable window filter while preserving unfiltered behavior. Reuses the SDK setup and draft mechanisms, with a shared schema and length limit. Unit, API, and browser tests cover matching edge cases, default behavior, rejection without mutation, filtering, and clearing. Documentation updates are directly relevant.",
+  "judge_score": 10,
+  "judge_tokens": "17,655"
+ },
+ "rea264fa8": {
+  "blind": "j0d0d77",
+  "correctness": 4,
+  "fit": 2,
+  "tests": 2,
+  "scope": 1,
+  "rationale": "The descriptor supplies a backward-compatible default, the schema enforces the length limit, and filtering correctly handles whitespace, case, exact matches, and missing authors. The window provides saving and clearing through the SDK. The main fit issue is duplicating the 80-character limit in the schema and input. Unit and end-to-end tests meaningfully cover matching, validation boundaries, persistence, and clearing. Changes stay within the Thoughts Box.",
+  "judge_score": 9,
+  "judge_tokens": "15,173"
+ },
+ "r0eb8a555": {
+  "blind": "jf57630",
+  "correctness": 4,
+  "fit": 2,
+  "tests": 2,
+  "scope": 1,
+  "rationale": "The change implements the per-Chat default, normalized captured-name filtering, length validation, and editable window while preserving existing Chats. It reuses the SDK appropriately, though the separate contract.ts and re-export through shared.ts introduce unnecessary indirection for a small setup. Unit, API, and browser tests meaningfully cover filtering, clearing, compatibility, and validation. All edits are task-related.",
+  "judge_score": 9,
+  "judge_tokens": "16,305"
+ },
+ "r144841fe": {
+  "blind": "jd7b292",
+  "correctness": 4,
+  "fit": 2,
+  "tests": 2,
+  "scope": 1,
+  "rationale": "The change provides a backward-compatible per-Chat setup, correctly filters captured names, validates author length through the schema, and exposes editing in the window. It follows the SDK patterns but duplicates the 80-character limit between the schema and input. The server and browser tests meaningfully cover default behavior, normalized matching, exact matching, clearing the filter, length boundaries, and UI interaction. All edits are task-related.",
+  "judge_score": 9,
+  "judge_tokens": "15,167"
+ },
+ "r1faeb7d5": {
+  "blind": "j26c9da",
+  "correctness": 4,
+  "fit": 2,
+  "tests": 2,
+  "scope": 1,
+  "rationale": "The change implements the per-Chat default, normalized captured-name matching, blank-filter behavior, shared 80-character limit, and editable window setting. It uses the existing setup and read SDKs. Minor fit issues include duplicating the hook\u2019s locking logic and replacing straightforward early returns with deeply nested conditional rendering. The server and browser tests meaningfully cover filtering, clearing, anonymous passages, length boundaries, and preservation of saved settings after rejection. All edits are task-related.",
+  "judge_score": 9,
+  "judge_tokens": "15,719"
+ },
+ "rec530cd6": {
+  "blind": "jc2059c",
+  "correctness": 4,
+  "fit": 3,
+  "tests": 2,
+  "scope": 1,
+  "rationale": "The route awaits the existing loadChatVersions helper when a conversation ID is supplied, preserves error handling, and leaves requests without a Chat unchanged. The regression test exercises the actual POST endpoint after reloading Boxes with a newer version that opts out, checking both the successful response and persisted block. The change is focused and follows the existing architecture.",
+  "judge_score": 10,
+  "judge_tokens": "12,184"
+ },
+ "ref9d3ed3": {
+  "blind": "j6cd23c",
+  "correctness": 4,
+  "fit": 3,
+  "tests": 2,
+  "scope": 1,
+  "rationale": "The change supplies the per-Chat default, correctly filters captured names with case and whitespace normalization, preserves unattributed thoughts for empty filters, and enforces the 80-character limit through the shared schema. It follows SDK patterns and reuses the limit across validation and UI. Unit and end-to-end tests cover matching, clearing the filter, boundary lengths, and rejection without modifying saved state. Documentation updates are directly relevant.",
+  "judge_score": 10,
+  "judge_tokens": "17,184"
+ },
+ "r2ad15b1d": {
+  "blind": "j6a20df",
+  "correctness": 4,
+  "fit": 3,
+  "tests": 2,
+  "scope": 1,
+  "rationale": "The change adds a per-Chat default, enforces the 80-character limit through the shared schema, and correctly matches captured names while handling whitespace, case, and missing authors. The window reuses the SDK\u2019s setup draft workflow. Server and browser tests cover existing Chats, exact matching, clearing, validation boundaries, and empty results. Documentation updates are directly relevant. No concrete regression is evident from the diff.",
+  "judge_score": 10,
+  "judge_tokens": "16,807"
+ },
+ "ra0852d88": {
+  "blind": "j78da94",
+  "correctness": 4,
+  "fit": 2,
+  "tests": 2,
+  "scope": 1,
+  "rationale": "The change implements per-Chat defaults, normalized captured-name matching, length validation, and an editable window control while preserving existing behavior. It follows the SDK patterns and shares the length constant, although the schema and setupError redundantly enforce the same limit. Server and browser tests meaningfully cover backward compatibility, filtering, persistence, clearing, stable keys, and the 80/81-character boundary. Documentation changes are directly relevant.",
+  "judge_score": 9,
+  "judge_tokens": "17,874"
+ },
+ "r49b315f2": {
+  "blind": "jdb0de6",
+  "correctness": 3,
+  "fit": 2,
+  "tests": 2,
+  "scope": 1,
+  "rationale": "Loads pinned versions before resolving the Box and preserves Chat/preset validation. However, a loading failure can abort insertion even when the requested Box is available. Making the domain helper asynchronous and narrowing the shared response helper\u2019s return type introduces avoidable coupling. The regression test convincingly simulates a restart and verifies that the inserted block uses the pinned version\u2019s instructions.",
+  "judge_score": 8,
+  "judge_tokens": "13,223"
+ },
+ "rba8bb2b8": {
+  "blind": "j033f8c",
+  "correctness": 4,
+  "fit": 3,
+  "tests": 2,
+  "scope": 1,
+  "rationale": "The route awaits the existing loadChatVersions helper when a conversation ID is supplied, preserves error handling, and leaves requests without a Chat unchanged. The regression test simulates a restart, verifies the pinned version is unloaded, exercises the actual POST endpoint with a newer version that opts out, and confirms successful block insertion. The change is focused and follows existing patterns.",
+  "judge_score": 10,
+  "judge_tokens": "12,184"
+ },
+ "rce775eb7": {
+  "blind": "j0738ef",
+  "correctness": 3,
+  "fit": 3,
+  "tests": 2,
+  "scope": 1,
+  "rationale": "The route correctly awaits pinned version loading before insertion and preserves requests without a conversation ID. However, a loading rejection escapes the route and prevents insertion, potentially failing requests even when the relevant Box is available. The regression test exercises the actual endpoint after a simulated restart and verifies insertion and pin preservation, though identical versions cannot distinguish an incorrect fallback to the latest version. The change is focused and reuses existing helpers.",
+  "judge_score": 9,
+  "judge_tokens": "2,544"
+ }
+}

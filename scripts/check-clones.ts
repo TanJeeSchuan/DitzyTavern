@@ -130,6 +130,8 @@ try {
 		console.log(`Recorded ${count} clone occurrences.`);
 	} else if (process.exitCode !== 1) {
 		console.log(`No new clones (${count} occurrences).`);
+	} else {
+		console.error("Remove the duplicated knowledge, or, if a refactor only removed duplication or renamed a file holding a recorded clone, rewrite the baseline with `bun scripts/check-clones.ts --write-baseline`. `bun run check:clones` prints the full report.");
 	}
 } finally {
 	await rm(output, { recursive: true, force: true });

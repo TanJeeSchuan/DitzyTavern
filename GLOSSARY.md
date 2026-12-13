@@ -146,8 +146,8 @@ Extra request body fields owned by the Conversation and grouped by API Format na
 _Avoid_: custom payload, raw request editing
 
 **Sibling Generation**:
-A Generation whose Generated Variant becomes another Variant of an existing Message.
-_Avoid_: regenerate, swipe generation
+A Generation whose Generated Variant becomes another Variant of an existing Message. The UI action that starts one is **Regenerate**.
+_Avoid_: swipe generation
 
 **Selected narrative path**:
 The ordered history formed by taking the selected Variant of each Message. Tail Generation uses the path through the end; Sibling Generation uses the path strictly before its target Message.
@@ -369,6 +369,10 @@ _Avoid_: manual edit, correction
 **World Clock**:
 The Box that keeps a Chat's in-world date, time and weather, learned from the passages on the Selected narrative path. Temperature follows from the season, hour, climate and weather.
 _Avoid_: timer, game clock
+
+**Mood**:
+The Box that follows a scene's mood from what its passages say. A Decision Model reads each passage and picks calm, warm, playful, tense, sad or eerie; a passage that settles no mood leaves the current one in place.
+_Avoid_: sentiment, emotion tracker
 
 **Phone**:
 The Box for in-world texting between the human-controlled Participant and Cast members. Texts are written inside Messages and read as threads apart from the prose.

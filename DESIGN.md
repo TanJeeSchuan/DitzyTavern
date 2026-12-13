@@ -6,7 +6,7 @@ This document is the visual and interaction design source of truth for the first
 
 The initial scope excludes group-chat orchestration, a dedicated co-writer response role, and automatic identification of individual speakers inside generated prose.
 
-Amendments to the initial direction (replacing earlier single-identity composer guidance): the composer exposes **two editable Cast-only Control selectors** — `Writing as <human>` and `Responding as <model>` — reflecting the current human and model Control assignments. Selecting the opposite seat's occupant is described as an atomic swap. Portraits show uploaded artwork wherever identity is rendered, falling back to initials when a Definition has none; character-derived ambient color remains **deferred**. Active/inactive Cast membership and group-chat turn-taking remain out of scope; the Cast is an ordered roster of active Participants with append-only positioning.
+Amendments to the initial direction (replacing earlier single-identity composer guidance): the composer exposes **two editable Cast-only Control selectors** — `Writing as <human>` and `Responding as <model>` — reflecting the current human and model Control assignments. Selecting the opposite seat's occupant is described as an atomic swap. Portraits show uploaded artwork wherever identity is rendered, falling back to the name's first letter when a Definition has none; character-derived ambient color remains **deferred**. Active/inactive Cast membership and group-chat turn-taking remain out of scope; the Cast is an ordered roster of active Participants with append-only positioning.
 
 ## Project and page intent
 
@@ -117,7 +117,7 @@ Quoted dialogue in story prose uses a muted teal, and italic actions outside quo
 
 Character-derived color is allowed only in the decorative ambient field. It must be low-saturation, nonsemantic, and isolated from text, controls, focus states, status colors, and the central story canvas.
 
-The ambient field responds to the current composer identity:
+**Future work, not built:** the ambient field following the current composer identity. Today it paints the three fixed theme colors `--ambient-one` to `--ambient-three` for everyone. When it is built:
 
 - A Participant named Writer uses the neutral brand ambience with a restrained coral influence.
 - A selected character may gently influence the ambient field using colors derived from that character's artwork.
@@ -213,7 +213,7 @@ Motion is gently responsive and always motivated.
 - Do not simulate a theatrical typewriter.
 - The floating composer recedes while the user reads older Messages and returns near the latest Message, on focus, or through a keyboard action. It stays open while a Generation runs.
 - The story view glides to the latest content while the user is at the bottom, and stops following once they scroll up.
-- Character-responsive ambient color transitions softly when the composer identity changes.
+- Future work: once ambient color follows the composer identity (see Color and theme direction), it transitions softly when the identity changes.
 
 No ambient loops are required. No motion should compete with prose. Reduced-motion preferences must replace movement with stable, immediate state changes.
 
@@ -230,7 +230,7 @@ No ambient loops are required. No motion should compete with prose. Reduced-moti
 ### Story header
 
 - Persistently shows the Chat title.
-- A Fork shows a quiet source link and a remove-link button beside the title; on narrow screens both actions live in the title menu.
+- A Fork's source link and remove-link button live in the Chat information panel, not beside the title.
 - Includes one compact Cast control rather than listing portraits or names.
 - The Cast control opens the primary left participant panel.
 - A Chat tools group sits between the title and the Cast control: a header item for each Box present in the Chat that declares one, disabled ones included, the host's Chat information and Macro Variables icons, then inspector icons for Boxes present in the Chat. The host supplies the Memories icon from Memory's inspector registration. A Box item is a quiet button with the Box's icon and one short line, such as the World Clock's in-story time, and opens the Box's window. While the Box is off, its item is muted and its title says the Box is off.
@@ -392,8 +392,8 @@ These items are intentionally nonblocking for the first design pass:
 - Validate the composer identity control with the human seat's persona and character selections before designing secondary composer actions.
 - Test long generated Messages, multiple Swipes, streaming, editing, errors, and provenance disclosure. A short successful Message is not a sufficient design test.
 - Validate all idle, hover, focus, touch-selected, open, loading, streaming, and error states.
-- Test daylight and evening themes with multiple character artworks. Character-derived ambience must remain restrained and must not contaminate semantic colors.
+- Test daylight and evening themes with multiple character artworks. Once character-derived ambience is built, it must remain restrained and must not contaminate semantic colors.
 - Test narrow desktop and mobile as full authoring environments, including nested panel navigation and return-to-story position.
-- Use real imported character artwork when validating portrait crops and ambient color behavior.
+- Use real imported character artwork when validating portrait crops, and ambient color behavior once it is built.
 - Keep advanced controls discoverable without allowing them to dominate the idle reading surface.
 - Do not resolve deferred items silently during implementation. Record and review any proposed expansion of scope.

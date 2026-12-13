@@ -1,6 +1,6 @@
 # Let Boxes answer each other through Exports
 
-[ADR-0050](0050-build-story-features-as-boxes.md) let Boxes compose only through the Prompt Plan. The Character Drafter needs Memory's Claims about a person. Box Exports let the Drafter read those Claims without reimplementing Memory's extraction or interpreting its records. [Box Export rules](../box-system/README.md#the-rules)
+[ADR-0050](0050-build-story-features-as-boxes.md) let Boxes compose only through the Prompt Plan. The Character Drafter needs Memory's Claims about a person. Box Exports let the Drafter read those Claims without reimplementing Memory's extraction or interpreting its records.
 
 Generation logic runs on captured inputs. An Export read during Generation would introduce a dependency outside the preview fingerprint and could change the outcome of a Swipe. The composition rule from ADR-0050 still applies within a Generation.
 

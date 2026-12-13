@@ -394,7 +394,7 @@ function ForkPicker({
 				}}
 				emptyLabel={options.length === 0 ? "No Characters yet" : "Choose a Character"}
 				disabled={options.length === 0}
-				options={options.map((character) => ({ value: character.id, label: `${character.name}${character.id === suggestionId ? " — Suggested" : ""}` }))}
+				options={options.map((character) => ({ value: character.id, label: `${character.name}${character.id === suggestionId ? " (Suggested)" : ""}` }))}
 			/>
 		</label>
 	);
