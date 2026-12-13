@@ -6,6 +6,12 @@ import type { Database } from "bun:sqlite";
 import { Value } from "@sinclair/typebox/value";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
+import { mkdirSync, mkdtempSync } from "node:fs";
+import { importChatFixture } from "../test-fixtures/chat-import";
+import { createChatImportModule } from "../sillytavern/staged";
+import { headerFixture, jsonl, rulershipFixture, writerFixture } from "../sillytavern/fixtures";
+import { processStateFor } from "../application/process-state";
+import { ARCHIVE_NAMESPACE, IMPORT_NAMESPACE } from "../../shared/import-data";
 import { builtInBoxes } from "../box/registry";
 import { loadTestBoxes } from "../test-fixtures/boxes";
 import { writeBoxFiles } from "../test-fixtures/versioned-box";
@@ -271,4 +277,26 @@ test("a non-trimmed fork keeps every Variant while selecting the requested one",
 	const variants = readTestConversationSnapshot(database, fork.conversation.id)!.messages[0]!.variants;
 	expect(variants.map(({ content, selected }) => ({ content, selected }))).toEqual([{ content: "First", selected: false }, { content: "Second", selected: true }]);
 	expect(() => forkConversation(database, { conversationId: source.id, expectedRevision: 0, at: { rewind: point.id }, name: "Rewind", trimVariants: false })).toThrow("Human-authored");
+});
+
+test("a fork of an imported Chat copies none of its import provenance or source artifacts", async () => {
+	mkdirSync(".scratch", { recursive: true });
+	const artifactDirectory = mkdtempSync(join(".scratch", "fork-import-"));
+	try {
+		const { conversation: source } = await importChatFixture(createChatImportModule(database, { artifactDirectory }), jsonl([headerFixture, writerFixture, rulershipFixture]));
+		const importOwned = (conversationId: number) => database.query<{ rows: number }, [number, number, number, number, number, string, string]>(`SELECT
+			(SELECT count(*) FROM conversation_data WHERE conversation_id = ?1 AND namespace IN (?6, ?7)) +
+			(SELECT count(*) FROM messages_data d JOIN messages m ON m.id = d.message_id WHERE m.conversation_id = ?2 AND d.namespace IN (?6, ?7)) +
+			(SELECT count(*) FROM message_variant_data d JOIN message_variant v ON v.id = d.message_variant_id JOIN messages m ON m.id = v.message_id WHERE m.conversation_id = ?3 AND d.namespace IN (?6, ?7)) +
+			(SELECT count(*) FROM participant_data d JOIN participant p ON p.id = d.participant_id WHERE p.conversation_id = ?4 AND d.namespace IN (?6, ?7)) +
+			(SELECT count(*) FROM artifact WHERE conversation_id = ?5) AS rows`).get(conversationId, conversationId, conversationId, conversationId, conversationId, IMPORT_NAMESPACE, ARCHIVE_NAMESPACE)!.rows;
+		expect(importOwned(source.id)).toBeGreaterThan(0);
+		const last = readTestConversationSnapshot(database, source.id).messages.at(-1)!;
+		const fork = forkConversation(database, { conversationId: source.id, expectedRevision: source.revision, at: { through: last.id, variantId: last.variants.find(({ selected }) => selected)!.id }, name: "Fork", trimVariants: false });
+		expect(readTestConversationSnapshot(database, fork.conversation.id).messages).toHaveLength(readTestConversationSnapshot(database, source.id).messages.length);
+		expect(importOwned(fork.conversation.id)).toBe(0);
+	} finally {
+		processStateFor(database).dispose();
+		rmSync(artifactDirectory, { recursive: true, force: true });
+	}
 });

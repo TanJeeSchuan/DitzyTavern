@@ -16,9 +16,17 @@ import { noServerRuntimeImportsInClientRule } from "./rules/no-server-runtime-im
 import { noTypeAliasRenameRule } from "./rules/no-type-alias-rename.ts";
 import { noUnguardedBoxHookRule } from "./rules/no-unguarded-box-hook.ts";
 
+import { noBoxTablesRule } from "./rules/no-box-tables.ts";
+import { noInterpolatedSqlRule } from "./rules/no-interpolated-sql.ts";
+import { noConfidenceDecisionRule } from "./rules/no-confidence-decision.ts";
+import { purePromptCompilerRule } from "./rules/pure-prompt-compiler.ts";
 const ditzyPlugin = eslintCompatPlugin({
 	meta: { name: "ditzy" },
 	rules: {
+		"pure-prompt-compiler": purePromptCompilerRule,
+		"no-confidence-decision": noConfidenceDecisionRule,
+		"no-interpolated-sql": noInterpolatedSqlRule,
+		"no-box-tables": noBoxTablesRule,
 		"box-file-layer": boxFileLayerRule,
 		"no-box-boundary-imports": noBoxBoundaryImportsRule,
 		"no-contract-definition-outside-contract": noContractDefinitionOutsideContractRule,
