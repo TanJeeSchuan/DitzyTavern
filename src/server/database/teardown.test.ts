@@ -9,6 +9,8 @@ import { characterTable, conversationTable } from "./schema";
 import { createConversationWithHistory } from "../test-fixtures/conversation";
 import { characters, seed } from "./seed";
 import { teardown } from "./teardown";
+import { loadTestBoxes } from "../test-fixtures/boxes";
+import { scripts } from "../../../package.json";
 
 describe("Database seed and teardown", () => {
 	let directory: string;
@@ -89,6 +91,26 @@ describe("Database seed and teardown", () => {
 			finalDb.close();
 		}
 	});
+	test("teardown returns every table to its pre-seed rows, so new seed data needs matching teardown", async () => {
+		await loadTestBoxes([]); // the db:seed process loads no Boxes
+		const rows = () => {
+			const database = openInitializedDatabase({ path: databasePath });
+			try {
+				const tables = database.query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all();
+				return Object.fromEntries(tables.map(({ name }) => [name, database.query(`SELECT * FROM ${name}`).all()]));
+			} finally { database.close(); }
+		};
+		const before = rows();
+		seed(databasePath);
+		teardown(databasePath);
+		expect(rows()).toEqual(before);
+	});
+
+	test("every db:seed script has a db:teardown script", () => {
+		const missing = Object.keys(scripts).filter((name) => name.startsWith("db:seed") && !Object.hasOwn(scripts, name.replace("db:seed", "db:teardown")));
+		expect(missing).toEqual([]);
+	});
+
 	test("teardown preserves a user Chat fork and its seeded Character provenance", () => {
 		seed(databasePath);
 		const database = openInitializedDatabase({ path: databasePath });
