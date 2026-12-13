@@ -138,7 +138,7 @@ Use `LOCAL=1 bun run check` or `LOCAL=1 bun run test:e2e` to run locally.
 E2E arguments still work, for example `bun run test:e2e --grep "chat"`.
 Without a BuildBuddy login, as in GitHub Actions, both commands run locally.
 
-[`GLOSSARY.md`](GLOSSARY.md) defines the domain terms and [`DESIGN.md`](DESIGN.md) holds the visual direction.
+[`GLOSSARY.md`](GLOSSARY.md) defines the domain terms, [`DESIGN.md`](DESIGN.md) holds the visual direction, and [`docs/adr`](docs/adr) records the architectural decisions.
 
 ---
 
