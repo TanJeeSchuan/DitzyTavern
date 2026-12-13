@@ -1,9 +1,11 @@
 import { eslintCompatPlugin } from "@oxlint/plugins";
 
+import { boxFileLayerRule } from "./rules/box-file-layer.ts";
 import { noBoxBoundaryImportsRule } from "./rules/no-box-boundary-imports.ts";
 import { noContractDefinitionOutsideContractRule } from "./rules/no-contract-definition-outside-contract.ts";
 import { noConversationInternalImportsRule } from "./rules/no-conversation-internal-imports.ts";
 import { noConversationTableWritesRule } from "./rules/no-conversation-table-writes.ts";
+import { noEmDashInCopyRule } from "./rules/no-em-dash-in-copy.ts";
 import { noLayerDependenciesInSharedRule } from "./rules/no-layer-dependencies-in-shared.ts";
 import { noManualConversationTransactionRule } from "./rules/no-manual-conversation-transaction.ts";
 import { noRawServerFetchRule } from "./rules/no-raw-server-fetch.ts";
@@ -16,10 +18,12 @@ import { noUnguardedBoxHookRule } from "./rules/no-unguarded-box-hook.ts";
 const ditzyPlugin = eslintCompatPlugin({
 	meta: { name: "ditzy" },
 	rules: {
+		"box-file-layer": boxFileLayerRule,
 		"no-box-boundary-imports": noBoxBoundaryImportsRule,
 		"no-contract-definition-outside-contract": noContractDefinitionOutsideContractRule,
 		"no-conversation-internal-imports": noConversationInternalImportsRule,
 		"no-conversation-table-writes": noConversationTableWritesRule,
+		"no-em-dash-in-copy": noEmDashInCopyRule,
 		"no-layer-dependencies-in-shared": noLayerDependenciesInSharedRule,
 		"no-manual-conversation-transaction": noManualConversationTransactionRule,
 		"no-raw-server-fetch": noRawServerFetchRule,
