@@ -30,7 +30,8 @@ import { loadChatVersions } from "../box/registry";
 
 const chatPath = /^\/api\/conversations\/(\d+)(?:\/|$)/;
 
-export const createContract = (database: Database, options: ConversationRouteOptions = {}, artifactDirectory = defaultArtifactDirectory(), updates: UpdateChecker = createUpdateChecker(database), authoring = createAuthoring(database)) => new Elysia({ tags: ["Workspace"] })
+/** @approved Elysia 1.4.32 fails to coerce Bun's non-configurable RequestParams under its system router. */
+export const createContract = (database: Database, options: ConversationRouteOptions = {}, artifactDirectory = defaultArtifactDirectory(), updates: UpdateChecker = createUpdateChecker(database), authoring = createAuthoring(database)) => new Elysia({ tags: ["Workspace"], systemRouter: false })
 	// @approved
 	//  Every Chat route resolves the Chat's Boxes at the versions it pins, so
 	// those versions load before the route runs. A version that fails to load

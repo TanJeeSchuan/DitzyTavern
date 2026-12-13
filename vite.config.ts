@@ -60,7 +60,7 @@ const devBoxClients: Plugin = {
 };
 
 export default defineConfig({
-	plugins: [react(), tailwindcss(), importMap, hostChunks, builtInBoxClients, devBoxClients],
+	plugins: [react({ refreshExclude: [/\/src\/(?:server|shared)\//] }), tailwindcss(), importMap, hostChunks, builtInBoxClients, devBoxClients],
 	resolve: {
 		alias: {
 			"@": fileURLToPath(new URL("./src", import.meta.url)),
@@ -70,6 +70,7 @@ export default defineConfig({
 		host: "127.0.0.1",
 		allowedHosts: ["tan-server.taild926e3.ts.net"],
 		port: 5173,
+		fs: { strict: "extended" },
 		proxy: {
 			"/api": `http://127.0.0.1:${process.env.PORT ?? 3000}`,
 			// @approved A sandboxed Box's frame code is served by the server, as in production.

@@ -298,10 +298,10 @@ function OverridesNamespaceEditor({ namespace, draft, onChange, transmitting }: 
 					rootName=""
 					theme={overridesEditorTheme}
 					collapse={transmitting ? false : 1}
-					restrictDrag
+					allowDrag={false}
 					showStringQuotes={false}
 					showIconTooltips
-					rootFontSize={13}
+					baseFontSize={13}
 					maxWidth="100%"
 				/>
 			</div>

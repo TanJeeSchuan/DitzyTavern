@@ -131,7 +131,7 @@ const start = (ui: string, css: string) => {
 	worker.onerror = (event) => send({ type: "error", message: event.message || "Its UI script failed." });
 	worker.onmessageerror = () => send({ type: "error", message: "Its UI sent a message the frame could not read." });
 	worker.onmessage = ({ data }: MessageEvent<{ type?: unknown; html?: unknown; moves?: unknown; id?: unknown; commit?: unknown; file?: unknown; dirty?: unknown; saved?: unknown; name?: unknown }>) => {
-		if (data.type === "render" && typeof data.html === "string") Idiomorph.morph(document.body, withCanvasIds(sanitized(data.html)), { morphStyle: "innerHTML", ignoreActiveValue: typing() });
+		if (data.type === "render" && typeof data.html === "string") Idiomorph.morph(document.body, withCanvasIds(sanitized(data.html) ?? document.createDocumentFragment()), { morphStyle: "innerHTML", ignoreActiveValue: typing() });
 		if (data.type === "stage") send({ type: "stage", moves: data.moves });
 		if (data.type === "commit") send({ type: "commit", id: data.id, commit: data.commit });
 		if (data.type === "upload") send({ type: "upload", id: data.id, file: data.file });

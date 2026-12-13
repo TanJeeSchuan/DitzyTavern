@@ -56,6 +56,7 @@ export const openBoxes = async (page: Page) => {
 	const navigation = page.getByRole("button", { name: "Open navigation", exact: true });
 	if (await navigation.isVisible()) await navigation.click();
 	await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Boxes", exact: true }).click();
+	await expect(boxes.getByRole("listitem").first()).toBeVisible();
 	return boxes;
 };
 

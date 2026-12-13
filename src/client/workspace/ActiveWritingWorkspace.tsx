@@ -5,7 +5,7 @@ import { PaintPanel } from "../PaintPanel";
 import { boxIdOf, type BoxId } from "../../shared/contract/box";
 import { Toast } from "radix-ui";
 import { X } from "lucide-react";
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useReducer, useRef, useState, ViewTransition } from "react";
 import {
 	SaveGuardContext,
 	SaveNavigationContext,
@@ -80,11 +80,15 @@ export function ActiveWritingWorkspace({
 	const session = useConversationSession({ initialChatId });
 	const { story, dispatchStory } = session;
 	const onNavigateSource = (messageId: number) => { void session.navigateToSourceMessage(messageId).catch(() => undefined); };
-	const [panelState, dispatchPanel] = useReducer(
+	const [panelState, dispatchPanelImmediate] = useReducer(
 		(state: PanelCoordinationState, action: PanelCoordinationAction) => reducePanelCoordination(state, action, story.preview !== null),
 		undefined,
 		createPanelCoordinationState,
 	);
+	const dispatchPanel = useCallback((action: PanelCoordinationAction) => {
+		if (action.type === "primary-opened" || action.type === "primary-closed") dispatchPanelImmediate(action);
+		else startTransition(() => dispatchPanelImmediate(action));
+	}, []);
 	const [inspectPromptPlanBeforeGenerating, setInspectPromptPlanBeforeGenerating] = useState(
 		() => window.localStorage.getItem(PROMPT_PLAN_INSPECTION_KEY) !== "false",
 	);
@@ -399,6 +403,7 @@ export function ActiveWritingWorkspace({
 
 			<CoveredLayer inert={narrow && (newChatOpen || panelState.primaryPanel !== null)}>
 			{assembly !== null && (
+				<ViewTransition>
 				<PromptPlanPreviewPanel
 					assembly={assembly}
 					onPlanChange={generation.editPromptPlanPreview}
@@ -408,11 +413,13 @@ export function ActiveWritingWorkspace({
 					onClose={generation.cancelPromptPlanPreview}
 					onOpenSettings={() => togglePanel("settings")}
 				/>
+				</ViewTransition>
 			)}
 			</CoveredLayer>
 
 			<CoveredLayer inert={narrow && newChatOpen}>
 			{!assemblyActive && panelState.detailsSurface === "paint" && panelState.paintTarget !== null && conversation !== null && (
+				<ViewTransition>
 				<SaveGuardContext.Provider value={registerPaintGuard}>
 				<SaveNavigationContext.Provider value={paintNavigation.requestNavigation}>
 				<PaintPanel
@@ -426,8 +433,10 @@ export function ActiveWritingWorkspace({
 				/>
 				</SaveNavigationContext.Provider>
 				</SaveGuardContext.Provider>
+				</ViewTransition>
 			)}
 			{!assemblyActive && panelState.detailsSurface === "chat-info" && (
+				<ViewTransition>
 				<ChatInformationPanel
 					key={session.activeChatId}
 					conversationId={Number(session.activeChatId)}
@@ -438,8 +447,10 @@ export function ActiveWritingWorkspace({
 					onUnlinkFork={unlinkFork}
 					onClose={() => dispatchPanel({ type: "details-closed" })}
 				/>
+				</ViewTransition>
 			)}
 			{!assemblyActive && inspector !== undefined && inspectorBox !== undefined && session.conversation !== null && (
+				<ViewTransition>
 				<aside className="details-panel" data-open="true" aria-label={inspector.label}>
 					<BoxBoundary key={`${session.conversation.id}:${inspectorBox}`} box={inspectorBox}
 						fallback={(failure) => <><PanelHeader title={inspector.label} onClose={() => dispatchPanel({ type: "details-closed" })} />{failure}</>}>
@@ -455,15 +466,19 @@ export function ActiveWritingWorkspace({
 					</BoxBoundary>
 					<BoxOffNotice conversation={session.conversation} box={inspectorBox} disabled={story.preview !== null} onConversationChange={session.setConversation} className="m-4 w-auto" />
 				</aside>
+				</ViewTransition>
 			)}
 			{!assemblyActive && panelState.detailsSurface === "generation-details" && generationDetailsTarget !== null && (
+				<ViewTransition>
 				<GenerationDetailsPanel
 					target={generationDetailsTarget}
 					onNavigateSource={onNavigateSource}
 					onClose={() => dispatchPanel({ type: "details-closed" })}
 				/>
+				</ViewTransition>
 			)}
 			{!assemblyActive && panelState.detailsSurface === "macro-variables" && session.conversation !== null && (
+				<ViewTransition>
 				<MacroVariablesPanel
 					conversationId={session.conversation.id}
 					conversation={session.conversation}
@@ -471,13 +486,16 @@ export function ActiveWritingWorkspace({
 					onConversationChange={session.setConversation}
 					onClose={() => dispatchPanel({ type: "details-closed" })}
 				/>
+				</ViewTransition>
 			)}
 			{!assemblyActive && panelState.inspector === "generation" && (
+				<ViewTransition>
 				<GenerationSettingsInspector
 					conversation={session.conversation}
 					controller={generationSettings}
 					onClose={() => dispatchPanel({ type: "inspector-closed" })}
 				/>
+				</ViewTransition>
 			)}
 			</CoveredLayer>
 			{newChatOpen && <NewChatSurface beforeCreate={saveNavigation.requestChatLeave} onCreated={onNewChatCreated} onClose={onNewChatClose} />}

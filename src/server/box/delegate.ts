@@ -84,7 +84,7 @@ export const runDelegateAgent = async ({ options, label, summary, operations, pa
 		//  Every tool call the model makes is a step, a call to a tool the agent
 		// does not have included, which libfx refuses before any tool runs, so
 		// the steps are counted where libfx reports each call starting.
-		hooks: { onEvent: (event) => { if (event.type === "tool.start" && !event.data.rerun && over()) stop(limit); } },
+		observe: { onEvent: (event) => { if (event.type === "tool.start" && !event.data.rerun && over()) stop(limit); } },
 		...options,
 		fetch: async (input: string, init: RequestInit) => {
 			if (over()) fail(limit);

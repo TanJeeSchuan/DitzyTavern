@@ -1,5 +1,6 @@
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { runJscpd } from "jscpd";
 import ts from "typescript5";
 
 type Point = { position: number; line: number; column: number };
@@ -88,9 +89,9 @@ const consume = (available: string[], wanted: string) => {
 await mkdir(".reports", { recursive: true });
 const output = await mkdtemp(".reports/jscpd-");
 try {
-	const detector = Bun.spawn(["bun", "x", "--no-install", "jscpd", "src", "--reporters", "json", "--output", output, "--no-tips"], { stdout: "ignore", stderr: "inherit" });
-	const status = await detector.exited;
-	if (status !== 0) throw new Error(`jscpd exited with code ${status}`);
+	const detector = runJscpd(["src", "--reporters", "json", "--output", output, "--no-tips"], { stdio: ["ignore", "ignore", "inherit"] });
+	if (detector.error !== undefined) throw detector.error;
+	if (detector.status !== 0) throw new Error(`jscpd exited with code ${detector.status}`);
 
 	const report: Report = await Bun.file(join(output, "jscpd-report.json")).json();
 	const write = Bun.argv.includes("--write-baseline");
