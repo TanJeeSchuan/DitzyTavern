@@ -4,7 +4,16 @@ import { Type } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
 import { Smartphone } from "lucide-react";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { createBoxLens, Button, SegmentedControl, Textarea, useBoxRead, type BoxClientDefinition, type ConversationSummary, type MoveStaging } from "@/box-sdk/client";
+import {
+	createBoxLens,
+	Button,
+	SegmentedControl,
+	Textarea,
+	useBoxRead,
+	type BoxClientDefinition,
+	type ConversationSummary,
+	type MoveStaging,
+} from "@/box-sdk/client";
 import { boxMovesOf } from "@/box-sdk/shared";
 import { MAX_PHONE_MOVES, phoneMove, phoneRead, type PhoneRead } from "./contract";
 import descriptor from "./shared-descriptor";
@@ -20,7 +29,10 @@ const seenChanged = "ditzytavern.phone-seen";
 const subscribeSeen = (listener: () => void) => {
 	window.addEventListener(seenChanged, listener);
 	window.addEventListener("storage", listener);
-	return () => { window.removeEventListener(seenChanged, listener); window.removeEventListener("storage", listener); };
+	return () => {
+		window.removeEventListener(seenChanged, listener);
+		window.removeEventListener("storage", listener);
+	};
 };
 const useSeen = (conversationId: number): Set<string> => {
 	const stored = useSyncExternalStore(subscribeSeen, () => window.localStorage.getItem(seenStorageKey(conversationId)));
@@ -28,7 +40,9 @@ const useSeen = (conversationId: number): Set<string> => {
 		try {
 			const parsed: unknown = JSON.parse(stored ?? "[]");
 			return new Set(Value.Check(seenKeys, parsed) ? parsed : []);
-		} catch { return new Set<string>(); }
+		} catch {
+			return new Set<string>();
+		}
 	}, [stored]);
 };
 const unread = (thread: PhoneRead["threads"][number], seen: Set<string>) =>
@@ -41,13 +55,24 @@ function PhoneStatus({ conversation }: { conversation: ConversationSummary }) {
 	return <span>{read.isError ? "Unavailable" : count === 0 ? "No unread texts" : `${count} unread`}</span>;
 }
 
-function PhonePanel({ visible, conversation, disabled, staging }: { visible: boolean; conversation: ConversationSummary; disabled: boolean; staging: MoveStaging | null }) {
+function PhonePanel({
+	visible,
+	conversation,
+	disabled,
+	staging,
+}: {
+	visible: boolean;
+	conversation: ConversationSummary;
+	disabled: boolean;
+	staging: MoveStaging | null;
+}) {
 	const read = usePhone(conversation);
 	const seen = useSeen(conversation.id);
 	const [picked, setPicked] = useState<string | null>(null);
 	const [draft, setDraft] = useState("");
 	const threads = read.data?.threads ?? [];
-	const thread = threads.find(({ contact }) => contact === picked) ?? threads.find((candidate) => unread(candidate, seen) > 0) ?? threads[0];
+	const thread =
+		threads.find(({ contact }) => contact === picked) ?? threads.find((candidate) => unread(candidate, seen) > 0) ?? threads[0];
 	const staged = staging === null ? [] : boxMovesOf(staging.moves, "phone", phoneMove);
 	const locked = disabled || staging === null;
 	// @approved
@@ -74,31 +99,86 @@ function PhonePanel({ visible, conversation, disabled, staging }: { visible: boo
 		staging.onChange({ ...staging.moves, phone: [...staged, { to: thread.contact, text }] });
 		setDraft("");
 	};
-	return <div className="phone-window">
-		{threads.length === 1 ? <h3 className="phone-contact">{thread.contact}</h3> : <SegmentedControl label="Contacts" value={thread.contact} onValueChange={setPicked}
-			options={threads.map((candidate) => {
-				const count = candidate === thread ? 0 : unread(candidate, seen);
-				return { value: candidate.contact, label: <>{candidate.contact}{count > 0 && <small> {count} new</small>}</> };
-			})} />}
-		<ol className="phone-thread" aria-label={`Texts with ${thread.contact}`}>
-			{thread.texts.map(({ key, from, text }) => <li key={key} data-outgoing={from === human || undefined}>{text}</li>)}
-			{pending.map(({ text }, index) => <li key={`staged:${index}`} data-outgoing data-staged>{text}<small>Staged</small></li>)}
-			{thread.texts.length + pending.length === 0 && <li className="phone-note">No texts with {thread.contact} yet.</li>}
-		</ol>
-		<form className="phone-compose" onSubmit={(event) => { event.preventDefault(); stage(); }}>
-			<Textarea aria-label={`Text ${thread.contact}`} placeholder={`Text ${thread.contact}`} value={draft} maxLength={phoneMove.properties.text.maxLength} disabled={locked} rows={2}
-				onChange={(event) => setDraft(event.target.value)}
-				onKeyDown={(event) => {
-					if (event.key === "Enter" && !event.nativeEvent.isComposing && !event.shiftKey) { event.preventDefault(); stage(); }
-				}} />
-			<Button type="submit" size="sm" disabled={locked || draft.trim() === "" || staged.length >= MAX_PHONE_MOVES}>Stage text</Button>
-		</form>
-	</div>;
+	return (
+		<div className="phone-window">
+			{threads.length === 1 ? (
+				<h3 className="phone-contact">{thread.contact}</h3>
+			) : (
+				<SegmentedControl
+					label="Contacts"
+					value={thread.contact}
+					onValueChange={setPicked}
+					options={threads.map((candidate) => {
+						const count = candidate === thread ? 0 : unread(candidate, seen);
+						return {
+							value: candidate.contact,
+							label: (
+								<>
+									{candidate.contact}
+									{count > 0 && <small> {count} new</small>}
+								</>
+							),
+						};
+					})}
+				/>
+			)}
+			<ol className="phone-thread" aria-label={`Texts with ${thread.contact}`}>
+				{thread.texts.map(({ key, from, text }) => (
+					<li key={key} data-outgoing={from === human || undefined}>
+						{text}
+					</li>
+				))}
+				{pending.map(({ text }, index) => (
+					<li key={`staged:${index}`} data-outgoing data-staged>
+						{text}
+						<small>Staged</small>
+					</li>
+				))}
+				{thread.texts.length + pending.length === 0 && <li className="phone-note">No texts with {thread.contact} yet.</li>}
+			</ol>
+			<form
+				className="phone-compose"
+				onSubmit={(event) => {
+					event.preventDefault();
+					stage();
+				}}
+			>
+				<Textarea
+					aria-label={`Text ${thread.contact}`}
+					placeholder={`Text ${thread.contact}`}
+					value={draft}
+					maxLength={phoneMove.properties.text.maxLength}
+					disabled={locked}
+					rows={2}
+					onChange={(event) => setDraft(event.target.value)}
+					onKeyDown={(event) => {
+						if (event.key === "Enter" && !event.nativeEvent.isComposing && !event.shiftKey) {
+							event.preventDefault();
+							stage();
+						}
+					}}
+				/>
+				<Button type="submit" size="sm" disabled={locked || draft.trim() === "" || staged.length >= MAX_PHONE_MOVES}>
+					Stage text
+				</Button>
+			</form>
+		</div>
+	);
 }
 
-const phoneLens = createBoxLens("sms", ({ cast, control }) => {
-	const human = cast.find(({ id }) => id === control.humanParticipantId);
-	return human === undefined ? undefined : phoneNames(cast, human);
-}, stripPhoneTexts, describePhoneTexts);
+const phoneLens = createBoxLens(
+	"sms",
+	({ cast, control }) => {
+		const human = cast.find(({ id }) => id === control.humanParticipantId);
+		return human === undefined ? undefined : phoneNames(cast, human);
+	},
+	stripPhoneTexts,
+	describePhoneTexts,
+);
 
-export default { descriptor, icon: Smartphone, Status: PhoneStatus, Window: { size: { width: 22, height: 30 }, Panel: PhonePanel, lens: phoneLens } } satisfies BoxClientDefinition;
+export default {
+	descriptor,
+	icon: Smartphone,
+	Status: PhoneStatus,
+	Window: { size: { width: 22, height: 30 }, Panel: PhonePanel, lens: phoneLens },
+} satisfies BoxClientDefinition;

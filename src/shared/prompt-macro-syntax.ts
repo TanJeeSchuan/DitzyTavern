@@ -104,11 +104,7 @@ const matchMacro = (source: string, start: number): MacroMatch | null => {
 	return end === null ? null : { name: source.slice(start + 2, end - 2), end };
 };
 
-const scanMacroToken = (
-	source: string,
-	index: number,
-	recognizes: (name: string) => boolean,
-): MacroToken => {
+const scanMacroToken = (source: string, index: number, recognizes: (name: string) => boolean): MacroToken => {
 	if (source[index] === "\\") {
 		if (source[index + 1] === "\\") return { kind: "backslash-pair", end: index + 2 };
 		const escapedCommentEnd = promptCommentEnd(source, index + 1);
@@ -135,9 +131,12 @@ export const unescapeMacroText = (source: string): string => {
 	let index = 0;
 	while (index < source.length) {
 		const token = scanMacroToken(source, index, () => true);
-		const splitBraceEscape = token.kind === "char" && source[index] === "\\" &&
+		const splitBraceEscape =
+			token.kind === "char" &&
+			source[index] === "\\" &&
 			(source[index + 1] === "{" || source[index + 1] === "}") &&
-			source.slice(index + 1, index + 3) !== "{{" && source.slice(index + 1, index + 3) !== "}}";
+			source.slice(index + 1, index + 3) !== "{{" &&
+			source.slice(index + 1, index + 3) !== "}}";
 		output += splitBraceEscape ? source.slice(index + 1, token.end) : source.slice(index, token.end);
 		index = token.end;
 	}
@@ -242,11 +241,7 @@ const macroScanStep = (source: string, cursor: number, end: number): MacroScanSt
 	};
 };
 
-const argumentSeparators = (
-	source: string,
-	start: number,
-	end: number,
-): readonly ArgumentSeparator[] => {
+const argumentSeparators = (source: string, start: number, end: number): readonly ArgumentSeparator[] => {
 	const doubles: ArgumentSeparator[] = [];
 	for (let cursor = start; cursor < end;) {
 		const step = macroScanStep(source, cursor, end);
@@ -266,8 +261,14 @@ const argumentSeparators = (
 		if (
 			doubles.length === 0 &&
 			source[cursor] === ":" &&
-			bareHeaderPattern.test(source.slice(start, cursor).trim().replace(/^[#!/]+\s*/, ""))
-		) return [{ start: cursor, length: 1 }];
+			bareHeaderPattern.test(
+				source
+					.slice(start, cursor)
+					.trim()
+					.replace(/^[#!/]+\s*/, ""),
+			)
+		)
+			return [{ start: cursor, length: 1 }];
 		cursor += 1;
 	}
 	return doubles;
@@ -418,5 +419,4 @@ export const sliceMacroDocument = (
 	return sliced;
 };
 
-export const parseMacroDocument = (source: string): MacroDocumentNode[] =>
-	parseNodes(source, 0, source.length);
+export const parseMacroDocument = (source: string): MacroDocumentNode[] => parseNodes(source, 0, source.length);

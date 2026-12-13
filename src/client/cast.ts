@@ -6,20 +6,12 @@
 // shape the picker and the Control selectors' outcome wording without
 // re-deriving domain rules.
 
-import {
-	duplicateLabel,
-	resolveControlChange,
-	type ControlSeat,
-} from "../shared/cast";
+import { duplicateLabel, resolveControlChange, type ControlSeat } from "../shared/cast";
 import type { CharacterSummary } from "./character-library";
 import type { ConversationControl } from "./conversation";
 
-const usedCharacterCount = (
-	cast: readonly { sourceCharacterId: number | null }[],
-	characterId: number,
-): number =>
-	cast.filter((participant) => participant.sourceCharacterId === characterId)
-		.length;
+const usedCharacterCount = (cast: readonly { sourceCharacterId: number | null }[], characterId: number): number =>
+	cast.filter((participant) => participant.sourceCharacterId === characterId).length;
 
 export interface LibraryPickerEntry {
 	character: CharacterSummary;
@@ -58,8 +50,7 @@ export interface ControlChangeDescription {
 	notice: string;
 }
 
-const seatLabel = (seat: ControlSeat) =>
-	seat === "human" ? "Writing as" : "Responding as";
+const seatLabel = (seat: ControlSeat) => (seat === "human" ? "Writing as" : "Responding as");
 
 // @approved
 //  Words the outcome of assigning `participantId` to `seat` so the composer
@@ -79,10 +70,8 @@ export const controlChangeDescription = (
 		participants.set(participant.id, participant.duplicateLabel);
 	}
 	const control: ConversationControl = conversation.control;
-	const occupant =
-		seat === "human" ? control.humanParticipantId : control.modelParticipantId;
-	const opposite =
-		seat === "human" ? control.modelParticipantId : control.humanParticipantId;
+	const occupant = seat === "human" ? control.humanParticipantId : control.modelParticipantId;
+	const opposite = seat === "human" ? control.modelParticipantId : control.humanParticipantId;
 
 	// @approved
 	//  The kind of change is decided by the shared resolver so the swap and

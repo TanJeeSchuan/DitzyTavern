@@ -5,4 +5,5 @@ export const describeRequest = Type.Object({ hashes: Type.Array(imageHash, { min
 export const description = Type.Object({ text: Type.String() });
 export type DescribeRequest = Static<typeof describeRequest>;
 
-export const DESCRIBE_INSTRUCTION = "Describe the character's face, hair, eyes, build, clothing and distinguishing marks. Describe only their appearance, nothing about personality.";
+export const DESCRIBE_INSTRUCTION =
+	"Describe the character's face, hair, eyes, build, clothing and distinguishing marks. Describe only their appearance, nothing about personality.";

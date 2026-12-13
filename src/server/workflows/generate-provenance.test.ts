@@ -8,20 +8,13 @@ import type { Database } from "bun:sqlite";
 import type { ParticipantDefinition } from "../conversation";
 import { openObservedDatabase, requireSnapshot } from "../test-fixtures/conversation";
 import type { PromptPlan } from "../prompt-compiler";
-import {
-	projectModelClientGenerationSettings,
-	type ModelClientGenerationInput,
-} from "../model-client";
+import { projectModelClientGenerationSettings, type ModelClientGenerationInput } from "../model-client";
 import { createConnectionSettingsModule } from "../connection-settings";
-import {
-	runGenerationLifecycle,
-} from ".";
+import { runGenerationLifecycle } from ".";
 import { generateTerminalTailFixture } from "./test-fixtures";
 import { createGenerationPreviewAsync } from "./generation-preview";
 
-const prompt = (
-	overrides: Partial<ParticipantDefinition["prompt"]> = {},
-): ParticipantDefinition["prompt"] => ({
+const prompt = (overrides: Partial<ParticipantDefinition["prompt"]> = {}): ParticipantDefinition["prompt"] => ({
 	...emptyPromptChannels(),
 	systemInstruction: "Keep the reply literary.",
 	identity: "I am {{self}}, speaking to {{other}}.",
@@ -37,9 +30,7 @@ const adHoc = (
 	promptOverrides: Partial<ParticipantDefinition["prompt"]> = {},
 ): ParticipantDefinition => participantDefinition(name, { prompt: prompt(promptOverrides), openings });
 
-const fakeModelClient = (
-    response: (plan: PromptPlan) => string | Promise<string>,
-) =>
+const fakeModelClient = (response: (plan: PromptPlan) => string | Promise<string>) =>
 	createFakeModelClient(({ promptPlan }) => response(promptPlan));
 
 describe("Generation capture and provenance", () => {
@@ -50,10 +41,7 @@ describe("Generation capture and provenance", () => {
 		database = openObservedDatabase();
 		const snapshot = createConversationWithHistory(database, {
 			name: "Generating Chat",
-			participants: [
-				{ definition: adHoc("Writer") },
-				{ definition: adHoc("Maren Voss", ["The lamp turns above you."]) },
-			],
+			participants: [{ definition: adHoc("Writer") }, { definition: adHoc("Maren Voss", ["The lamp turns above you."]) }],
 			control: { human: 0, model: 1 },
 		});
 		conversationId = snapshot.id;
@@ -108,7 +96,7 @@ describe("Generation capture and provenance", () => {
 						responses: {},
 						"anthropic-messages": {},
 					},
-					},
+				},
 			},
 		});
 		const profileId = created.profiles[0]!.id;
@@ -117,16 +105,18 @@ describe("Generation capture and provenance", () => {
 			expectedRevision: configuredConversation.revision,
 			action: { type: "set-generation-model", connectionProfileId: profileId, modelId: "custom-before-discovery" },
 		});
-		expect(readConversationGenerationSettings(conversation, conversationId)?.modelId).toBe(
-			"custom-before-discovery",
-		);
+		expect(readConversationGenerationSettings(conversation, conversationId)?.modelId).toBe("custom-before-discovery");
 
 		let release!: () => void;
 		const pending = new Promise<void>((resolve) => {
 			release = resolve;
 		});
 		let receivedInput: { modelId?: string; generationSettings?: unknown } | undefined;
-		const generation = generateTerminalTailFixture(database, {connection: createGenerationCoordinator(database, { masterKey: key }).resolveTransport(database, readConversationGenerationSettings(database, conversationId)?.connectionProfileId ?? null).connection,
+		const generation = generateTerminalTailFixture(database, {
+			connection: createGenerationCoordinator(database, { masterKey: key }).resolveTransport(
+				database,
+				readConversationGenerationSettings(database, conversationId)?.connectionProfileId ?? null,
+			).connection,
 			conversationId,
 			connectionSettings: { masterKey: key },
 			modelClient: {
@@ -150,13 +140,11 @@ describe("Generation capture and provenance", () => {
 		await generation;
 		expect(receivedInput?.modelId).toBe("custom-before-discovery");
 		expect(receivedInput?.generationSettings).toMatchObject({
-		responseBudget: 128,
-		contextLimit: 8192,
-	});
+			responseBudget: 128,
+			contextLimit: 8192,
+		});
 		const variant = requireSnapshot(database, conversationId).messages.at(-1)?.variants.at(-1);
-		const provenance = variant?.data.find(
-			(entry) => entry.namespace === "generation" && entry.key === "provenance",
-		);
+		const provenance = variant?.data.find((entry) => entry.namespace === "generation" && entry.key === "provenance");
 		if (provenance === undefined) throw new Error("Generation provenance missing.");
 		// SAFETY: the provenance value was written by the workflow immediately
 		// above and this test reads only its safe identity and settings fields.
@@ -237,7 +225,11 @@ describe("Generation capture and provenance", () => {
 			},
 		});
 
-		const preview = await createGenerationPreviewAsync(database, {connection: createGenerationCoordinator(database, { masterKey: key }).resolveTransport(database, readConversationGenerationSettings(database, conversationId)?.connectionProfileId ?? null).connection,
+		const preview = await createGenerationPreviewAsync(database, {
+			connection: createGenerationCoordinator(database, { masterKey: key }).resolveTransport(
+				database,
+				readConversationGenerationSettings(database, conversationId)?.connectionProfileId ?? null,
+			).connection,
 			conversationId,
 			target: { kind: "send", content: "Send with narrowed overrides." },
 			connectionSettings: { masterKey: key },
@@ -246,7 +238,11 @@ describe("Generation capture and provenance", () => {
 		const effectiveSettings = preview.capture.plan.effectiveSettings;
 
 		let receivedSettings: ModelClientGenerationInput["generationSettings"] | undefined;
-		await runGenerationLifecycle(database, {connection: createGenerationCoordinator(database, { masterKey: key }).resolveTransport(database, readConversationGenerationSettings(database, conversationId)?.connectionProfileId ?? null).connection,
+		await runGenerationLifecycle(database, {
+			connection: createGenerationCoordinator(database, { masterKey: key }).resolveTransport(
+				database,
+				readConversationGenerationSettings(database, conversationId)?.connectionProfileId ?? null,
+			).connection,
 			conversationId,
 			expectedRevision: 2,
 			target: { kind: "send", content: "Send with narrowed overrides." },
@@ -263,15 +259,12 @@ describe("Generation capture and provenance", () => {
 		expect(receivedSettings.requestOverrides).toEqual({ logit_bias: { "50256": -100 } });
 		// Preview and execution produce equivalent settings from the same
 		// captured inputs.
-		expect(projectModelClientGenerationSettings(effectiveSettings))
-			.toEqual(receivedSettings);
+		expect(projectModelClientGenerationSettings(effectiveSettings)).toEqual(receivedSettings);
 
 		const message = requireSnapshot(database, conversationId).messages.at(-1);
 		const variant = message?.variants[0];
 		if (message === undefined || variant === undefined) throw new Error("Variant missing.");
-		const provenance = variant.data.find(
-			(entry) => entry.namespace === "generation" && entry.key === "provenance",
-		);
+		const provenance = variant.data.find((entry) => entry.namespace === "generation" && entry.key === "provenance");
 		if (provenance === undefined) throw new Error("Generation provenance missing.");
 		// SAFETY: the provenance value was written by the workflow immediately
 		// above and this test reads only its retained settings projection.
@@ -316,7 +309,8 @@ describe("Generation capture and provenance", () => {
 				},
 			},
 		});
-		const first = await generateTerminalTailFixture(database, {connection: null,
+		const first = await generateTerminalTailFixture(database, {
+			connection: null,
 			conversationId,
 			modelClient: fakeModelClient(() => "first generation"),
 		});
@@ -349,7 +343,8 @@ describe("Generation capture and provenance", () => {
 				},
 			},
 		});
-		await runGenerationLifecycle(database, {connection: null,
+		await runGenerationLifecycle(database, {
+			connection: null,
 			conversationId,
 			target: { kind: "sibling", messageId: targetId },
 			modelClient: fakeModelClient(() => "sibling generation"),
@@ -363,13 +358,8 @@ describe("Generation capture and provenance", () => {
 			// test reads only the captured model id.
 			return (JSON.parse(entry.value) as { modelId: string }).modelId;
 		});
-		expect(provenance).toEqual([
-			"first-model",
-			"second-model",
-		]);
+		expect(provenance).toEqual(["first-model", "second-model"]);
 		// One settings command plus two lifecycle transitions per fixture.
 		expect(secondSettings.revision).toBe(4);
 	});
-
-
 });

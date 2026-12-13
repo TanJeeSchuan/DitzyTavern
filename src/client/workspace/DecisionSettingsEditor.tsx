@@ -44,10 +44,23 @@ export function useSettingsDraft<S extends Revisioned>(
 	apply: (command: Omit<S, "revision"> & { type: "apply"; expectedRevision: number }) => Promise<SaveOutcome<S>>,
 ): SettingsDraft<S> {
 	const [read, setRead] = useState<Read<S>>({ settings: null, loading: true, error: null });
-	const reload = useCallback((isCancelled: () => boolean = () => false) => load()
-		.then((settings) => { if (!isCancelled()) setRead({ settings, loading: false, error: null }); })
-		.catch(() => { if (!isCancelled()) setRead((current) => ({ ...current, loading: false, error: `${name} could not be loaded.` })); }), [load, name]);
-	useAsyncEffect((isCancelled) => { void reload(isCancelled); }, [reload]);
+	const reload = useCallback(
+		(isCancelled: () => boolean = () => false) =>
+			load()
+				.then((settings) => {
+					if (!isCancelled()) setRead({ settings, loading: false, error: null });
+				})
+				.catch(() => {
+					if (!isCancelled()) setRead((current) => ({ ...current, loading: false, error: `${name} could not be loaded.` }));
+				}),
+		[load, name],
+	);
+	useAsyncEffect(
+		(isCancelled) => {
+			void reload(isCancelled);
+		},
+		[reload],
+	);
 
 	const editor = useRevisionedDraft(read.settings === null ? null : revisioned(read.settings), {
 		equals: same,
@@ -56,7 +69,10 @@ export function useSettingsDraft<S extends Revisioned>(
 			const result = await apply({ ...submitted, type: "apply", expectedRevision });
 			if (result.outcome === "available") return { outcome: "saved", saved: revisioned(result.value.settings) };
 			if (result.outcome === "conflict") return { outcome: "conflict", theirs: revisioned(result.current) };
-			setRead((current) => ({ ...current, error: result.outcome === "invalid" || result.outcome === "unusable" ? result.reason : `${name} could not be saved.` }));
+			setRead((current) => ({
+				...current,
+				error: result.outcome === "invalid" || result.outcome === "unusable" ? result.reason : `${name} could not be saved.`,
+			}));
 			return { outcome: "failed" };
 		},
 	});
@@ -65,25 +81,41 @@ export function useSettingsDraft<S extends Revisioned>(
 		...read,
 		// @approved
 		// SAFETY: the session's authoritative copy is draftOf(S) at its revision, so restoring the revision restores S.
-		settings: editor.saved === null ? read.settings : { ...editor.saved.value, revision: editor.saved.revision } as S,
+		settings: editor.saved === null ? read.settings : ({ ...editor.saved.value, revision: editor.saved.revision } as S),
 		draft: editor.value,
 		pending: editor.saving,
 		dirty: editor.dirty,
 		conflict: editor.conflict,
-		reload: () => { setRead((current) => ({ ...current, loading: true, error: null })); void reload(); },
+		reload: () => {
+			setRead((current) => ({ ...current, loading: true, error: null }));
+			void reload();
+		},
 		update: (patch) => {
 			// @approved
 			// SAFETY: a patch of S's own fields keeps the draft's shape.
 			editor.update((current) => ({ ...current, ...patch }) as Omit<S, "revision">);
 			setRead((current) => ({ ...current, error: null }));
 		},
-		discard: () => { editor.discard(); setRead((current) => ({ ...current, error: null })); },
+		discard: () => {
+			editor.discard();
+			setRead((current) => ({ ...current, error: null }));
+		},
 		keepMine: editor.keepMine,
 		save: editor.save,
 	};
 }
 
-export function DecisionSettingsEditor<S extends Settings>({ editor, id, title, description, pickerLabel, pickerHelper, stateDescription, onBack, children }: {
+export function DecisionSettingsEditor<S extends Settings>({
+	editor,
+	id,
+	title,
+	description,
+	pickerLabel,
+	pickerHelper,
+	stateDescription,
+	onBack,
+	children,
+}: {
 	editor: SettingsDraft<S>;
 	id: string;
 	title: string;
@@ -104,24 +136,40 @@ export function DecisionSettingsEditor<S extends Settings>({ editor, id, title, 
 	return (
 		<>
 			<div className="panel-body settings-panel-body">
-				<Button type="button" size="sm" variant="ghost" className="-ml-2 mb-3 text-muted-foreground" onClick={() => navigate(onBack)}><ChevronLeft aria-hidden="true" /> Connections</Button>
+				<Button type="button" size="sm" variant="ghost" className="-ml-2 mb-3 text-muted-foreground" onClick={() => navigate(onBack)}>
+					<ChevronLeft aria-hidden="true" /> Connections
+				</Button>
 				<section aria-labelledby={`${id}-title`}>
-					<h3 id={`${id}-title`} className="text-base! font-semibold">{title}</h3>
+					<h3 id={`${id}-title`} className="text-base! font-semibold">
+						{title}
+					</h3>
 					<p>{description}</p>
 					{settings === null || draft === null ? (
 						<div className="grid justify-items-start gap-2">
-							<p className="text-xs text-destructive" role="alert">{editor.error ?? `${title} settings could not be loaded.`}</p>
-							<Button type="button" size="sm" variant="outline" onClick={editor.reload}>Try again</Button>
+							<p className="text-xs text-destructive" role="alert">
+								{editor.error ?? `${title} settings could not be loaded.`}
+							</p>
+							<Button type="button" size="sm" variant="outline" onClick={editor.reload}>
+								Try again
+							</Button>
 						</div>
 					) : (
 						<div className="grid gap-4">
 							{editor.conflict && <ConflictBanner message={CONFLICT_ERROR} onKeepMine={editor.keepMine} onLoadSaved={editor.discard} />}
-							{connections.isError ? <div className="grid justify-items-start gap-2">
-								<p className="text-xs text-destructive" role="alert">Connection Settings could not be loaded.</p>
-								<Button type="button" size="sm" variant="outline" onClick={() => void connections.refetch()}>Try again</Button>
-							</div> : <Field label="Decision Model" helper={pickerHelper}>
-								<DecisionModelPicker selection={draft} onChange={update} label={pickerLabel} />
-							</Field>}
+							{connections.isError ? (
+								<div className="grid justify-items-start gap-2">
+									<p className="text-xs text-destructive" role="alert">
+										Connection Settings could not be loaded.
+									</p>
+									<Button type="button" size="sm" variant="outline" onClick={() => void connections.refetch()}>
+										Try again
+									</Button>
+								</div>
+							) : (
+								<Field label="Decision Model" helper={pickerHelper}>
+									<DecisionModelPicker selection={draft} onChange={update} label={pickerLabel} />
+								</Field>
+							)}
 							<NumberGroup title="Decision Model state" description={stateDescription}>
 								<NumberRow
 									id={`${id}-state-limit`}
@@ -137,7 +185,13 @@ export function DecisionSettingsEditor<S extends Settings>({ editor, id, title, 
 					)}
 				</section>
 			</div>
-			<SaveFooter dirty={editor.dirty} saving={editor.pending} valid={!editor.conflict} error={editor.error} onSave={() => void editor.save()} />
+			<SaveFooter
+				dirty={editor.dirty}
+				saving={editor.pending}
+				valid={!editor.conflict}
+				error={editor.error}
+				onSave={() => void editor.save()}
+			/>
 		</>
 	);
 }

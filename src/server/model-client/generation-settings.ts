@@ -20,13 +20,7 @@ import type { EffectiveGenerationSettings } from "../generation-plan";
 // typecheck here.
 export type ModelClientGenerationSettings = Pick<
 	EffectiveGenerationSettings,
-	| "temperature"
-	| "topP"
-	| "frequencyPenalty"
-	| "presencePenalty"
-	| "contextLimit"
-	| "responseBudget"
-	| "requestOverrides"
+	"temperature" | "topP" | "frequencyPenalty" | "presencePenalty" | "contextLimit" | "responseBudget" | "requestOverrides"
 >;
 
 // @approved
@@ -34,9 +28,7 @@ export type ModelClientGenerationSettings = Pick<
 // Effective Generation Settings. Send, Continue, and Sibling pass the
 // compiled Generation Plan's effective settings through this seam instead of
 // rebuilding anonymous field lists at each workflow.
-export const projectModelClientGenerationSettings = (
-	effective: EffectiveGenerationSettings,
-): ModelClientGenerationSettings => ({
+export const projectModelClientGenerationSettings = (effective: EffectiveGenerationSettings): ModelClientGenerationSettings => ({
 	temperature: effective.temperature,
 	topP: effective.topP,
 	frequencyPenalty: effective.frequencyPenalty,

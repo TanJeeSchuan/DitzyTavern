@@ -1,15 +1,13 @@
 import { createFakeModelClient } from "../../test-fixtures/model-client";
 import { emptyPromptChannels } from "../../../shared/definition";
 import { readTestConversationSnapshot, createConversationWithHistory, participantDefinition } from "../../test-fixtures/conversation";
-import { executeConversationCommand} from "../../conversation";
+import { executeConversationCommand } from "../../conversation";
 import { openObservedDatabase } from "../../test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { type ParticipantDefinition } from "../../conversation";
 import { type ModelClientGenerationInput } from "../../model-client";
-import {
-	runGenerationLifecycle,
-} from "..";
+import { runGenerationLifecycle } from "..";
 
 // Sequence coverage: configuration that changes between commands. Every case
 // here reassigns a Control seat and then starts a Generation, asserting on the
@@ -17,12 +15,15 @@ import {
 // there, so these tests drive the workflow entry points rather than any
 // internal derivation.
 
-const definition = (name: string): ParticipantDefinition => participantDefinition(name, { prompt: {
-		...emptyPromptChannels(),
-		systemInstruction: "Write well.",
-		identity: "I am {{self}}.",
-		scenario: "A quiet room.",
-	} });
+const definition = (name: string): ParticipantDefinition =>
+	participantDefinition(name, {
+		prompt: {
+			...emptyPromptChannels(),
+			systemInstruction: "Write well.",
+			identity: "I am {{self}}.",
+			scenario: "A quiet room.",
+		},
+	});
 
 interface HistoryRole {
 	speakerName: string | null;
@@ -50,7 +51,8 @@ describe("Control reassignment between commands", () => {
 
 	const send = async (content: string) => {
 		let received: ModelClientGenerationInput | undefined;
-		await runGenerationLifecycle(database, {connection: null,
+		await runGenerationLifecycle(database, {
+			connection: null,
 			conversationId,
 			expectedRevision: revision(),
 			target: { kind: "send", content: content },
@@ -75,11 +77,7 @@ describe("Control reassignment between commands", () => {
 		conversation = database;
 		const created = createConversationWithHistory(conversation, {
 			name: "Cast change",
-			participants: [
-				{ definition: definition("Writer") },
-				{ definition: definition("Maren") },
-				{ definition: definition("Kestrel") },
-			],
+			participants: [{ definition: definition("Writer") }, { definition: definition("Maren") }, { definition: definition("Kestrel") }],
 			control: { human: 0, model: 1 },
 		});
 		conversationId = created.id;
@@ -107,7 +105,9 @@ describe("Control reassignment between commands", () => {
 		reassignModelSeatToKestrel();
 
 		let received: ModelClientGenerationInput | undefined;
-		await runGenerationLifecycle(database, {connection: null,target: { kind: "continuation" },
+		await runGenerationLifecycle(database, {
+			connection: null,
+			target: { kind: "continuation" },
 			conversationId,
 			expectedRevision: revision(),
 			modelClient: createFakeModelClient((input) => {
@@ -133,7 +133,8 @@ describe("Control reassignment between commands", () => {
 		if (target === undefined) throw new Error("Missing target Message.");
 
 		let received: ModelClientGenerationInput | undefined;
-		await runGenerationLifecycle(database, {connection: null,
+		await runGenerationLifecycle(database, {
+			connection: null,
 			conversationId,
 			target: { kind: "sibling", messageId: target.id },
 			modelClient: createFakeModelClient((input) => {

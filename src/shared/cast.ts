@@ -9,8 +9,7 @@
 // one name within its group (Cast order or library order). The first entry
 // keeps the plain name; later duplicates receive a visible ordinal. Names
 // are never identity keys, so ordinals are the only disambiguation shown.
-export const duplicateLabel = (name: string, occurrence: number): string =>
-	occurrence <= 1 ? name : `${name} (${occurrence})`;
+export const duplicateLabel = (name: string, occurrence: number): string => (occurrence <= 1 ? name : `${name} (${occurrence})`);
 
 export type ControlSeat = "human" | "model";
 
@@ -28,16 +27,10 @@ export interface ControlAssignment {
 //   leaving the displaced occupant active and removable.
 export type ControlChangeKind = "no-change" | "swap" | "replace";
 
-export const resolveControlChange = (
-	control: ControlAssignment,
-	seat: ControlSeat,
-	participantId: number,
-): ControlChangeKind => {
-	const occupant =
-		seat === "human" ? control.humanParticipantId : control.modelParticipantId;
+export const resolveControlChange = (control: ControlAssignment, seat: ControlSeat, participantId: number): ControlChangeKind => {
+	const occupant = seat === "human" ? control.humanParticipantId : control.modelParticipantId;
 	if (occupant === participantId) return "no-change";
-	const opposite =
-		seat === "human" ? control.modelParticipantId : control.humanParticipantId;
+	const opposite = seat === "human" ? control.modelParticipantId : control.humanParticipantId;
 	if (opposite === participantId) return "swap";
 	return "replace";
 };

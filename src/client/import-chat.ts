@@ -26,10 +26,7 @@ export type ChatImportCommitInput = Omit<ChatImportCommitBody, "sha256">;
 // only the leaf `originalFilename` rides the request header.
 export async function stageImport(bytes: Blob, originalFilename: string) {
 	return requestOutcome(
-		api.api["imports"].chats.stage.post(
-			undefined,
-			{ headers: { "x-import-filename": originalFilename }, fetch: { body: bytes } },
-		),
+		api.api["imports"].chats.stage.post(undefined, { headers: { "x-import-filename": originalFilename }, fetch: { body: bytes } }),
 		chatImportStageResponse,
 	);
 }
@@ -38,24 +35,14 @@ export async function stageImport(bytes: Blob, originalFilename: string) {
 //  The client supplies the token and the SHA-256 it already knows, so a
 // preview can never be fetched against different bytes.
 export async function previewImport(token: string, sha256: string) {
-	return requestOutcome(
-		api.api["imports"].chats({ token }).preview.post({ sha256 }),
-		chatImportPreviewResponse,
-	);
+	return requestOutcome(api.api["imports"].chats({ token }).preview.post({ sha256 }), chatImportPreviewResponse);
 }
 
 // @approved
 //  A lost commit response can be retried with the same payload and returns
 // the same committed result.
-export async function commitImport(
-	token: string,
-	sha256: string,
-	input: ChatImportCommitInput,
-) {
-	return requestOutcome(
-		api.api["imports"].chats({ token }).commit.post({ sha256, ...input }),
-		chatImportCommitResponse,
-	);
+export async function commitImport(token: string, sha256: string, input: ChatImportCommitInput) {
+	return requestOutcome(api.api["imports"].chats({ token }).commit.post({ sha256, ...input }), chatImportCommitResponse);
 }
 
 // @approved

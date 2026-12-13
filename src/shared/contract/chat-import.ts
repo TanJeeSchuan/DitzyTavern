@@ -5,11 +5,7 @@ import { invalidOutcome, notFoundOutcome } from "./outcomes";
 const importSuggestion = Type.Object({
 	characterId: Type.Integer(),
 	name: Type.String(),
-	match: Type.Union([
-		Type.Literal("exact"),
-		Type.Literal("case-insensitive"),
-		Type.Literal("fuzzy"),
-	]),
+	match: Type.Union([Type.Literal("exact"), Type.Literal("case-insensitive"), Type.Literal("fuzzy")]),
 	// The strongest suggestion is always pre-filled but unconfirmed; final
 	// review cannot pass until the user approves it.
 	confirmed: Type.Boolean(),
@@ -52,10 +48,7 @@ export type ChatImportDuplicateEvidence = Static<typeof duplicateEvidence>;
 
 // The two ways an Exact Source Artifact copy can be missing content;
 // missing or corrupt copies report cleaned up without affecting the Chat.
-const cleanupReason = Type.Union([
-	Type.Literal("missing"),
-	Type.Literal("corrupt"),
-]);
+const cleanupReason = Type.Union([Type.Literal("missing"), Type.Literal("corrupt")]);
 
 export type ImportCleanupReason = Static<typeof cleanupReason>;
 
@@ -128,14 +121,9 @@ export type ChatImportCommitBody = Static<typeof chatImportCommitBody>;
 // creation, or a complete Chat-only Participant.
 const importReceiptParticipant = Type.Object({
 	name: Type.String(),
-	outcome: Type.Union([
-		Type.Literal("fork"),
-		Type.Literal("new-character"),
-		Type.Literal("chat-only"),
-	]),
+	outcome: Type.Union([Type.Literal("fork"), Type.Literal("new-character"), Type.Literal("chat-only")]),
 	sourceCharacterId: Type.Union([Type.Null(), Type.Integer()]),
 });
-
 
 // Compact post-commit receipt; the committed Conversation summary is
 // returned too so the client can open the new Chat immediately without a
@@ -174,7 +162,6 @@ const importDetailsArtifactAvailability = Type.Union([
 		reason: cleanupReason,
 	}),
 ]);
-
 
 // @approved
 //  The committed metadata of one preserved exact-source artifact:
@@ -245,10 +232,7 @@ const unreadableChatImportDetails = Type.Object({
 	title: Type.String(),
 });
 
-export const chatImportDetails = Type.Union([
-	readableChatImportDetails,
-	unreadableChatImportDetails,
-]);
+export const chatImportDetails = Type.Union([readableChatImportDetails, unreadableChatImportDetails]);
 
 export type ChatImportDetails = Static<typeof chatImportDetails>;
 

@@ -52,8 +52,12 @@ describe("lore entry matching", () => {
 	});
 
 	test("supports slash-delimited regular expressions and reports invalid syntax", () => {
-		expect(matchLoreEntry(entry({ keywordMode: "regex", keywords: ["/silver\\s+keep/i"] }), [{ content: "Silver   Keep" }]).active).toBe(true);
-		expect(() => matchLoreEntry(entry({ keywordMode: "regex", keywords: ["/[broken/"] }), [{ content: "anything" }])).toThrow(InvalidLorebookExpressionError);
+		expect(matchLoreEntry(entry({ keywordMode: "regex", keywords: ["/silver\\s+keep/i"] }), [{ content: "Silver   Keep" }]).active).toBe(
+			true,
+		);
+		expect(() => matchLoreEntry(entry({ keywordMode: "regex", keywords: ["/[broken/"] }), [{ content: "anything" }])).toThrow(
+			InvalidLorebookExpressionError,
+		);
 	});
 
 	test("runs backtracking-prone regex expressions in linear time", () => {
@@ -62,15 +66,15 @@ describe("lore entry matching", () => {
 	});
 
 	test("combines secondary conditions across the complete scan window", () => {
-		const matched = matchLoreEntry(entry({
-		requireAny: ["moon"],
-		requireAll: ["night", "quiet"],
-		excludeAny: ["day"],
-		excludeAll: ["storm", "rain"],
-	}), [
-			{ content: "Silver Keep at night." },
-			{ content: "The moon is quiet." },
-		]);
+		const matched = matchLoreEntry(
+			entry({
+				requireAny: ["moon"],
+				requireAll: ["night", "quiet"],
+				excludeAny: ["day"],
+				excludeAll: ["storm", "rain"],
+			}),
+			[{ content: "Silver Keep at night." }, { content: "The moon is quiet." }],
+		);
 		expect(matched.active).toBe(true);
 		expect(matched.secondary.requireAll.matchedExpressions).toEqual(["night", "quiet"]);
 		expect(matchLoreEntry(entry({ excludeAny: ["moon"] }), [{ content: "Silver Keep and moon." }]).active).toBe(false);
@@ -82,19 +86,32 @@ describe("lore entry matching", () => {
 	});
 
 	test("uses keyword fallback for AND entries and skips semantic-only entries", () => {
-		const fallback = matchLoreEntry(entry({ keywords: ["Silver Keep"], semanticTriggers: ["a fortified place"], matchOperator: "and" }), [{ content: "Silver Keep" }], { available: false, threshold: 0.7, fallbackReason: "Decision Model request failed with HTTP 503." });
+		const fallback = matchLoreEntry(
+			entry({ keywords: ["Silver Keep"], semanticTriggers: ["a fortified place"], matchOperator: "and" }),
+			[{ content: "Silver Keep" }],
+			{ available: false, threshold: 0.7, fallbackReason: "Decision Model request failed with HTTP 503." },
+		);
 		expect(fallback.active).toBe(true);
 		expect(fallback.fallback).toBe(true);
 		expect(fallback.semantic.fallbackReason).toBe("Decision Model request failed with HTTP 503.");
-		expect(matchLoreEntry(entry({ keywords: [], semanticTriggers: ["a fortified place"] }), [{ content: "Silver Keep" }], { available: false, threshold: 0.7 }).active).toBe(false);
+		expect(
+			matchLoreEntry(entry({ keywords: [], semanticTriggers: ["a fortified place"] }), [{ content: "Silver Keep" }], {
+				available: false,
+				threshold: 0.7,
+			}).active,
+		).toBe(false);
 	});
 
 	test("uses semantic evidence only after a complete semantic pass", () => {
-		const result = matchLoreEntry(entry({ keywords: [], semanticTriggers: ["fortified place"] }), [{ content: "A stronghold overlooks the valley." }], {
-			available: true,
-			threshold: 0.5,
-			matches: [{ trigger: "fortified place", score: 0.81 }],
-		});
+		const result = matchLoreEntry(
+			entry({ keywords: [], semanticTriggers: ["fortified place"] }),
+			[{ content: "A stronghold overlooks the valley." }],
+			{
+				available: true,
+				threshold: 0.5,
+				matches: [{ trigger: "fortified place", score: 0.81 }],
+			},
+		);
 		expect(result.active).toBe(true);
 		expect(result.semantic.matches).toEqual([{ trigger: "fortified place", score: 0.81 }]);
 	});

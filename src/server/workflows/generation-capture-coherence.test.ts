@@ -1,25 +1,23 @@
-import { readTestConversationSnapshot, createConversationWithHistory, openObservedDatabase, participantSeed } from "../test-fixtures/conversation";
+import {
+	readTestConversationSnapshot,
+	createConversationWithHistory,
+	openObservedDatabase,
+	participantSeed,
+} from "../test-fixtures/conversation";
 import { executeConversationCommand } from "../conversation";
 import { afterEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { initializeConnectionSecretKey } from "../connection-secrets";
 import { configureDecisionModels } from "../contract/decision-model-test-fixtures";
-import {
-	importNativePromptPreset,
-	selectConversationPromptPreset,
-} from "../prompt-preset";
+import { importNativePromptPreset, selectConversationPromptPreset } from "../prompt-preset";
 import { importNativeLorebook, executeLorebookCommand } from "../lorebook/library";
 import { captureGeneration } from "./generate-capture";
-import {
-	createGenerationPreviewAsync,
-	previewRecordFor,
-} from "./generation-preview";
+import { createGenerationPreviewAsync, previewRecordFor } from "./generation-preview";
 import type { PromptPlan } from "../prompt-compiler";
 import { createConnectionSettingsModule } from "../connection-settings";
 import { createGenerationCoordinator } from "../application/generation-coordinator";
 import { gracefullyShutdownGenerations } from "./generation-recovery";
-
 
 const setup = () => {
 	const database = openObservedDatabase();
@@ -27,10 +25,7 @@ const setup = () => {
 	configureDecisionModels(database);
 	const conversation = createConversationWithHistory(database, {
 		name: "Capture Coherence",
-		participants: [
-			participantSeed("Writer"),
-			participantSeed("Maren", { openings: ["The lamp turns above you."] }),
-		],
+		participants: [participantSeed("Writer"), participantSeed("Maren", { openings: ["The lamp turns above you."] })],
 		control: { human: 0, model: 1 },
 	});
 	const preset = importNativePromptPreset(database, {
@@ -44,24 +39,26 @@ const setup = () => {
 	const book = importNativeLorebook(database, {
 		name: "Captured World",
 		description: "",
-		entries: [{
-			title: "Signal",
-			content: "Captured before the edit.",
-			keywords: ["signal"],
-			semanticTriggers: ["meaning of signal"],
-			matchOperator: "or",
-			always: false,
-			requireAny: [],
-			requireAll: [],
-			excludeAny: [],
-			excludeAll: [],
-			caseSensitive: false,
-			wholeWord: true,
-			keywordMode: "literal",
-			regexFlags: "",
-			priority: 1,
-			enabled: true,
-		}],
+		entries: [
+			{
+				title: "Signal",
+				content: "Captured before the edit.",
+				keywords: ["signal"],
+				semanticTriggers: ["meaning of signal"],
+				matchOperator: "or",
+				always: false,
+				requireAny: [],
+				requireAll: [],
+				excludeAny: [],
+				excludeAll: [],
+				caseSensitive: false,
+				wholeWord: true,
+				keywordMode: "literal",
+				regexFlags: "",
+				priority: 1,
+				enabled: true,
+			},
+		],
 	});
 	executeConversationCommand(database, {
 		conversationId: conversation.id,
@@ -71,8 +68,7 @@ const setup = () => {
 	return { database, conversationId: conversation.id, targetMessageId: conversation.messages.at(-1)?.id, book };
 };
 
-const loreText = (plan: PromptPlan): string =>
-	plan.blocks.find((block) => block.kind === "lore")?.content ?? "";
+const loreText = (plan: PromptPlan): string => plan.blocks.find((block) => block.kind === "lore")?.content ?? "";
 
 describe("generation capture coherence", () => {
 	let databases: Database[] = [];
@@ -90,8 +86,12 @@ describe("generation capture coherence", () => {
 
 			let started!: () => void;
 			let release!: () => void;
-			const semanticStarted = new Promise<void>((resolve) => { started = resolve; });
-			const semanticRelease = new Promise<void>((resolve) => { release = resolve; });
+			const semanticStarted = new Promise<void>((resolve) => {
+				started = resolve;
+			});
+			const semanticRelease = new Promise<void>((resolve) => {
+				release = resolve;
+			});
 			let requestCount = 0;
 			const preparationFetch = async () => {
 				requestCount += 1;
@@ -110,7 +110,7 @@ describe("generation capture coherence", () => {
 					: kind === "continuation"
 						? { kind: "continuation" }
 						: { kind: "sibling", messageId: targetMessageId },
-				{connection: null, conversationId: state.conversationId, preparationFetch },
+				{ connection: null, conversationId: state.conversationId, preparationFetch },
 			);
 
 			await semanticStarted;
@@ -144,9 +144,16 @@ describe("generation capture coherence", () => {
 		createConnectionSettingsModule(state.database, { masterKey }).createProfile({
 			expectedRevision: createConnectionSettingsModule(state.database, { masterKey }).get().revision,
 			profile: {
-				displayName: "Shutdown", apiFormat: "chat-completions", requestUrl: "http://127.0.0.1:43127/v1/",
-				modelsUrl: "", modelBackend: "automatic", adapter: "deepseek", outputTokenRepresentation: "automatic", systemPlacement: "strict",
-				timeoutMs: null, pinnedModels: [],
+				displayName: "Shutdown",
+				apiFormat: "chat-completions",
+				requestUrl: "http://127.0.0.1:43127/v1/",
+				modelsUrl: "",
+				modelBackend: "automatic",
+				adapter: "deepseek",
+				outputTokenRepresentation: "automatic",
+				systemPlacement: "strict",
+				timeoutMs: null,
+				pinnedModels: [],
 			},
 			credential: "shutdown-test-secret",
 		});
@@ -164,7 +171,9 @@ describe("generation capture coherence", () => {
 		});
 		const snapshot = readTestConversationSnapshot(state.database, state.conversationId)!;
 		const pending = coordinator.startGeneration({
-			conversationId: state.conversationId, expectedRevision: snapshot.revision, target: { kind: "send", content: "signal" },
+			conversationId: state.conversationId,
+			expectedRevision: snapshot.revision,
+			target: { kind: "send", content: "signal" },
 		});
 		await requested.promise;
 		const rejected = pending.catch((error: Error) => error);
@@ -181,8 +190,12 @@ describe("generation capture coherence", () => {
 		databases.push(state.database);
 		let releaseFirst!: () => void;
 		let firstStarted!: () => void;
-		const firstReady = new Promise<void>((resolve) => { firstStarted = resolve; });
-		const firstRelease = new Promise<void>((resolve) => { releaseFirst = resolve; });
+		const firstReady = new Promise<void>((resolve) => {
+			firstStarted = resolve;
+		});
+		const firstRelease = new Promise<void>((resolve) => {
+			releaseFirst = resolve;
+		});
 		let requests = 0;
 		const preparationFetch = async () => {
 			requests += 1;
@@ -193,9 +206,13 @@ describe("generation capture coherence", () => {
 			return Response.json({ answers: { trigger_0: { type: "noul", noul: 0.9 } } });
 		};
 		const input = { database: state.database, conversationId: state.conversationId, preparationFetch };
-		const older = createGenerationPreviewAsync(state.database, {connection: null, ...input, target: { kind: "send", content: "older" } });
+		const older = createGenerationPreviewAsync(state.database, { connection: null, ...input, target: { kind: "send", content: "older" } });
 		await firstReady;
-		const newer = await createGenerationPreviewAsync(state.database, {connection: null, ...input, target: { kind: "send", content: "newer" } });
+		const newer = await createGenerationPreviewAsync(state.database, {
+			connection: null,
+			...input,
+			target: { kind: "send", content: "newer" },
+		});
 		releaseFirst();
 		await older;
 		expect(previewRecordFor(state.database, newer.id, state.conversationId).id).toBe(newer.id);
@@ -205,10 +222,17 @@ describe("generation capture coherence", () => {
 		const second = setup();
 		databases.push(first.database, second.database);
 		expect(first.conversationId).toBe(second.conversationId);
-		const left = await createGenerationPreviewAsync(first.database, {connection: null, conversationId: first.conversationId, target: { kind: "send", content: "First application." } });
-		const right = await createGenerationPreviewAsync(second.database, {connection: null, conversationId: second.conversationId, target: { kind: "send", content: "Second application." } });
+		const left = await createGenerationPreviewAsync(first.database, {
+			connection: null,
+			conversationId: first.conversationId,
+			target: { kind: "send", content: "First application." },
+		});
+		const right = await createGenerationPreviewAsync(second.database, {
+			connection: null,
+			conversationId: second.conversationId,
+			target: { kind: "send", content: "Second application." },
+		});
 		expect(previewRecordFor(first.database, left.id, first.conversationId).id).toBe(left.id);
 		expect(previewRecordFor(second.database, right.id, second.conversationId).id).toBe(right.id);
 	});
-
 });

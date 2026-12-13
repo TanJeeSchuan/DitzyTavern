@@ -66,33 +66,34 @@ export const sseReply = (
 	const encoder = new TextEncoder();
 	const frame = (data: string) => `data: ${data}\n\n`;
 	const deltaFrames = deltas.map((delta) => frame(JSON.stringify({ choices: [{ index: 0, delta, finish_reason: null }] })));
-	const finishFrames = "error" in finish
-		? [frame(JSON.stringify(finish))]
-		: [frame(JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: finish.reason }] })), frame("[DONE]")];
-	return new Response(new ReadableStream({
-		async start(controller) {
-			const emit = (chunk: string) => controller.enqueue(encoder.encode(chunk));
-			if (beforeDeltas !== undefined) await beforeDeltas;
-			if (singleChunk) {
-				emit(deltaFrames.join("") + finishFrames.join(""));
-			} else {
-				deltaFrames.forEach(emit);
-				if (beforeFinish !== undefined) await beforeFinish;
-				finishFrames.forEach(emit);
-			}
-			controller.close();
-		},
-	}), { headers: { "content-type": "text/event-stream" } });
+	const finishFrames =
+		"error" in finish
+			? [frame(JSON.stringify(finish))]
+			: [frame(JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: finish.reason }] })), frame("[DONE]")];
+	return new Response(
+		new ReadableStream({
+			async start(controller) {
+				const emit = (chunk: string) => controller.enqueue(encoder.encode(chunk));
+				if (beforeDeltas !== undefined) await beforeDeltas;
+				if (singleChunk) {
+					emit(deltaFrames.join("") + finishFrames.join(""));
+				} else {
+					deltaFrames.forEach(emit);
+					if (beforeFinish !== undefined) await beforeFinish;
+					finishFrames.forEach(emit);
+				}
+				controller.close();
+			},
+		}),
+		{ headers: { "content-type": "text/event-stream" } },
+	);
 };
 
 export interface CapturedRequest {
 	messages: { role: string; content: string }[];
 }
 
-export const createChat = (
-	database: Database,
-	names: { name?: string; human?: string; model?: string } = {},
-) => {
+export const createChat = (database: Database, names: { name?: string; human?: string; model?: string } = {}) => {
 	const conversation = createConversation(database, {
 		name: names.name ?? "Preset Chat",
 		participants: [
@@ -123,11 +124,13 @@ export const withProfile = (database: Database) => {
 export const configureEmbeddings = (database: Database, endpoint: string) => {
 	const connections = createConnectionSettingsModule(database, { masterKey: key });
 	const displayName = `Embeddings ${new URL(endpoint).host}`;
-	const created = connections.createProfile({
-		expectedRevision: connections.get().revision,
-		profile: { ...profile, displayName, apiFormat: "embeddings", requestUrl: endpoint, adapter: "openai-compatible", timeoutMs: 1_000 },
-		credential: "embedding-secret",
-	}).profiles.find((entry) => entry.displayName === displayName);
+	const created = connections
+		.createProfile({
+			expectedRevision: connections.get().revision,
+			profile: { ...profile, displayName, apiFormat: "embeddings", requestUrl: endpoint, adapter: "openai-compatible", timeoutMs: 1_000 },
+			credential: "embedding-secret",
+		})
+		.profiles.find((entry) => entry.displayName === displayName);
 	if (!created) throw new Error("Embeddings Connection Profile fixture failed.");
 	return created.id;
 };
@@ -145,33 +148,24 @@ export const recipeRoutes = (database: Database) => createPromptPresetRoutes(dat
 
 export const libraryRoutes = (database: Database) => createPromptPresetRoutes(database);
 
-export const conversationApp = (
-	database: Database,
-	options: Parameters<typeof createConversationRoutes>[1] = {},
-) => createConversationRoutes(database, options);
+export const conversationApp = (database: Database, options: Parameters<typeof createConversationRoutes>[1] = {}) =>
+	createConversationRoutes(database, options);
 
-export const listPresets = async (
-	app: ReturnType<typeof createPromptPresetRoutes>,
-): Promise<PromptPresetSummary[]> => {
+export const listPresets = async (app: ReturnType<typeof createPromptPresetRoutes>): Promise<PromptPresetSummary[]> => {
 	const response = await app.handle(new Request("http://localhost/api/prompt-presets"));
 	expect(response.status).toBe(200);
 	// @approved
 	//  SAFETY: the route's response schema is the library list payload.
-	const payload = await response.json() as PromptPresetListResponse;
+	const payload = (await response.json()) as PromptPresetListResponse;
 	return payload.presets;
 };
 
-export const exportPreset = async (
-	app: ReturnType<typeof createPromptPresetRoutes>,
-	presetId: number,
-): Promise<NativePromptPreset> => {
-	const response = await app.handle(
-		new Request(`http://localhost/api/prompt-presets/${presetId}/export`),
-	);
+export const exportPreset = async (app: ReturnType<typeof createPromptPresetRoutes>, presetId: number): Promise<NativePromptPreset> => {
+	const response = await app.handle(new Request(`http://localhost/api/prompt-presets/${presetId}/export`));
 	expect(response.status).toBe(200);
 	// @approved
 	//  SAFETY: the route's response schema is the native interchange payload.
-	return await response.json() as NativePromptPreset;
+	return (await response.json()) as NativePromptPreset;
 };
 
 type NativePromptPresetRequest = {
@@ -220,27 +214,23 @@ export const readSelectedPreset = async (
 	app: ReturnType<typeof createConversationRoutes>,
 	conversationId: number,
 ): Promise<ConversationPromptPreset | null> => {
-	const response = await app.handle(
-		new Request(`http://localhost/api/conversations/${conversationId}/prompt-preset`),
-	);
+	const response = await app.handle(new Request(`http://localhost/api/conversations/${conversationId}/prompt-preset`));
 	if (response.status === 404) return null;
 	expect(response.status).toBe(200);
 	// @approved
 	//  SAFETY: the route's response schema is the resolved preset payload.
-	return await response.json() as ConversationPromptPreset;
+	return (await response.json()) as ConversationPromptPreset;
 };
 
 export const readConversation = async (
 	app: ReturnType<typeof createConversationRoutes>,
 	conversationId: number,
 ): Promise<ConversationSummary> => {
-	const response = await app.handle(
-		new Request(`http://localhost/api/conversations/${conversationId}`),
-	);
+	const response = await app.handle(new Request(`http://localhost/api/conversations/${conversationId}`));
 	expect(response.status).toBe(200);
 	// @approved
 	//  SAFETY: the route's response schema is the conversation summary payload.
-	return await response.json() as ConversationSummary;
+	return (await response.json()) as ConversationSummary;
 };
 
 export const selectPreset = async (
@@ -270,7 +260,9 @@ export const selectPreset = async (
 // until the runner's timeout, naming what never arrived.
 export const withinBound = <T>(promise: Promise<T>, waitingFor: string, ms = 5_000): Promise<T> => {
 	let timer: ReturnType<typeof setTimeout> | undefined;
-	const expired = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`Timed out after ${ms} ms waiting for ${waitingFor}.`)), ms); });
+	const expired = new Promise<never>((_, reject) => {
+		timer = setTimeout(() => reject(new Error(`Timed out after ${ms} ms waiting for ${waitingFor}.`)), ms);
+	});
 	return Promise.race([promise, expired]).finally(() => clearTimeout(timer));
 };
 
@@ -298,15 +290,19 @@ export const gatedProvider = () => {
 			requests.push(JSON.parse(String(init?.body)) as CapturedRequest);
 			nextRequest.resolve();
 			nextRequest = Promise.withResolvers<void>();
-			if (!open) await new Promise<void>((resolve) => { waiters.push(resolve); });
+			if (!open)
+				await new Promise<void>((resolve) => {
+					waiters.push(resolve);
+				});
 			return sseReply([{ content: "Done." }]);
 		}) satisfies ModelFetch,
 	};
 };
 
-export const captureModelFetch = (
-	{ onCapture, waitFor }: { onCapture?: (request: CapturedRequest) => void; waitFor?: Promise<void> } = {},
-) => {
+export const captureModelFetch = ({
+	onCapture,
+	waitFor,
+}: { onCapture?: (request: CapturedRequest) => void; waitFor?: Promise<void> } = {}) => {
 	const { promise: captured, resolve } = Promise.withResolvers<CapturedRequest>();
 	const fetch: ModelFetch = async (_input, init) => {
 		// @approved
@@ -316,7 +312,12 @@ export const captureModelFetch = (
 		onCapture?.(request);
 		return sseReply([{ content: "Done." }], { beforeDeltas: waitFor, singleChunk: true });
 	};
-	return { fetch, get captured() { return withinBound(captured, "the provider request"); } };
+	return {
+		fetch,
+		get captured() {
+			return withinBound(captured, "the provider request");
+		},
+	};
 };
 
 export const startGeneration = async (
@@ -336,25 +337,19 @@ export const startGeneration = async (
 	expect(response.status).toBe(200);
 	// @approved
 	//  SAFETY: this contract test controls the typed acceptance response.
-	const accepted = await response.json() as { generationId: number };
+	const accepted = (await response.json()) as { generationId: number };
 	await gate?.waitForRequests(minimumRequests);
 	return accepted.generationId;
 };
 
-export const readInspection = async (
-	app: ReturnType<typeof createConversationRoutes>,
-	conversationId: number,
-	generationId: number,
-) => {
+export const readInspection = async (app: ReturnType<typeof createConversationRoutes>, conversationId: number, generationId: number) => {
 	const inspected = await app.handle(
-		new Request(
-			`http://localhost/api/conversations/${conversationId}/generations/${generationId}/inspection`,
-		),
+		new Request(`http://localhost/api/conversations/${conversationId}/generations/${generationId}/inspection`),
 	);
 	expect(inspected.status).toBe(200);
 	// @approved
 	//  SAFETY: the route's response schema is the active inspection payload.
-	return await inspected.json() as {
+	return (await inspected.json()) as {
 		promptPlan: {
 			blocks: { kind: string; content: string; role: string | null }[];
 			warnings: { block: string; macro: string }[];
@@ -368,22 +363,18 @@ export const completeGeneration = async (
 	conversationId: number,
 	generationId: number,
 ) => {
-	await (await app.handle(new Request(
-		`http://localhost/api/conversations/${conversationId}/generations/${generationId}/events`,
-	))).text();
+	await (await app.handle(new Request(`http://localhost/api/conversations/${conversationId}/generations/${generationId}/events`))).text();
 };
 
 export const readPreset = async (
 	app: ReturnType<typeof createConversationRoutes>,
 	conversationId: number,
 ): Promise<ConversationPromptPreset> => {
-	const response = await app.handle(
-		new Request(`http://localhost/api/conversations/${conversationId}/prompt-preset`),
-	);
+	const response = await app.handle(new Request(`http://localhost/api/conversations/${conversationId}/prompt-preset`));
 	expect(response.status).toBe(200);
 	// @approved
 	//  SAFETY: the route's response schema is the resolved preset payload.
-	return await response.json() as ConversationPromptPreset;
+	return (await response.json()) as ConversationPromptPreset;
 };
 
 export const readOperation = async (operation: Promise<Response>): Promise<void> => {
@@ -410,12 +401,7 @@ export const addBlock = (database: Database, presetId: number, reference: string
 		}),
 	);
 
-export const moveBlock = (
-	database: Database,
-	presetId: number,
-	blockId: number,
-	toPosition: number,
-) =>
+export const moveBlock = (database: Database, presetId: number, blockId: number, toPosition: number) =>
 	recipeRoutes(database).handle(
 		new Request(`http://localhost/api/prompt-presets/${presetId}/blocks/${blockId}/move`, {
 			method: "POST",
@@ -424,12 +410,7 @@ export const moveBlock = (
 		}),
 	);
 
-export const toggleBlock = (
-	database: Database,
-	presetId: number,
-	blockId: number,
-	enabled: boolean,
-) =>
+export const toggleBlock = (database: Database, presetId: number, blockId: number, enabled: boolean) =>
 	recipeRoutes(database).handle(
 		new Request(`http://localhost/api/prompt-presets/${presetId}/blocks/${blockId}/toggle`, {
 			method: "POST",
@@ -440,8 +421,7 @@ export const toggleBlock = (
 
 export const duplicateBlock = (database: Database, presetId: number, blockId: number) =>
 	recipeRoutes(database).handle(
-		new Request(`http://localhost/api/prompt-presets/${presetId}/blocks/${blockId}/duplicate`,
-		{ method: "POST" }),
+		new Request(`http://localhost/api/prompt-presets/${presetId}/blocks/${blockId}/duplicate`, { method: "POST" }),
 	);
 
 export const removeBlock = (database: Database, presetId: number, blockId: number) =>
@@ -451,11 +431,7 @@ export const removeBlock = (database: Database, presetId: number, blockId: numbe
 		}),
 	);
 
-export const saveBlockPatches = (
-	database: Database,
-	presetId: number,
-	patches: PromptPresetBlockPatch[],
-) =>
+export const saveBlockPatches = (database: Database, presetId: number, patches: PromptPresetBlockPatch[]) =>
 	recipeRoutes(database).handle(
 		new Request(`http://localhost/api/prompt-presets/${presetId}/blocks/patches`, {
 			method: "POST",
@@ -468,12 +444,7 @@ export const saveBlockPatches = (
 //  Individual Save and save-on-leave share one occurrence-addressed patch
 // contract, so the fixtures submit single-element batches through the same
 // route instead of dedicated role/content endpoints.
-export const saveBlockRole = (
-	database: Database,
-	presetId: number,
-	blockId: number,
-	role: PromptOutgoingRole,
-) =>
+export const saveBlockRole = (database: Database, presetId: number, blockId: number, role: PromptOutgoingRole) =>
 	saveBlockPatches(database, presetId, [{ occurrenceId: blockId, type: "role", role }]);
 
 export const saveInstructionContent = (
@@ -481,8 +452,7 @@ export const saveInstructionContent = (
 	presetId: number,
 	blockId: number,
 	content: { name: string; content: string; role: PromptOutgoingRole },
-) =>
-	saveBlockPatches(database, presetId, [{ ...content, occurrenceId: blockId, type: "content" }]);
+) => saveBlockPatches(database, presetId, [{ ...content, occurrenceId: blockId, type: "content" }]);
 
 interface RecipeSlot {
 	id: number;
@@ -495,11 +465,8 @@ interface RecipeSlot {
 	name?: string;
 }
 
-export const slotOf = (
-	recipe: { slots: RecipeSlot[] },
-	reference: string,
-	occurrence = 0,
-) => recipe.slots.filter((slot) => slot.reference === reference)[occurrence];
+export const slotOf = (recipe: { slots: RecipeSlot[] }, reference: string, occurrence = 0) =>
+	recipe.slots.filter((slot) => slot.reference === reference)[occurrence];
 
 export const appliedId = (result: { body: unknown }) =>
 	// @approved

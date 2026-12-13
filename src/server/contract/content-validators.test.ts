@@ -8,8 +8,12 @@ import { createContract } from ".";
 import { contentValidators } from "./content-validators";
 
 let database: Database;
-beforeEach(() => { database = openInitializedDatabase({ path: ":memory:" }); });
-afterEach(() => { database.close(); });
+beforeEach(() => {
+	database = openInitializedDatabase({ path: ":memory:" });
+});
+afterEach(() => {
+	database.close();
+});
 
 const get = (path: string, etag?: string) =>
 	createContract(database).handle(new Request(`http://localhost${path}`, { headers: etag === undefined ? {} : { "if-none-match": etag } }));
@@ -21,7 +25,10 @@ test("a read answers its own validator with an empty 304, and a changed read wit
 	const repeated = await get("/api/characters", etag.replace(/^W\//, ""));
 	expect(repeated.status).toBe(304);
 	expect(await repeated.text()).toBe("");
-	createCharacterLibraryModule(database).execute({ type: "create", definition: { name: "Maren", prompt: emptyPromptChannels(), sendAppearanceImages: true, openings: [] } });
+	createCharacterLibraryModule(database).execute({
+		type: "create",
+		definition: { name: "Maren", prompt: emptyPromptChannels(), sendAppearanceImages: true, openings: [] },
+	});
 	const changed = await get("/api/characters", etag);
 	expect(changed.status).toBe(200);
 	expect(changed.headers.get("etag")).not.toBe(etag);

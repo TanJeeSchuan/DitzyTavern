@@ -1,8 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-	controlChangeDescription,
-	libraryPickerEntries,
-} from "./cast";
+import { controlChangeDescription, libraryPickerEntries } from "./cast";
 import type { CharacterSummary } from "./character-library";
 
 const summary = (overrides: Partial<CharacterSummary>): CharacterSummary => ({
@@ -35,11 +32,7 @@ describe("libraryPickerEntries", () => {
 				{ id: 11, sourceCharacterId: 1 },
 			]),
 		);
-		expect(entries.map((entry) => entry.label)).toEqual([
-			"Maren Voss",
-			"Maren Voss (2)",
-			"Juno Ashfeld",
-		]);
+		expect(entries.map((entry) => entry.label)).toEqual(["Maren Voss", "Maren Voss (2)", "Juno Ashfeld"]);
 		expect(entries[0]?.preview).toBe("Lighthouse archivist.");
 	});
 
@@ -85,11 +78,7 @@ describe("controlChangeDescription", () => {
 	});
 
 	test("describes selecting the opposite seat's occupant as a swap", () => {
-		const description = controlChangeDescription(
-			conversation(1, 2),
-			"model",
-			1,
-		);
+		const description = controlChangeDescription(conversation(1, 2), "model", 1);
 		expect(description.kind).toBe("swap");
 		expect(description.notice).toContain("Swap:");
 		expect(description.notice).toContain("Writer");
@@ -100,11 +89,7 @@ describe("controlChangeDescription", () => {
 	});
 
 	test("describes unseated assignment as a replacement of one seat", () => {
-		const description = controlChangeDescription(
-			conversation(1, 2),
-			"human",
-			3,
-		);
+		const description = controlChangeDescription(conversation(1, 2), "human", 3);
 		expect(description.kind).toBe("replace");
 		expect(description.notice).toContain("Juno Ashfeld");
 		expect(description.notice).toContain("removable");

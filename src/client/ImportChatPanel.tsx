@@ -13,17 +13,8 @@ import {
 	type ChatImportFlowAction,
 	type ChatImportFlowState,
 } from "./import-chat-flow";
-import {
-	commitImport,
-	discardStagedImport,
-	previewImport,
-	stageImport,
-} from "./import-chat";
-import {
-	ChooseStep,
-	CommittingStep,
-	StagingStep,
-} from "./import-chat/ChooseStep";
+import { commitImport, discardStagedImport, previewImport, stageImport } from "./import-chat";
+import { ChooseStep, CommittingStep, StagingStep } from "./import-chat/ChooseStep";
 import { ResolutionStep } from "./import-chat/ResolutionStep";
 import { ReviewStep } from "./import-chat/ReviewStep";
 import { SuccessStep } from "./import-chat/SuccessStep";
@@ -49,13 +40,7 @@ interface ImportChatPanelProps {
 	onClose: () => void;
 }
 
-export function ImportChatPanel({
-	flow,
-	onDispatch,
-	onImportLaunched,
-	onBackToList,
-	onClose,
-}: ImportChatPanelProps) {
+export function ImportChatPanel({ flow, onDispatch, onImportLaunched, onBackToList, onClose }: ImportChatPanelProps) {
 	const client = useQueryClient();
 	const characters = useQuery(charactersQuery).data ?? [];
 	const signal = useVisitSignal();
@@ -198,9 +183,7 @@ export function ImportChatPanel({
 					className="icon-button import-flow-cancel"
 					type="button"
 					onClick={handleCancel}
-					aria-label={
-						flow.phase === "success" ? "Close import receipt" : "Cancel import"
-					}
+					aria-label={flow.phase === "success" ? "Close import receipt" : "Cancel import"}
 					disabled={flow.phase === "committing"}
 				>
 					<X aria-hidden="true" />
@@ -208,12 +191,7 @@ export function ImportChatPanel({
 			</header>
 
 			<div className="panel-body import-flow-body">
-				{flow.phase === "choose" && (
-					<ChooseStep
-						flow={flow}
-						onPick={() => fileInputRef.current?.click()}
-					/>
-				)}
+				{flow.phase === "choose" && <ChooseStep flow={flow} onPick={() => fileInputRef.current?.click()} />}
 				{flow.phase === "staging" && <StagingStep />}
 				{flow.phase === "preview" && (
 					<ResolutionStep
@@ -258,31 +236,17 @@ export function ImportChatPanel({
 				/>
 
 				{flow.cancelPending && (
-					<section
-						className="import-confirm-cancel"
-						role="alertdialog"
-						aria-label="Confirm cancel"
-					>
+					<section className="import-confirm-cancel" role="alertdialog" aria-label="Confirm cancel">
 						<ShieldAlert aria-hidden="true" />
 						<div>
 							<strong>Discard this import?</strong>
-							<p>
-								The uploaded file, the staged preview, and every resolution
-								choice would be removed. Nothing has been created yet.
-							</p>
+							<p>The uploaded file, the staged preview, and every resolution choice would be removed. Nothing has been created yet.</p>
 						</div>
 						<div className="import-confirm-actions">
-							<button
-								className="secondary-button"
-								type="button"
-								onClick={() => onDispatch({ type: "cancel-abandoned" })}
-							>
+							<button className="secondary-button" type="button" onClick={() => onDispatch({ type: "cancel-abandoned" })}>
 								Keep editing
 							</button>
-							<Button variant="destructive"
-								type="button"
-								onClick={handleConfirmCancel}
-							>
+							<Button variant="destructive" type="button" onClick={handleConfirmCancel}>
 								Discard import
 							</Button>
 						</div>

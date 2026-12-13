@@ -9,7 +9,12 @@ const draw = (...values: number[]) => {
 
 test("a stat roll is biased toward the Running style and stays in range", () => {
 	expect(rollRaceStats("Front Runner", draw(0, 0, 0, 0, 0))).toEqual({
-		style: "Front Runner", speed: 550, stamina: 450, power: 450, guts: 450, wit: 450,
+		style: "Front Runner",
+		speed: 550,
+		stamina: 450,
+		power: 450,
+		guts: 450,
+		wit: 450,
 	});
 	expect(rollRaceStats("Pace Chaser", draw(1, 1, 1, 1, 1)).stamina).toBe(850);
 	expect(rollRaceStats("Late Surger", draw(1, 1, 1, 1, 1)).power).toBe(850);

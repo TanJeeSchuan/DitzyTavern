@@ -94,7 +94,10 @@ describe("Native Prompt Preset interchange", () => {
 
 	test("rejects a reference to a Box that is not registered", async () => {
 		const routes = createRoutes(database);
-		const result = await importPreset(routes.library, { name: "Unknown Box", slots: [{ reference: "box:nope", enabled: true, role: "system", content: "" }] });
+		const result = await importPreset(routes.library, {
+			name: "Unknown Box",
+			slots: [{ reference: "box:nope", enabled: true, role: "system", content: "" }],
+		});
 		expect(result.status).toBe(422);
 		expect(result.body).toMatchObject({ reason: "There is no Box for box:nope." });
 		expect(await listPresets(routes.library)).toHaveLength(3);
@@ -104,26 +107,30 @@ describe("Native Prompt Preset interchange", () => {
 		const routes = createRoutes(database);
 		const native: NativePromptPreset = {
 			name: "Independent",
-			slots: [{
-				reference: "instruction",
-				enabled: true,
-				role: "system",
-				name: "Original",
-				content: "Original source",
-			}],
+			slots: [
+				{
+					reference: "instruction",
+					enabled: true,
+					role: "system",
+					name: "Original",
+					content: "Original source",
+				},
+			],
 		};
 		const imported = await importPreset(routes.library, native);
 		expect(imported.status).toBe(200);
 
 		const invalid = await importPreset(routes.library, {
 			...native,
-			slots: [{
-				reference: "instruction",
-				enabled: true,
-				role: "invalid",
-				name: "Broken",
-				content: "Should not persist",
-			}],
+			slots: [
+				{
+					reference: "instruction",
+					enabled: true,
+					role: "invalid",
+					name: "Broken",
+					content: "Should not persist",
+				},
+			],
 		});
 		expect(invalid.status).toBe(422);
 		expect((await listPresets(routes.library)).map((preset) => preset.name)).toEqual([

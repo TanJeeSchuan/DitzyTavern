@@ -132,7 +132,9 @@ describe("SSE activity monitor", () => {
 
 	test("survives an abort that already errored the body, as fetch does, and hands the consumer the abort", async () => {
 		let unhandled = 0;
-		const record = () => { unhandled += 1; };
+		const record = () => {
+			unhandled += 1;
+		};
 		process.on("unhandledRejection", record);
 		try {
 			const controller = new AbortController();

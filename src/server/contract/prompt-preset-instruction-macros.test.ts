@@ -35,11 +35,7 @@ describe("Prompt Preset authored instruction macros", () => {
 			}),
 		);
 
-	const runConversationCommand = async (
-		conversationId: number,
-		expectedRevision: number,
-		action: ConversationAction,
-	) => {
+	const runConversationCommand = async (conversationId: number, expectedRevision: number, action: ConversationAction) => {
 		const response = await conversationApp(database).handle(
 			new Request(`http://localhost/api/conversations/${conversationId}/commands`, {
 				method: "POST",
@@ -49,7 +45,7 @@ describe("Prompt Preset authored instruction macros", () => {
 		);
 		expect(response.status).toBe(200);
 		// SAFETY: the route's response schema is the conversation applied summary.
-		return await response.json() as { conversation: { revision: number } };
+		return (await response.json()) as { conversation: { revision: number } };
 	};
 
 	const captureMessages = async (conversationId: number, revision: number) => {
@@ -65,21 +61,14 @@ describe("Prompt Preset authored instruction macros", () => {
 	};
 
 	const conversationRevision = async (conversationId: number): Promise<number> => {
-		const response = await conversationApp(database).handle(
-			new Request(`http://localhost/api/conversations/${conversationId}`),
-		);
+		const response = await conversationApp(database).handle(new Request(`http://localhost/api/conversations/${conversationId}`));
 		expect(response.status).toBe(200);
 		// SAFETY: the route's response schema is the Conversation summary.
-		const summary = await response.json() as { revision: number };
+		const summary = (await response.json()) as { revision: number };
 		return summary.revision;
 	};
 
-	const addAndSaveInstruction = async (
-		presetId: number,
-		name: string,
-		content: string,
-		role: PromptOutgoingRole,
-	): Promise<number> => {
+	const addAndSaveInstruction = async (presetId: number, name: string, content: string, role: PromptOutgoingRole): Promise<number> => {
 		await readOperation(addInstruction(presetId));
 		const added = readStoredRecipe(database, presetId);
 		const instruction = added.slots.at(-1);
@@ -93,12 +82,7 @@ describe("Prompt Preset authored instruction macros", () => {
 		const second = createChat(database, { human: "Iris", model: "Quill" });
 		withProfile(database);
 		const preset = await readPreset(conversationApp(database), first.id);
-		const instructionId = await addAndSaveInstruction(
-			preset.id,
-			"Perspective",
-			"You are {{self}}; answer {{other}}.",
-			"system",
-		);
+		const instructionId = await addAndSaveInstruction(preset.id, "Perspective", "You are {{self}}; answer {{other}}.", "system");
 
 		const firstMessages = await captureMessages(first.id, first.revision);
 		// Authored text: self is the human-controlled Participant. Participant
@@ -126,11 +110,9 @@ describe("Prompt Preset authored instruction macros", () => {
 		// Control reassignment swaps the seats: the human seat now holds Sable
 		// and the model seat holds Rowan. Participant ids are the cast order
 		// (1 = the human seed, 2 = the model seed).
-		const searchResponse = await conversationApp(database).handle(
-			new Request(`http://localhost/api/conversations/${first.id}`),
-		);
+		const searchResponse = await conversationApp(database).handle(new Request(`http://localhost/api/conversations/${first.id}`));
 		// SAFETY: the route's response schema is the Conversation summary.
-		const summary = await searchResponse.json() as {
+		const summary = (await searchResponse.json()) as {
 			revision: number;
 			cast: { id: number; name: string }[];
 		};
@@ -144,10 +126,7 @@ describe("Prompt Preset authored instruction macros", () => {
 
 		// The instruction now resolves to the new Control pair; the model
 		// Definition text follows its new owner's name.
-		const switchedMessages = await captureMessages(
-			first.id,
-			afterControl.conversation.revision,
-		);
+		const switchedMessages = await captureMessages(first.id, afterControl.conversation.revision);
 		expect(switchedMessages).toContainEqual({
 			role: "system",
 			content: "You are Sable; answer Rowan.",
@@ -164,16 +143,14 @@ describe("Prompt Preset authored instruction macros", () => {
 
 		// Changing the outgoing role to user changes only the presentation:
 		// the same perspective, now sent as a user message.
-		await readOperation(saveInstructionContent(
-			database,
-			preset.id,
-			instructionId,
-			{ name: "Perspective", content: "You are {{self}}; answer {{other}}.", role: "user" },
-		));
-		const userRoleMessages = await captureMessages(
-			first.id,
-			(await conversationRevision(first.id)),
+		await readOperation(
+			saveInstructionContent(database, preset.id, instructionId, {
+				name: "Perspective",
+				content: "You are {{self}}; answer {{other}}.",
+				role: "user",
+			}),
 		);
+		const userRoleMessages = await captureMessages(first.id, await conversationRevision(first.id));
 		expect(userRoleMessages).toContainEqual({
 			role: "user",
 			content: "You are Sable; answer Rowan.",

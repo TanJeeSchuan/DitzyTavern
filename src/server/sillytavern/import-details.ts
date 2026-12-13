@@ -14,14 +14,8 @@ import { readConversationData } from "../conversation";
 
 import type { Database } from "bun:sqlite";
 import type { Static } from "@sinclair/typebox";
-import {
-	chatImportDetails,
-	type ChatImportDuplicateEvidence,
-} from "../../shared/contract/chat-import";
-import {
-	createArtifactModule,
-	type ArtifactDownloadResult,
-} from "../artifact";
+import { chatImportDetails, type ChatImportDuplicateEvidence } from "../../shared/contract/chat-import";
+import { createArtifactModule, type ArtifactDownloadResult } from "../artifact";
 
 import {
 	EXACT_SOURCE_ARTIFACT_KEY,
@@ -62,10 +56,8 @@ export interface ChatImportDetailsModule {
 	downloadExactSource(conversationId: number): ArtifactDownloadResult | undefined;
 }
 
-export function createChatImportDetailsModule(
-	database: Database,
-	artifactDirectory: string,
-): ChatImportDetailsModule {	const artifacts = createArtifactModule(database, { directory: artifactDirectory });
+export function createChatImportDetailsModule(database: Database, artifactDirectory: string): ChatImportDetailsModule {
+	const artifacts = createArtifactModule(database, { directory: artifactDirectory });
 
 	return {
 		importDetails(conversationId) {
@@ -88,11 +80,7 @@ export function createChatImportDetailsModule(
 				};
 			}
 
-			const artifact = artifacts.getArtifact(
-				conversationId,
-				EXACT_SOURCE_ARTIFACT_NAMESPACE,
-				EXACT_SOURCE_ARTIFACT_KEY,
-			) ?? null;
+			const artifact = artifacts.getArtifact(conversationId, EXACT_SOURCE_ARTIFACT_NAMESPACE, EXACT_SOURCE_ARTIFACT_KEY) ?? null;
 			// @approved
 			//  Byte length comes from the committed artifact metadata (the
 			// source-declared report never records a byte count).
@@ -133,11 +121,7 @@ export function createChatImportDetailsModule(
 		},
 
 		downloadExactSource(conversationId) {
-			return artifacts.downloadArtifact(
-				conversationId,
-				EXACT_SOURCE_ARTIFACT_NAMESPACE,
-				EXACT_SOURCE_ARTIFACT_KEY,
-			);
+			return artifacts.downloadArtifact(conversationId, EXACT_SOURCE_ARTIFACT_NAMESPACE, EXACT_SOURCE_ARTIFACT_KEY);
 		},
 	};
 }
@@ -146,11 +130,7 @@ export function createChatImportDetailsModule(
 //  One Conversation-scoped import entry by key from the read seam's entries.
 // The seam may legitimately return other import keys for the Chat, so the
 // lookup narrows by key and never assumes order or completeness.
-const importEntryValue = (
-	entries: readonly { key: string; value: string }[],
-	key: string,
-): string | null => {
+const importEntryValue = (entries: readonly { key: string; value: string }[], key: string): string | null => {
 	const entry = entries.find((candidate) => candidate.key === key);
 	return entry?.value ?? null;
 };
-

@@ -11,10 +11,7 @@ import {
 	messageDataTable,
 	messageVariantDataTable,
 } from "../database/schema";
-import {
-	InvalidConversationCommandError,
-	InvalidConversationCreationError,
-} from "./errors";
+import { InvalidConversationCommandError, InvalidConversationCreationError } from "./errors";
 import {
 	insertMessage,
 	insertParticipant,
@@ -41,10 +38,7 @@ import type {
 	ParticipantDefinition,
 } from "./types";
 
-const validateArtifact = (
-	artifact: ConversationArtifactSeed,
-	position: number,
-) => {
+const validateArtifact = (artifact: ConversationArtifactSeed, position: number) => {
 	if (
 		artifact.namespace.trim() === "" ||
 		artifact.key.trim() === "" ||
@@ -57,17 +51,13 @@ const validateArtifact = (
 		);
 	}
 	if (!Number.isInteger(artifact.byteLength) || artifact.byteLength < 0) {
-		throw new InvalidConversationCreationError(
-			`Artifact at position ${position} has an invalid byte length.`,
-		);
+		throw new InvalidConversationCreationError(`Artifact at position ${position} has an invalid byte length.`);
 	}
 	// @approved
 	//  The raw-byte SHA-256 is the verification authority for the exact
 	// stored artifact; a malformed digest cannot be verified later.
 	if (!/^[0-9a-f]{64}$/.test(artifact.sha256)) {
-		throw new InvalidConversationCreationError(
-			`Artifact at position ${position} has an invalid SHA-256 value.`,
-		);
+		throw new InvalidConversationCreationError(`Artifact at position ${position} has an invalid SHA-256 value.`);
 	}
 };
 
@@ -90,11 +80,7 @@ const validateArtifacts = (artifacts: readonly ConversationArtifactSeed[]) => {
 	});
 };
 
-const insertArtifacts = (
-	db: ConversationDatabase,
-	conversationId: number,
-	artifacts: readonly ConversationArtifactSeed[],
-) => {
+const insertArtifacts = (db: ConversationDatabase, conversationId: number, artifacts: readonly ConversationArtifactSeed[]) => {
 	if (artifacts.length === 0) return;
 	db.insert(artifactTable)
 		.values(
@@ -112,39 +98,24 @@ const insertArtifacts = (
 		.run();
 };
 
-const validateDefinition = (
-	position: number,
-	definition: ParticipantDefinition,
-) => {
+const validateDefinition = (position: number, definition: ParticipantDefinition) => {
 	if (normalizeParticipantName(definition.name) === "") {
-		throw new InvalidConversationCreationError(
-			`Participant at Cast position ${position} requires a nonblank name.`,
-		);
+		throw new InvalidConversationCreationError(`Participant at Cast position ${position} requires a nonblank name.`);
 	}
 	definition.openings.forEach((opening, index) => {
 		if (opening.trim() === "") {
 			throw new InvalidConversationCreationError(
-				`Participant at Cast position ${position} has a blank opening at position ${
-					index + 1
-				}; openings must contain text.`,
+				`Participant at Cast position ${position} has a blank opening at position ${index + 1}; openings must contain text.`,
 			);
 		}
 	});
 };
 
-const validateMessage = (
-	message: ConversationCreationMessage,
-	position: number,
-	participantCount: number,
-) => {
+const validateMessage = (message: ConversationCreationMessage, position: number, participantCount: number) => {
 	if (message.variants.length === 0) {
-		throw new InvalidConversationCreationError(
-			`Message at position ${position} has no Variants.`,
-		);
+		throw new InvalidConversationCreationError(`Message at position ${position} has no Variants.`);
 	}
-	const selectedCount = message.variants.filter(
-		(variant) => variant.selected,
-	).length;
+	const selectedCount = message.variants.filter((variant) => variant.selected).length;
 	if (selectedCount !== 1) {
 		throw new InvalidConversationCreationError(
 			`Message at position ${position} must have exactly one selected Variant, but ${selectedCount} are selected.`,
@@ -152,11 +123,7 @@ const validateMessage = (
 	}
 	if (message.authorParticipantIndex !== undefined) {
 		const index = message.authorParticipantIndex;
-		if (
-			!Number.isInteger(index) ||
-			index < 0 ||
-			index >= participantCount
-		) {
+		if (!Number.isInteger(index) || index < 0 || index >= participantCount) {
 			throw new InvalidConversationCreationError(
 				`Message at position ${position} references an author Participant outside the created Cast.`,
 			);
@@ -164,22 +131,16 @@ const validateMessage = (
 	}
 };
 
-const chronological = (a: string, b: string) =>
-	Date.parse(a) - Date.parse(b);
+const chronological = (a: string, b: string) => Date.parse(a) - Date.parse(b);
 
 interface DerivedTimes {
 	creationTime: string;
 	lastMessageTime: string;
 }
 
-const deriveChatTimes = (
-	messages: readonly ConversationCreationMessage[],
-	fallbackTime: string,
-): DerivedTimes => {
+const deriveChatTimes = (messages: readonly ConversationCreationMessage[], fallbackTime: string): DerivedTimes => {
 	const messageTimestamps = messages.map((message) => message.timestamp);
-	const variantTimestamps = messages.flatMap((message) =>
-		message.variants.map((variant) => variant.timestamp),
-	);
+	const variantTimestamps = messages.flatMap((message) => message.variants.map((variant) => variant.timestamp));
 	return {
 		creationTime: [...messageTimestamps].sort(chronological).at(0) ?? fallbackTime,
 		lastMessageTime: [...variantTimestamps].sort(chronological).at(-1) ?? fallbackTime,
@@ -216,10 +177,7 @@ const asCreationError = <T>(run: () => T): T => {
 // into one Message whose sibling Variants match the openings and whose first
 // Variant is selected. No openings produce no Message. Openings are used only
 // during creation: later Cast or Control changes never author history.
-const deriveGreetingFromInput = (
-	input: ConversationCreationInput,
-	baseTime: string,
-): ConversationCreationMessage | null => {
+const deriveGreetingFromInput = (input: ConversationCreationInput, baseTime: string): ConversationCreationMessage | null => {
 	const participants = input.participants ?? [];
 	if (
 		input.control === undefined ||
@@ -284,32 +242,19 @@ const expandGreetingOpenings = (
 			return {
 				...variant,
 				content: expanded.text,
-				data: [
-					...(variant.data ?? []),
-					...(macroData === null ? [] : [macroData]),
-				],
+				data: [...(variant.data ?? []), ...(macroData === null ? [] : [macroData])],
 			};
 		}),
 	};
 };
 
-export function createConversation(
-	database: Database,
-	input: ConversationCreationInput,
-): ConversationSummary {
+export function createConversation(database: Database, input: ConversationCreationInput): ConversationSummary {
 	return runConversationTransaction(database, (db) => {
 		const seeds = input.participants ?? [];
-		seeds.forEach((seed, index) =>
-			validateDefinition(index + 1, seed.definition),
-		);
+		seeds.forEach((seed, index) => validateDefinition(index + 1, seed.definition));
 		seeds.forEach((seed) => {
-			if (
-				seed.sourceCharacterId !== undefined &&
-				!Number.isInteger(seed.sourceCharacterId)
-			) {
-				throw new InvalidConversationCreationError(
-					"Provenance must reference an existing Character.",
-				);
+			if (seed.sourceCharacterId !== undefined && !Number.isInteger(seed.sourceCharacterId)) {
+				throw new InvalidConversationCreationError("Provenance must reference an existing Character.");
 			}
 		});
 
@@ -320,49 +265,33 @@ export function createConversation(
 			modelIndex = input.control.model;
 			const requireSeatInCast = (index: number | undefined) => {
 				if (index === undefined) return;
-				if (
-					!Number.isInteger(index) ||
-					index < 0 ||
-					index >= seeds.length
-				) {
-					throw new InvalidConversationCreationError(
-						"Control seats must reference Participants of the created Cast.",
-					);
+				if (!Number.isInteger(index) || index < 0 || index >= seeds.length) {
+					throw new InvalidConversationCreationError("Control seats must reference Participants of the created Cast.");
 				}
 			};
 			requireSeatInCast(humanIndex);
 			requireSeatInCast(modelIndex);
 			if (humanIndex !== undefined && modelIndex !== undefined) {
 				if (humanIndex === modelIndex) {
-					throw new InvalidConversationCreationError(
-						"The human and model seats must be held by distinct Participants.",
-					);
+					throw new InvalidConversationCreationError("The human and model seats must be held by distinct Participants.");
 				}
 			} else if (humanIndex === undefined && modelIndex === undefined) {
 				// @approved
 				//  Empty control seeds are a caller mistake: the incomplete-import
 				// exception fills one seat, never zero.
-				throw new InvalidConversationCreationError(
-					"Control seeds must occupy at least one seat.",
-				);
+				throw new InvalidConversationCreationError("Control seeds must occupy at least one seat.");
 			}
 		}
 
 		const explicitMessages = input.messages ?? [];
-		explicitMessages.forEach((message, index) =>
-			validateMessage(message, index + 1, seeds.length),
-		);
+		explicitMessages.forEach((message, index) => validateMessage(message, index + 1, seeds.length));
 
 		const artifacts = input.artifacts ?? [];
 		validateArtifacts(artifacts);
 
 		const baseTime = input.createdAt ?? new Date().toISOString();
-		const greeting =
-			explicitMessages.length === 0
-				? deriveGreetingFromInput(input, baseTime)
-				: null;
-		let messages: readonly ConversationCreationMessage[] =
-			greeting !== null ? [greeting] : explicitMessages;
+		const greeting = explicitMessages.length === 0 ? deriveGreetingFromInput(input, baseTime) : null;
+		let messages: readonly ConversationCreationMessage[] = greeting !== null ? [greeting] : explicitMessages;
 
 		const { creationTime, lastMessageTime } = deriveChatTimes(messages, baseTime);
 		const conversation = db
@@ -375,21 +304,23 @@ export function createConversation(
 			.returning({ id: conversationTable.id })
 			.get();
 		if (conversation === undefined) {
-			throw new InvalidConversationCreationError(
-				"Conversation insertion did not return an identifier.",
-			);
+			throw new InvalidConversationCreationError("Conversation insertion did not return an identifier.");
 		}
-		const defaultProfile = db.select({ id: connectionProfileTable.id })
+		const defaultProfile = db
+			.select({ id: connectionProfileTable.id })
 			.from(connectionProfileTable)
 			.where(eq(connectionProfileTable.api_format, "chat-completions"))
 			.orderBy(asc(connectionProfileTable.id))
 			.get();
-		const defaultModel = defaultProfile === undefined ? undefined : db
-			.select({ modelId: connectionProfilePinnedModelTable.model_id })
-			.from(connectionProfilePinnedModelTable)
-			.where(eq(connectionProfilePinnedModelTable.profile_id, defaultProfile.id))
-			.orderBy(asc(connectionProfilePinnedModelTable.position))
-			.get();
+		const defaultModel =
+			defaultProfile === undefined
+				? undefined
+				: db
+						.select({ modelId: connectionProfilePinnedModelTable.model_id })
+						.from(connectionProfilePinnedModelTable)
+						.where(eq(connectionProfilePinnedModelTable.profile_id, defaultProfile.id))
+						.orderBy(asc(connectionProfilePinnedModelTable.position))
+						.get();
 		insertConversationGenerationSettings(db, conversation.id, {
 			...DEFAULT_CONVERSATION_GENERATION_SETTINGS,
 			connectionProfileId: defaultProfile?.id ?? null,
@@ -404,13 +335,15 @@ export function createConversation(
 		const humanSeed = humanIndex === undefined ? undefined : seeds[humanIndex];
 		if (greeting !== null && modelSeed !== undefined && humanSeed !== undefined) {
 			const promptPresetId = readDefaultPromptPresetId(db);
-			messages = [expandGreetingOpenings(greeting, {
-				conversationId: conversation.id,
-				promptPresetId,
-				modelName: normalizeParticipantName(modelSeed.definition.name),
-				humanName: normalizeParticipantName(humanSeed.definition.name),
-				formatting: input.formatting,
-			})];
+			messages = [
+				expandGreetingOpenings(greeting, {
+					conversationId: conversation.id,
+					promptPresetId,
+					modelName: normalizeParticipantName(modelSeed.definition.name),
+					humanName: normalizeParticipantName(humanSeed.definition.name),
+					formatting: input.formatting,
+				}),
+			];
 		}
 
 		// @approved
@@ -445,7 +378,9 @@ export function createConversation(
 			(entry) => ({ ...entry, conversation_id: conversation.id }),
 			(rows) => db.insert(conversationDataTable).values(rows).run(),
 		);
-		const defaultRows = defaultBoxIds().flatMap((id) => [boxStateEntry(id, true), boxInstanceEntry(id)].map((entry) => ({ conversation_id: conversation.id, ...entry })));
+		const defaultRows = defaultBoxIds().flatMap((id) =>
+			[boxStateEntry(id, true), boxInstanceEntry(id)].map((entry) => ({ conversation_id: conversation.id, ...entry })),
+		);
 		if (defaultRows.length > 0) db.insert(conversationDataTable).values(defaultRows).onConflictDoNothing().run();
 		for (const id of defaultBoxIds()) {
 			const version = serverBoxes().get(id)?.version;
@@ -479,9 +414,7 @@ export function createConversation(
 					conversationId: conversation.id,
 					position: messageIndex + 1,
 					timestamp: message.timestamp,
-					author: authorSeed
-						? { participantId: authorSeed.id, name: authorSeed.name }
-						: null,
+					author: authorSeed ? { participantId: authorSeed.id, name: authorSeed.name } : null,
 					context,
 				}),
 			);
@@ -519,9 +452,7 @@ export function createConversation(
 
 		const snapshot = readConversationSummaryFromConnection(db, conversation.id);
 		if (snapshot === undefined) {
-			throw new InvalidConversationCreationError(
-				"Created Conversation could not be read back.",
-			);
+			throw new InvalidConversationCreationError("Created Conversation could not be read back.");
 		}
 		return snapshot;
 	});

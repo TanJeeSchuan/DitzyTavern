@@ -32,11 +32,17 @@ export const createRevisionedSettings = <Row extends { id: number; revision: num
 		return found;
 	};
 	const get = () => project(row());
-	const commit = (expectedRevision: number, patch: Partial<Row>) => database.transaction(() => {
-		const { revision } = row();
-		guardRevision("settings", expectedRevision, { revision }, get);
-		db.update(table).set({ ...patch, revision: revision + 1 }).where(eq(table.id, SETTINGS_ID)).run();
-		return get();
-	}).immediate();
+	const commit = (expectedRevision: number, patch: Partial<Row>) =>
+		database
+			.transaction(() => {
+				const { revision } = row();
+				guardRevision("settings", expectedRevision, { revision }, get);
+				db.update(table)
+					.set({ ...patch, revision: revision + 1 })
+					.where(eq(table.id, SETTINGS_ID))
+					.run();
+				return get();
+			})
+			.immediate();
 	return { row, get, commit };
 };

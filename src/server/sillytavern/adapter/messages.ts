@@ -1,36 +1,18 @@
-import type {
-	ConversationCreationMessage,
-	ConversationCreationVariant,
-	ConversationDataEntry,
-} from "../../conversation";
+import type { ConversationCreationMessage, ConversationCreationVariant, ConversationDataEntry } from "../../conversation";
 import { SillyTavernImportError } from "../errors";
-import {
-	IMPORT_KEYS,
-	IMPORT_NAMESPACE,
-	VARIANT_KEYS,
-	type SillyTavernExactAuthor,
-} from "./types";
+import { IMPORT_KEYS, IMPORT_NAMESPACE, VARIANT_KEYS, type SillyTavernExactAuthor } from "./types";
 
 type JsonObject = { [key: string]: JsonValue };
-type JsonValue =
-	| null
-	| boolean
-	| number
-	| string
-	| JsonValue[]
-	| JsonObject;
+type JsonValue = null | boolean | number | string | JsonValue[] | JsonObject;
 
 const isObject = (value: JsonValue | undefined): value is JsonObject =>
 	value !== null && value !== undefined && !Array.isArray(value) && value.constructor === Object;
 
-const isString = (value: JsonValue | undefined): value is string =>
-	value !== null && value !== undefined && value.constructor === String;
+const isString = (value: JsonValue | undefined): value is string => value !== null && value !== undefined && value.constructor === String;
 
-const isNumber = (value: JsonValue | undefined): value is number =>
-	value !== null && value !== undefined && value.constructor === Number;
+const isNumber = (value: JsonValue | undefined): value is number => value !== null && value !== undefined && value.constructor === Number;
 
-const isTimestamp = (value: JsonValue | undefined): value is string =>
-	isString(value) && Number.isFinite(Date.parse(value));
+const isTimestamp = (value: JsonValue | undefined): value is string => isString(value) && Number.isFinite(Date.parse(value));
 
 // @approved
 //  Strict UTF-8 decoding of the exact source bytes. Invalid UTF-8 is a
@@ -65,9 +47,7 @@ export const decodeRecords = (sourceText: string): JsonValue[] => {
 
 export const decodeHeader = (record: JsonValue): JsonObject => {
 	if (!isObject(record)) {
-		throw new SillyTavernImportError(
-			"The first record is not an object; expected a SillyTavern chat header.",
-		);
+		throw new SillyTavernImportError("The first record is not an object; expected a SillyTavern chat header.");
 	}
 	return record;
 };
@@ -79,9 +59,7 @@ export const sourceIntegrity = (header: JsonObject): string | undefined => {
 	return isString(integrity) && integrity !== "" ? integrity : undefined;
 };
 
-const authorEntry = (
-	name: string,
-): ConversationDataEntry => ({
+const authorEntry = (name: string): ConversationDataEntry => ({
 	namespace: IMPORT_NAMESPACE,
 	key: IMPORT_KEYS.authorName,
 	value: name,
@@ -90,36 +68,23 @@ const authorEntry = (
 const isScalar = (value: JsonValue | undefined): value is string | number | boolean => {
 	if (value === null || value === undefined) return false;
 	const constructor = value.constructor;
-	return (
-		constructor === String ||
-		constructor === Number ||
-		constructor === Boolean
-	);
+	return constructor === String || constructor === Number || constructor === Boolean;
 };
 
 // @approved
 //  Promotes one optional provenance value into the variant data when it is
 // present and meaningful. Absent, null, and empty values are never promoted,
 // so no placeholder is invented for a field the source did not record.
-const promote = (
-	data: ConversationDataEntry[],
-	key: string,
-	value: JsonValue | undefined,
-) => {
+const promote = (data: ConversationDataEntry[], key: string, value: JsonValue | undefined) => {
 	if (value === undefined || value === null || value === "") return;
 	if (!isScalar(value)) return;
 	data.push({ namespace: IMPORT_NAMESPACE, key, value: String(value) });
 };
 
-const requireTimestampWhenPresent = (
-	value: JsonValue | undefined,
-	description: string,
-) => {
+const requireTimestampWhenPresent = (value: JsonValue | undefined, description: string) => {
 	if (value === undefined || value === null) return;
 	if (!isTimestamp(value)) {
-		throw new SillyTavernImportError(
-			`${description} has an invalid timestamp.`,
-		);
+		throw new SillyTavernImportError(`${description} has an invalid timestamp.`);
 	}
 };
 
@@ -130,21 +95,15 @@ interface DecodedMessage {
 
 const decodeMessage = (record: JsonValue, position: number): DecodedMessage => {
 	if (!isObject(record)) {
-		throw new SillyTavernImportError(
-			`Record at position ${position} is not an object.`,
-		);
+		throw new SillyTavernImportError(`Record at position ${position} is not an object.`);
 	}
 	const sendDate = record.send_date;
 	if (!isTimestamp(sendDate)) {
-		throw new SillyTavernImportError(
-			`Message at position ${position} has an invalid send_date.`,
-		);
+		throw new SillyTavernImportError(`Message at position ${position} has an invalid send_date.`);
 	}
 	const authorName = record.name;
 	if (!isString(authorName)) {
-		throw new SillyTavernImportError(
-			`Message at position ${position} has no captured author name ("name").`,
-		);
+		throw new SillyTavernImportError(`Message at position ${position} has no captured author name ("name").`);
 	}
 	const swipes = record.swipes;
 	if (swipes === undefined) {
@@ -164,25 +123,13 @@ const decodeMessage = (record: JsonValue, position: number): DecodedMessage => {
 // derived from its row payload; the source timestamp is both the Message time
 // and the Variant time. Applicable row-level generation provenance is
 // attached when present.
-const payloadOnlyVariant = (
-	record: JsonObject,
-	position: number,
-	sendDate: string,
-): ConversationCreationVariant => {
+const payloadOnlyVariant = (record: JsonObject, position: number, sendDate: string): ConversationCreationVariant => {
 	const content = record.mes;
 	if (!isString(content)) {
-		throw new SillyTavernImportError(
-			`Message at position ${position} has no string content ("mes").`,
-		);
+		throw new SillyTavernImportError(`Message at position ${position} has no string content ("mes").`);
 	}
-	requireTimestampWhenPresent(
-		record.gen_started,
-		`Message at position ${position} gen_started`,
-	);
-	requireTimestampWhenPresent(
-		record.gen_finished,
-		`Message at position ${position} gen_finished`,
-	);
+	requireTimestampWhenPresent(record.gen_started, `Message at position ${position} gen_started`);
+	requireTimestampWhenPresent(record.gen_finished, `Message at position ${position} gen_finished`);
 	const extra = isObject(record.extra) ? record.extra : undefined;
 	const data: ConversationDataEntry[] = [];
 	provenance(data, record.gen_started, record.gen_finished, extra);
@@ -202,59 +149,30 @@ const payloadOnlyVariant = (
 // `swipe_id`. Content, timestamps, and promoted provenance come exclusively
 // from `swipes` and the matching `swipe_info` entry; the duplicated top-level
 // assistant payload is never promoted.
-const variantsFromSwipes = (
-	record: JsonObject,
-	position: number,
-	swipes: JsonValue,
-	sendDate: string,
-): ConversationCreationVariant[] => {
+const variantsFromSwipes = (record: JsonObject, position: number, swipes: JsonValue, sendDate: string): ConversationCreationVariant[] => {
 	if (!Array.isArray(swipes)) {
-		throw new SillyTavernImportError(
-			`Message at position ${position} has a swipes value that is not an array.`,
-		);
+		throw new SillyTavernImportError(`Message at position ${position} has a swipes value that is not an array.`);
 	}
 	const swipeInfo = record.swipe_info;
 	if (!Array.isArray(swipeInfo) || swipeInfo.length !== swipes.length) {
-		throw new SillyTavernImportError(
-			`Message at position ${position} has swipe_info that does not match its swipes array.`,
-		);
+		throw new SillyTavernImportError(`Message at position ${position} has swipe_info that does not match its swipes array.`);
 	}
 	const swipeId = record.swipe_id;
-	if (
-		!isNumber(swipeId) ||
-		!Number.isInteger(swipeId) ||
-		swipeId < 0 ||
-		swipeId >= swipes.length
-	) {
-		throw new SillyTavernImportError(
-			`Message at position ${position} has an out-of-range swipe_id.`,
-		);
+	if (!isNumber(swipeId) || !Number.isInteger(swipeId) || swipeId < 0 || swipeId >= swipes.length) {
+		throw new SillyTavernImportError(`Message at position ${position} has an out-of-range swipe_id.`);
 	}
 
 	return swipes.map((content, index) => {
 		if (!isString(content)) {
-			throw new SillyTavernImportError(
-				`Message at position ${position} swipe ${index} is not a string.`,
-			);
+			throw new SillyTavernImportError(`Message at position ${position} swipe ${index} is not a string.`);
 		}
 		const info = swipeInfo[index];
 		if (!isObject(info)) {
-			throw new SillyTavernImportError(
-				`Message at position ${position} swipe_info entry ${index} is not an object.`,
-			);
+			throw new SillyTavernImportError(`Message at position ${position} swipe_info entry ${index} is not an object.`);
 		}
-		requireTimestampWhenPresent(
-			info.send_date,
-			`Message at position ${position} swipe ${index} send_date`,
-		);
-		requireTimestampWhenPresent(
-			info.gen_started,
-			`Message at position ${position} swipe ${index} gen_started`,
-		);
-		requireTimestampWhenPresent(
-			info.gen_finished,
-			`Message at position ${position} swipe ${index} gen_finished`,
-		);
+		requireTimestampWhenPresent(info.send_date, `Message at position ${position} swipe ${index} send_date`);
+		requireTimestampWhenPresent(info.gen_started, `Message at position ${position} swipe ${index} gen_started`);
+		requireTimestampWhenPresent(info.gen_finished, `Message at position ${position} swipe ${index} gen_finished`);
 		const extra = isObject(info.extra) ? info.extra : undefined;
 		const data: ConversationDataEntry[] = [
 			{
@@ -321,9 +239,7 @@ export const decodeMessages = (messageRecords: JsonValue[]): DecodedMessagesResu
 		const position = index + 1;
 		const message = decodeMessage(record, position);
 		if (message.authorName === "") {
-			warnings.push(
-				`Message at position ${position} has a blank captured author name.`,
-			);
+			warnings.push(`Message at position ${position} has a blank captured author name.`);
 		}
 		decoded.push({ position, authorName: message.authorName, message });
 	});
@@ -337,9 +253,7 @@ export const decodeMessages = (messageRecords: JsonValue[]): DecodedMessagesResu
 		// payload-only record receives one, and a record with an empty swipes
 		// array aborts through the swipe_id range check), so the sorted
 		// minimum is never undefined.
-		const messageTime = entry.message.variants
-			.map((variant) => variant.timestamp)
-			.sort(chronological)[0] as string;
+		const messageTime = entry.message.variants.map((variant) => variant.timestamp).sort(chronological)[0] as string;
 		return {
 			timestamp: messageTime,
 			// @approved
@@ -365,4 +279,3 @@ export const decodeMessages = (messageRecords: JsonValue[]): DecodedMessagesResu
 		})),
 	};
 };
-

@@ -4,7 +4,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
-import { authoringFiles, authoringInstall, authoringLogEntry, authoringSessions, authoringStart, CONTINUE_STEPS } from "../../shared/contract/authoring";
+import {
+	authoringFiles,
+	authoringInstall,
+	authoringLogEntry,
+	authoringSessions,
+	authoringStart,
+	CONTINUE_STEPS,
+} from "../../shared/contract/authoring";
 import type { AuthoringLogEntry, AuthoringSteps } from "../../shared/contract/authoring";
 import { api } from "../lib/eden";
 import { requestData } from "../lib/request-outcome";
@@ -20,7 +27,7 @@ type Saved = Static<typeof authoringSessions>["sessions"][number];
 const stepChoices = { "40": 40, "100": 100, none: null } as const satisfies Record<string, AuthoringSteps>;
 type StepChoice = keyof typeof stepChoices;
 const isStepChoice = (word: string): word is StepChoice => Object.hasOwn(stepChoices, word);
-const stepChoiceOf = (steps: AuthoringSteps): StepChoice => steps === null ? "none" : steps === 40 ? "40" : "100";
+const stepChoiceOf = (steps: AuthoringSteps): StepChoice => (steps === null ? "none" : steps === 40 ? "40" : "100");
 const commands = [
 	{ name: "/install", hint: "Install the Box for every Chat" },
 	{ name: "/steps", hint: "Steps per message: 40, 100 or none" },
@@ -59,7 +66,12 @@ const readLines = async (body: NonNullable<Response["body"]>, each: (entry: Auth
 // the start screen lists them to open again, `reopen` picks one, and opening
 // replays its log. Closing the panel releases the session and `/discard`
 // deletes it; Escape stops a running message instead of closing.
-export function CreateBox({ open, onOpenChange, onInstalled, reopen }: {
+export function CreateBox({
+	open,
+	onOpenChange,
+	onInstalled,
+	reopen,
+}: {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	onInstalled: (box: string) => Promise<void>;
@@ -105,10 +117,13 @@ export function CreateBox({ open, onOpenChange, onInstalled, reopen }: {
 		setSteps(stepChoiceOf(row.steps));
 	};
 	useEffect(() => {
-		requestData(api.api.authoring.sessions.get(), authoringSessions).then(({ sessions }) => {
-			setSaved(sessions);
-			choose(sessions.find(({ session }) => session === reopen) ?? null);
-		}, (error: Error) => setStartError(`Saved sessions could not be read: ${error.message}`));
+		requestData(api.api.authoring.sessions.get(), authoringSessions).then(
+			({ sessions }) => {
+				setSaved(sessions);
+				choose(sessions.find(({ session }) => session === reopen) ?? null);
+			},
+			(error: Error) => setStartError(`Saved sessions could not be read: ${error.message}`),
+		);
 	}, []);
 	// @approved
 	//  The log follows new lines while the writer is at its end, and stays put
@@ -116,16 +131,24 @@ export function CreateBox({ open, onOpenChange, onInstalled, reopen }: {
 	useLayoutEffect(() => {
 		if (following.current && log.current !== null) log.current.scrollTop = log.current.scrollHeight;
 	}, [entries, paused, offer]);
-	const add = (kind: "writer" | "agent" | "note" | "error", text: string) => setEntries((current) => [...current, { kind, id: String(sequence.current++), text }]);
+	const add = (kind: "writer" | "agent" | "note" | "error", text: string) =>
+		setEntries((current) => [...current, { kind, id: String(sequence.current++), text }]);
 
 	const runs = entries.filter((entry): entry is ToolEntry => entry.kind === "tool" && entry.scenario !== undefined);
 	const shownAt = runs.findIndex((run) => run.start.id === selected);
 	const shown = runs[shownAt];
-	const before = shown === undefined || shown.start.truncated ? undefined
-		: runs.slice(0, shownAt).findLast((run) => !run.start.truncated && run.start.input === shown.start.input)?.scenario;
-	const installBlocker = running || pending ? "Wait for the message to finish."
-		: installed !== null && installed.run === runs.at(-1)?.start.id ? `${installed.label} is installed.`
-		: runs.at(-1)?.scenario?.ok !== true ? "Install needs the latest scenario to pass." : undefined;
+	const before =
+		shown === undefined || shown.start.truncated
+			? undefined
+			: runs.slice(0, shownAt).findLast((run) => !run.start.truncated && run.start.input === shown.start.input)?.scenario;
+	const installBlocker =
+		running || pending
+			? "Wait for the message to finish."
+			: installed !== null && installed.run === runs.at(-1)?.start.id
+				? `${installed.label} is installed.`
+				: runs.at(-1)?.scenario?.ok !== true
+					? "Install needs the latest scenario to pass."
+					: undefined;
 
 	// @approved
 	//  Starts a new session, or opens the chosen saved one and replays its log
@@ -136,7 +159,10 @@ export function CreateBox({ open, onOpenChange, onInstalled, reopen }: {
 		setStartError(null);
 		try {
 			const choice = { profileId: model.connectionProfileId, model: model.modelId, steps: stepChoices[steps] };
-			const request = chosen === null ? api.api.authoring.sessions.post(choice) : api.api.authoring.sessions({ session: chosen.session }).open.post(choice);
+			const request =
+				chosen === null
+					? api.api.authoring.sessions.post(choice)
+					: api.api.authoring.sessions({ session: chosen.session }).open.post(choice);
 			const started = await requestData(request, authoringStart);
 			if (started.outcome === "refused") return setStartError(started.reason);
 			if (!live.current.mounted) return release(started.session);
@@ -166,8 +192,13 @@ export function CreateBox({ open, onOpenChange, onInstalled, reopen }: {
 		setRunning(true);
 		try {
 			const route = `/api/authoring/sessions/${encodeURIComponent(current.session)}/prompts`;
-			const response = await fetch(route, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) });
-			if (!response.ok || response.body === null) throw new Error(response.status === 409 ? "A message is still running." : `The message could not start (HTTP ${response.status}).`);
+			const response = await fetch(route, {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ text }),
+			});
+			if (!response.ok || response.body === null)
+				throw new Error(response.status === 409 ? "A message is still running." : `The message could not start (HTTP ${response.status}).`);
 			await readLines(response.body, (event) => {
 				const id = String(sequence.current++);
 				setEntries((entries) => withEvent(entries, event, id));
@@ -192,7 +223,7 @@ export function CreateBox({ open, onOpenChange, onInstalled, reopen }: {
 		try {
 			const { error } = await (action === "continue" ? routes.continue.post() : routes.cancel.post());
 			if (error !== null) throw new Error(`the server answered ${error.status}`);
-			setPaused((shownPause) => shownPause === taken ? null : shownPause);
+			setPaused((shownPause) => (shownPause === taken ? null : shownPause));
 		} catch (error) {
 			add("error", `${action === "continue" ? "Continue" : "Stop"} did not go through: ${errorMessage(error)}. Try again.`);
 		} finally {
@@ -252,7 +283,10 @@ export function CreateBox({ open, onOpenChange, onInstalled, reopen }: {
 			const given = line.slice(name.length).trim();
 			const dir = given === "" ? "<dir>" : shellWord(given);
 			if (dir === undefined) return add("error", "Pick a folder without an apostrophe: the command can't quote one for every shell.");
-			return add("note", `Run this in the app's folder, with a new or empty folder for the agent:\nbun run box:export ${current.session} ${dir}`);
+			return add(
+				"note",
+				`Run this in the app's folder, with a new or empty folder for the agent:\nbun run box:export ${current.session} ${dir}`,
+			);
 		}
 		if (name === "/files") {
 			const { files } = await requestData(api.api.authoring.sessions({ session: current.session }).files.get(), authoringFiles);
@@ -279,68 +313,166 @@ export function CreateBox({ open, onOpenChange, onInstalled, reopen }: {
 	};
 	const matching = draft.startsWith("/") && !/\s/.test(draft) ? commands.filter(({ name }) => name.startsWith(draft)) : [];
 
-	return <Dialog open={open} onOpenChange={onOpenChange}>
-		<DialogContent className="create-box sm:max-w-6xl" onEscapeKeyDown={(event) => {
-			if (session === null || !running) return;
-			event.preventDefault();
-			stop(session);
-		}}>
-			<DialogHeader className="create-box-head">
-				<DialogTitle>Create a Box</DialogTitle>
-				<DialogDescription className="sr-only">An agent writes a Box from your description and checks it with scenarios.</DialogDescription>
-				{session !== null && <Button type="button" size="sm" disabled={installBlocker !== undefined} title={installBlocker} onClick={() => void install(session)}>Install</Button>}
-			</DialogHeader>
-			{session === null
-				? <>
-					{saved.length > 0 && <ul className="create-box-saved" aria-label="Saved sessions">
-						{saved.map((row) => <li key={row.session}>
-							<button type="button" aria-pressed={chosen?.session === row.session} onClick={() => choose(chosen?.session === row.session ? null : row)}>
-								<span>{row.label ?? "Untitled Box"}</span>
-								{row.installed && <span className="create-box-quiet">Installed</span>}
-							</button>
-						</li>)}
-					</ul>}
-					<Field label="Coding model">
-						<ProfileModelPicker label="Coding model" selected={model} emptyLabel="Add a Chat Completions connection in Connections."
-							onSelect={(profile, modelId) => setModel({ connectionProfileId: profile.id, modelId })} />
-					</Field>
-					{chosen !== null && chosen.profileId === undefined && <p className="composer-control-note">This session came from a coding agent outside the app. Pick a coding model to open it.</p>}
-					{startError !== null && <p className="composer-control-note is-error" role="alert">{startError}</p>}
-					<DialogFooter><Button type="button" disabled={pending || model === null} onClick={() => void start()}>{chosen === null ? "Start" : "Open"}</Button></DialogFooter>
-				</>
-				: <div className="create-box-columns">
-					<section className="create-box-console" aria-label="Console">
-						<div ref={log} className="create-box-scroll" onScroll={({ currentTarget: box }) => { following.current = box.scrollHeight - box.scrollTop - box.clientHeight < 24; }}>
-							<Console entries={entries} selected={shown?.start.id ?? null} onSelect={setSelected} />
-							{paused !== null && <div className="create-box-paused" role="group" aria-label="Paused">
-								<span>Paused after {paused} steps.</span>
-								<Button type="button" size="xs" disabled={resuming} onClick={() => void resume(session, "continue", paused)}>Continue for {CONTINUE_STEPS} more</Button>
-								<Button type="button" size="xs" variant="outline" disabled={resuming} onClick={() => void resume(session, "cancel", paused)}>Stop</Button>
-							</div>}
-							{offer && <div className="create-box-paused" role="group" aria-label="Install refused">
-								<span>Chats on the installed version cannot Update to this one.</span>
-								<Button type="button" size="xs" disabled={pending} onClick={() => void install(session, true)}>Install as a new Box</Button>
-								<Button type="button" size="xs" variant="outline" onClick={() => { setOffer(false); input.current?.focus(); }}>Back to the agent</Button>
-							</div>}
-						</div>
-						<div className="create-box-prompt">
-							{matching.length > 0 && <ul className="create-box-commands" aria-label="Commands">
-								{matching.map(({ name, hint }) => <li key={name}>
-									<button type="button" onClick={() => { setDraft(`${name} `); input.current?.focus(); }}><span>{name}</span>{hint}</button>
-								</li>)}
-							</ul>}
-							<textarea ref={input} aria-label="Message to the coding agent" value={draft} rows={2} placeholder="Describe the Box or a change · / for commands"
-								onChange={(event) => setDraft(event.target.value)}
-								onKeyDown={(event) => {
-									if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
-									event.preventDefault();
-									submit(session);
-								}} />
-							{running && <Button type="button" size="xs" variant="outline" onClick={() => stop(session)}>Stop</Button>}
-						</div>
-					</section>
-					<Scenario run={shown} before={before} />
-				</div>}
-		</DialogContent>
-	</Dialog>;
+	return (
+		<Dialog open={open} onOpenChange={onOpenChange}>
+			<DialogContent
+				className="create-box sm:max-w-6xl"
+				onEscapeKeyDown={(event) => {
+					if (session === null || !running) return;
+					event.preventDefault();
+					stop(session);
+				}}
+			>
+				<DialogHeader className="create-box-head">
+					<DialogTitle>Create a Box</DialogTitle>
+					<DialogDescription className="sr-only">
+						An agent writes a Box from your description and checks it with scenarios.
+					</DialogDescription>
+					{session !== null && (
+						<Button
+							type="button"
+							size="sm"
+							disabled={installBlocker !== undefined}
+							title={installBlocker}
+							onClick={() => void install(session)}
+						>
+							Install
+						</Button>
+					)}
+				</DialogHeader>
+				{session === null ? (
+					<>
+						{saved.length > 0 && (
+							<ul className="create-box-saved" aria-label="Saved sessions">
+								{saved.map((row) => (
+									<li key={row.session}>
+										<button
+											type="button"
+											aria-pressed={chosen?.session === row.session}
+											onClick={() => choose(chosen?.session === row.session ? null : row)}
+										>
+											<span>{row.label ?? "Untitled Box"}</span>
+											{row.installed && <span className="create-box-quiet">Installed</span>}
+										</button>
+									</li>
+								))}
+							</ul>
+						)}
+						<Field label="Coding model">
+							<ProfileModelPicker
+								label="Coding model"
+								selected={model}
+								emptyLabel="Add a Chat Completions connection in Connections."
+								onSelect={(profile, modelId) => setModel({ connectionProfileId: profile.id, modelId })}
+							/>
+						</Field>
+						{chosen !== null && chosen.profileId === undefined && (
+							<p className="composer-control-note">
+								This session came from a coding agent outside the app. Pick a coding model to open it.
+							</p>
+						)}
+						{startError !== null && (
+							<p className="composer-control-note is-error" role="alert">
+								{startError}
+							</p>
+						)}
+						<DialogFooter>
+							<Button type="button" disabled={pending || model === null} onClick={() => void start()}>
+								{chosen === null ? "Start" : "Open"}
+							</Button>
+						</DialogFooter>
+					</>
+				) : (
+					<div className="create-box-columns">
+						<section className="create-box-console" aria-label="Console">
+							<div
+								ref={log}
+								className="create-box-scroll"
+								onScroll={({ currentTarget: box }) => {
+									following.current = box.scrollHeight - box.scrollTop - box.clientHeight < 24;
+								}}
+							>
+								<Console entries={entries} selected={shown?.start.id ?? null} onSelect={setSelected} />
+								{paused !== null && (
+									<div className="create-box-paused" role="group" aria-label="Paused">
+										<span>Paused after {paused} steps.</span>
+										<Button type="button" size="xs" disabled={resuming} onClick={() => void resume(session, "continue", paused)}>
+											Continue for {CONTINUE_STEPS} more
+										</Button>
+										<Button
+											type="button"
+											size="xs"
+											variant="outline"
+											disabled={resuming}
+											onClick={() => void resume(session, "cancel", paused)}
+										>
+											Stop
+										</Button>
+									</div>
+								)}
+								{offer && (
+									<div className="create-box-paused" role="group" aria-label="Install refused">
+										<span>Chats on the installed version cannot Update to this one.</span>
+										<Button type="button" size="xs" disabled={pending} onClick={() => void install(session, true)}>
+											Install as a new Box
+										</Button>
+										<Button
+											type="button"
+											size="xs"
+											variant="outline"
+											onClick={() => {
+												setOffer(false);
+												input.current?.focus();
+											}}
+										>
+											Back to the agent
+										</Button>
+									</div>
+								)}
+							</div>
+							<div className="create-box-prompt">
+								{matching.length > 0 && (
+									<ul className="create-box-commands" aria-label="Commands">
+										{matching.map(({ name, hint }) => (
+											<li key={name}>
+												<button
+													type="button"
+													onClick={() => {
+														setDraft(`${name} `);
+														input.current?.focus();
+													}}
+												>
+													<span>{name}</span>
+													{hint}
+												</button>
+											</li>
+										))}
+									</ul>
+								)}
+								<textarea
+									ref={input}
+									aria-label="Message to the coding agent"
+									value={draft}
+									rows={2}
+									placeholder="Describe the Box or a change · / for commands"
+									onChange={(event) => setDraft(event.target.value)}
+									onKeyDown={(event) => {
+										if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+										event.preventDefault();
+										submit(session);
+									}}
+								/>
+								{running && (
+									<Button type="button" size="xs" variant="outline" onClick={() => stop(session)}>
+										Stop
+									</Button>
+								)}
+							</div>
+						</section>
+						<Scenario run={shown} before={before} />
+					</div>
+				)}
+			</DialogContent>
+		</Dialog>
+	);
 }

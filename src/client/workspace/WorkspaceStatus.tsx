@@ -24,7 +24,9 @@ export function WorkspaceError({ onRetry }: { onRetry: () => void }) {
 				<BookOpen aria-hidden="true" />
 				<h1>The Chat could not be opened</h1>
 				<p>Try again to open the Chat.</p>
-				<button className="primary-button" type="button" onClick={onRetry}>Try again</button>
+				<button className="primary-button" type="button" onClick={onRetry}>
+					Try again
+				</button>
 			</div>
 		</main>
 	);
@@ -69,4 +71,3 @@ export function WorkspaceWithoutChats({
 		</main>
 	);
 }
-

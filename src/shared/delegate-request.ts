@@ -7,16 +7,17 @@ type Span = { readonly start: number; readonly end: number };
 //  Each element of another Box's tag in the passage, its open paired with the
 // innermost close after it of the same name; an open with no close encloses
 // nothing. A lens may carry attributes, as `<sms from="…">` does.
-const otherElements = (text: string, others: readonly string[]): Span[] => others.flatMap((tag) => {
-	const opens: number[] = [];
-	const spans: Span[] = [];
-	for (const match of text.matchAll(new RegExp(`<(/?)${tag}(?:\\s[^<>]*)?>`, "g"))) {
-		if (match[1] !== "/") opens.push(match.index);
-		const open = match[1] === "/" ? opens.pop() : undefined;
-		if (open !== undefined) spans.push({ start: open, end: match.index + match[0].length });
-	}
-	return spans;
-});
+const otherElements = (text: string, others: readonly string[]): Span[] =>
+	others.flatMap((tag) => {
+		const opens: number[] = [];
+		const spans: Span[] = [];
+		for (const match of text.matchAll(new RegExp(`<(/?)${tag}(?:\\s[^<>]*)?>`, "g"))) {
+			if (match[1] !== "/") opens.push(match.index);
+			const open = match[1] === "/" ? opens.pop() : undefined;
+			if (open !== undefined) spans.push({ start: open, end: match.index + match[0].length });
+		}
+		return spans;
+	});
 
 // @approved
 //  The one reading of a delegating Box's tag in prose, so the server runs
@@ -30,15 +31,23 @@ const otherElements = (text: string, others: readonly string[]): Span[] => other
 // `&lt;tag&gt;`, is not a tag. A tag is a descriptor's, whose pattern keeps
 // it free of regular expression syntax.
 export const delegateSegments = (text: string, tag: string, others: readonly string[]): DelegateSegment[] => {
-	const tokens = [...text.matchAll(new RegExp(`<(/?)${tag}>`, "g"))].map((match) => ({ close: match[1] === "/", start: match.index, end: match.index + match[0].length }));
+	const tokens = [...text.matchAll(new RegExp(`<(/?)${tag}>`, "g"))].map((match) => ({
+		close: match[1] === "/",
+		start: match.index,
+		end: match.index + match[0].length,
+	}));
 	const elements = otherElements(text, others);
-	const crosses = ({ start, end }: Span) => elements.some((element) => (element.start < start && start < element.end) || (start < element.start && element.start < end));
+	const crosses = ({ start, end }: Span) =>
+		elements.some((element) => (element.start < start && start < element.end) || (start < element.start && element.start < end));
 	const segments: DelegateSegment[] = [];
 	let prose = 0;
 	for (let index = 0; index < tokens.length;) {
 		const open = tokens[index]!; // @approved The loop bound keeps the index inside.
 		const next = tokens[index + 1];
-		if (open.close || next === undefined) { index += 1; continue; }
+		if (open.close || next === undefined) {
+			index += 1;
+			continue;
+		}
 		if (next.close) {
 			const body = text.slice(open.end, next.start).trim();
 			if (body !== "" && !crosses({ start: open.start, end: next.end })) {
@@ -60,6 +69,6 @@ export const delegateSegments = (text: string, tag: string, others: readonly str
 
 /** @approved The passage's requests joined in order into one, or undefined when it holds none. */
 export const delegateRequest = (text: string, tag: string, others: readonly string[]): string | undefined => {
-	const requests = delegateSegments(text, tag, others).flatMap((segment) => segment.kind === "request" ? [segment.text] : []);
+	const requests = delegateSegments(text, tag, others).flatMap((segment) => (segment.kind === "request" ? [segment.text] : []));
 	return requests.length === 0 ? undefined : requests.join("\n");
 };

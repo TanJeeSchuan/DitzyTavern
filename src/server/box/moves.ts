@@ -19,13 +19,33 @@ const MOVES_KEY = "moves";
 //  A Box that is not enabled in the Chat cannot render, so its stored Moves
 //  enter history as their chip labels. Boxes render in registry order, each
 //  as the Chat runs it.
-const renderMoves = (moves: BoxMoves, author: string, boxes: ChatBoxes, states: BoxStates, grants: BoxImageGrants, warnings: PromptWarning[]): string[] => [...boxes].flatMap(([id, { descriptor, box }]) => {
-	const rendering = states[id] === "enabled" ? box.moves : undefined;
-	return descriptor.moves === undefined ? [] : (moves[id] ?? []).map((move) => guardBoxPromptImages(rendering?.render(move, author) ?? moveLabel(descriptor, move), grants.get(boxReference(id)), warnings));
-});
+const renderMoves = (
+	moves: BoxMoves,
+	author: string,
+	boxes: ChatBoxes,
+	states: BoxStates,
+	grants: BoxImageGrants,
+	warnings: PromptWarning[],
+): string[] =>
+	[...boxes].flatMap(([id, { descriptor, box }]) => {
+		const rendering = states[id] === "enabled" ? box.moves : undefined;
+		return descriptor.moves === undefined
+			? []
+			: (moves[id] ?? []).map((move) =>
+					guardBoxPromptImages(rendering?.render(move, author) ?? moveLabel(descriptor, move), grants.get(boxReference(id)), warnings),
+				);
+	});
 
 /** @approved The text the model reads for a Human-authored Message: each Move's `render`, then the writer's prose. */
-export const humanMessageText = (moves: BoxMoves, content: string, author: string | null, boxes: ChatBoxes, states: BoxStates, grants: BoxImageGrants, warnings: PromptWarning[]): string => {
+export const humanMessageText = (
+	moves: BoxMoves,
+	content: string,
+	author: string | null,
+	boxes: ChatBoxes,
+	states: BoxStates,
+	grants: BoxImageGrants,
+	warnings: PromptWarning[],
+): string => {
 	if (!hasMoves(moves)) return content;
 	if (author === null) throw new Error("A Message with Moves always carries its author's name.");
 	return [...renderMoves(moves, author, boxes, states, grants, warnings), content].filter((part) => part.trim() !== "").join("\n");
@@ -35,17 +55,36 @@ export const humanMessageText = (moves: BoxMoves, content: string, author: strin
 export const readMessageMoves = (db: BunSQLiteDatabase, conversationId: number, messageIds: readonly number[]): Map<number, BoxMoves> => {
 	const result = new Map<number, BoxMoves>();
 	if (messageIds.length === 0) return result;
-	const boxes = [...chatBoxes(db, conversationId)].flatMap(([id, { descriptor: { moves } }]) => moves === undefined ? [] : [[id, moves] as const]);
-	const rows = db.select().from(messageDataTable).where(and(
-		inArray(messageDataTable.message_id, [...messageIds]),
-		inArray(messageDataTable.namespace, boxes.map(([id]) => boxReference(id))),
-		eq(messageDataTable.key, MOVES_KEY),
-	)).all();
+	const boxes = [...chatBoxes(db, conversationId)].flatMap(
+		([
+			id,
+			{
+				descriptor: { moves },
+			},
+		]) => (moves === undefined ? [] : [[id, moves] as const]),
+	);
+	const rows = db
+		.select()
+		.from(messageDataTable)
+		.where(
+			and(
+				inArray(messageDataTable.message_id, [...messageIds]),
+				inArray(
+					messageDataTable.namespace,
+					boxes.map(([id]) => boxReference(id)),
+				),
+				eq(messageDataTable.key, MOVES_KEY),
+			),
+		)
+		.all();
 	for (const [id, declared] of boxes) {
 		const namespace = boxReference(id);
 		const schema = Type.Array(Type.Unsafe<BoxValue>(declared.schema), { minItems: 1, maxItems: declared.max });
 		for (const row of rows.filter((row) => row.namespace === namespace)) {
-			const moves = { ...result.get(row.message_id), [id]: parseStoredBoxJson(row.value, schema, `Message ${row.message_id} ${namespace} ${MOVES_KEY}`) };
+			const moves = {
+				...result.get(row.message_id),
+				[id]: parseStoredBoxJson(row.value, schema, `Message ${row.message_id} ${namespace} ${MOVES_KEY}`),
+			};
 			result.set(row.message_id, moves);
 		}
 	}
@@ -54,8 +93,19 @@ export const readMessageMoves = (db: BunSQLiteDatabase, conversationId: number, 
 
 /** @approved Replaces a loaded Box's Moves on a Message with `moves`, which its command already checked against each Box's Move schema; an unloaded Box's stay. */
 export const writeMessageMoves = (db: BunSQLiteDatabase, messageId: number, moves: BoxMoves): void => {
-	db.delete(messageDataTable).where(and(eq(messageDataTable.message_id, messageId), inArray(messageDataTable.namespace, [...serverBoxes().keys()].map(boxReference)), eq(messageDataTable.key, MOVES_KEY))).run();
+	db.delete(messageDataTable)
+		.where(
+			and(
+				eq(messageDataTable.message_id, messageId),
+				inArray(messageDataTable.namespace, [...serverBoxes().keys()].map(boxReference)),
+				eq(messageDataTable.key, MOVES_KEY),
+			),
+		)
+		.run();
 	for (const [id, list] of Object.entries(moves)) {
-		if (list.length > 0) db.insert(messageDataTable).values({ message_id: messageId, namespace: boxReference(id), key: MOVES_KEY, value: JSON.stringify(list) }).run();
+		if (list.length > 0)
+			db.insert(messageDataTable)
+				.values({ message_id: messageId, namespace: boxReference(id), key: MOVES_KEY, value: JSON.stringify(list) })
+				.run();
 	}
 };

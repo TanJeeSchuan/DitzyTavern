@@ -16,12 +16,20 @@ export interface VariantDataRecords {
 	macroWrites?: { key: string; writes: MacroVariableWrite[] }[];
 }
 
-export function readVariantData(db: ConversationDatabase, variantIds: readonly number[], names: readonly (keyof VariantDataRecords)[]): Map<number, VariantDataRecords> {
+export function readVariantData(
+	db: ConversationDatabase,
+	variantIds: readonly number[],
+	names: readonly (keyof VariantDataRecords)[],
+): Map<number, VariantDataRecords> {
 	if (names.length === 0) return new Map();
 	const conditions = names.map((name) => {
 		const codec = variantDataCodecs[name];
-		return and(eq(messageVariantDataTable.namespace, codec.namespace), name === "macroWrites"
-			? like(messageVariantDataTable.key, `${variantDataCodecs.macroWrites.keyPrefix}%`) : inArray(messageVariantDataTable.key, [...codec.keys]));
+		return and(
+			eq(messageVariantDataTable.namespace, codec.namespace),
+			name === "macroWrites"
+				? like(messageVariantDataTable.key, `${variantDataCodecs.macroWrites.keyPrefix}%`)
+				: inArray(messageVariantDataTable.key, [...codec.keys]),
+		);
 	});
 	const rows = loadVariantDataRows(db, variantIds, or(...conditions));
 	const records = new Map<number, VariantDataRecords>();
@@ -31,12 +39,23 @@ export function readVariantData(db: ConversationDatabase, variantIds: readonly n
 			const codec = variantDataCodecs[name];
 			return entries.find((entry) => entry.namespace === codec.namespace && entry.key === codec.key);
 		};
-		if (names.includes("reasoning")) { const entry = find("reasoning"); if (entry) record.reasoning = variantDataCodecs.reasoning.decode(entry.value); }
+		if (names.includes("reasoning")) {
+			const entry = find("reasoning");
+			if (entry) record.reasoning = variantDataCodecs.reasoning.decode(entry.value);
+		}
 		if (names.includes("provenance")) record.provenance = variantDataCodecs.provenance.read(entries, `Variant ${id}`);
-		if (names.includes("loreActivation")) { const entry = find("loreActivation"); if (entry) record.loreActivation = variantDataCodecs.loreActivation.decode(entry.value); }
-		if (names.includes("boxTraces")) { const entry = find("boxTraces"); if (entry) record.boxTraces = variantDataCodecs.boxTraces.decode(entry.value); }
-		if (names.includes("macroWrites")) record.macroWrites = entries.filter((entry) => entry.namespace === variantDataCodecs.macroWrites.namespace)
-			.map((entry) => ({ key: entry.key, writes: variantDataCodecs.macroWrites.decodeOptional(entry.value) ?? [] }));
+		if (names.includes("loreActivation")) {
+			const entry = find("loreActivation");
+			if (entry) record.loreActivation = variantDataCodecs.loreActivation.decode(entry.value);
+		}
+		if (names.includes("boxTraces")) {
+			const entry = find("boxTraces");
+			if (entry) record.boxTraces = variantDataCodecs.boxTraces.decode(entry.value);
+		}
+		if (names.includes("macroWrites"))
+			record.macroWrites = entries
+				.filter((entry) => entry.namespace === variantDataCodecs.macroWrites.namespace)
+				.map((entry) => ({ key: entry.key, writes: variantDataCodecs.macroWrites.decodeOptional(entry.value) ?? [] }));
 		records.set(id, record);
 	}
 	return records;

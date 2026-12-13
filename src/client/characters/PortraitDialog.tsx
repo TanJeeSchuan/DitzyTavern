@@ -38,7 +38,9 @@ export function PortraitDialog({
 			onChange({ hash, focalX: 0.5, focalY: 0.5 });
 		} catch (cause) {
 			setError(cause instanceof Error ? cause.message : "That file could not be read as an image.");
-		} finally { setPending(false); }
+		} finally {
+			setPending(false);
+		}
 	};
 
 	const aim = (event: PointerEvent<HTMLDivElement>) => {
@@ -48,24 +50,36 @@ export function PortraitDialog({
 	};
 
 	return (
-		<Dialog open={open} onOpenChange={(next) => { if (!pending) onOpenChange(next); }}>
+		<Dialog
+			open={open}
+			onOpenChange={(next) => {
+				if (!pending) onOpenChange(next);
+			}}
+		>
 			<DialogContent className="sm:max-w-md">
 				<DialogHeader>
 					<DialogTitle>Portrait</DialogTitle>
-					<DialogDescription>PNG, JPEG, WebP, or GIF up to 20 MB. The Portrait is shown wherever this identity appears and is never sent to the model.</DialogDescription>
+					<DialogDescription>
+						PNG, JPEG, WebP, or GIF up to 20 MB. The Portrait is shown wherever this identity appears and is never sent to the model.
+					</DialogDescription>
 				</DialogHeader>
-				{portrait === undefined
-					? (
-						<button
-							type="button" disabled={pending}
-							className="flex h-40 w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border text-sm text-muted-foreground hover:bg-muted/40"
-							onClick={() => picker.current?.click()}
+				{portrait === undefined ? (
+					<button
+						type="button"
+						disabled={pending}
+						className="flex h-40 w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border text-sm text-muted-foreground hover:bg-muted/40"
+						onClick={() => picker.current?.click()}
+					>
+						<ImagePlus aria-hidden="true" /> Choose an image
+					</button>
+				) : (
+					<>
+						<div
+							className="relative mx-auto w-fit cursor-crosshair touch-none select-none"
+							onPointerDown={aim}
+							onPointerMove={aim}
+							aria-label="Set the focal point"
 						>
-							<ImagePlus aria-hidden="true" /> Choose an image
-						</button>
-					)
-					: <>
-						<div className="relative mx-auto w-fit cursor-crosshair touch-none select-none" onPointerDown={aim} onPointerMove={aim} aria-label="Set the focal point">
 							<img src={imageSrc(portrait.hash)} alt="" draggable={false} className="max-h-64 max-w-full rounded-lg" />
 							<span
 								aria-hidden="true"
@@ -77,18 +91,49 @@ export function PortraitDialog({
 						<div className="flex items-end justify-center gap-4">
 							{frames.map((frame) => (
 								<figure key={frame.label} className="flex flex-col items-center gap-1 text-xs text-muted-foreground">
-									<img src={imageSrc(portrait.hash)} alt="" className={`${frame.className} object-cover`} style={{ objectPosition: focalPosition(portrait) }} />
+									<img
+										src={imageSrc(portrait.hash)}
+										alt=""
+										className={`${frame.className} object-cover`}
+										style={{ objectPosition: focalPosition(portrait) }}
+									/>
 									<figcaption>{frame.label}</figcaption>
 								</figure>
 							))}
 						</div>
-					</>}
-				{error !== null && <p role="alert" className="text-sm text-destructive">{error}</p>}
-				<input disabled={pending} ref={picker} type="file" accept={imageAccept} className="sr-only" aria-label="Portrait file" onChange={(event) => { void pick(event.target.files?.[0]); event.target.value = ""; }} />
+					</>
+				)}
+				{error !== null && (
+					<p role="alert" className="text-sm text-destructive">
+						{error}
+					</p>
+				)}
+				<input
+					disabled={pending}
+					ref={picker}
+					type="file"
+					accept={imageAccept}
+					className="sr-only"
+					aria-label="Portrait file"
+					onChange={(event) => {
+						void pick(event.target.files?.[0]);
+						event.target.value = "";
+					}}
+				/>
 				<DialogFooter>
-					{portrait !== undefined && <Button type="button" disabled={pending} variant="ghost" className="mr-auto" onClick={() => onChange(undefined)}><Trash2 aria-hidden="true" /> Remove</Button>}
-					{portrait !== undefined && <Button type="button" disabled={pending} variant="outline" onClick={() => picker.current?.click()}><ImagePlus aria-hidden="true" /> Replace</Button>}
-					<Button type="button" disabled={pending} onClick={() => onOpenChange(false)}>Done</Button>
+					{portrait !== undefined && (
+						<Button type="button" disabled={pending} variant="ghost" className="mr-auto" onClick={() => onChange(undefined)}>
+							<Trash2 aria-hidden="true" /> Remove
+						</Button>
+					)}
+					{portrait !== undefined && (
+						<Button type="button" disabled={pending} variant="outline" onClick={() => picker.current?.click()}>
+							<ImagePlus aria-hidden="true" /> Replace
+						</Button>
+					)}
+					<Button type="button" disabled={pending} onClick={() => onOpenChange(false)}>
+						Done
+					</Button>
 				</DialogFooter>
 			</DialogContent>
 		</Dialog>

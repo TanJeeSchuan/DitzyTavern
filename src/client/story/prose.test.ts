@@ -5,7 +5,13 @@ const render = (text: string) => renderBlocks(text).join("");
 
 describe("renderBlocks", () => {
 	test("never loads a remote image, whatever URL scheme the model writes", () => {
-		for (const url of ["https://tracker.test/pixel.png", "http://tracker.test/p.gif", "//tracker.test/p.png", "data:image/png;base64,AAAA", "javascript:alert(1)"]) {
+		for (const url of [
+			"https://tracker.test/pixel.png",
+			"http://tracker.test/p.gif",
+			"//tracker.test/p.png",
+			"data:image/png;base64,AAAA",
+			"javascript:alert(1)",
+		]) {
 			const html = render(`Look: ![pixel](${url}) and <img src="${url}">`);
 			// Escaped markup is text: only a real tag, which starts with "<", could load anything.
 			expect(html).not.toMatch(/<[a-z][^>]*\b(src|srcset|href)=/i);
@@ -19,29 +25,27 @@ describe("renderBlocks", () => {
 
 	test("wraps dialogue in curly quotes, curls apostrophes, and nests emphasis inside it", () => {
 		expect(render("\"I don't *think* I'm in charge.\" He left.")).toBe(
-			"<p><span class=\"prose-dialogue\">“I don’t <em>think</em> I’m in charge.”</span> He left.</p>\n",
+			'<p><span class="prose-dialogue">“I don’t <em>think</em> I’m in charge.”</span> He left.</p>\n',
 		);
 	});
 
 	test("matches curly quotes", () => {
-		expect(render("She said “hi”.")).toBe("<p>She said <span class=\"prose-dialogue\">“hi”</span>.</p>\n");
+		expect(render("She said “hi”.")).toBe('<p>She said <span class="prose-dialogue">“hi”</span>.</p>\n');
 	});
 
 	test("closes an unmatched quote at the end of its paragraph without adding a mark", () => {
-		expect(renderBlocks("\"The first paragraph.\n\n\"The last.\"")).toEqual([
-			"<p><span class=\"prose-dialogue\">“The first paragraph.</span></p>\n",
-			"<p><span class=\"prose-dialogue\">“The last.”</span></p>\n",
+		expect(renderBlocks('"The first paragraph.\n\n"The last."')).toEqual([
+			'<p><span class="prose-dialogue">“The first paragraph.</span></p>\n',
+			'<p><span class="prose-dialogue">“The last.”</span></p>\n',
 		]);
 	});
 
 	test("closes an unmatched quote before the emphasis that contains it", () => {
-		expect(render("*she whispers \"run* now")).toBe(
-			"<p><em>she whispers <span class=\"prose-dialogue\">“run</span></em> now</p>\n",
-		);
+		expect(render('*she whispers "run* now')).toBe('<p><em>she whispers <span class="prose-dialogue">“run</span></em> now</p>\n');
 	});
 
 	test("leaves quotes that cannot open or close as text", () => {
-		expect(render("a 6\"2 board and 2 * 3")).toBe("<p>a 6&quot;2 board and 2 * 3</p>\n");
+		expect(render('a 6"2 board and 2 * 3')).toBe("<p>a 6&quot;2 board and 2 * 3</p>\n");
 	});
 
 	test("escapes raw HTML", () => {
@@ -49,11 +53,7 @@ describe("renderBlocks", () => {
 	});
 
 	test("treats a rule under a paragraph as a scene break and indentation as prose", () => {
-		expect(renderBlocks("Scene one.\n---\n    Indented.")).toEqual([
-			"<p>Scene one.</p>\n",
-			"<hr>\n",
-			"<p>Indented.</p>\n",
-		]);
+		expect(renderBlocks("Scene one.\n---\n    Indented.")).toEqual(["<p>Scene one.</p>\n", "<hr>\n", "<p>Indented.</p>\n"]);
 	});
 
 	test("splits top-level blocks and keeps single line breaks", () => {

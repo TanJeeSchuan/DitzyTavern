@@ -15,7 +15,11 @@ test("switching Box inspectors replaces message focus and closing drops it", () 
 });
 
 test("opening a primary panel clears Box focus and a Swipe preview rejects inspector requests", () => {
-	const focused = reducePanelCoordination(createPanelCoordinationState(), { type: "box-inspector-opened", box: "journal", focus: { messageId: 7 } }, false);
+	const focused = reducePanelCoordination(
+		createPanelCoordinationState(),
+		{ type: "box-inspector-opened", box: "journal", focus: { messageId: 7 } },
+		false,
+	);
 	const settings = reducePanelCoordination(focused, { type: "primary-opened", panel: "box-settings:journal" }, false);
 	expect(settings.detailsSurface).toBeNull();
 	expect(settings.boxFocus).toBeNull();

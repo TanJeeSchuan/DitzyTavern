@@ -12,8 +12,6 @@ import type { ConversationCreationInput } from ".";
 // straight against the public Conversation read seam on a real migrated
 // temporary SQLite database.
 
-
-
 const messageInput = (timestamp: string, variantContents: string[]) => ({
 	timestamp,
 	variants: variantContents.map((content, index) => ({
@@ -35,22 +33,13 @@ describe("Conversation paginated history", () => {
 		database.close();
 	});
 
-	const createHistoryChat = (
-		count: number,
-		overrides: Partial<ConversationCreationInput> = {},
-	) =>
+	const createHistoryChat = (count: number, overrides: Partial<ConversationCreationInput> = {}) =>
 		createConversationWithHistory(conversation, {
 			name: "History Chat",
-			participants: [
-				{ definition: adHoc("Writer") },
-				{ definition: adHoc("Maren Voss") },
-			],
+			participants: [{ definition: adHoc("Writer") }, { definition: adHoc("Maren Voss") }],
 			control: { human: 0, model: 1 },
 			messages: Array.from({ length: count }, (_, index) =>
-				messageInput(
-					new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString(),
-					[`Message ${index + 1}`],
-				),
+				messageInput(new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString(), [`Message ${index + 1}`]),
 			),
 			...overrides,
 		});
@@ -84,10 +73,7 @@ describe("Conversation paginated history", () => {
 		expect(second?.messages.map((message) => message.position)).toEqual([1, 2]);
 
 		// Pages never overlap and together cover the whole sequence.
-		const allPositions = [
-			...(first?.messages ?? []),
-			...(second?.messages ?? []),
-		].map((message) => message.position);
+		const allPositions = [...(first?.messages ?? []), ...(second?.messages ?? [])].map((message) => message.position);
 		expect(allPositions).toEqual([3, 4, 5, 6, 1, 2]);
 	});
 
@@ -97,8 +83,12 @@ describe("Conversation paginated history", () => {
 		database.run("UPDATE messages SET position = position * 3 + 100 WHERE conversation_id = ?", [chat.id]);
 		const all = readChatHistory(conversation, chat.id, { pageSize: 20 })!.messages;
 		for (const [offset, index, positions] of [
-			[0, 3, [103, 106, 109]], [2, 3, [103, 106, 109]], [3, 2, [112, 115, 118, 121]],
-			[6, 2, [112, 115, 118, 121]], [7, 1, [124, 127, 130, 133]], [10, 1, [124, 127, 130, 133]],
+			[0, 3, [103, 106, 109]],
+			[2, 3, [103, 106, 109]],
+			[3, 2, [112, 115, 118, 121]],
+			[6, 2, [112, 115, 118, 121]],
+			[7, 1, [124, 127, 130, 133]],
+			[10, 1, [124, 127, 130, 133]],
 		] as const) {
 			const around = readChatHistory(conversation, chat.id, { aroundMessageId: all[offset]!.id, pageSize: 4 });
 			expect(around?.page.index).toBe(index);
@@ -106,7 +96,9 @@ describe("Conversation paginated history", () => {
 			expect(around).toEqual(readChatHistory(conversation, chat.id, { page: index, pageSize: 4 }));
 		}
 		expect(readChatHistory(conversation, chat.id, { aroundMessageId: -1 })).toBeUndefined();
-		expect(readChatHistory(conversation, chat.id, { aroundMessageId: readChatHistory(conversation, other.id)!.messages[0]!.id })).toBeUndefined();
+		expect(
+			readChatHistory(conversation, chat.id, { aroundMessageId: readChatHistory(conversation, other.id)!.messages[0]!.id }),
+		).toBeUndefined();
 	});
 
 	test("bounds an oversized page request to the final page and clamps the page size", () => {
@@ -130,10 +122,7 @@ describe("Conversation paginated history", () => {
 	test("exposes resolved Author Stamps and preserves Variant order and selected state", () => {
 		const chat = createConversationWithHistory(conversation, {
 			name: "Stamped History",
-			participants: [
-				{ definition: adHoc("Writer") },
-				{ definition: adHoc("Maren Voss") },
-			],
+			participants: [{ definition: adHoc("Writer") }, { definition: adHoc("Maren Voss") }],
 			control: { human: 0, model: 1 },
 			messages: [
 				{
@@ -156,10 +145,7 @@ describe("Conversation paginated history", () => {
 		});
 
 		const page = readChatHistory(conversation, chat.id, { pageSize: 10 });
-		expect(page?.cast.map((participant) => participant.name)).toEqual([
-			"Writer",
-			"Maren Voss",
-		]);
+		expect(page?.cast.map((participant) => participant.name)).toEqual(["Writer", "Maren Voss"]);
 		const [message] = page?.messages ?? [];
 		// The Author Stamp carries the stable Participant identity and the
 		// captured name; no source role flag is involved.
@@ -170,10 +156,7 @@ describe("Conversation paginated history", () => {
 		});
 		// Variant order is preserved with the persisted selected state; only
 		// the selected Variant's Content rides on the page.
-		expect(message?.variants.map((variant) => variant.content)).toEqual([
-			"Second alternative",
-			undefined,
-		]);
+		expect(message?.variants.map((variant) => variant.content)).toEqual(["Second alternative", undefined]);
 		expect(
 			message?.variants.map((variant) => ({
 				position: variant.position,
@@ -210,49 +193,62 @@ describe("Conversation paginated history", () => {
 			{ content: "Once", empty: false },
 			{ content: undefined, empty: true },
 		]);
-		expect(message?.variants.map(({ id }) => readVariantText(conversation, chat.id, message.id, id)?.content)).toEqual(["Once", "Once", ""]);
+		expect(message?.variants.map(({ id }) => readVariantText(conversation, chat.id, message.id, id)?.content)).toEqual([
+			"Once",
+			"Once",
+			"",
+		]);
 	});
 
 	test("announces persisted Reasoning Content on the page and serves it through the Variant text read", () => {
 		const chat = createConversationWithHistory(conversation, {
 			name: "Reasoning History",
 			participants: [{ definition: adHoc("Writer") }],
-			messages: [{
-				timestamp: "2026-01-01T00:00:00.000Z",
-				variants: [
-					{
-						content: "Visible prose.",
-						timestamp: "2026-01-01T00:00:00.000Z",
-						selected: true,
-						data: [{
-							namespace: "generation",
-							key: "reasoning",
-							value: "Persisted thought.",
-						}],
-					},
-					{
-						content: "Alternative prose.",
-						timestamp: "2026-01-01T00:00:01.000Z",
-						selected: false,
-						data: [{
-							namespace: "generation",
-							key: "reasoning",
-							value: "Alternative thought.",
-						}],
-					},
-				],
-			}],
+			messages: [
+				{
+					timestamp: "2026-01-01T00:00:00.000Z",
+					variants: [
+						{
+							content: "Visible prose.",
+							timestamp: "2026-01-01T00:00:00.000Z",
+							selected: true,
+							data: [
+								{
+									namespace: "generation",
+									key: "reasoning",
+									value: "Persisted thought.",
+								},
+							],
+						},
+						{
+							content: "Alternative prose.",
+							timestamp: "2026-01-01T00:00:01.000Z",
+							selected: false,
+							data: [
+								{
+									namespace: "generation",
+									key: "reasoning",
+									value: "Alternative thought.",
+								},
+							],
+						},
+					],
+				},
+			],
 		});
 
 		const page = readChatHistory(conversation, chat.id, { pageSize: 10 });
-			const [message] = page?.messages ?? [];
-			expect(message?.variants.map(({ content, hasReasoning }) => ({ content, hasReasoning }))).toEqual([
-				{ content: "Visible prose.", hasReasoning: true },
-				{ content: undefined, hasReasoning: true },
-			]);
-			expect(message?.variants.some((variant) => "reasoning" in variant)).toBe(false);
-			expect(readVariantText(conversation, chat.id, message!.id, message!.variants[1]!.id)).toEqual({ content: "Alternative prose.", reasoning: "Alternative thought." });
-			expect(readVariantText(conversation, chat.id + 1, message!.id, message!.variants[1]!.id)).toBeUndefined();
+		const [message] = page?.messages ?? [];
+		expect(message?.variants.map(({ content, hasReasoning }) => ({ content, hasReasoning }))).toEqual([
+			{ content: "Visible prose.", hasReasoning: true },
+			{ content: undefined, hasReasoning: true },
+		]);
+		expect(message?.variants.some((variant) => "reasoning" in variant)).toBe(false);
+		expect(readVariantText(conversation, chat.id, message!.id, message!.variants[1]!.id)).toEqual({
+			content: "Alternative prose.",
+			reasoning: "Alternative thought.",
+		});
+		expect(readVariantText(conversation, chat.id + 1, message!.id, message!.variants[1]!.id)).toBeUndefined();
 	});
 
 	test("excludes heavy provenance from ordinary reads: no message, variant, or Chat data", () => {
@@ -310,26 +306,18 @@ describe("Conversation paginated history", () => {
 		// The client never reconstructs either capability.
 		const chat = createConversationWithHistory(conversation, {
 			name: "Capability History",
-			participants: [
-				{ definition: adHoc("Writer") },
-				participantSeed("Maren Voss", { openings: ["Greetings from the model."] }),
-			],
+			participants: [{ definition: adHoc("Writer") }, participantSeed("Maren Voss", { openings: ["Greetings from the model."] })],
 			control: { human: 0, model: 1 },
 		});
 
 		const page = readChatHistory(conversation, chat.id);
 		expect(page?.messages[0]?.swipe).toEqual({ eligible: true, reason: null });
 		expect(page?.messages[0]?.continuable).toBe(true);
-		expect(page?.messages[0]?.modelParticipantIdAtCreation).toBe(
-			chat.cast[1]?.id,
-		);
+		expect(page?.messages[0]?.modelParticipantIdAtCreation).toBe(chat.cast[1]?.id);
 
 		const unpaired = createConversationWithHistory(conversation, {
 			name: "Unpaired History",
-			participants: [
-				{ definition: adHoc("Writer") },
-				{ definition: adHoc("Maren Voss") },
-			],
+			participants: [{ definition: adHoc("Writer") }, { definition: adHoc("Maren Voss") }],
 			control: { human: 0, model: 1 },
 			messages: [messageInput("2026-01-01T00:00:00.000Z", ["Once"])],
 		});
@@ -348,12 +336,12 @@ describe("Conversation paginated history", () => {
 		const chat = createConversationWithHistory(conversation, {
 			name: "Unplayable History",
 			participants: [{ definition: adHoc("Writer") }],
-			messages: [{
-				timestamp: "2026-01-01T00:00:00.000Z",
-				variants: [
-					{ content: "", timestamp: "2026-01-01T00:00:00.000Z", selected: true },
-				],
-			}],
+			messages: [
+				{
+					timestamp: "2026-01-01T00:00:00.000Z",
+					variants: [{ content: "", timestamp: "2026-01-01T00:00:00.000Z", selected: true }],
+				},
+			],
 		});
 
 		const page = readChatHistory(conversation, chat.id);

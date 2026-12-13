@@ -34,11 +34,17 @@ beforeEach(() => {
 });
 afterEach(() => database.close());
 
-const command = (app: ReturnType<typeof createConversationRoutes>, id: number, revision: number, action: ConversationAction) => app.handle(new Request(`http://localhost/api/conversations/${id}/commands`, {
-	method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ expectedRevision: revision, action }),
-}));
+const command = (app: ReturnType<typeof createConversationRoutes>, id: number, revision: number, action: ConversationAction) =>
+	app.handle(
+		new Request(`http://localhost/api/conversations/${id}/commands`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ expectedRevision: revision, action }),
+		}),
+	);
 
-const saveNote = (app: ReturnType<typeof createConversationRoutes>, id: number, revision: number, content: string) => command(app, id, revision, { type: "set-box-setup", box: "author-note", setup: content });
+const saveNote = (app: ReturnType<typeof createConversationRoutes>, id: number, revision: number, content: string) =>
+	command(app, id, revision, { type: "set-box-setup", box: "author-note", setup: content });
 
 test("Author Note saves exact text, rejects stale edits, and clears with an empty save", async () => {
 	const chat = createChat(database);
@@ -53,9 +59,13 @@ test("Author Note saves exact text, rejects stale edits, and clears with an empt
 });
 
 const preview = async (app: ReturnType<typeof createConversationRoutes>, id: number) => {
-	const response = await app.handle(new Request(`http://localhost/api/conversations/${id}/generations/preview`, {
-		method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ target: { kind: "send", content: "Open the door." } }),
-	}));
+	const response = await app.handle(
+		new Request(`http://localhost/api/conversations/${id}/generations/preview`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ target: { kind: "send", content: "Open the door." } }),
+		}),
+	);
 	expect(response.status).toBe(200);
 	return Value.Decode(generationPreview, await response.json());
 };
@@ -65,9 +75,12 @@ test("a new Chat's preset sends the expanded Author Note", async () => {
 	const app = createConversationRoutes(database);
 	expect((await saveNote(app, chat.id, chat.revision, "{{self}} guides {{other}}. {{// private }}")).status).toBe(200);
 	const { promptPlan } = await preview(app, chat.id);
-	expect(promptPlan.blocks.find((block) => block.kind === "box:author-note")).toEqual({ kind: "box:author-note", role: "system", content: "Writer guides Maren. " });
+	expect(promptPlan.blocks.find((block) => block.kind === "box:author-note")).toEqual({
+		kind: "box:author-note",
+		role: "system",
+		content: "Writer guides Maren. ",
+	});
 });
-
 
 test("Author Note is omitted when blank after expansion or disabled, and follows its slot role", async () => {
 	const chat = createChat(database);
@@ -82,7 +95,11 @@ test("Author Note is omitted when blank after expansion or disabled, and follows
 	const preset = await readPreset(app, chat.id);
 	const slot = preset.slots.find((entry) => entry.reference === "box:author-note")!;
 	await readOperation(saveBlockRole(database, preset.id, slot.id, "assistant"));
-	expect((await preview(app, chat.id)).promptPlan.blocks.find((block) => block.kind === "box:author-note")).toEqual({ kind: "box:author-note", role: "model", content: "Keep the door shut." });
+	expect((await preview(app, chat.id)).promptPlan.blocks.find((block) => block.kind === "box:author-note")).toEqual({
+		kind: "box:author-note",
+		role: "model",
+		content: "Keep the door shut.",
+	});
 	await readOperation(toggleBlock(database, preset.id, slot.id, false));
 	expect((await preview(app, chat.id)).promptPlan.blocks.some((block) => block.kind === "box:author-note")).toBe(false);
 });
@@ -111,7 +128,9 @@ test("editing during an Active Generation preserves its capture and reaches a la
 	const id = await startGeneration(app, chat.id, chat.revision + 1, gate);
 	const active = await readConversation(app, chat.id);
 	expect((await saveNote(app, chat.id, active.revision, "Current note")).status).toBe(200);
-	expect((await readInspection(app, chat.id, id)).promptPlan.blocks.find((block) => block.kind === "box:author-note")?.content).toBe("Old note");
+	expect((await readInspection(app, chat.id, id)).promptPlan.blocks.find((block) => block.kind === "box:author-note")?.content).toBe(
+		"Old note",
+	);
 	gate.release();
 	await completeGeneration(app, chat.id, id);
 	const historyResponse = await app.handle(new Request(`http://localhost/api/conversations/${chat.id}/history`));
@@ -120,27 +139,47 @@ test("editing during an Active Generation preserves its capture and reaches a la
 	const humanMessage = history.messages[0]!;
 	const oldVariantId = humanMessage.variants[0]!.id;
 	let current = await readConversation(app, chat.id);
-	expect((await command(app, chat.id, current.revision, { type: "create-variant", messageId: humanMessage.id, sourceVariantId: oldVariantId, content: "Another branch" })).status).toBe(200);
+	expect(
+		(
+			await command(app, chat.id, current.revision, {
+				type: "create-variant",
+				messageId: humanMessage.id,
+				sourceVariantId: oldVariantId,
+				content: "Another branch",
+			})
+		).status,
+	).toBe(200);
 	current = await readConversation(app, chat.id);
-	expect((await command(app, chat.id, current.revision, { type: "select-variant", messageId: humanMessage.id, variantId: oldVariantId })).status).toBe(200);
+	expect(
+		(await command(app, chat.id, current.revision, { type: "select-variant", messageId: humanMessage.id, variantId: oldVariantId })).status,
+	).toBe(200);
 	expect((await preview(app, chat.id)).promptPlan.blocks.find((block) => block.kind === "box:author-note")?.content).toBe("Current note");
 	expect(gate.requests[0]?.messages.some((message) => message.content === "Old note")).toBe(true);
-	expect((await readInspection(app, chat.id, id)).promptPlan.blocks.find((block) => block.kind === "box:author-note")?.content).toBe("Old note");
+	expect((await readInspection(app, chat.id, id)).promptPlan.blocks.find((block) => block.kind === "box:author-note")?.content).toBe(
+		"Old note",
+	);
 });
 
 test("oversized Author Note refuses sending instead of dropping the note", async () => {
 	const chat = createChat(database);
 	withProfile(database);
 	const requests: unknown[] = [];
-	const app = createConversationRoutes(database, { masterKey: key, fetch: captureModelFetch({ onCapture: (request) => requests.push(request) }).fetch });
+	const app = createConversationRoutes(database, {
+		masterKey: key,
+		fetch: captureModelFetch({ onCapture: (request) => requests.push(request) }).fetch,
+	});
 	const note = "Keep this standing guidance. ".repeat(30_000);
 	await saveNote(app, chat.id, chat.revision, note);
 	const planned = await preview(app, chat.id);
 	expect(planned.budget.budgetFits).toBe(false);
 	expect(planned.promptPlan.blocks.find((block) => block.kind === "box:author-note")?.content).toBe(note);
-	const response = await app.handle(new Request(`http://localhost/api/conversations/${chat.id}/generations`, {
-		method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "send",  expectedRevision: chat.revision + 1, content: "Open the door." }),
-	}));
+	const response = await app.handle(
+		new Request(`http://localhost/api/conversations/${chat.id}/generations`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ kind: "send", expectedRevision: chat.revision + 1, content: "Open the door." }),
+		}),
+	);
 	expect(response.status).toBe(422);
 	expect(requests).toEqual([]);
 });
@@ -151,16 +190,30 @@ test("Author Note Image References send their anchor and pixels, or only the anc
 	const bytes = pngFixture({ width: 100, height: 100 });
 	const image = await uploadImage(database, bytes);
 	let captured: unknown;
-	const app = createConversationRoutes(database, { masterKey: key, fetch: captureModelFetch({ onCapture: (request) => { captured = request; } }).fetch });
+	const app = createConversationRoutes(database, {
+		masterKey: key,
+		fetch: captureModelFetch({
+			onCapture: (request) => {
+				captured = request;
+			},
+		}).fetch,
+	});
 	await saveNote(app, chat.id, chat.revision, `Study ${formatImageReference("map", image.hash)}`);
 	const planned = await preview(app, chat.id);
 	expect(planned.promptPlan.images).toMatchObject([{ name: "map", disposition: "send" }]);
 	const id = await startGeneration(app, chat.id, chat.revision + 1);
 	await completeGeneration(app, chat.id, id);
-	expect(captured).toMatchObject({ messages: expect.arrayContaining([{ role: "user", content: [
-		{ type: "text", text: "[Image: map]" },
-		{ type: "image_url", image_url: { url: `data:image/png;base64,${Buffer.from(bytes).toString("base64")}` } },
-	] }]) });
+	expect(captured).toMatchObject({
+		messages: expect.arrayContaining([
+			{
+				role: "user",
+				content: [
+					{ type: "text", text: "[Image: map]" },
+					{ type: "image_url", image_url: { url: `data:image/png;base64,${Buffer.from(bytes).toString("base64")}` } },
+				],
+			},
+		]),
+	});
 	const connections = createConnectionSettingsModule(database, { masterKey: key });
 	const settings = connections.get();
 	const profile = settings.profiles[0]!;
@@ -179,9 +232,17 @@ test("Author Note Image References send their anchor and pixels, or only the anc
 test("a keyword only in the Author Note activates no Lore Entry", async () => {
 	const chat = createChat(database);
 	const lore = createLorebookRoutes(database);
-	const imported = await lore.handle(new Request("http://localhost/api/lorebooks/import", {
-		method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Secrets", description: "", entries: [loreEntryFixture({ title: "Dragon", content: "A dragon sleeps here.", keywords: ["dragon"] })] }),
-	}));
+	const imported = await lore.handle(
+		new Request("http://localhost/api/lorebooks/import", {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({
+				name: "Secrets",
+				description: "",
+				entries: [loreEntryFixture({ title: "Dragon", content: "A dragon sleeps here.", keywords: ["dragon"] })],
+			}),
+		}),
+	);
 	expect(imported.status).toBe(200);
 	const app = createConversationRoutes(database);
 	const attached = await command(app, chat.id, chat.revision, { type: "attach-chat", bookId: 1 });
@@ -191,7 +252,16 @@ test("a keyword only in the Author Note activates no Lore Entry", async () => {
 	const planned = await preview(app, chat.id);
 	expect(planned.promptPlan.blocks.find((block) => block.kind === "box:author-note")?.content).toBe("Include a dragon.");
 	expect(planned.promptPlan.blocks.some((block) => block.kind === "lore")).toBe(false);
-	expect((await command(app, chat.id, current.revision + 1, { type: "create-message", timestamp: "2026-10-07T00:00:00.000Z", variantContents: ["A dragon opens the door."], authorParticipantId: current.control.humanParticipantId! })).status).toBe(200);
+	expect(
+		(
+			await command(app, chat.id, current.revision + 1, {
+				type: "create-message",
+				timestamp: "2026-10-07T00:00:00.000Z",
+				variantContents: ["A dragon opens the door."],
+				authorParticipantId: current.control.humanParticipantId!,
+			})
+		).status,
+	).toBe(200);
 	const story = await preview(app, chat.id);
 	expect(story.promptPlan.blocks.find((block) => block.kind === "lore")?.content).toBe("A dragon sleeps here.");
 });
@@ -203,5 +273,9 @@ test("Author Note slot is movable", async () => {
 	const preset = await readPreset(app, chat.id);
 	const slot = preset.slots.find((entry) => entry.reference === "box:author-note")!;
 	await readOperation(moveBlock(database, preset.id, slot.id, 1));
-	expect((await preview(app, chat.id)).promptPlan.blocks[0]).toEqual({ kind: "box:author-note", role: "system", content: "Standing guidance" });
+	expect((await preview(app, chat.id)).promptPlan.blocks[0]).toEqual({
+		kind: "box:author-note",
+		role: "system",
+		content: "Standing guidance",
+	});
 });

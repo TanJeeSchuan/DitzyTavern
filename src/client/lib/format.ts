@@ -32,7 +32,10 @@ export const formatListTime = (value: string, now = new Date()): string => {
 	const days = daysAgo(date, now);
 	if (days === 0) return new Intl.DateTimeFormat(undefined, { timeStyle: "short" }).format(date);
 	if (days < 7) return new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(date);
-	return new Intl.DateTimeFormat(undefined, date.getFullYear() === now.getFullYear() ? { month: "short", day: "numeric" } : { dateStyle: "medium" }).format(date);
+	return new Intl.DateTimeFormat(
+		undefined,
+		date.getFullYear() === now.getFullYear() ? { month: "short", day: "numeric" } : { dateStyle: "medium" },
+	).format(date);
 };
 
 export const recencyGroup = (value: string, now = new Date()): "Today" | "This week" | "Earlier" => {

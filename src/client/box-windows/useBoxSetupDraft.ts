@@ -19,32 +19,68 @@ type SetupSchema = TSchema & { static: BoxValue };
 // replaces that setup, as the conflict notice says. The window's SaveGuard
 // saves or discards the draft. `schema` is the Box's own setup schema, which
 // types and checks the setup it reads.
-export function useBoxSetupDraft<Schema extends SetupSchema>(box: BoxId, schema: Schema, { conversation, disabled, onConversationChange, conflict, valid = () => true, onSaved }: {
-	conversation: ConversationSummary;
-	disabled: boolean;
-	onConversationChange: (conversation: ConversationSummary) => void;
-	/** @approved The notice a conflicting save shows. */
-	conflict: string;
-	valid?: (setup: Static<Schema>) => boolean;
-	onSaved?: () => void;
-}) {
+export function useBoxSetupDraft<Schema extends SetupSchema>(
+	box: BoxId,
+	schema: Schema,
+	{
+		conversation,
+		disabled,
+		onConversationChange,
+		conflict,
+		valid = () => true,
+		onSaved,
+	}: {
+		conversation: ConversationSummary;
+		disabled: boolean;
+		onConversationChange: (conversation: ConversationSummary) => void;
+		/** @approved The notice a conflicting save shows. */
+		conflict: string;
+		valid?: (setup: Static<Schema>) => boolean;
+		onSaved?: () => void;
+	},
+) {
 	const [notice, setNotice] = useState<string | null>(null);
 	/** @approved Runs one command at the Chat's revision, or exactly at the draft's base `revision` for its save. */
-	const command = (action: ConversationAction, conflictNotice: string, handlers: { onApplied?: (next: ConversationSummary) => void; onConflict?: (next: ConversationSummary) => void } = {}, revision?: number) =>
-		runConversationCommand({ conversationId: conversation.id, revision: () => revision ?? conversation.revision, exact: revision !== undefined, onConversationChange, setNotice }, action, {
-			notices: { conflict: conflictNotice, notFound: CONVERSATION_UNREACHABLE_NOTICE, unreachable: CONVERSATION_UNREACHABLE_NOTICE },
-			onApplied: handlers.onApplied,
-			onConflict: handlers.onConflict,
-		});
+	const command = (
+		action: ConversationAction,
+		conflictNotice: string,
+		handlers: { onApplied?: (next: ConversationSummary) => void; onConflict?: (next: ConversationSummary) => void } = {},
+		revision?: number,
+	) =>
+		runConversationCommand(
+			{
+				conversationId: conversation.id,
+				revision: () => revision ?? conversation.revision,
+				exact: revision !== undefined,
+				onConversationChange,
+				setNotice,
+			},
+			action,
+			{
+				notices: { conflict: conflictNotice, notFound: CONVERSATION_UNREACHABLE_NOTICE, unreachable: CONVERSATION_UNREACHABLE_NOTICE },
+				onApplied: handlers.onApplied,
+				onConflict: handlers.onConflict,
+			},
+		);
 	const setup = (next: ConversationSummary) => ({ value: boxSetupOf(next, box, schema), revision: next.revision });
 	const draft = useRevisionedDraft<Static<Schema>>(setup(conversation), {
 		equals: same,
 		save: async (submitted, revision) => {
 			let result: DraftSaveResult<Static<Schema>> = { outcome: "failed" };
-			await command({ type: "set-box-setup", box, setup: submitted }, conflict, {
-				onApplied: (next) => { result = { outcome: "saved", saved: setup(next) }; onSaved?.(); },
-				onConflict: (next) => { result = { outcome: "conflict", theirs: setup(next) }; },
-			}, revision);
+			await command(
+				{ type: "set-box-setup", box, setup: submitted },
+				conflict,
+				{
+					onApplied: (next) => {
+						result = { outcome: "saved", saved: setup(next) };
+						onSaved?.();
+					},
+					onConflict: (next) => {
+						result = { outcome: "conflict", theirs: setup(next) };
+					},
+				},
+				revision,
+			);
 			return result;
 		},
 	});
@@ -57,7 +93,22 @@ export function useBoxSetupDraft<Schema extends SetupSchema>(box: BoxId, schema:
 		draft.keepMine();
 		return draft.save(next);
 	};
-	const discard = () => { draft.discard(); setNotice(null); };
+	const discard = () => {
+		draft.discard();
+		setNotice(null);
+	};
 	useSaveGuard({ dirty: draft.dirty, saving: draft.saving, save: () => save(), discard });
-	return { draft: value, setDraft: draft.edit, updateDraft: draft.update, saved: draft.saved?.value ?? value, conflict: draft.conflict, dirty: draft.dirty, pending: draft.saving, locked, notice, save, discard };
+	return {
+		draft: value,
+		setDraft: draft.edit,
+		updateDraft: draft.update,
+		saved: draft.saved?.value ?? value,
+		conflict: draft.conflict,
+		dirty: draft.dirty,
+		pending: draft.saving,
+		locked,
+		notice,
+		save,
+		discard,
+	};
 }

@@ -59,10 +59,7 @@ export function commitModelId(value: string): string | null {
 	return modelId.length === 0 ? null : modelId;
 }
 
-export function togglePinnedModel(
-	pinnedModels: readonly string[],
-	modelId: string,
-	): string[] {
+export function togglePinnedModel(pinnedModels: readonly string[], modelId: string): string[] {
 	const normalized = commitModelId(modelId);
 	if (normalized === null) return [...pinnedModels];
 	const existing = pinnedModels.indexOf(normalized);

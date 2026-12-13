@@ -23,20 +23,30 @@ afterEach(() => database.close());
 
 test.each(["{", '{"score":"wrong"}'])("stored library and Chat values locate invalid JSON %s", (value) => {
 	database.query("INSERT INTO library_data (namespace, key, value, revision) VALUES ('box:race', 'stats', ?, 1)").run(value);
-	database.query("INSERT INTO conversation_data (conversation_id, namespace, key, value) VALUES (?, 'box:race', 'stats', ?)").run(conversationId, value);
+	database
+		.query("INSERT INTO conversation_data (conversation_id, namespace, key, value) VALUES (?, 'box:race', 'stats', ?)")
+		.run(conversationId, value);
 	expect(() => readLibraryValue(drizzle(database), "race", "stats", record, { score: 0 })).toThrow("box:race stats");
-	expect(() => readChatValue(drizzle(database), conversationId, "race", "stats", record, { score: 0 })).toThrow(`Chat ${conversationId} box:race stats`);
+	expect(() => readChatValue(drizzle(database), conversationId, "race", "stats", record, { score: 0 })).toThrow(
+		`Chat ${conversationId} box:race stats`,
+	);
 });
 
 test.each(["{", '{"phase":"invalid"}'])("stored setup errors locate invalid JSON %s", (value) => {
-	database.query("INSERT INTO conversation_data (conversation_id, namespace, key, value) VALUES (?, 'box:race', 'setup', ?)").run(conversationId, value);
+	database
+		.query("INSERT INTO conversation_data (conversation_id, namespace, key, value) VALUES (?, 'box:race', 'setup', ?)")
+		.run(conversationId, value);
 	expect(() => readBoxSetups(drizzle(database), conversationId)).toThrow(`Chat ${conversationId} box:race setup`);
 });
 
 test.each(["{", '{"automatic":{"score":"wrong"}}'])("stored record errors locate invalid JSON %s", (value) => {
 	database.query("INSERT INTO messages (id, conversation_id, position, timestamp) VALUES (900, ?, 0, 'now')").run(conversationId);
-	database.query("INSERT INTO message_variant (id, message_id, position, content, timestamp, selected) VALUES (901, 900, 0, '', 'now', 1)").run();
-	database.query("INSERT INTO message_variant_data (message_variant_id, namespace, key, value) VALUES (901, 'box:race', ?, ?)").run(`record:${instance}`, value);
+	database
+		.query("INSERT INTO message_variant (id, message_id, position, content, timestamp, selected) VALUES (901, 900, 0, '', 'now', 1)")
+		.run();
+	database
+		.query("INSERT INTO message_variant_data (message_variant_id, namespace, key, value) VALUES (901, 'box:race', ?, ?)")
+		.run(`record:${instance}`, value);
 	expect(() => readRecordSlots(drizzle(database), "race", record, instance, [901])).toThrow(`Variant 901 box:race record:${instance}`);
 });
 
@@ -60,15 +70,26 @@ test("a Chat value guard sees the revision the write lands on, and an absent Box
 	const stored = readChatValue(db, conversationId, "memory", "settings", record, { score: 0 });
 	expect(stored.revision).toStartWith(`${memoryInstance}:`);
 	const guards: string[] = [];
-	putChatValue(db, conversationId, "memory", { key: "settings", value: JSON.stringify({ score: 3 }) }, (current) => guards.push(current.revision));
-	putChatValue(db, conversationId, "memory", { key: "settings", value: JSON.stringify({ score: 4 }) }, (current) => guards.push(current.revision));
+	putChatValue(db, conversationId, "memory", { key: "settings", value: JSON.stringify({ score: 3 }) }, (current) =>
+		guards.push(current.revision),
+	);
+	putChatValue(db, conversationId, "memory", { key: "settings", value: JSON.stringify({ score: 4 }) }, (current) =>
+		guards.push(current.revision),
+	);
 	expect(guards).toEqual([stored.revision, `${memoryInstance}:1`]);
-	expect(readChatValue(db, conversationId, "memory", "settings", record, { score: 0 })).toMatchObject({ score: 4, revision: `${memoryInstance}:2` });
+	expect(readChatValue(db, conversationId, "memory", "settings", record, { score: 0 })).toMatchObject({
+		score: 4,
+		revision: `${memoryInstance}:2`,
+	});
 
 	database.query("DELETE FROM conversation_data WHERE conversation_id = ? AND namespace = 'box:memory'").run(conversationId);
-	expect(() => putChatValue(db, conversationId, "memory", { key: "settings", value: "{}" }, () => undefined)).toThrow("is not in this Chat");
+	expect(() => putChatValue(db, conversationId, "memory", { key: "settings", value: "{}" }, () => undefined)).toThrow(
+		"is not in this Chat",
+	);
 });
 
 test("a Box cannot write an undeclared Chat key", () => {
-	expect(() => putChatValue(drizzle(database), conversationId, "race", { key: "unknown", value: "{}" }, () => undefined)).toThrow("no declared chat value");
+	expect(() => putChatValue(drizzle(database), conversationId, "race", { key: "unknown", value: "{}" }, () => undefined)).toThrow(
+		"no declared chat value",
+	);
 });

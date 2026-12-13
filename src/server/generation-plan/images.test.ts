@@ -23,7 +23,12 @@ const ref = (name: string, hash: string) => formatImageReference(name, hash);
 const prompt = emptyPromptChannels();
 const human: CompilePromptDefinition = { name: "Writer", prompt, sendAppearanceImages: true };
 const model: CompilePromptDefinition = { name: "Maren", prompt, sendAppearanceImages: true };
-const entry = (content: string, role: PromptContextEntry["role"]): PromptContextEntry => ({ kind: "message", speakerName: role === "human" ? "Writer" : "Maren", content, role });
+const entry = (content: string, role: PromptContextEntry["role"]): PromptContextEntry => ({
+	kind: "message",
+	speakerName: role === "human" ? "Writer" : "Maren",
+	content,
+	role,
+});
 
 const settings = (overrides: Partial<CanonicalGenerationSettings> = {}): CanonicalGenerationSettings => ({
 	modelId: "m",
@@ -47,21 +52,22 @@ const compile = (
 	context: PromptContextEntry[],
 	overrides: Partial<CanonicalGenerationSettings> = {},
 	extra: Partial<Parameters<typeof compileGenerationPlan>[0]> = {},
-) => compileGenerationPlan({
-	boxes: {},
-	lore: [],
-	loreAllowance: 2_048,
-	attempt: testMacroAttempt(),
-	human,
-	model,
-	recipe: [{ reference: "history", enabled: true }],
-	context,
-	settings: settings(overrides),
-	connection: { apiFormat: "chat-completions", systemPlacement: "none" },
-	estimator: () => 0,
-	images: { lookup, placement: overrides.repeatedImagePlacement ?? "last", sendImages: true },
-	...extra,
-});
+) =>
+	compileGenerationPlan({
+		boxes: {},
+		lore: [],
+		loreAllowance: 2_048,
+		attempt: testMacroAttempt(),
+		human,
+		model,
+		recipe: [{ reference: "history", enabled: true }],
+		context,
+		settings: settings(overrides),
+		connection: { apiFormat: "chat-completions", systemPlacement: "none" },
+		estimator: () => 0,
+		images: { lookup, placement: overrides.repeatedImagePlacement ?? "last", sendImages: true },
+		...extra,
+	});
 
 const dispositions = (plan: ReturnType<typeof compile>) => plan.promptPlan.images.map((image) => image.disposition);
 
@@ -79,7 +85,11 @@ describe("Prompt Plan Images", () => {
 		expect(every.budget.breakdown.tokenEstimate).toBe(COST_A * 2 + COST_B);
 		const last = compile(context, { repeatedImagePlacement: "last" });
 		expect(last.budget.breakdown.tokenEstimate).toBe(COST_A + COST_B);
-		expect(last.promptPlan.images.map((image) => [image.disposition, image.tokens])).toEqual([["anchor", COST_A], ["send", COST_A], ["send", COST_B]]);
+		expect(last.promptPlan.images.map((image) => [image.disposition, image.tokens])).toEqual([
+			["anchor", COST_A],
+			["send", COST_A],
+			["send", COST_B],
+		]);
 	});
 
 	test("does not charge image tokens when the selected model is text-only", () => {
@@ -92,10 +102,7 @@ describe("Prompt Plan Images", () => {
 		expect(plan.promptPlan.images).toEqual([{ block: 1, start: 0, hash: A, name: "map", disposition: "text-only", tokens: 0 }]);
 		expect(plan.budget.breakdown.tokenEstimate).toBe(0);
 		expect(plan.budget.fits).toBe(true);
-		expect(plan.promptPlan.blocks.map(({ content }) => content)).toEqual([
-			"usable prior history",
-			ref("map", A),
-		]);
+		expect(plan.promptPlan.blocks.map(({ content }) => content)).toEqual(["usable prior history", ref("map", A)]);
 		expect(plan.omittedContext).toEqual([]);
 	});
 
@@ -113,7 +120,11 @@ describe("Prompt Plan Images", () => {
 
 	test("a missing copy never takes a placement slot from a stored one", () => {
 		const context = [entry(`${ref("a", A)}`, "model"), entry("go", "human")];
-		const plan = compile(context, { repeatedImagePlacement: "last" }, { images: { lookup: (hash) => (hash === A ? undefined : lookup(hash)), placement: "last", sendImages: true } });
+		const plan = compile(
+			context,
+			{ repeatedImagePlacement: "last" },
+			{ images: { lookup: (hash) => (hash === A ? undefined : lookup(hash)), placement: "last", sendImages: true } },
+		);
 		expect(dispositions(plan)).toEqual(["missing"]);
 	});
 
@@ -124,18 +135,21 @@ describe("Prompt Plan Images", () => {
 		const plan = compile(
 			[entry("go", "human")],
 			{},
-			{ human: { name: "Writer", prompt: { ...prompt, identity: "Wearing {{getvar::outfit}}" }, sendAppearanceImages: true }, recipe: [{ reference: "human-identity", enabled: true, role: "user" }, { reference: "history", enabled: true }], attempt },
+			{
+				human: { name: "Writer", prompt: { ...prompt, identity: "Wearing {{getvar::outfit}}" }, sendAppearanceImages: true },
+				recipe: [
+					{ reference: "human-identity", enabled: true, role: "user" },
+					{ reference: "history", enabled: true },
+				],
+				attempt,
+			},
 		);
 		expect(plan.promptPlan.blocks[0]?.content).toBe(`Wearing ${ref("dress", A)}`);
 		expect(plan.promptPlan.images).toEqual([{ block: 0, start: 8, hash: A, name: "dress", disposition: "send", tokens: COST_A }]);
 	});
 
 	test("eviction removes whole entries with their Images, and placement is decided over what remains", () => {
-		const context = [
-			entry(`old ${ref("a", A)}`, "model"),
-			entry(`mid ${ref("b", B)}`, "model"),
-			entry(`go ${ref("a", A)}`, "human"),
-		];
+		const context = [entry(`old ${ref("a", A)}`, "model"), entry(`mid ${ref("b", B)}`, "model"), entry(`go ${ref("a", A)}`, "human")];
 		// Room for one Image beside the protected latest entry's own copy of A.
 		const plan = compile(context, { repeatedImagePlacement: "first", contextLimit: COST_A + 100 + 50 });
 		expect(plan.budget.fits).toBe(true);
@@ -147,38 +161,57 @@ describe("Prompt Plan Images", () => {
 
 	test("last and every placement are also decided over the entries that survive eviction", () => {
 		const limit = COST_A + 100 + 50;
-		const last = compile([
-			entry(`old ${ref("a", A)} ${ref("b", B)}`, "model"),
-			entry(`mid ${ref("a", A)}`, "model"),
-			entry("go", "human"),
-		], { repeatedImagePlacement: "last", contextLimit: limit });
+		const last = compile(
+			[entry(`old ${ref("a", A)} ${ref("b", B)}`, "model"), entry(`mid ${ref("a", A)}`, "model"), entry("go", "human")],
+			{ repeatedImagePlacement: "last", contextLimit: limit },
+		);
 		expect(last.omittedContext).toHaveLength(1);
 		expect(last.promptPlan.images.map((image) => [image.block, image.hash, image.disposition])).toEqual([[0, A, "send"]]);
 
-		const every = compile([
-			entry(`old ${ref("a", A)}`, "model"),
-			entry(`mid ${ref("a", A)}`, "model"),
-			entry("go", "human"),
-		], { repeatedImagePlacement: "every", contextLimit: limit });
+		const every = compile([entry(`old ${ref("a", A)}`, "model"), entry(`mid ${ref("a", A)}`, "model"), entry("go", "human")], {
+			repeatedImagePlacement: "every",
+			contextLimit: limit,
+		});
 		expect(every.omittedContext).toHaveLength(1);
 		expect(every.promptPlan.images.map((image) => [image.block, image.disposition])).toEqual([[0, "send"]]);
 		expect(every.budget.breakdown.tokenEstimate).toBe(COST_A);
 	});
 
 	test("Box admission charges an item's sent Images against the context limit", () => {
-		const plan = compile([entry("go", "human")], { contextLimit: 1_000 }, {
-			recipe: [{ reference: "box:author-note", enabled: true, role: "system", content: "" }, { reference: "history", enabled: true }],
-			boxes: { "box:author-note": { items: [{ text: `wearing ${ref("dress", A)}`, priority: 0 }, { text: "rain", priority: 0 }] } },
-		});
+		const plan = compile(
+			[entry("go", "human")],
+			{ contextLimit: 1_000 },
+			{
+				recipe: [
+					{ reference: "box:author-note", enabled: true, role: "system", content: "" },
+					{ reference: "history", enabled: true },
+				],
+				boxes: {
+					"box:author-note": {
+						items: [
+							{ text: `wearing ${ref("dress", A)}`, priority: 0 },
+							{ text: "rain", priority: 0 },
+						],
+					},
+				},
+			},
+		);
 		expect(plan.budget.fits).toBe(true);
 		expect(plan.promptPlan.blocks[0]).toEqual({ kind: "box:author-note", role: "system", content: "rain" });
 	});
 
 	test("the Estimation transcript reads References only as Image Anchors", () => {
 		const transcripts: string[] = [];
-		compile([entry(`see ${ref("the map", A)} and ${ref("ghost", GONE)}`, "model"), entry("go", "human")], {}, {
-			estimator: (transcript) => { transcripts.push(transcript); return 0; },
-		});
+		compile(
+			[entry(`see ${ref("the map", A)} and ${ref("ghost", GONE)}`, "model"), entry("go", "human")],
+			{},
+			{
+				estimator: (transcript) => {
+					transcripts.push(transcript);
+					return 0;
+				},
+			},
+		);
 		expect(transcripts.length).toBeGreaterThan(0);
 		for (const transcript of transcripts) {
 			expect(transcript).toContain("[Image: the map] and [Image: ghost]");

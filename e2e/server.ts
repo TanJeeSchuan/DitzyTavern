@@ -49,7 +49,7 @@ let memoryClaims: MemoryClaim[] | undefined;
 let modelCatalogs: string[][] = [];
 let embeddingMatches: string[] = [];
 let checkpointTimes: number[] = [];
-const checkpointNow = () => checkpointTimes.length > 1 ? checkpointTimes.shift()! : checkpointTimes[0] ?? Date.now();
+const checkpointNow = () => (checkpointTimes.length > 1 ? checkpointTimes.shift()! : (checkpointTimes[0] ?? Date.now()));
 let calls: ModelCall[] = [];
 let unscripted: string[] = [];
 let held = Promise.withResolvers<void>();
@@ -63,7 +63,10 @@ const fakeRegistryFetch = async (url: string, init?: RequestInit) => {
 	if (url.startsWith("https://ghcr.io/token?")) return Response.json({ token: "e2e-public" });
 	const reply = updateScenario.replies.shift();
 	writeFileSync(join(updateDirectory, "updates.json"), JSON.stringify(updateScenario));
-	if (!reply) { unscripted.push(`registry ${url}`); return new Response("Unscripted registry request", { status: 500 }); }
+	if (!reply) {
+		unscripted.push(`registry ${url}`);
+		return new Response("Unscripted registry request", { status: 500 });
+	}
 	if ("status" in reply) return new Response("Scripted registry failure", { status: reply.status });
 	if (reply.hold) {
 		const signal = init?.signal;
@@ -72,9 +75,21 @@ const fakeRegistryFetch = async (url: string, init?: RequestInit) => {
 		const abort = () => pending.reject(signal?.reason);
 		signal?.addEventListener("abort", abort, { once: true });
 		held.promise.then(pending.resolve);
-		try { await pending.promise; } finally { signal?.removeEventListener("abort", abort); }
+		try {
+			await pending.promise;
+		} finally {
+			signal?.removeEventListener("abort", abort);
+		}
 	}
-	return Response.json({ schemaVersion: 2, mediaType: "application/vnd.oci.image.index.v1+json", annotations: { "io.ditzytavern.distribution": "official", "io.ditzytavern.build-number": String(reply.buildNumber), "org.opencontainers.image.revision": reply.revision } });
+	return Response.json({
+		schemaVersion: 2,
+		mediaType: "application/vnd.oci.image.index.v1+json",
+		annotations: {
+			"io.ditzytavern.distribution": "official",
+			"io.ditzytavern.build-number": String(reply.buildNumber),
+			"org.opencontainers.image.revision": reply.revision,
+		},
+	});
 };
 
 const refuse = (call: ModelCall) => {
@@ -82,33 +97,48 @@ const refuse = (call: ModelCall) => {
 	return Response.json({ error: { message: `Unscripted e2e ${call.kind} call.` } }, { status: 500 });
 };
 
-const sse = (chunks: readonly string[], hold: boolean, truncate: boolean) => new Response(new ReadableStream({
-	async pull(controller) {
-		const encoder = new TextEncoder();
-		const send = (delta: { content?: string }, finish: string | null) => controller.enqueue(encoder.encode(`data: ${JSON.stringify({ id: "e2e", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`));
-		for (const content of chunks) send({ content }, null);
-		if (hold) await held.promise;
-		try {
-			if (!truncate) {
-				send({}, "stop");
-				controller.enqueue(encoder.encode("data: [DONE]\n\n"));
-			}
-			controller.close();
-		} catch {}
-	},
-}), { headers: { "content-type": "text/event-stream" } });
+const sse = (chunks: readonly string[], hold: boolean, truncate: boolean) =>
+	new Response(
+		new ReadableStream({
+			async pull(controller) {
+				const encoder = new TextEncoder();
+				const send = (delta: { content?: string }, finish: string | null) =>
+					controller.enqueue(
+						encoder.encode(`data: ${JSON.stringify({ id: "e2e", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`),
+					);
+				for (const content of chunks) send({ content }, null);
+				if (hold) await held.promise;
+				try {
+					if (!truncate) {
+						send({}, "stop");
+						controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+					}
+					controller.close();
+				} catch {}
+			},
+		}),
+		{ headers: { "content-type": "text/event-stream" } },
+	);
 
-const completion = (chunks: readonly string[], stream: boolean, hold = false, truncate = false) => stream ? sse(chunks, hold, truncate) : Response.json({
-	id: "e2e", object: "chat.completion", created: 0, model: "e2e-model",
-	choices: [{ index: 0, message: { role: "assistant", content: chunks.join("") }, finish_reason: "stop" }],
-});
+const completion = (chunks: readonly string[], stream: boolean, hold = false, truncate = false) =>
+	stream
+		? sse(chunks, hold, truncate)
+		: Response.json({
+				id: "e2e",
+				object: "chat.completion",
+				created: 0,
+				model: "e2e-model",
+				choices: [{ index: 0, message: { role: "assistant", content: chunks.join("") }, finish_reason: "stop" }],
+			});
 
 const extraction = (call: ChatModelCall) => {
 	const [system] = call.body.messages;
 	if (memoryClaims === undefined || system === undefined) return refuse(call);
 	const prompt = messageText(system);
 	const { source } = JSON.parse(prompt.slice(prompt.indexOf("{", prompt.indexOf("Captured source and reference context:"))));
-	const candidates = memoryClaims.filter((memory) => source.content.includes(memory.excerpt)).map(({ excerpt, ...memory }) => ({ ...memory, evidence: [{ messageId: source.messageId, excerpt }] }));
+	const candidates = memoryClaims
+		.filter((memory) => source.content.includes(memory.excerpt))
+		.map(({ excerpt, ...memory }) => ({ ...memory, evidence: [{ messageId: source.messageId, excerpt }] }));
 	return completion([JSON.stringify({ candidates })], call.body.stream === true);
 };
 
@@ -124,8 +154,17 @@ const chat = async (call: ChatModelCall | DescribeModelCall, replies = chatRepli
 const decisions = async (call: DecisionModelCall) => {
 	const state = call.body.state;
 	const passage = hasDecisionPassage(state) ? JSON.stringify(state.passage) : undefined;
-	const rules = Object.entries(call.body.questions).map(([id, question]) => [id, decisionRules.find((rule) =>
-		rule.match.every((text) => JSON.stringify(question).includes(text)) && (rule.passage === undefined || (passage !== undefined && passage.includes(rule.passage))))] as const);
+	const rules = Object.entries(call.body.questions).map(
+		([id, question]) =>
+			[
+				id,
+				decisionRules.find(
+					(rule) =>
+						rule.match.every((text) => JSON.stringify(question).includes(text)) &&
+						(rule.passage === undefined || (passage !== undefined && passage.includes(rule.passage))),
+				),
+			] as const,
+	);
 	if (rules.some(([, rule]) => !rule)) return refuse(call);
 	const failure = rules.find(([, rule]) => rule && "status" in rule)?.[1];
 	if (failure && "status" in failure) return Response.json({ error: "Scripted Decision Model failure." }, { status: failure.status });
@@ -142,28 +181,50 @@ const decisions = async (call: DecisionModelCall) => {
 const authoring = async (request: Request) => {
 	const raw: unknown = await request.json();
 	const body = Value.Check(authoringCallBody, raw) ? raw : undefined;
-	const call: ModelCall = body === undefined ? { kind: "unknown", url: request.url, headers: Object.fromEntries(request.headers), body: raw } : { kind: "authoring", url: request.url, headers: Object.fromEntries(request.headers), body };
+	const call: ModelCall =
+		body === undefined
+			? { kind: "unknown", url: request.url, headers: Object.fromEntries(request.headers), body: raw }
+			: { kind: "authoring", url: request.url, headers: Object.fromEntries(request.headers), body };
 	calls.push(call);
 	writeFileSync(join(current!.directory, "calls.json"), JSON.stringify(calls));
 	const reply = authoringReplies.shift();
 	if (body === undefined || reply === undefined) return refuse(call);
-	type Delta = { role?: "assistant"; content?: string; tool_calls?: { index: number; id?: string; type?: "function"; function: { name?: string; arguments: string } }[] };
-	const chunk = (delta: Delta, finish: string | null) => `data: ${JSON.stringify({ id: "e2e", object: "chat.completion.chunk", created: 0, model: body.model, choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
-	const chunks = "text" in reply
-		? [chunk({ role: "assistant", content: reply.text }, null), chunk({}, "stop")]
-		: [...reply.tools.flatMap(({ name, arguments: input }, index) => {
-			const text = JSON.stringify(input);
-			const half = Math.floor(text.length / 2);
-			return [
-				chunk({ role: "assistant", tool_calls: [{ index, id: `call_${calls.length}_${index}`, type: "function", function: { name, arguments: text.slice(0, half) } }] }, null),
-				chunk({ tool_calls: [{ index, function: { arguments: text.slice(half) } }] }, null),
-			];
-		}), chunk({}, "tool_calls")];
+	type Delta = {
+		role?: "assistant";
+		content?: string;
+		tool_calls?: { index: number; id?: string; type?: "function"; function: { name?: string; arguments: string } }[];
+	};
+	const chunk = (delta: Delta, finish: string | null) =>
+		`data: ${JSON.stringify({ id: "e2e", object: "chat.completion.chunk", created: 0, model: body.model, choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
+	const chunks =
+		"text" in reply
+			? [chunk({ role: "assistant", content: reply.text }, null), chunk({}, "stop")]
+			: [
+					...reply.tools.flatMap(({ name, arguments: input }, index) => {
+						const text = JSON.stringify(input);
+						const half = Math.floor(text.length / 2);
+						return [
+							chunk(
+								{
+									role: "assistant",
+									tool_calls: [
+										{ index, id: `call_${calls.length}_${index}`, type: "function", function: { name, arguments: text.slice(0, half) } },
+									],
+								},
+								null,
+							),
+							chunk({ tool_calls: [{ index, function: { arguments: text.slice(half) } }] }, null),
+						];
+					}),
+					chunk({}, "tool_calls"),
+				];
 	return new Response(`${chunks.join("")}data: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } });
 };
 
 const embed = (text: string) => {
-	const buckets = (text.toLowerCase().match(/[a-z']+/g) ?? []).map((word) => [...word].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) >>> 0, 7) % 64);
+	const buckets = (text.toLowerCase().match(/[a-z']+/g) ?? []).map(
+		(word) => [...word].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) >>> 0, 7) % 64,
+	);
 	const vector = Array.from({ length: 64 }, (_, slot) => buckets.filter((bucket) => bucket === slot).length);
 	const length = Math.hypot(...vector) || 1;
 	return vector.map((value) => value / length);
@@ -176,7 +237,9 @@ const fakeFetch: ModelFetch = async (input, init) => {
 	try {
 		if (isImageRequest(url)) raw = imageBody = await readImageRequestBody(url, init);
 		else raw = init?.body ? JSON.parse(String(init.body)) : undefined;
-	} catch { raw = init?.body; }
+	} catch {
+		raw = init?.body;
+	}
 	const headers = Object.fromEntries(new Headers(init?.headers));
 	const path = new URL(url).pathname;
 	let call: Exclude<ModelCall, { kind: "authoring" }>;
@@ -190,7 +253,12 @@ const fakeFetch: ModelFetch = async (input, init) => {
 		call = { kind: "embeddings", url, headers, body: raw };
 	} else if (url.endsWith("/chat/completions") && Value.Check(chatCompletionCallBody, raw)) {
 		const instruction = raw.messages[0] === undefined ? "" : messageText(raw.messages[0]);
-		const kind = instruction === DESCRIBE_INSTRUCTION ? "describe" : instruction.startsWith("Extract durable, attributed story Memories") ? "extraction" : "chat";
+		const kind =
+			instruction === DESCRIBE_INSTRUCTION
+				? "describe"
+				: instruction.startsWith("Extract durable, attributed story Memories")
+					? "extraction"
+					: "chat";
 		call = { kind, url, headers, body: raw };
 	} else {
 		call = { kind: "unknown", url, headers, body: raw };
@@ -202,22 +270,30 @@ const fakeFetch: ModelFetch = async (input, init) => {
 			const reply = imageReplies.shift();
 			if (reply === undefined) return refuse(call);
 			if (reply.hold) await held.promise;
-			return "status" in reply ? Response.json({ error: { message: reply.error } }, { status: reply.status }) : Response.json({ data: [{ b64_json: reply.base64 }] });
+			return "status" in reply
+				? Response.json({ error: { message: reply.error } }, { status: reply.status })
+				: Response.json({ data: [{ b64_json: reply.base64 }] });
 		}
-		case "describe": return chat(call, describeReplies);
-		case "chat": return chat(call);
-		case "extraction": return extraction(call);
-		case "decision": return decisions(call);
+		case "describe":
+			return chat(call, describeReplies);
+		case "chat":
+			return chat(call);
+		case "extraction":
+			return extraction(call);
+		case "decision":
+			return decisions(call);
 		case "models": {
 			const catalog = modelCatalogs.shift();
 			return catalog === undefined ? refuse(call) : Response.json({ data: catalog.map((id) => ({ id })) });
 		}
 		case "embeddings": {
 			const texts: string[] = [call.body.input].flat();
-			if (embeddingMatches.length === 0 || texts.some((text) => !embeddingMatches.some((match) => text.includes(match)))) return refuse(call);
+			if (embeddingMatches.length === 0 || texts.some((text) => !embeddingMatches.some((match) => text.includes(match))))
+				return refuse(call);
 			return Response.json({ data: texts.map((text, index) => ({ index, embedding: embed(text) })) });
 		}
-		case "unknown": return refuse(call);
+		case "unknown":
+			return refuse(call);
 	}
 };
 
@@ -234,18 +310,30 @@ const provision = (directory: string, database: Database) => {
 	seed(join(directory, "e2e.sqlite"));
 	const connections = createConnectionSettingsModule(database, { masterKey });
 	const profile = {
-		apiFormat: "chat-completions", adapter: "openai-compatible",
-		requestUrl: "https://e2e.invalid/v1/", modelsUrl: "https://e2e.invalid/v1/models",
-		modelBackend: "automatic", outputTokenRepresentation: "automatic", systemPlacement: "strict", timeoutMs: 60_000,
+		apiFormat: "chat-completions",
+		adapter: "openai-compatible",
+		requestUrl: "https://e2e.invalid/v1/",
+		modelsUrl: "https://e2e.invalid/v1/models",
+		modelBackend: "automatic",
+		outputTokenRepresentation: "automatic",
+		systemPlacement: "strict",
+		timeoutMs: 60_000,
 	} as const;
 	connections.createProfile({ expectedRevision: 0, profile: { ...profile, displayName: "E2E provider", pinnedModels: ["e2e-model"] } });
 	connections.createProfile({
 		expectedRevision: connections.get().revision,
-		profile: { ...profile, displayName: "E2E embeddings", apiFormat: "embeddings", requestUrl: "https://e2e.invalid/v1/embeddings", pinnedModels: ["e2e-embedding"] },
+		profile: {
+			...profile,
+			displayName: "E2E embeddings",
+			apiFormat: "embeddings",
+			requestUrl: "https://e2e.invalid/v1/embeddings",
+			pinnedModels: ["e2e-embedding"],
+		},
 	});
 };
 
-let current: { directory: string; database: Database; app: Awaited<ReturnType<typeof createApp>>["app"]; close: () => Promise<void> } | undefined;
+let current:
+	{ directory: string; database: Database; app: Awaited<ReturnType<typeof createApp>>["app"]; close: () => Promise<void> } | undefined;
 let seedImage: Uint8Array | undefined;
 
 const reset = async () => {
@@ -282,7 +370,19 @@ const reset = async () => {
 
 const open = async (directory: string, database: Database) => {
 	updateDirectory = directory;
-	current = { directory, database, ...await createApp({ database, fetch: fakeFetch, authoring: { root: join(directory, "authoring"), plugins: pluginFolder }, updates: { build: updateScenario.build, registryFetch: fakeRegistryFetch }, masterKey, checkpoint: { now: checkpointNow }, artifactDirectory: join(directory, "artifacts") }) };
+	current = {
+		directory,
+		database,
+		...(await createApp({
+			database,
+			fetch: fakeFetch,
+			authoring: { root: join(directory, "authoring"), plugins: pluginFolder },
+			updates: { build: updateScenario.build, registryFetch: fakeRegistryFetch },
+			masterKey,
+			checkpoint: { now: checkpointNow },
+			artifactDirectory: join(directory, "artifacts"),
+		})),
+	};
 };
 
 const resumed = process.env.E2E_RESUME;
@@ -293,16 +393,26 @@ if (resumed) {
 } else await reset();
 
 const unsentPlans = async () => {
-	const generations = current!.database.query<{ id: number; conversation_id: number }, []>("SELECT id, conversation_id FROM active_generation UNION SELECT id, conversation_id FROM generation_replay").all();
+	const generations = current!.database
+		.query<{ id: number; conversation_id: number }, []>(
+			"SELECT id, conversation_id FROM active_generation UNION SELECT id, conversation_id FROM generation_replay",
+		)
+		.all();
 	const sent = calls.filter(isChatModelCall).map((call) => JSON.stringify([call.body.model, call.body.messages]));
 	const unsent: string[] = [];
 	for (const { id, conversation_id } of generations) {
-		const details = await (await current!.app.handle(new Request(`http://localhost/api/conversations/${conversation_id}/generations/${id}/inspection`))).json();
+		const details = await (
+			await current!.app.handle(new Request(`http://localhost/api/conversations/${conversation_id}/generations/${id}/inspection`))
+		).json();
 		const messages = toMessages({ promptPlan: details.promptPlan }, imageLoader(current!.database)).map(({ role, content }) => ({
 			role,
-			content: Array.isArray(content) ? content.map((part) => part.type === "file"
-				? { type: "image_url", image_url: { url: `data:${part.mediaType};base64,${Buffer.from(part.data).toString("base64")}` } }
-				: part) : content,
+			content: Array.isArray(content)
+				? content.map((part) =>
+						part.type === "file"
+							? { type: "image_url", image_url: { url: `data:${part.mediaType};base64,${Buffer.from(part.data).toString("base64")}` } }
+							: part,
+					)
+				: content,
 		}));
 		const captured = JSON.stringify([details.modelId, messages]);
 		if (!sent.includes(captured)) unsent.push(`Generation ${id}: ${captured}`);
@@ -318,23 +428,48 @@ const server = Bun.serve({
 	async fetch(request) {
 		if (request.url.includes("sandbox-escape")) probes.push(request.url);
 		switch (new URL(request.url).pathname) {
-			case "/__e2e/reset": await reset(); break;
-			case "/__e2e/images": imageReplies.push(...await request.json()); break;
-			case "/__e2e/describe": describeReplies.push(...await request.json()); break;
-			case "/__e2e/chat": chatReplies.push(...await request.json()); break;
-			case "/__e2e/authoring": authoringReplies.push(...await request.json()); break;
-			case "/__e2e/authoring/chat/completions": return authoring(request);
-			case "/__e2e/decisions": decisionRules.push(...await request.json()); break;
-			case "/__e2e/memories": memoryClaims = [...memoryClaims ?? [], ...await request.json()]; break;
-			case "/__e2e/models": modelCatalogs.push(...await request.json()); break;
-			case "/__e2e/embeddings": embeddingMatches.push(...await request.json()); break;
-			case "/__e2e/checkpoint-clock": checkpointTimes = await request.json(); break;
+			case "/__e2e/reset":
+				await reset();
+				break;
+			case "/__e2e/images":
+				imageReplies.push(...(await request.json()));
+				break;
+			case "/__e2e/describe":
+				describeReplies.push(...(await request.json()));
+				break;
+			case "/__e2e/chat":
+				chatReplies.push(...(await request.json()));
+				break;
+			case "/__e2e/authoring":
+				authoringReplies.push(...(await request.json()));
+				break;
+			case "/__e2e/authoring/chat/completions":
+				return authoring(request);
+			case "/__e2e/decisions":
+				decisionRules.push(...(await request.json()));
+				break;
+			case "/__e2e/memories":
+				memoryClaims = [...(memoryClaims ?? []), ...(await request.json())];
+				break;
+			case "/__e2e/models":
+				modelCatalogs.push(...(await request.json()));
+				break;
+			case "/__e2e/embeddings":
+				embeddingMatches.push(...(await request.json()));
+				break;
+			case "/__e2e/checkpoint-clock":
+				checkpointTimes = await request.json();
+				break;
 			case "/__e2e/updates": {
 				updateScenario = await request.json();
 				if (updateScenario.automaticChecks !== undefined) {
-					const response = await current!.app.handle(new Request("http://localhost/api/updates/automatic", {
-						method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled: updateScenario.automaticChecks }),
-					}));
+					const response = await current!.app.handle(
+						new Request("http://localhost/api/updates/automatic", {
+							method: "POST",
+							headers: { "content-type": "application/json" },
+							body: JSON.stringify({ enabled: updateScenario.automaticChecks }),
+						}),
+					);
 					if (!response.ok) throw new Error(`Setting automatic update checks failed: ${response.status} ${await response.text()}`);
 				}
 				const directory = current!.directory;
@@ -343,17 +478,28 @@ const server = Bun.serve({
 				await open(directory, await openDatabase(directory));
 				break;
 			}
-			case "/__e2e/release": held.resolve(); break;
-			case "/__e2e/corrupt-secrets": current!.database.query("UPDATE connection_secret SET tag = ?").run(Buffer.alloc(16).toString("base64")); break;
+			case "/__e2e/release":
+				held.resolve();
+				break;
+			case "/__e2e/corrupt-secrets":
+				current!.database.query("UPDATE connection_secret SET tag = ?").run(Buffer.alloc(16).toString("base64"));
+				break;
 			case "/__e2e/install-box": {
 				const id: string = await request.json();
 				cpSync(join(import.meta.dir, "fixtures", "boxes", id), join(pluginFolder, id), { recursive: true });
 				break;
 			}
-			case "/__e2e/directory": return Response.json(current!.directory);
-			case "/__e2e/log": return Response.json({ calls, registryCalls, unscripted, probes, unsentPlans: await unsentPlans() });
-			case "/__e2e/shutdown": setTimeout(() => { void shutdown(); }, 0); break;
-			default: return current!.app.handle(request);
+			case "/__e2e/directory":
+				return Response.json(current!.directory);
+			case "/__e2e/log":
+				return Response.json({ calls, registryCalls, unscripted, probes, unsentPlans: await unsentPlans() });
+			case "/__e2e/shutdown":
+				setTimeout(() => {
+					void shutdown();
+				}, 0);
+				break;
+			default:
+				return current!.app.handle(request);
 		}
 		return Response.json(null);
 	},

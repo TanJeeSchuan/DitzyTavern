@@ -60,17 +60,14 @@ export class StaleRevisionError extends Error {
 
 	constructor(...args: StaleRevisionArgs) {
 		const [aggregate, expectedRevision, actualRevision, current] = args;
-		super(
-			`Expected ${staleAggregateLabel[aggregate]} revision ${expectedRevision}, but the current revision is ${actualRevision}.`,
-		);
+		super(`Expected ${staleAggregateLabel[aggregate]} revision ${expectedRevision}, but the current revision is ${actualRevision}.`);
 		this.name = "StaleRevisionError";
 		this.aggregate = aggregate;
 		this.expectedRevision = expectedRevision;
 		this.actualRevision = actualRevision;
 		this.current = current;
-		this.details = current === undefined
-			? { reason: this.message }
-			: { reason: "stale-revision" as const, expectedRevision, actualRevision, current };
+		this.details =
+			current === undefined ? { reason: this.message } : { reason: "stale-revision" as const, expectedRevision, actualRevision, current };
 	}
 }
 
@@ -94,6 +91,8 @@ export function guardRevision(...args: GuardRevisionArgs): void {
 	//  caller's aggregate and reader are already paired; TypeScript cannot carry
 	//  that correlation through the rebuilt constructor tuple.
 	throw new StaleRevisionError(
-		...((args.length === 3 ? [aggregate, expectedRevision, row.revision] : [aggregate, expectedRevision, row.revision, args[3]()]) as StaleRevisionArgs),
+		...((args.length === 3
+			? [aggregate, expectedRevision, row.revision]
+			: [aggregate, expectedRevision, row.revision, args[3]()]) as StaleRevisionArgs),
 	);
 }

@@ -12,7 +12,12 @@ import { generationSubscriptionEvents } from "./generation-sse";
 
 const prompt = shortReplyPrompt();
 
-const profile = { ...chatProfile, displayName: "Resumable test profile", requestUrl: "http://127.0.0.1:43127/v1/", systemPlacement: "strict" } satisfies typeof chatProfile;
+const profile = {
+	...chatProfile,
+	displayName: "Resumable test profile",
+	requestUrl: "http://127.0.0.1:43127/v1/",
+	systemPlacement: "strict",
+} satisfies typeof chatProfile;
 
 describe("Resumable generation transport", () => {
 	let database: Database;
@@ -23,7 +28,13 @@ describe("Resumable generation transport", () => {
 	afterEach(() => database.close());
 
 	test("opens an idle subscription with a byte before the first provider event", async () => {
-		const runtime = new GenerationRuntime({ generationId: 1, conversationId: 1, messageId: 1, variantId: 1, startedAt: "2026-10-25T00:00:00Z" });
+		const runtime = new GenerationRuntime({
+			generationId: 1,
+			conversationId: 1,
+			messageId: 1,
+			variantId: 1,
+			startedAt: "2026-10-25T00:00:00Z",
+		});
 		const app = new Elysia().get("/events", (context) => generationSubscriptionEvents(runtime, 0, context));
 		const response = await app.handle(new Request("http://localhost/events"));
 		expect(response.headers.get("content-type")).toContain("text/event-stream");
@@ -33,20 +44,27 @@ describe("Resumable generation transport", () => {
 		await reader.cancel();
 	}, 1_000);
 
-	for (const terminal of ["complete", "stopped", "error"] as const) test(`replays an already ${terminal} generation through its terminal frame`, async () => {
-		const runtime = new GenerationRuntime({ generationId: 1, conversationId: 1, messageId: 1, variantId: 1, startedAt: "2026-10-25T00:00:00Z" });
-		runtime.publish({ type: "content", text: "First." });
-		runtime.publish({ type: "content", text: "Second." });
-		if (terminal === "complete") runtime.complete();
-		else if (terminal === "stopped") runtime.dispatch({ type: "commit-stop" });
-		else runtime.fail({ reason: "Provider failed." });
-		const app = new Elysia().get("/events", (context) => generationSubscriptionEvents(runtime, 1, context));
-		const body = await (await app.handle(new Request("http://localhost/events"))).text();
-		expect(body).not.toContain("id: 1\n");
-		expect(body).toContain('id: 2\nevent: generation\ndata: {"type":"content","text":"Second."}');
-		expect(body).toContain('event: state\ndata: {"generationId":1');
-		expect(body.match(new RegExp(`event: ${terminal}\\n`, "g"))).toHaveLength(1);
-	}, 1_000);
+	for (const terminal of ["complete", "stopped", "error"] as const)
+		test(`replays an already ${terminal} generation through its terminal frame`, async () => {
+			const runtime = new GenerationRuntime({
+				generationId: 1,
+				conversationId: 1,
+				messageId: 1,
+				variantId: 1,
+				startedAt: "2026-10-25T00:00:00Z",
+			});
+			runtime.publish({ type: "content", text: "First." });
+			runtime.publish({ type: "content", text: "Second." });
+			if (terminal === "complete") runtime.complete();
+			else if (terminal === "stopped") runtime.dispatch({ type: "commit-stop" });
+			else runtime.fail({ reason: "Provider failed." });
+			const app = new Elysia().get("/events", (context) => generationSubscriptionEvents(runtime, 1, context));
+			const body = await (await app.handle(new Request("http://localhost/events"))).text();
+			expect(body).not.toContain("id: 1\n");
+			expect(body).toContain('id: 2\nevent: generation\ndata: {"type":"content","text":"Second."}');
+			expect(body).toContain('event: state\ndata: {"generationId":1');
+			expect(body.match(new RegExp(`event: ${terminal}\\n`, "g"))).toHaveLength(1);
+		}, 1_000);
 
 	test("separates acceptance from subscription and replays buffered events", async () => {
 		const conversation = pairChat(database, "Resumable Chat", { prompt });
@@ -56,25 +74,26 @@ describe("Resumable generation transport", () => {
 			credential: "resumable-secret",
 		});
 		let release!: () => void;
-		const paused = new Promise<void>((resolve) => { release = resolve; });
+		const paused = new Promise<void>((resolve) => {
+			release = resolve;
+		});
 		const app = createConversationRoutes(database, {
 			masterKey: new Uint8Array(32).fill(4),
 			fetch: async () => sseReply([{ reasoning_content: "Consider." }, { content: "Buffered." }], { beforeFinish: paused }),
 		});
 
-		const acceptedResponse = await app.handle(new Request(
-			`http://localhost/api/conversations/${conversation.id}/generations`,
-			{
+		const acceptedResponse = await app.handle(
+			new Request(`http://localhost/api/conversations/${conversation.id}/generations`, {
 				method: "POST",
 				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ kind: "send",  expectedRevision: conversation.revision, content: "Start." }),
-			},
-		));
+				body: JSON.stringify({ kind: "send", expectedRevision: conversation.revision, content: "Start." }),
+			}),
+		);
 		// SAFETY: this contract test controls the start endpoint and checks the
 		// response status immediately before reading its accepted identifier.
 		// SAFETY: this contract test controls the accepted response shape.
 		// SAFETY: this contract test controls the typed acceptance response.
-		const accepted = await acceptedResponse.json() as {
+		const accepted = (await acceptedResponse.json()) as {
 			conversationId: number;
 			generationId: number;
 			messageId: number;
@@ -84,21 +103,17 @@ describe("Resumable generation transport", () => {
 		expect(accepted.generationId).toBeGreaterThan(0);
 		const acceptedRevision = readTestConversationSnapshot(database, conversation.id)?.revision;
 
-		const subscription = await app.handle(new Request(
-			`http://localhost/api/conversations/${conversation.id}/generations/${accepted.generationId}/events`,
-		));
+		const subscription = await app.handle(
+			new Request(`http://localhost/api/conversations/${conversation.id}/generations/${accepted.generationId}/events`),
+		);
 		const bodyPromise = subscription.text();
 		release();
 		const body = await bodyPromise;
 		expect(body).toContain("id: 1");
 		expect(body).toContain('"text":"Buffered."');
 		expect(body).toContain("event: complete");
-		const completeFrame = body
-			.split("\n\n")
-			.find((frame) => frame.split("\n").includes("event: complete"));
-		const completeDataLine = completeFrame
-			?.split("\n")
-			.find((line) => line.startsWith("data: "));
+		const completeFrame = body.split("\n\n").find((frame) => frame.split("\n").includes("event: complete"));
+		const completeDataLine = completeFrame?.split("\n").find((line) => line.startsWith("data: "));
 		if (completeDataLine === undefined) throw new Error("Complete frame data missing.");
 		// SAFETY: the test controls the route and first locates its complete SSE frame.
 		const complete = JSON.parse(completeDataLine.slice("data: ".length)) as {
@@ -108,27 +123,28 @@ describe("Resumable generation transport", () => {
 			messageId: number;
 			variantId: number;
 		};
-		expect(complete).toEqual(expect.objectContaining({
-			outcome: "applied",
-			conversationId: accepted.conversationId,
-			generationId: accepted.generationId,
-			messageId: accepted.messageId,
-			variantId: accepted.variantId,
-		}));
+		expect(complete).toEqual(
+			expect.objectContaining({
+				outcome: "applied",
+				conversationId: accepted.conversationId,
+				generationId: accepted.generationId,
+				messageId: accepted.messageId,
+				variantId: accepted.variantId,
+			}),
+		);
 
 		const snapshot = readTestConversationSnapshot(database, conversation.id);
 		expect(snapshot?.activeGenerations).toEqual([]);
 		expect(snapshot?.messages.at(-1)?.variants[0]?.content).toBe("Buffered.");
 		expect(snapshot?.revision).toBe((acceptedRevision ?? 0) + 1);
-		const retained = readActiveGenerationDetails(database,
-			conversation.id,
-			accepted.generationId,
+		const retained = readActiveGenerationDetails(database, conversation.id, accepted.generationId);
+		expect(retained?.checkpoint).toEqual(
+			expect.objectContaining({
+				content: "Buffered.",
+				reasoning: "Consider.",
+				latestEventId: 3,
+			}),
 		);
-		expect(retained?.checkpoint).toEqual(expect.objectContaining({
-			content: "Buffered.",
-			reasoning: "Consider.",
-			latestEventId: 3,
-		}));
 	});
 
 	test("keeps other HTTP routes responsive while provider events are buffered", async () => {
@@ -143,32 +159,43 @@ describe("Resumable generation transport", () => {
 		let providerSignal: AbortSignal | undefined;
 		const app = new Elysia({ systemRouter: false })
 			.get("/probe", () => ({ ok: true }))
-			.use(createConversationRoutes(database, {
-				masterKey: new Uint8Array(32).fill(7),
-				fetch: async (_input, init) => {
-					providerSignal = init?.signal ?? undefined;
-					return new Response(new ReadableStream({
-						pull(controller) {
-							if (providerSignal?.aborted === true) {
-								controller.close();
-								return;
-							}
-							if (emitted < 20_000) {
-								emitted += 1;
-								controller.enqueue(encoder.encode(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: "x" }, finish_reason: null }] })}\n\n`));
-								return;
-							}
-							if (emitted === 20_000) {
-								emitted += 1;
-								controller.enqueue(encoder.encode(`data: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }] })}\n\n`));
-								return;
-							}
-							controller.enqueue(encoder.encode("data: [DONE]\n\n"));
-							controller.close();
-						},
-					}), { headers: { "content-type": "text/event-stream" } });
-				},
-			}))
+			.use(
+				createConversationRoutes(database, {
+					masterKey: new Uint8Array(32).fill(7),
+					fetch: async (_input, init) => {
+						providerSignal = init?.signal ?? undefined;
+						return new Response(
+							new ReadableStream({
+								pull(controller) {
+									if (providerSignal?.aborted === true) {
+										controller.close();
+										return;
+									}
+									if (emitted < 20_000) {
+										emitted += 1;
+										controller.enqueue(
+											encoder.encode(
+												`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: "x" }, finish_reason: null }] })}\n\n`,
+											),
+										);
+										return;
+									}
+									if (emitted === 20_000) {
+										emitted += 1;
+										controller.enqueue(
+											encoder.encode(`data: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }] })}\n\n`),
+										);
+										return;
+									}
+									controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+									controller.close();
+								},
+							}),
+							{ headers: { "content-type": "text/event-stream" } },
+						);
+					},
+				}),
+			)
 			.listen({ hostname: "127.0.0.1", port: 0 });
 		const deadline = async <Value>(promise: Promise<Value>, label: string): Promise<Value> => {
 			let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -176,10 +203,7 @@ describe("Resumable generation transport", () => {
 				return await Promise.race([
 					promise,
 					new Promise<never>((_resolve, reject) => {
-						timeout = setTimeout(
-							() => reject(new Error(`${label} exceeded 500 ms.`)),
-							500,
-						);
+						timeout = setTimeout(() => reject(new Error(`${label} exceeded 500 ms.`)), 500);
 					}),
 				]);
 			} finally {
@@ -189,25 +213,29 @@ describe("Resumable generation transport", () => {
 		try {
 			const origin = app.server?.url.origin;
 			if (origin === undefined) throw new Error("Responsive test server did not listen.");
-			const acceptedResponse = await deadline(fetch(
-				`${origin}/api/conversations/${conversation.id}/generations`,
-				{
+			const acceptedResponse = await deadline(
+				fetch(`${origin}/api/conversations/${conversation.id}/generations`, {
 					method: "POST",
 					headers: { "content-type": "application/json" },
 					body: JSON.stringify({ kind: "send", expectedRevision: conversation.revision, content: "Start." }),
-				},
-			), "Generation acceptance");
+				}),
+				"Generation acceptance",
+			);
 			const probeResponse = await deadline(fetch(`${origin}/probe`), "Unrelated route");
 			expect(acceptedResponse.status).toBe(200);
 			expect(probeResponse.status).toBe(200);
 			expect(readTestConversationSnapshot(database, conversation.id)?.activeGenerations).toHaveLength(1);
 
 			// SAFETY: this test controls the accepted response shape.
-			const accepted = await acceptedResponse.json() as { generationId: number };
-			const stopped = await deadline(fetch(
-				`${origin}/api/conversations/${conversation.id}/generations/${accepted.generationId}/stop`,
-				{ method: "POST", headers: { "content-type": "application/json" }, body: "{}" },
-			), "Stop command");
+			const accepted = (await acceptedResponse.json()) as { generationId: number };
+			const stopped = await deadline(
+				fetch(`${origin}/api/conversations/${conversation.id}/generations/${accepted.generationId}/stop`, {
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body: "{}",
+				}),
+				"Stop command",
+			);
 			expect(stopped.status).toBe(200);
 		} finally {
 			app.stop();
@@ -240,32 +268,35 @@ describe("Resumable generation transport", () => {
 			},
 		});
 
-		const acceptedResponse = await app.handle(new Request(
-			`http://localhost/api/conversations/${conversation.id}/generations`,
-			{
+		const acceptedResponse = await app.handle(
+			new Request(`http://localhost/api/conversations/${conversation.id}/generations`, {
 				method: "POST",
 				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ kind: "send",  expectedRevision: conversation.revision, content: "Stop me." }),
-			},
-		));
+				body: JSON.stringify({ kind: "send", expectedRevision: conversation.revision, content: "Stop me." }),
+			}),
+		);
 		// SAFETY: this contract test controls the accepted response shape.
-		const accepted = await acceptedResponse.json() as { generationId: number };
+		const accepted = (await acceptedResponse.json()) as { generationId: number };
 		expect(acceptedResponse.status).toBe(200);
 
 		const providerSignal = await withinBound(providerStarted.promise, "the provider request");
-		const stoppedResponse = await app.handle(new Request(
-			`http://localhost/api/conversations/${conversation.id}/generations/${accepted.generationId}/stop`,
-			{ method: "POST", body: "{}" },
-		));
+		const stoppedResponse = await app.handle(
+			new Request(`http://localhost/api/conversations/${conversation.id}/generations/${accepted.generationId}/stop`, {
+				method: "POST",
+				body: "{}",
+			}),
+		);
 		// SAFETY: the Stop response is checked for HTTP success immediately below
 		// and this test controls the route's documented stopped shape.
-		const stopped = await stoppedResponse.json() as { outcome: string; generationId: number };
+		const stopped = (await stoppedResponse.json()) as { outcome: string; generationId: number };
 
 		expect(stoppedResponse.status).toBe(200);
-		expect(stopped).toEqual(expect.objectContaining({
-			outcome: "stopped",
-			generationId: accepted.generationId,
-		}));
+		expect(stopped).toEqual(
+			expect.objectContaining({
+				outcome: "stopped",
+				generationId: accepted.generationId,
+			}),
+		);
 		expect(providerSignal.aborted).toBe(true);
 		const snapshot = readTestConversationSnapshot(database, conversation.id);
 		expect(snapshot?.activeGenerations).toEqual([]);
@@ -282,7 +313,9 @@ describe("Resumable generation transport", () => {
 		});
 		let providerSignal: AbortSignal | undefined;
 		let release!: () => void;
-		const paused = new Promise<void>((resolve) => { release = resolve; });
+		const paused = new Promise<void>((resolve) => {
+			release = resolve;
+		});
 		const app = createConversationRoutes(database, {
 			masterKey: new Uint8Array(32).fill(5),
 			fetch: async (_input, init) => {
@@ -291,21 +324,21 @@ describe("Resumable generation transport", () => {
 			},
 		});
 
-		const acceptedResponse = await app.handle(new Request(
-			`http://localhost/api/conversations/${conversation.id}/generations`,
-			{
+		const acceptedResponse = await app.handle(
+			new Request(`http://localhost/api/conversations/${conversation.id}/generations`, {
 				method: "POST",
 				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ kind: "send",  expectedRevision: conversation.revision, content: "Keep running." }),
-			},
-		));
+				body: JSON.stringify({ kind: "send", expectedRevision: conversation.revision, content: "Keep running." }),
+			}),
+		);
 		// SAFETY: this contract test controls the typed acceptance response.
-		const accepted = await acceptedResponse.json() as { generationId: number };
+		const accepted = (await acceptedResponse.json()) as { generationId: number };
 		const abort = new AbortController();
-		const initiating = await app.handle(new Request(
-			`http://localhost/api/conversations/${conversation.id}/generations/${accepted.generationId}/events`,
-			{ signal: abort.signal },
-		));
+		const initiating = await app.handle(
+			new Request(`http://localhost/api/conversations/${conversation.id}/generations/${accepted.generationId}/events`, {
+				signal: abort.signal,
+			}),
+		);
 		const reader = initiating.body?.getReader();
 		if (reader === undefined) throw new Error("Initiating stream has no body.");
 		await reader.read();
@@ -318,9 +351,9 @@ describe("Resumable generation transport", () => {
 		const current = readTestConversationSnapshot(database, conversation.id);
 		const generationId = current?.activeGenerations[0]?.generationId;
 		if (generationId === undefined) throw new Error("Active Generation missing.");
-		const observer = await app.handle(new Request(
-			`http://localhost/api/conversations/${conversation.id}/generations/${generationId}/events`,
-		));
+		const observer = await app.handle(
+			new Request(`http://localhost/api/conversations/${conversation.id}/generations/${generationId}/events`),
+		);
 		const observedBody = observer.text();
 		release();
 		const body = await observedBody;

@@ -1,18 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import type { PromptContextEntry, PromptPlan } from ".";
-import {
-	budgetPromptPlan,
-	measurePromptPlan,
-	toEstimationTranscript,
-} from "./budget";
+import { budgetPromptPlan, measurePromptPlan, toEstimationTranscript } from "./budget";
 
 // Each entry carries its own role, so a compiled block is the entry itself
 // rather than an entry paired with a role from somewhere else.
-const entry = (
-	speakerName: string | null,
-	content: string,
-	role: PromptContextEntry["role"],
-): PromptContextEntry => ({ kind: "message", speakerName, content, role });
+const entry = (speakerName: string | null, content: string, role: PromptContextEntry["role"]): PromptContextEntry => ({
+	kind: "message",
+	speakerName,
+	content,
+	role,
+});
 
 const planFor = (context: readonly PromptContextEntry[]): PromptPlan => ({
 	blocks: [
@@ -20,7 +17,8 @@ const planFor = (context: readonly PromptContextEntry[]): PromptPlan => ({
 		...context.map(({ kind: _kind, ...rest }) => ({ kind: "history" as const, ...rest })),
 		{ kind: "post-history-instruction", role: "system", content: "Fixed post-history prompt." },
 	],
-	warnings: [], images: [],
+	warnings: [],
+	images: [],
 });
 
 describe("Prompt Plan budget", () => {
@@ -30,10 +28,7 @@ describe("Prompt Plan budget", () => {
 			calls.push(transcript);
 			return 3;
 		};
-		const history = [
-			entry("Writer", "A human line.", "human"),
-			entry("Maren", "A model line.", "model"),
-		];
+		const history = [entry("Writer", "A human line.", "human"), entry("Maren", "A model line.", "model")];
 
 		const result = budgetPromptPlan({
 			plan: planFor(history),
@@ -56,10 +51,7 @@ describe("Prompt Plan budget", () => {
 	test("drops the oldest whole history entry and recompiles until it fits", () => {
 		const estimates = [200, 100];
 		const estimator = () => estimates.shift() ?? 100;
-		const history = [
-			entry("Old", "old history", "model"),
-			entry("Writer", "latest human input", "human"),
-		];
+		const history = [entry("Old", "old history", "model"), entry("Writer", "latest human input", "human")];
 		const result = budgetPromptPlan({
 			plan: planFor(history),
 			context: history,
@@ -102,11 +94,9 @@ describe("Prompt Plan budget", () => {
 	});
 
 	test("finds the oldest-first history cutoff with logarithmic estimator work", () => {
-		const history = Array.from({ length: 1_024 }, (_, index) => entry(
-			index % 2 === 0 ? "Writer" : "Maren",
-			`History ${index}`,
-			index === 1_023 ? "human" : "model",
-		));
+		const history = Array.from({ length: 1_024 }, (_, index) =>
+			entry(index % 2 === 0 ? "Writer" : "Maren", `History ${index}`, index === 1_023 ? "human" : "model"),
+		);
 		let estimateCalls = 0;
 		const estimator = (transcript: string) => {
 			if (transcript.startsWith("ditzytavern-estimation-transcript")) estimateCalls += 1;
@@ -134,12 +124,20 @@ describe("Prompt Plan budget", () => {
 	test("keeps the oldest retained entry while later Sends still fit", () => {
 		// Ten tokens per entry; the limit leaves room for 39 entries and puts a
 		// grid line every 50 tokens, so the cut holds for five entries at a time.
-		const historyOf = (length: number) => Array.from({ length }, (_, index) =>
-			entry("Maren", `${index}:${"x".repeat(10)}`, index === length - 1 ? "human" : "model"));
+		const historyOf = (length: number) =>
+			Array.from({ length }, (_, index) => entry("Maren", `${index}:${"x".repeat(10)}`, index === length - 1 ? "human" : "model"));
 		const estimator = (transcript: string) => transcript.split("x").length - 1;
 		const oldestRetained = (length: number) => {
 			const history = historyOf(length);
-			const result = budgetPromptPlan({ plan: planFor(history), context: history, compile: planFor, contextLimit: 400, responseBudget: 1, safetyAllowance: 0, estimator });
+			const result = budgetPromptPlan({
+				plan: planFor(history),
+				context: history,
+				compile: planFor,
+				contextLimit: 400,
+				responseBudget: 1,
+				safetyAllowance: 0,
+				estimator,
+			});
 			expect(result.budget.fits).toBe(true);
 			return result.promptPlan.blocks.find((block) => block.kind === "history")?.content;
 		};
@@ -149,15 +147,28 @@ describe("Prompt Plan budget", () => {
 	});
 
 	test("prices each history entry by the block the whole-plan estimate already cached", () => {
-		const history = Array.from({ length: 60 }, (_, index) => entry("Maren", `${index}:${"x".repeat(10)}`, index === 59 ? "human" : "model"));
+		const history = Array.from({ length: 60 }, (_, index) =>
+			entry("Maren", `${index}:${"x".repeat(10)}`, index === 59 ? "human" : "model"),
+		);
 		const calls: string[] = [];
 		const estimator = (transcript: string) => {
 			calls.push(transcript);
 			return transcript.split("x").length - 1;
 		};
-		budgetPromptPlan({ plan: planFor(history), context: history, compile: planFor, contextLimit: 400, responseBudget: 1, safetyAllowance: 0, estimator });
+		budgetPromptPlan({
+			plan: planFor(history),
+			context: history,
+			compile: planFor,
+			contextLimit: 400,
+			responseBudget: 1,
+			safetyAllowance: 0,
+			estimator,
+		});
 
-		const [wholePlans, entries] = [calls.filter((call) => call.startsWith("ditzytavern")), calls.filter((call) => !call.startsWith("ditzytavern"))];
+		const [wholePlans, entries] = [
+			calls.filter((call) => call.startsWith("ditzytavern")),
+			calls.filter((call) => !call.startsWith("ditzytavern")),
+		];
 		const blocks = new Set(wholePlans.flatMap((transcript) => transcript.split("\u001eBLOCK\u001f")));
 		expect(entries.length).toBeGreaterThan(0);
 		expect(entries.filter((part) => !blocks.has(part))).toEqual([]);

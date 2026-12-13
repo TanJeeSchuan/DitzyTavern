@@ -41,10 +41,15 @@ export function AppIconPicker() {
 				<strong>App icon</strong>
 				<span className="text-muted-foreground">{icons.find((icon) => icon.src === src)?.name}</span>
 			</div>
-			<SegmentedControl label="App icon" value={src} onValueChange={select} options={icons.map((icon) => ({
-				value: icon.src,
-				label: <img src={icon.src} alt={icon.name} title={icon.name} />,
-			}))} />
+			<SegmentedControl
+				label="App icon"
+				value={src}
+				onValueChange={select}
+				options={icons.map((icon) => ({
+					value: icon.src,
+					label: <img src={icon.src} alt={icon.name} title={icon.name} />,
+				}))}
+			/>
 		</div>
 	);
 }

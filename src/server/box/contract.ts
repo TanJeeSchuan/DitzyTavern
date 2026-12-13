@@ -24,15 +24,35 @@ type BoxCompletion = {
 /** @approved What `advance.run` and `digest.run` receive, the same for every Box: each host service, and `signal`, which aborts when the server shuts down or, in a digest, when the job is superseded or cancelled. */
 export interface BoxContext {
 	/** @approved The chat Connection Profile `profileId`, or undefined once it is gone. */
-	readonly llm: (profileId: number) => { complete(request: BoxCompletion): Promise<{ readonly content: string; readonly finishReason: "stop" | "length" | "other" }> } | undefined;
+	readonly llm: (
+		profileId: number,
+	) =>
+		| { complete(request: BoxCompletion): Promise<{ readonly content: string; readonly finishReason: "stop" | "length" | "other" }> }
+		| undefined;
 	/** @approved Asks the Box's own Decision Model selection; throws without one, or when `state` exceeds its token limit. `signal` cancels it before the Box's own signal does. */
-	readonly decide: (state: DecisionJson, questions: DecisionQuestions, options?: { readonly signal?: AbortSignal }) => ReturnType<typeof requestDecisions>;
+	readonly decide: (
+		state: DecisionJson,
+		questions: DecisionQuestions,
+		options?: { readonly signal?: AbortSignal },
+	) => ReturnType<typeof requestDecisions>;
 	/** @approved One vector per text, in one request. With `cache`, texts embedded before under the same model are read back instead. `signal` cancels it before the Box's own signal does. */
-	readonly embed: (texts: readonly string[], configuration: EmbeddingConfiguration, options?: { readonly cache?: boolean; readonly signal?: AbortSignal }) => Promise<readonly Float32Array[]>;
+	readonly embed: (
+		texts: readonly string[],
+		configuration: EmbeddingConfiguration,
+		options?: { readonly cache?: boolean; readonly signal?: AbortSignal },
+	) => Promise<readonly Float32Array[]>;
 	readonly signal: AbortSignal;
 }
 
-export interface Box<Setup, Dependencies = undefined, Trace extends GenerationJsonValue = never, Rec extends GenerationJsonValue = never, State extends GenerationJsonValue | undefined = undefined, Move = never, Exports = undefined> {
+export interface Box<
+	Setup,
+	Dependencies = undefined,
+	Trace extends GenerationJsonValue = never,
+	Rec extends GenerationJsonValue = never,
+	State extends GenerationJsonValue | undefined = undefined,
+	Move = never,
+	Exports = undefined,
+> {
 	/** @approved Rejects a setup its schema accepts but the Box does not, given the setup it replaces; the message is shown to the writer. */
 	setupError?(setup: Setup, previous: Setup): string | undefined;
 	/** @approved History sent to the model shows each of the Box's Moves as `render`, given the Message's author, or as its descriptor's chip label once the Box is not enabled. */
@@ -40,7 +60,10 @@ export interface Box<Setup, Dependencies = undefined, Trace extends GenerationJs
 	/** @approved What the Box needs beyond its setup, state and Moves, taken from what the host read for this Generation, its own record slots included. */
 	dependencies?(read: CaptureRead<Rec>, setup: Setup): Dependencies;
 	/** @approved How the records the descriptor's `record` schema describes fold into state, in Message order, from `initial`. A Box without a fold has undefined state. */
-	readonly records?: ({ readonly initial: State; fold(state: State, record: Rec, setup: Setup): State } | { readonly initial?: undefined; readonly fold?: undefined }) & {
+	readonly records?: (
+		| { readonly initial: State; fold(state: State, record: Rec, setup: Setup): State }
+		| { readonly initial?: undefined; readonly fold?: undefined }
+	) & {
 		readonly digest?: { readonly window: number; run(window: DigestWindow, ctx: DigestContext): Promise<Rec> };
 	};
 	readonly advance?: {
@@ -84,7 +107,11 @@ export type StoredBoxValue =
 export type BoxExportContext = { readonly database: Database; readonly conversationId: number };
 
 /** @approved One Export as a route handler reaches it: a function taking its input and answering for one Chat, carrying the description and schemas its descriptor declares. */
-export type BoxExport = ((input?: BoxValue) => BoxValue) & { readonly description: string; readonly input: TSchema; readonly output: TSchema };
+export type BoxExport = ((input?: BoxValue) => BoxValue) & {
+	readonly description: string;
+	readonly input: TSchema;
+	readonly output: TSchema;
+};
 
 /** @approved The Exports a route handler reaches through the `exportsOf` the host hands a Box's `routes`: one map per enabled Box that declares them. */
 export type BoxExports = Readonly<Record<string, Readonly<Record<string, BoxExport>>>>;
@@ -96,7 +123,10 @@ export type BoxExports = Readonly<Record<string, Readonly<Record<string, BoxExpo
 // one home of every Export's shape and a Box's `exports` is checked against
 // its descriptor at compile time.
 export type ExportsOf<Declared extends { readonly [name: string]: { readonly input: TSchema; readonly output: TSchema } }> = {
-	readonly [Name in keyof Declared]: (input: Static<Declared[Name]["input"]>, context: BoxExportContext) => Static<Declared[Name]["output"]>;
+	readonly [Name in keyof Declared]: (
+		input: Static<Declared[Name]["input"]>,
+		context: BoxExportContext,
+	) => Static<Declared[Name]["output"]>;
 };
 
 // @approved
@@ -104,8 +134,22 @@ export type ExportsOf<Declared extends { readonly [name: string]: { readonly inp
 // produced it and never interprets it. A Box without a setup gets undefined.
 // A sandboxed Box also folds a whole Selected path in one call, `foldAll`,
 // since each call into its runtime copies its input across.
-export type HostBox = Box<BoxValue | undefined, unknown, GenerationJsonValue, GenerationJsonValue, GenerationJsonValue | undefined, unknown, HostBoxExports> & {
-	readonly records?: { foldAll?(state: GenerationJsonValue | undefined, records: readonly GenerationJsonValue[], setup: BoxValue | undefined): GenerationJsonValue | undefined };
+export type HostBox = Box<
+	BoxValue | undefined,
+	unknown,
+	GenerationJsonValue,
+	GenerationJsonValue,
+	GenerationJsonValue | undefined,
+	unknown,
+	HostBoxExports
+> & {
+	readonly records?: {
+		foldAll?(
+			state: GenerationJsonValue | undefined,
+			records: readonly GenerationJsonValue[],
+			setup: BoxValue | undefined,
+		): GenerationJsonValue | undefined;
+	};
 };
 
 /** @approved The Exports the host holds for a Box: each input has passed the Export's declared input schema, and each answer is checked against its output schema before it crosses back. */
@@ -147,7 +191,12 @@ export type CaptureRead<Rec = never> = {
 };
 
 /** @approved `moves` are the ones on the triggering Human-authored Message, in order; a Continuation has none. */
-export type AdvanceInput<Setup, Dependencies = undefined, State extends GenerationJsonValue | undefined = GenerationJsonValue | undefined, Move = never> = { readonly setup: Setup; readonly dependencies: Dependencies; readonly state: State; readonly moves: readonly Move[] };
+export type AdvanceInput<
+	Setup,
+	Dependencies = undefined,
+	State extends GenerationJsonValue | undefined = GenerationJsonValue | undefined,
+	Move = never,
+> = { readonly setup: Setup; readonly dependencies: Dependencies; readonly state: State; readonly moves: readonly Move[] };
 export type AdvanceResult<Trace extends GenerationJsonValue = never, Rec extends GenerationJsonValue = never> = {
 	readonly items: readonly BlockItem[];
 	readonly allowance?: number;
@@ -159,7 +208,12 @@ export type AdvanceResult<Trace extends GenerationJsonValue = never, Rec extends
 export type BlockItem = { readonly text: string; readonly priority: number; readonly pinned?: boolean; readonly literal?: boolean };
 
 /** @approved `authorId` is the authoring Participant's id, null when the author is unknown. */
-export type DigestPassage = { readonly messageId: number; readonly speaker: string | null; readonly authorId: number | null; readonly content: string };
+export type DigestPassage = {
+	readonly messageId: number;
+	readonly speaker: string | null;
+	readonly authorId: number | null;
+	readonly content: string;
+};
 /** @approved One selected passage, the `window` Messages before it, the Box's seed stream for its Variant, the Chat's Cast (removed Participants included, so every passage's author resolves) and the Box's own Chat-scoped `box:<id>` values by key, undecoded. */
 export type DigestWindow = {
 	readonly passage: DigestPassage;

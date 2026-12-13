@@ -16,16 +16,18 @@ const loreAttachmentState = Type.Object({
 	revision: Type.Integer(),
 	scanDepth: Type.Integer({ minimum: 0 }),
 	allowance: Type.Integer({ minimum: 0 }),
-	attachments: Type.Array(Type.Object({
-		id: Type.Integer(),
-		owner: Type.Union([Type.Literal("character"), Type.Literal("participant"), Type.Literal("conversation")]),
-		ownerId: Type.Integer(),
-		bookId: Type.Integer(),
-		scope: loreAttachmentScope,
-		enabled: Type.Boolean(),
-		eligible: Type.Boolean(),
-		reason: Type.Union([Type.Literal("eligible"), Type.Literal("disabled"), Type.Literal("not-in-cast"), Type.Literal("not-controlled")]),
-	})),
+	attachments: Type.Array(
+		Type.Object({
+			id: Type.Integer(),
+			owner: Type.Union([Type.Literal("character"), Type.Literal("participant"), Type.Literal("conversation")]),
+			ownerId: Type.Integer(),
+			bookId: Type.Integer(),
+			scope: loreAttachmentScope,
+			enabled: Type.Boolean(),
+			eligible: Type.Boolean(),
+			reason: Type.Union([Type.Literal("eligible"), Type.Literal("disabled"), Type.Literal("not-in-cast"), Type.Literal("not-controlled")]),
+		}),
+	),
 });
 export type LoreAttachmentState = Static<typeof loreAttachmentState>;
 
@@ -34,24 +36,28 @@ const lorebookOwnerAttachmentState = Type.Object({
 	owner: Type.Union([Type.Literal("character"), Type.Literal("participant")]),
 	ownerId: Type.Integer(),
 	revision: Type.Integer(),
-	attachments: Type.Array(Type.Object({
-		id: Type.Integer(),
-		...scopedLorebookAttachment,
-		enabled: Type.Boolean(),
-	})),
+	attachments: Type.Array(
+		Type.Object({
+			id: Type.Integer(),
+			...scopedLorebookAttachment,
+			enabled: Type.Boolean(),
+		}),
+	),
 });
 export type LorebookOwnerAttachmentState = Static<typeof lorebookOwnerAttachmentState>;
 
 const lorebookAttachmentImpact = Type.Object({
 	bookId: Type.Integer(),
-	attachments: Type.Array(Type.Object({
-		id: Type.Integer(),
-		owner: Type.Union([Type.Literal("character"), Type.Literal("participant"), Type.Literal("conversation")]),
-		ownerId: Type.Integer(),
-		ownerName: Type.String(),
-		scope: loreAttachmentScope,
-		enabled: Type.Boolean(),
-	})),
+	attachments: Type.Array(
+		Type.Object({
+			id: Type.Integer(),
+			owner: Type.Union([Type.Literal("character"), Type.Literal("participant"), Type.Literal("conversation")]),
+			ownerId: Type.Integer(),
+			ownerName: Type.String(),
+			scope: loreAttachmentScope,
+			enabled: Type.Boolean(),
+		}),
+	),
 });
 export type LorebookAttachmentImpact = Static<typeof lorebookAttachmentImpact>;
 
@@ -75,10 +81,7 @@ const loreEntryFields = Type.Object({
 });
 export type LoreEntryFields = Static<typeof loreEntryFields>;
 
-const loreEntry = Type.Intersect([
-	Type.Object({ id: Type.Integer(), position: Type.Integer() }),
-	loreEntryFields,
-]);
+const loreEntry = Type.Intersect([Type.Object({ id: Type.Integer(), position: Type.Integer() }), loreEntryFields]);
 export type LoreEntry = Static<typeof loreEntry>;
 
 const lorebook = Type.Object({
@@ -178,7 +181,11 @@ const lorebookImportApplied = Type.Object({
 const lorebookCommandApplied = Type.Object({ outcome: Type.Literal("applied"), book: lorebook });
 const lorebookDeleted = Type.Object({ outcome: Type.Literal("deleted"), bookId: Type.Integer() });
 export const loreMatchTestBody = Type.Object({ bookId: Type.Integer(), writing: Type.String() });
-const loreMatchTestCondition = Type.Object({ matched: Type.Boolean(), matchedExpressions: Type.Array(Type.String()), missingExpressions: Type.Array(Type.String()) });
+const loreMatchTestCondition = Type.Object({
+	matched: Type.Boolean(),
+	matchedExpressions: Type.Array(Type.String()),
+	missingExpressions: Type.Array(Type.String()),
+});
 const loreMatchTestSemantic = Type.Object({
 	available: Type.Boolean(),
 	matched: Type.Boolean(),
@@ -195,7 +202,12 @@ const loreMatchTestEntry = Type.Object({
 	skipped: Type.Boolean(),
 	fallback: Type.Boolean(),
 	primary: loreMatchTestCondition,
-	secondary: Type.Object({ requireAny: loreMatchTestCondition, requireAll: loreMatchTestCondition, excludeAny: loreMatchTestCondition, excludeAll: loreMatchTestCondition }),
+	secondary: Type.Object({
+		requireAny: loreMatchTestCondition,
+		requireAll: loreMatchTestCondition,
+		excludeAny: loreMatchTestCondition,
+		excludeAll: loreMatchTestCondition,
+	}),
 	semantic: loreMatchTestSemantic,
 	reasons: Type.Array(Type.String()),
 });
@@ -210,7 +222,7 @@ export type LoreMatchTestResponse = Static<typeof loreMatchTestResult>;
 export const bookIdParams = Type.Object({ bookId: numericWire });
 
 export const lorebookListResponse = { 200: Type.Object({ books: Type.Array(lorebookSummary) }) };
-export type LorebookListResponse = Static<typeof lorebookListResponse[200]>;
+export type LorebookListResponse = Static<(typeof lorebookListResponse)[200]>;
 
 export const lorebookReadResponse = { 200: lorebook, 404: notFoundOutcome };
 export const lorebookExportResponse = { 200: nativeLorebook, 404: notFoundOutcome };

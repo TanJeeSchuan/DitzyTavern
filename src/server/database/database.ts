@@ -63,10 +63,7 @@ const reclaimDeadPages = (database: Database): void => {
 	database.exec("PRAGMA wal_checkpoint(TRUNCATE)");
 };
 
-export function initializeDatabase(
-	database: Database,
-	migrationsDirectory = defaultMigrationsDirectory,
-): void {
+export function initializeDatabase(database: Database, migrationsDirectory = defaultMigrationsDirectory): void {
 	database.exec("PRAGMA journal_mode = WAL");
 	migrate(drizzle(database), { migrationsFolder: migrationsDirectory });
 	reclaimDeadPages(database);
@@ -77,16 +74,13 @@ export function initializeDatabase(
 // image instead of running every migration again.
 const migratedImages = new Map<string, Uint8Array>();
 
-export function openInitializedDatabase(
-	options: OpenDatabaseOptions = {},
-	migrationsDirectory = defaultMigrationsDirectory,
-): Database {
+export function openInitializedDatabase(options: OpenDatabaseOptions = {}, migrationsDirectory = defaultMigrationsDirectory): Database {
 	if (options.path === ":memory:") {
 		let image = migratedImages.get(migrationsDirectory);
 		if (!image) {
 			const template = openDatabase(options);
 			initializeDatabase(template, migrationsDirectory);
-			migratedImages.set(migrationsDirectory, image = template.serialize());
+			migratedImages.set(migrationsDirectory, (image = template.serialize()));
 			template.close();
 		}
 		const database = Database.deserialize(image);

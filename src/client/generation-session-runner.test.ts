@@ -1,18 +1,12 @@
 import { generationTarget as target } from "./test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import type { GenerationEvent, GenerationStatePayload } from "../shared/contract/generation-events";
-import type {
-	GenerationStreamAdapter,
-	GenerationStreamResult,
-	GenerationStreamSubscription,
-} from "./conversation-stream";
+import type { GenerationStreamAdapter, GenerationStreamResult, GenerationStreamSubscription } from "./conversation-stream";
 import { createGenerationSessionRunner } from "./generation-session-runner";
 import { createVariantStreams } from "./story/variant-streams";
 import { NetworkError } from "./lib/request-outcome";
 import { hasActiveGenerationSessions, MAX_SESSION_RECONNECTS } from "./generation-sessions";
-import type {
-	GenerationSessionsState,
-} from "./generation-sessions";
+import type { GenerationSessionsState } from "./generation-sessions";
 
 // Thin integration tests for the session runner: a fake stream adapter
 // satisfies the same session interface as the production SSE adapter, and
@@ -20,10 +14,11 @@ import type {
 // effects — subscriptions, aborts, story effects, and refresh requests —
 // without React or a network.
 
-
 const contentEvent = (text: string): GenerationEvent => ({ type: "content", text });
 
-const stateSnapshot = (overrides: Partial<Pick<GenerationStatePayload, "content" | "reasoning" | "latestEventId">>): GenerationStatePayload => ({
+const stateSnapshot = (
+	overrides: Partial<Pick<GenerationStatePayload, "content" | "reasoning" | "latestEventId">>,
+): GenerationStatePayload => ({
 	outcome: "active-state",
 	generationId: 7,
 	conversationId: 42,
@@ -82,7 +77,9 @@ const flushSubscriptions = (): Promise<void> => new Promise((resolve) => setImme
 const retryUntil = async (done: Promise<void>): Promise<void> => {
 	const bound = 20;
 	let settled = false;
-	void done.then(() => { settled = true; });
+	void done.then(() => {
+		settled = true;
+	});
 	for (let timers = 0; !settled; timers += 1) {
 		if (timers === bound) throw new Error(`Still unsettled after ${bound} retry timers.`);
 		await flushSubscriptions();
@@ -93,7 +90,10 @@ const retryUntil = async (done: Promise<void>): Promise<void> => {
 // Fails the stream and every quick reconnection, until the session reports the loss and refreshes.
 const exhaust = async (stream: FakeStream) => {
 	for (let attempt = 0; attempt <= MAX_SESSION_RECONNECTS; attempt += 1) {
-		stream.settle(stream.requests.findLastIndex((request) => request.generationId === 7), { outcome: "interrupted", reason: "Disconnected" });
+		stream.settle(
+			stream.requests.findLastIndex((request) => request.generationId === 7),
+			{ outcome: "interrupted", reason: "Disconnected" },
+		);
 		await flushSubscriptions();
 		if (attempt < MAX_SESSION_RECONNECTS) jest.advanceTimersToNextTimer();
 	}
@@ -104,15 +104,22 @@ const runnerWith = (stream: FakeStream, spy: Host) =>
 		adapter: stream.adapter,
 		streams: spy.streams,
 		getVariant: () => undefined,
-		refreshConversation: async (conversationId) => { spy.refreshes.push(conversationId); return null; },
+		refreshConversation: async (conversationId) => {
+			spy.refreshes.push(conversationId);
+			return null;
+		},
 	});
 
 const observeTargets = (generationIds: readonly number[]) =>
 	({ type: "targets-observed", conversationId: 42, targets: generationIds.map((id) => target(id)) }) as const;
 
 describe("the Generation session runner", () => {
-	beforeEach(() => { jest.useFakeTimers(); });
-	afterEach(() => { jest.useRealTimers(); });
+	beforeEach(() => {
+		jest.useFakeTimers();
+	});
+	afterEach(() => {
+		jest.useRealTimers();
+	});
 
 	test("retries transport failures until an authoritative snapshot settles the detached Generation", async () => {
 		const stream = fakeStream();
@@ -138,23 +145,24 @@ describe("the Generation session runner", () => {
 		runner.dispose();
 	});
 
-	for (const loss of ["interrupted", "rejected"] as const) test(`a ${loss} stream reopens from the saved cursor after a delay, without waiting on a refresh`, async () => {
-		const stream = fakeStream();
-		const spy = host();
-		const runner = runnerWith(stream, spy);
-		runner.dispatch(observeTargets([7]));
-		stream.requests[0]!.onEvent({ eventId: 12, event: contentEvent("Saved") });
-		if (loss === "rejected") stream.reject(0);
-		else stream.settle(0, { outcome: "interrupted", reason: "Disconnected" });
-		await flushSubscriptions();
-		// Reject a tight loop: the reconnection waits for its timer.
-		expect(stream.requests).toHaveLength(1);
-		jest.advanceTimersToNextTimer();
-		expect(stream.requests).toHaveLength(2);
-		expect(stream.requests[1]!.afterEventId).toBe(12);
-		expect(spy.refreshes).toEqual([]);
-		runner.dispose();
-	});
+	for (const loss of ["interrupted", "rejected"] as const)
+		test(`a ${loss} stream reopens from the saved cursor after a delay, without waiting on a refresh`, async () => {
+			const stream = fakeStream();
+			const spy = host();
+			const runner = runnerWith(stream, spy);
+			runner.dispatch(observeTargets([7]));
+			stream.requests[0]!.onEvent({ eventId: 12, event: contentEvent("Saved") });
+			if (loss === "rejected") stream.reject(0);
+			else stream.settle(0, { outcome: "interrupted", reason: "Disconnected" });
+			await flushSubscriptions();
+			// Reject a tight loop: the reconnection waits for its timer.
+			expect(stream.requests).toHaveLength(1);
+			jest.advanceTimersToNextTimer();
+			expect(stream.requests).toHaveLength(2);
+			expect(stream.requests[1]!.afterEventId).toBe(12);
+			expect(spy.refreshes).toEqual([]);
+			runner.dispose();
+		});
 
 	for (const action of ["switch", "implicit-switch", "dispose"] as const) {
 		test(`${action} cancels a pending refresh and its retries`, async () => {
@@ -202,7 +210,9 @@ describe("the Generation session runner", () => {
 			await flushSubscriptions();
 			expect(hasActiveGenerationSessions(runner.getSnapshot())).toBe(false);
 			expect(attempts).toBe(2);
-		} finally { runner.dispose(); }
+		} finally {
+			runner.dispose();
+		}
 	});
 
 	test("a Generation that finishes after the refresh that reported the lost stream still settles", async () => {
@@ -213,7 +223,7 @@ describe("the Generation session runner", () => {
 			streams: createVariantStreams(),
 			getVariant: () => undefined,
 			// The refresh only returns what it read; nothing else reconciles.
-			refreshConversation: async () => finished ? [] : [target(7)],
+			refreshConversation: async () => (finished ? [] : [target(7)]),
 		});
 		runner.dispatch(observeTargets([7]));
 		await exhaust(stream);
@@ -247,11 +257,13 @@ describe("the Generation session runner", () => {
 		// Reject routing Content and Reasoning into different Variants or dropping either stream.
 		expect(spy.streams.get(9_007)).toEqual({ generationId: 7, eventId: 2, content: "Hello", reasoning: "Plan" });
 
-		stream.requests[0]!.onState(stateSnapshot({
-			content: "Checkpoint",
-			reasoning: "Revised plan",
-			latestEventId: 3,
-		}));
+		stream.requests[0]!.onState(
+			stateSnapshot({
+				content: "Checkpoint",
+				reasoning: "Revised plan",
+				latestEventId: 3,
+			}),
+		);
 		// Reject treating a state snapshot as an append or leaving its Reasoning stale.
 		expect(spy.streams.get(9_007)).toEqual({ generationId: 7, eventId: 3, content: "Checkpoint", reasoning: "Revised plan" });
 	});
@@ -262,7 +274,15 @@ describe("the Generation session runner", () => {
 		const runner = runnerWith(stream, spy);
 		runner.dispatch(observeTargets([]));
 		const visit = new AbortController().signal;
-		runner.dispatch({ type: "start-event", event: { type: "requested", visit, request: { conversationId: 42, seat: null, versions: {}, request: { target: { kind: "continuation" } } }, inspect: false } });
+		runner.dispatch({
+			type: "start-event",
+			event: {
+				type: "requested",
+				visit,
+				request: { conversationId: 42, seat: null, versions: {}, request: { target: { kind: "continuation" } } },
+				inspect: false,
+			},
+		});
 		runner.dispatch({ type: "start-event", event: { type: "prepared", visit } });
 		expect(hasActiveGenerationSessions(runner.getSnapshot())).toBe(true);
 		runner.dispatch({ type: "start-event", event: { type: "start-accepted", visit, target: { ...target(7), conversationId: 42 } } });
@@ -278,7 +298,9 @@ describe("the Generation session runner", () => {
 		const stream = fakeStream();
 		const spy = host();
 		const runner = runnerWith(stream, spy);
-		spy.streams.checkpoint([{ id: 9_007, position: 1, content: "One. Two.", reasoning: "", empty: false, hasReasoning: false, generationId: 7, lastEventId: 2 }]);
+		spy.streams.checkpoint([
+			{ id: 9_007, position: 1, content: "One. Two.", reasoning: "", empty: false, hasReasoning: false, generationId: 7, lastEventId: 2 },
+		]);
 		runner.dispatch({ type: "targets-observed", conversationId: 42, targets: [{ ...target(7), initialEventId: 2 }] });
 		stream.requests[0]!.onEvent({ eventId: 3, event: contentEvent(" Three.") });
 		// Reject collecting the new Chat's checkpoint along with the previous Chat's streams.
@@ -300,7 +322,8 @@ describe("the Generation session runner", () => {
 			else if (end === "deleted") {
 				await exhaust(stream);
 				runner.dispatch(observeTargets([8]));
-			} else if (end === "snapshot") stream.requests[0]!.onState({ ...stateSnapshot({ content: "Final", latestEventId: 2 }), status: "complete" });
+			} else if (end === "snapshot")
+				stream.requests[0]!.onState({ ...stateSnapshot({ content: "Final", latestEventId: 2 }), status: "complete" });
 			else {
 				stream.settle(0, end === "failed" ? { outcome: end, reason: "Provider failed" } : { outcome: end });
 			}
@@ -315,37 +338,39 @@ describe("the Generation session runner", () => {
 		});
 	}
 
-	for (const end of ["switch", "dispose"] as const) test(`${end} releases text a live page still holds`, () => {
-		const stream = fakeStream();
-		const spy = host();
-		const runner = runnerWith(stream, spy);
-		runner.dispatch(observeTargets([7]));
-		spy.streams.checkpoint([{ id: 9_007, position: 1, content: "", empty: true, hasReasoning: false, generationId: 7, lastEventId: 0 }]);
-		stream.requests[0]!.onEvent({ eventId: 1, event: contentEvent("Live text") });
-		if (end === "dispose") runner.dispose();
-		else runner.dispatch({ type: "conversation-switched" });
-		// Reject keeping a left Chat's text because its last page held the Variant live.
-		expect(spy.streams.get(9_007)).toBeUndefined();
-		runner.dispose();
-	});
+	for (const end of ["switch", "dispose"] as const)
+		test(`${end} releases text a live page still holds`, () => {
+			const stream = fakeStream();
+			const spy = host();
+			const runner = runnerWith(stream, spy);
+			runner.dispatch(observeTargets([7]));
+			spy.streams.checkpoint([{ id: 9_007, position: 1, content: "", empty: true, hasReasoning: false, generationId: 7, lastEventId: 0 }]);
+			stream.requests[0]!.onEvent({ eventId: 1, event: contentEvent("Live text") });
+			if (end === "dispose") runner.dispose();
+			else runner.dispatch({ type: "conversation-switched" });
+			// Reject keeping a left Chat's text because its last page held the Variant live.
+			expect(spy.streams.get(9_007)).toBeUndefined();
+			runner.dispose();
+		});
 
-	for (const implicit of [false, true]) test(`returning after an ${implicit ? "implicit" : "explicit"} Chat switch replays discarded text`, () => {
-		const stream = fakeStream();
-		const spy = host();
-		const runner = runnerWith(stream, spy);
-		runner.dispatch(observeTargets([7]));
-		stream.requests[0]!.onEvent({ eventId: 1, event: contentEvent("One.") });
-		if (implicit) runner.dispatch({ type: "targets-observed", conversationId: 43, targets: [] });
-		else runner.dispatch({ type: "conversation-switched" });
-		runner.dispatch(observeTargets([7]));
-		// Reject reusing a cursor after its accumulated text was discarded.
-		expect(stream.requests[1]?.afterEventId).toBe(0);
-		stream.requests[1]!.onEvent({ eventId: 1, event: contentEvent("One.") });
-		stream.requests[1]!.onEvent({ eventId: 2, event: contentEvent(" Two.") });
-		// Reject suppressing replay at the session cursor even if transport requested it correctly.
-		expect(spy.streams.get(9_007)?.content).toBe("One. Two.");
-		runner.dispose();
-	});
+	for (const implicit of [false, true])
+		test(`returning after an ${implicit ? "implicit" : "explicit"} Chat switch replays discarded text`, () => {
+			const stream = fakeStream();
+			const spy = host();
+			const runner = runnerWith(stream, spy);
+			runner.dispatch(observeTargets([7]));
+			stream.requests[0]!.onEvent({ eventId: 1, event: contentEvent("One.") });
+			if (implicit) runner.dispatch({ type: "targets-observed", conversationId: 43, targets: [] });
+			else runner.dispatch({ type: "conversation-switched" });
+			runner.dispatch(observeTargets([7]));
+			// Reject reusing a cursor after its accumulated text was discarded.
+			expect(stream.requests[1]?.afterEventId).toBe(0);
+			stream.requests[1]!.onEvent({ eventId: 1, event: contentEvent("One.") });
+			stream.requests[1]!.onEvent({ eventId: 2, event: contentEvent(" Two.") });
+			// Reject suppressing replay at the session cursor even if transport requested it correctly.
+			expect(spy.streams.get(9_007)?.content).toBe("One. Two.");
+			runner.dispose();
+		});
 
 	test("a terminal settle requests the authoritative refresh for the active Conversation", async () => {
 		const stream = fakeStream();

@@ -21,18 +21,29 @@ describe("Image store and orphan sweep", () => {
 	});
 
 	afterEach(() => {
-		try { database.close(); } catch {}
+		try {
+			database.close();
+		} catch {}
 	});
 
 	const plan = (query: string) =>
-		database.query<{ detail: string }, []>(`EXPLAIN QUERY PLAN ${query}`).all().map(({ detail }) => detail).join(" | ");
+		database
+			.query<{ detail: string }, []>(`EXPLAIN QUERY PLAN ${query}`)
+			.all()
+			.map(({ detail }) => detail)
+			.join(" | ");
 
 	test("image metadata, dimension lookup, expiry delete, and capture reference scan avoid reading BLOB rows", () => {
 		expect(plan("SELECT hash, orphaned_at FROM image")).toContain("COVERING INDEX image_metadata_index");
-		expect(plan("SELECT width, height FROM image INDEXED BY image_metadata_index WHERE hash = 'a'")).toContain("COVERING INDEX image_metadata_index");
+		expect(plan("SELECT width, height FROM image INDEXED BY image_metadata_index WHERE hash = 'a'")).toContain(
+			"COVERING INDEX image_metadata_index",
+		);
 		expect(plan("DELETE FROM image WHERE orphaned_at < 100")).toContain("INDEX image_orphaned_at_index");
-		expect(plan(`SELECT "image_references" FROM "generation_capture" WHERE "image_references" LIKE '%image:%' OR "image_references" GLOB '${"[0-9a-f]".repeat(64)}'`))
-			.toContain("COVERING INDEX generation_capture_image_references_index");
+		expect(
+			plan(
+				`SELECT "image_references" FROM "generation_capture" WHERE "image_references" LIKE '%image:%' OR "image_references" GLOB '${"[0-9a-f]".repeat(64)}'`,
+			),
+		).toContain("COVERING INDEX generation_capture_image_references_index");
 	});
 
 	test("imageLookup returns dimensions via the covering index", async () => {
@@ -42,7 +53,9 @@ describe("Image store and orphan sweep", () => {
 
 	test("non-owning hash columns such as embedding_cache.text_hash do not keep orphaned Images alive", async () => {
 		const { hash } = await uploadImage(database, pngFixture({ width: 4 }));
-		database.query("INSERT INTO embedding_cache (space_key, text_hash, vector) VALUES ('space', ?, ?)").run(hash, new Uint8Array([1, 2, 3, 4]));
+		database
+			.query("INSERT INTO embedding_cache (space_key, text_hash, vector) VALUES ('space', ?, ?)")
+			.run(hash, new Uint8Array([1, 2, 3, 4]));
 		const expiredAt = Date.now() + 24 * 60 * 60 * 1000 + 1;
 		sweepOrphanedImages(database, expiredAt);
 		expect(database.query("SELECT hash FROM image").all()).toEqual([]);
@@ -103,12 +116,18 @@ describe("Image store and orphan sweep", () => {
 				control: { human: 0, model: 1 },
 			});
 			const captured = await captureGeneration(observed, { kind: "send", content: "Hello" }, { connection: null, conversationId: chat.id });
-			acceptGeneration(observed, capturedAcceptanceFields(captured, "2026-10-04T00:00:00.000Z"), { kind: "send", expectedRevision: chat.revision, content: "Hello" });
+			acceptGeneration(observed, capturedAcceptanceFields(captured, "2026-10-04T00:00:00.000Z"), {
+				kind: "send",
+				expectedRevision: chat.revision,
+				content: "Hello",
+			});
 			await Bun.sleep(60);
 			expect(observed.query("SELECT hash FROM image").all()).toEqual([{ hash }]);
 			await close();
 		} finally {
-			try { observed.close(); } catch {}
+			try {
+				observed.close();
+			} catch {}
 		}
 	});
 });
@@ -118,8 +137,15 @@ test("every column the orphan sweep cannot read is a known non-text column", () 
 	// that stores References would hide them, and the sweep would delete those Images after a day.
 	const database = openInitializedDatabase({ path: ":memory:" });
 	try {
-		const unscanned = database.query<{ column: string }, []>(`SELECT m.name || '.' || c.name AS "column" FROM sqlite_schema m, pragma_table_info(m.name) c
-			WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite_%' AND m.name <> '__drizzle_migrations' AND upper(c.type) NOT IN ('TEXT', 'INTEGER', 'REAL')`).all().map(({ column }) => column);
+		const unscanned = database
+			.query<{ column: string }, []>(
+				`SELECT m.name || '.' || c.name AS "column" FROM sqlite_schema m, pragma_table_info(m.name) c
+			WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite_%' AND m.name <> '__drizzle_migrations' AND upper(c.type) NOT IN ('TEXT', 'INTEGER', 'REAL')`,
+			)
+			.all()
+			.map(({ column }) => column);
 		expect(unscanned.sort()).toEqual(["embedding_cache.vector", "generation_capture.capture", "image.bytes"]);
-	} finally { database.close(); }
+	} finally {
+		database.close();
+	}
 });

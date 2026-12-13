@@ -30,7 +30,11 @@ test("an Auto race retains swiped outcomes, re-rolls a Stretch, and ends after R
 		await expect(story(page).getByText(`Race passage ${number}.`, { exact: true })).toBeVisible();
 	};
 	const continueRace = async () => {
-		await story(page).locator("article").last().getByRole("button", { name: /^Continue/ }).click();
+		await story(page)
+			.locator("article")
+			.last()
+			.getByRole("button", { name: /^Continue/ })
+			.click();
 		return raceItem(page);
 	};
 	await page.getByRole("textbox", { name: "Message draft" }).fill("Start the race.");
@@ -99,17 +103,23 @@ test("New race replaces a running race whose Auto draft is invalid", async ({ pa
 	await ui.getByRole("button", { name: "Fill field" }).click();
 	const readStarted = Promise.withResolvers<void>();
 	const releaseRead = Promise.withResolvers<void>();
-	await page.route("**/api/conversations/*/boxes/race", async (route) => {
-		const response = await route.fetch();
-		readStarted.resolve();
-		await releaseRead.promise;
-		await route.fulfill({ response });
-	}, { times: 1 });
+	await page.route(
+		"**/api/conversations/*/boxes/race",
+		async (route) => {
+			const response = await route.fetch();
+			readStarted.resolve();
+			await releaseRead.promise;
+			await route.fulfill({ response });
+		},
+		{ times: 1 },
+	);
 	try {
 		await ui.getByRole("button", { name: "Start race" }).click();
 		await readStarted.promise;
 		await expect(ui.getByRole("radio", { name: "Until…" })).toBeDisabled();
-	} finally { releaseRead.resolve(); }
+	} finally {
+		releaseRead.resolve();
+	}
 	await ui.getByRole("radio", { name: "Until…" }).click();
 	await ui.getByRole("button", { name: "New race" }).click();
 	await expect(ui.getByRole("button", { name: "Start race" })).toBeVisible();

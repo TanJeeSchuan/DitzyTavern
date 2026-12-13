@@ -11,10 +11,7 @@ import type { CharacterDatabase } from "./internal";
 // tombstones are eligible, and only when no Participant row (active or
 // tombstoned) still references them. No general business-rule triggers
 // exist; this is the single approved cleanup path.
-export function collectReleasedCharacterTombstones(
-	db: CharacterDatabase,
-	characterIds: readonly number[],
-): void {
+export function collectReleasedCharacterTombstones(db: CharacterDatabase, characterIds: readonly number[]): void {
 	for (const characterId of characterIds) {
 		const character = db
 			.select({ id: characterTable.id, deletedAt: characterTable.deleted_at })
@@ -36,8 +33,6 @@ export function collectReleasedCharacterTombstones(
 		if (referenced !== undefined) {
 			continue;
 		}
-		db.delete(characterTable)
-			.where(eq(characterTable.id, characterId))
-			.run();
+		db.delete(characterTable).where(eq(characterTable.id, characterId)).run();
 	}
 }

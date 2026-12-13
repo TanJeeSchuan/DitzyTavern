@@ -49,24 +49,15 @@ export async function loadConnectionPresets(signal?: AbortSignal): Promise<Conne
 }
 
 export async function saveConnectionCommand(command: ConnectionSettingsCommand) {
-	return requestOutcome(
-		api.api["connection-settings"].commands.post(command),
-		connectionCommandResponse,
-	);
+	return requestOutcome(api.api["connection-settings"].commands.post(command), connectionCommandResponse);
 }
 
 export async function testConnectionDraft(input: TestConnectionDraftInput) {
-	return requestOutcome(
-		api.api["connection-settings"]["test-connection"].post(input),
-		connectionTestResponse,
-	);
+	return requestOutcome(api.api["connection-settings"]["test-connection"].post(input), connectionTestResponse);
 }
 
 export async function refreshDiscoveryCatalog(profileId: number) {
-	return requestOutcome(
-		api.api["connection-settings"].discovery.post({ profileId }),
-		connectionDiscoveryResponse,
-	);
+	return requestOutcome(api.api["connection-settings"].discovery.post({ profileId }), connectionDiscoveryResponse);
 }
 
 // @approved

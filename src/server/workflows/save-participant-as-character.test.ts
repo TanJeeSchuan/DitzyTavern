@@ -5,16 +5,9 @@ import { executeConversationCommand } from "../conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { drizzle } from "drizzle-orm/bun-sqlite";
-import {
-	characterTable,
-	participantPromptTable,
-	participantTable,
-} from "../database/schema";
+import { characterTable, participantPromptTable, participantTable } from "../database/schema";
 import { openInitializedDatabase } from "../database/database";
-import {
-	createCharacterLibraryModule,
-	InvalidCharacterDefinitionError,
-} from "../character-library";
+import { createCharacterLibraryModule, InvalidCharacterDefinitionError } from "../character-library";
 import type { CharacterDefinition } from "../character-library";
 import { ConversationNotFoundError, ParticipantNotFoundError } from "../conversation";
 import { StaleRevisionError } from "../revision";
@@ -55,14 +48,11 @@ describe("Save Participant as Character workflow", () => {
 		database.close();
 	});
 
-	const countRows = (table: typeof characterTable) =>
-		drizzle(database).select().from(table).all().length;
+	const countRows = (table: typeof characterTable) => drizzle(database).select().from(table).all().length;
 
 	// A playable Conversation whose model seat carries the full Definition
 	// under test; the human seat is an ordinary ad-hoc Writer.
-	const conversationWithDefinition = (
-		overrides: Partial<CharacterDefinition> = {},
-	) => {
+	const conversationWithDefinition = (overrides: Partial<CharacterDefinition> = {}) => {
 		const definition = participantDefinition(overrides);
 		return {
 			conversation: createNativeConversation(database, {
@@ -131,18 +121,12 @@ describe("Save Participant as Character workflow", () => {
 		});
 
 		expect(result.character.id).not.toBe(existing.id);
-		const sameName = library
-			.list()
-			.filter((character) => character.name === "Maren Voss");
+		const sameName = library.list().filter((character) => character.name === "Maren Voss");
 		expect(sameName).toHaveLength(2);
 		// The new Character carries the Participant's Definition, not the
 		// existing library Character's.
-		expect(result.character.openings).toEqual(
-			participantDefinition().openings,
-		);
-		expect(library.get(existing.id)?.openings).toEqual([
-			"An opening only the existing Character had.",
-		]);
+		expect(result.character.openings).toEqual(participantDefinition().openings);
+		expect(library.get(existing.id)?.openings).toEqual(["An opening only the existing Character had."]);
 	});
 
 	test("keeps a forked Participant's immutable provenance when saving", () => {
@@ -233,9 +217,7 @@ describe("Save Participant as Character workflow", () => {
 		expect(conflict?.actualRevision).toBe(conversation.revision + 1);
 		// Atomic: nothing was created and the Conversation did not move again.
 		expect(countRows(characterTable)).toBe(0);
-		expect(
-			readTestConversationSnapshot(database, conversation.id)?.cast,
-		).toHaveLength(3);
+		expect(readTestConversationSnapshot(database, conversation.id)?.cast).toHaveLength(3);
 	});
 
 	test("a missing Participant fails as not found and creates no Character", () => {
@@ -249,9 +231,7 @@ describe("Save Participant as Character workflow", () => {
 			}),
 		).toThrow(ParticipantNotFoundError);
 		expect(countRows(characterTable)).toBe(0);
-		expect(
-			readTestConversationSnapshot(database, conversation.id)?.revision,
-		).toBe(conversation.revision);
+		expect(readTestConversationSnapshot(database, conversation.id)?.revision).toBe(conversation.revision);
 	});
 
 	test("a missing Conversation fails as not found and creates no Character", () => {
@@ -303,9 +283,7 @@ describe("Save Participant as Character workflow", () => {
 		).toThrow(InvalidCharacterDefinitionError);
 		// Atomic: the blank-name Character never leaks into the Library.
 		expect(countRows(characterTable)).toBe(0);
-		expect(
-			readTestConversationSnapshot(database, conversation.id)?.cast,
-		).toHaveLength(3);
+		expect(readTestConversationSnapshot(database, conversation.id)?.cast).toHaveLength(3);
 	});
 
 	test("later independent edits to the Character and the Participant never resync", () => {
@@ -340,10 +318,7 @@ describe("Save Participant as Character workflow", () => {
 		expect(libraryAfter?.name).toBe("Library Rename");
 		// The source participant still holds the original openings: the
 		// library rename did not touch it.
-		expect(
-			editedConversation.cast.find((entry) => entry.id === participant.id)
-				?.openings,
-		).toEqual(["A locally rewritten opening."]);
+		expect(editedConversation.cast.find((entry) => entry.id === participant.id)?.openings).toEqual(["A locally rewritten opening."]);
 		expect(libraryAfter?.openings).toEqual(participantDefinition().openings);
 	});
 });

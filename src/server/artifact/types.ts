@@ -7,10 +7,7 @@
 // The wire shape of an artifact inspection is owned by the shared Chat
 // import contract (importDetailsArtifact); every exported representation
 // here derives from it so the two can never drift.
-import type {
-	ImportCleanupReason,
-	ImportDetailsArtifact,
-} from "../../shared/contract/chat-import";
+import type { ImportCleanupReason, ImportDetailsArtifact } from "../../shared/contract/chat-import";
 
 // The two ways an Exact Source Artifact copy can be missing content; missing
 // or corrupt copies report cleaned up without affecting the Chat.
@@ -58,17 +55,9 @@ export interface ArtifactModule {
 	// Inspects one artifact by its (namespace, key) identity within the
 	// Conversation, including derived availability. Undefined when the
 	// Conversation owns no artifact with that identity.
-	getArtifact(
-		conversationId: number,
-		namespace: string,
-		key: string,
-	): ArtifactInspection | undefined;
+	getArtifact(conversationId: number, namespace: string, key: string): ArtifactInspection | undefined;
 	// Download variant: adds sanitized response metadata (Content-Disposition
 	// built from the stored original leaf filename) without changing the
 	// bytes.
-	downloadArtifact(
-		conversationId: number,
-		namespace: string,
-		key: string,
-	): ArtifactDownloadResult | undefined;
+	downloadArtifact(conversationId: number, namespace: string, key: string): ArtifactDownloadResult | undefined;
 }

@@ -14,23 +14,12 @@ import { api } from "./lib/eden";
 import { requestData } from "./lib/request-outcome";
 import { requestOutcome } from "./lib/request-route-outcome";
 import { decodeWirePayload } from "./lib/wire-decode";
-import type {
-	ChatHistoryMessage,
-	ChatHistoryPage,
-	ChatHistoryVariant,
-} from "../shared/contract/conversation-schema";
+import type { ChatHistoryMessage, ChatHistoryPage, ChatHistoryVariant } from "../shared/contract/conversation-schema";
 import { chatHistoryResponse, variantTextResponse } from "../shared/contract/conversation-schema";
-import {
-	chatImportDetailsResponse,
-	chatImportSourceResponse,
-} from "../shared/contract/chat-import";
+import { chatImportDetailsResponse, chatImportSourceResponse } from "../shared/contract/chat-import";
 import type { ChatImportDetails } from "../shared/contract/chat-import";
 
-export type {
-	ChatHistoryMessage,
-	ChatHistoryPage,
-	ChatHistoryVariant,
-};
+export type { ChatHistoryMessage, ChatHistoryPage, ChatHistoryVariant };
 export type { ChatImportDetails };
 
 export interface ChatHistoryPageRequest {
@@ -58,11 +47,7 @@ export type ChatSourceDownloadOutcome =
 // the wire's own: the page under `available`, the typed 404 envelope
 // verbatim, network when the transport could not complete the request, and
 // the shared unusable fallback when the response could not be read.
-export async function loadHistoryPage(
-	conversationId: number,
-	request?: ChatHistoryPageRequest,
-	signal?: AbortSignal,
-) {
+export async function loadHistoryPage(conversationId: number, request?: ChatHistoryPageRequest, signal?: AbortSignal) {
 	return requestOutcome(
 		api.api.conversations({ id: conversationId }).history.get({
 			query: { page: request?.page, aroundMessageId: request?.aroundMessageId },
@@ -74,7 +59,10 @@ export async function loadHistoryPage(
 
 /** @approved One Variant's Content and Reasoning Content, for a Variant the page carried without them. */
 export const loadVariantText = (conversationId: number, messageId: number, variantId: number, signal?: AbortSignal) =>
-	requestData(api.api.conversations({ id: conversationId }).messages({ messageId }).variants({ variantId }).text.get({ fetch: { signal } }), variantTextResponse[200]);
+	requestData(
+		api.api.conversations({ id: conversationId }).messages({ messageId }).variants({ variantId }).text.get({ fetch: { signal } }),
+		variantTextResponse[200],
+	);
 
 // @approved
 // Loads the persisted receipt and source identity for one Chat; a typed
@@ -89,8 +77,7 @@ export async function loadImportDetails(conversationId: number, signal: AbortSig
 // @approved
 // The exact-source base targets like the Eden boundary: the page origin in
 // the browser, a local default where the browser object is absent.
-const importSourceBase =
-	globalThis.window === undefined ? "http://localhost" : window.location.origin;
+const importSourceBase = globalThis.window === undefined ? "http://localhost" : window.location.origin;
 
 // @approved
 // The exact-source download is this module's one byte-protocol read: the
@@ -98,13 +85,9 @@ const importSourceBase =
 // — like the Generation and update streams — its response is read directly;
 // only the typed 410 cleaned-up envelope is decoded here, and the sanitized
 // leaf filename and media type come from the response headers.
-export async function downloadExactSource(
-	conversationId: number,
-): Promise<ChatSourceDownloadOutcome> {
+export async function downloadExactSource(conversationId: number): Promise<ChatSourceDownloadOutcome> {
 	try {
-		const response = await fetch(
-			`${importSourceBase}/api/conversations/${conversationId}/import-source`,
-		);
+		const response = await fetch(`${importSourceBase}/api/conversations/${conversationId}/import-source`);
 		if (response.ok) {
 			const disposition = response.headers.get("content-disposition") ?? "";
 			const match = /filename="([^"]+)"/.exec(disposition);
@@ -118,13 +101,8 @@ export async function downloadExactSource(
 		}
 		if (response.status === 404) return { outcome: "not-found" };
 		if (response.status === 410) {
-			const cleaned = decodeWirePayload(
-				chatImportSourceResponse[410],
-				await response.json().catch(() => null),
-			);
-			return cleaned === null
-				? { outcome: "network" }
-				: { outcome: "cleaned-up", reason: cleaned.reason };
+			const cleaned = decodeWirePayload(chatImportSourceResponse[410], await response.json().catch(() => null));
+			return cleaned === null ? { outcome: "network" } : { outcome: "cleaned-up", reason: cleaned.reason };
 		}
 		return { outcome: "network" };
 	} catch {

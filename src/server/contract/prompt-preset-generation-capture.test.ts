@@ -30,19 +30,20 @@ const readActiveInspection = async (
 	conversationId: number,
 	generationId: number,
 ): Promise<{ kind: string }[]> => {
-	const inspected = await app.handle(new Request(
-		`http://localhost/api/conversations/${conversationId}/generations/${generationId}/inspection`,
-	));
+	const inspected = await app.handle(
+		new Request(`http://localhost/api/conversations/${conversationId}/generations/${generationId}/inspection`),
+	);
 	expect(inspected.status).toBe(200);
 	// @approved
 	//  SAFETY: the route's response schema is the active inspection payload.
-	const inspection = await inspected.json() as {
+	const inspection = (await inspected.json()) as {
 		promptPlan: { blocks: { kind: string }[] };
 	};
 	return inspection.promptPlan.blocks;
 };
 
-const phoneItem = "Write each text on its own line as <sms from=\"Maren\" to=\"Writer\">message</sms>, with the sender in from and the recipient in to. Narrate around a text; never restate it in the prose.\nWriter has a phone and can text Maren.";
+const phoneItem =
+	'Write each text on its own line as <sms from="Maren" to="Writer">message</sms>, with the sender in from and the recipient in to. Narrate around a text; never restate it in the prose.\nWriter has a phone and can text Maren.';
 
 // @approved
 //  Generation capture coverage: an Active Generation keeps the Prompt Plan
@@ -69,7 +70,9 @@ describe("Prompt Preset capture", () => {
 		}
 
 		let release = () => {};
-		const gate = new Promise<void>((resolve) => { release = resolve; });
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
 		const provider = captureModelFetch({ waitFor: gate });
 		const gated = createConversationRoutes(database, {
 			masterKey: key,
@@ -105,11 +108,9 @@ describe("Prompt Preset capture", () => {
 			masterKey: key,
 			fetch: nextProvider.fetch,
 		});
-		const summaryResponse = await app.handle(
-			new Request(`http://localhost/api/conversations/${conversation.id}`),
-		);
+		const summaryResponse = await app.handle(new Request(`http://localhost/api/conversations/${conversation.id}`));
 		// SAFETY: the route's response schema is the Conversation summary.
-		const summary = await summaryResponse.json() as { revision: number };
+		const summary = (await summaryResponse.json()) as { revision: number };
 		const nextId = await startGeneration(subsequent, conversation.id, summary.revision);
 		await completeGeneration(subsequent, conversation.id, nextId);
 		const capturedNext = await nextProvider.captured;
@@ -151,24 +152,19 @@ describe("Prompt Preset selection around an Active Generation", () => {
 		// prompt-preset transport tests do: the duplicate loses its Example
 		// Dialogue slot, so the two selections assemble distinguishable
 		// requests.
-		const copyId = appliedId(await runPresetCommand(routes.library, {
-			type: "duplicate",
-			presetId: 1,
-			expectedRevision: 1,
-			name: "Copy of Default",
-		}));
-		database.exec(
-			`UPDATE prompt_preset_block SET enabled = 0 WHERE preset_id = ${copyId} AND reference = 'model-example-dialogue'`,
+		const copyId = appliedId(
+			await runPresetCommand(routes.library, {
+				type: "duplicate",
+				presetId: 1,
+				expectedRevision: 1,
+				name: "Copy of Default",
+			}),
 		);
+		database.exec(`UPDATE prompt_preset_block SET enabled = 0 WHERE preset_id = ${copyId} AND reference = 'model-example-dialogue'`);
 		const gate = gatedProvider();
 		const app = createConversationRoutes(database, { masterKey: key, fetch: gate.fetch });
 
-		const firstGenerationId = await startGeneration(
-			app,
-			conversation.id,
-			conversation.revision,
-			gate,
-		);
+		const firstGenerationId = await startGeneration(app, conversation.id, conversation.revision, gate);
 		// The first attempt assembles through the Default recipe.
 		expect(gate.requests[0]?.messages.map((message) => message.role)).toEqual([
 			"system",
@@ -181,9 +177,9 @@ describe("Prompt Preset selection around an Active Generation", () => {
 			"system",
 			"system",
 		]);
-		const firstSubscription = await app.handle(new Request(
-			`http://localhost/api/conversations/${conversation.id}/generations/${firstGenerationId}/events`,
-		));
+		const firstSubscription = await app.handle(
+			new Request(`http://localhost/api/conversations/${conversation.id}/generations/${firstGenerationId}/events`),
+		);
 		const firstBody = firstSubscription.text();
 
 		// While that attempt runs, the Chat switches to the copy: the switch
@@ -196,9 +192,7 @@ describe("Prompt Preset selection around an Active Generation", () => {
 
 		// The completed request describes the Default assembly it captured, not
 		// the mid-flight switch, and the active inspection agrees.
-		expect((await readActiveInspection(app, conversation.id, firstGenerationId)).map(
-			(block) => block.kind,
-		)).toEqual([
+		expect((await readActiveInspection(app, conversation.id, firstGenerationId)).map((block) => block.kind)).toEqual([
 			"system-instruction",
 			"identity",
 			"identity",
@@ -226,13 +220,7 @@ describe("Prompt Preset selection around an Active Generation", () => {
 		// Later attempts use the new valid selection: the copy's stored recipe
 		// is missing the Example Dialogue block the test disabled.
 		const afterGeneration = await readConversation(app, conversation.id);
-		const secondGenerationId = await startGeneration(
-			app,
-			conversation.id,
-			afterGeneration.revision,
-			gate,
-			2,
-		);
+		const secondGenerationId = await startGeneration(app, conversation.id, afterGeneration.revision, gate, 2);
 		gate.release();
 		await completeGeneration(app, conversation.id, secondGenerationId);
 		expect(gate.requests[1]?.messages).toEqual([
@@ -262,35 +250,28 @@ describe("Prompt Preset selection around an Active Generation", () => {
 		// Stand-in recipe difference, exactly like the established transport
 		// tests: the copy loses its Example Dialogue slot, so the captured
 		// request and the reassigned Default request are distinguishable.
-		const copyId = appliedId(await runPresetCommand(routes.library, {
-			type: "duplicate",
-			presetId: 1,
-			expectedRevision: 1,
-			name: "Copy of Default",
-		}));
-		database.exec(
-			`UPDATE prompt_preset_block SET enabled = 0 WHERE preset_id = ${copyId} AND reference = 'model-example-dialogue'`,
+		const copyId = appliedId(
+			await runPresetCommand(routes.library, {
+				type: "duplicate",
+				presetId: 1,
+				expectedRevision: 1,
+				name: "Copy of Default",
+			}),
 		);
+		database.exec(`UPDATE prompt_preset_block SET enabled = 0 WHERE preset_id = ${copyId} AND reference = 'model-example-dialogue'`);
 		await selectPreset(routes.conversations, conversation.id, conversation.revision, copyId);
 
 		const gate = gatedProvider();
 		const app = createConversationRoutes(database, { masterKey: key, fetch: gate.fetch });
 
-		const generationId = await startGeneration(
-			app,
-			conversation.id,
-			(await readConversation(app, conversation.id)).revision,
-			gate,
+		const generationId = await startGeneration(app, conversation.id, (await readConversation(app, conversation.id)).revision, gate);
+		const subscription = await app.handle(
+			new Request(`http://localhost/api/conversations/${conversation.id}/generations/${generationId}/events`),
 		);
-		const subscription = await app.handle(new Request(
-			`http://localhost/api/conversations/${conversation.id}/generations/${generationId}/events`,
-		));
 		const attemptBody = subscription.text();
 
 		// The Active attempt holds the copy's captured plan.
-		expect((await readActiveInspection(app, conversation.id, generationId)).map(
-			(block) => block.kind,
-		)).toEqual([
+		expect((await readActiveInspection(app, conversation.id, generationId)).map((block) => block.kind)).toEqual([
 			"system-instruction",
 			"identity",
 			"identity",
@@ -318,9 +299,7 @@ describe("Prompt Preset selection around an Active Generation", () => {
 		expect(reassigned?.id).toBe(1);
 		expect(reassigned?.name).toBe("Default");
 		// The Active attempt still reports the plan it captured, untouched.
-		expect((await readActiveInspection(app, conversation.id, generationId)).map(
-			(block) => block.kind,
-		)).toEqual([
+		expect((await readActiveInspection(app, conversation.id, generationId)).map((block) => block.kind)).toEqual([
 			"system-instruction",
 			"identity",
 			"identity",
@@ -345,13 +324,7 @@ describe("Prompt Preset selection around an Active Generation", () => {
 
 		// The next attempt assembles through Default again.
 		const afterGeneration = await readConversation(app, conversation.id);
-		const nextGenerationId = await startGeneration(
-			app,
-			conversation.id,
-			afterGeneration.revision,
-			gate,
-			2,
-		);
+		const nextGenerationId = await startGeneration(app, conversation.id, afterGeneration.revision, gate, 2);
 		gate.release();
 		await completeGeneration(app, conversation.id, nextGenerationId);
 		expect(gate.requests[1]?.messages.map((message) => message.content)).toEqual([
@@ -388,13 +361,7 @@ describe("Prompt Preset selection around an Active Generation", () => {
 		// request that never happens.
 		const gate = gatedProvider();
 		const app = createConversationRoutes(database, { masterKey: key, fetch: gate.fetch });
-		const generationId = await startGeneration(
-			app,
-			conversation.id,
-			(await readConversation(app, conversation.id)).revision,
-			gate,
-			0,
-		);
+		const generationId = await startGeneration(app, conversation.id, (await readConversation(app, conversation.id)).revision, gate, 0);
 
 		expect(await readActiveInspection(app, conversation.id, generationId)).toEqual([]);
 

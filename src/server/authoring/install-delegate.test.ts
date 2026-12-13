@@ -23,7 +23,13 @@ const scratch = () => {
 const scene = join(import.meta.dir, "../../../e2e/fixtures/boxes/scene");
 const file = (name: string) => readFileSync(join(scene, name), "utf8");
 /** @approved The Scene fixture's descriptor.json, as far as these tests rewrite it. */
-type Delegate = { readonly tag: string; readonly summary: string; readonly description: string; readonly off: string; readonly operations: { readonly [key: string]: BoxValue | undefined } };
+type Delegate = {
+	readonly tag: string;
+	readonly summary: string;
+	readonly description: string;
+	readonly off: string;
+	readonly operations: { readonly [key: string]: BoxValue | undefined };
+};
 type Json = { readonly [key: string]: BoxValue | Delegate | undefined };
 const descriptor: Json & { readonly delegate: Delegate } = JSON.parse(file("descriptor.json"));
 const { delegate } = descriptor;
@@ -34,7 +40,8 @@ const candidateOf = async (shared?: { readonly plugins: string; readonly id: str
 	const candidate = await createCandidate(scratch(), shared && { session: crypto.randomUUID(), id: shared.id });
 	const plugins = shared?.plugins ?? scratch();
 	const tools = authoringTools(candidate, plugins, { spend: async () => {}, onScenario: () => {} });
-	const write = async (name: string, content: string) => await tools.find((tool) => tool.name === name)!.execute({ content }, { executionId: "call", signal: new AbortController().signal }); // @approved The tools always include every write.
+	const write = async (name: string, content: string) =>
+		await tools.find((tool) => tool.name === name)!.execute({ content }, { executionId: "call", signal: new AbortController().signal }); // @approved The tools always include every write.
 	const install = async (fields: Json, logic = file("logic.js")) => {
 		await write("write_descriptor", JSON.stringify({ ...descriptor, ...fields }));
 		await write("write_logic", logic);
@@ -57,7 +64,11 @@ test("once a version delegates, Install refuses a later one that renames its tag
 
 test("Install refuses a delegate tag another loaded Box takes", async () => {
 	const { install } = await candidateOf();
-	expect(await install({ delegate: { ...delegate, tag: "sms" } })).toEqual({ outcome: "refused", reason: "The Box did not pass the loader's check.", diagnostics: ["Its tag sms is already the phone Box's."] });
+	expect(await install({ delegate: { ...delegate, tag: "sms" } })).toEqual({
+		outcome: "refused",
+		reason: "The Box did not pass the loader's check.",
+		diagnostics: ["Its tag sms is already the phone Box's."],
+	});
 });
 
 test("of two Boxes installing at once with one delegate tag, only one installs", async () => {
@@ -70,7 +81,10 @@ test("two sessions installing one Box at once each check the latest the other pu
 	for (let round = 0; round < 4; round += 1) {
 		const first = await candidateOf();
 		const second = await candidateOf({ plugins: first.plugins, id: first.id });
-		const [delegating] = await Promise.all([first.install({}), second.install({ delegate: undefined, alwaysRender: undefined }, file("logic.js").replace(/\tdelegate: .*\n/, ""))]);
+		const [delegating] = await Promise.all([
+			first.install({}),
+			second.install({ delegate: undefined, alwaysRender: undefined }, file("logic.js").replace(/\tdelegate: .*\n/, "")),
+		]);
 		expect(delegating).toMatchObject({ outcome: "installed" });
 		expect(serverBoxes().get(first.id)?.descriptor.delegate?.tag).toBe("scene");
 		await loadBoxes([builtInBoxes]);

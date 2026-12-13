@@ -31,42 +31,74 @@ const sse = (choice: Choice) => `data: ${JSON.stringify({ id: "eyes", choices: [
 const fakeFetch: ModelFetch = async (_url, init) => {
 	if (!init?.body) return Response.json({ data: [{ id: "deepseek-chat" }] });
 	const body = JSON.parse(String(init.body));
-	if (body.input !== undefined) return Response.json({
-		data: (Array.isArray(body.input) ? body.input : [body.input]).map((_text: string, index: number) => ({ index, embedding: [1, 0, 0] })),
-	});
-	if (!body.stream) return Response.json({
-		id: "screenshot", object: "chat.completion", created: 0, model: "deepseek-chat",
-		choices: [{ index: 0, message: { role: "assistant", content: tokens.join("") }, finish_reason: "stop" }],
-	});
+	if (body.input !== undefined)
+		return Response.json({
+			data: (Array.isArray(body.input) ? body.input : [body.input]).map((_text: string, index: number) => ({
+				index,
+				embedding: [1, 0, 0],
+			})),
+		});
+	if (!body.stream)
+		return Response.json({
+			id: "screenshot",
+			object: "chat.completion",
+			created: 0,
+			model: "deepseek-chat",
+			choices: [{ index: 0, message: { role: "assistant", content: tokens.join("") }, finish_reason: "stop" }],
+		});
 	const encoder = new TextEncoder();
-	return new Response(new ReadableStream({
-		async start(controller) {
-			const start = performance.now();
-			for (const [index, content] of tokens.entries()) {
-				controller.enqueue(encoder.encode(sse({ delta: { content }, finish_reason: null })));
-				const ahead = start + (index + 1) * 1000 * TOKEN / CPS - performance.now();
-				if (ahead > 0) await Bun.sleep(ahead);
-			}
-			controller.enqueue(encoder.encode(sse({ delta: {}, finish_reason: "stop" }) + "data: [DONE]\n\n"));
-			controller.close();
-		},
-	}), { headers: { "content-type": "text/event-stream" } });
+	return new Response(
+		new ReadableStream({
+			async start(controller) {
+				const start = performance.now();
+				for (const [index, content] of tokens.entries()) {
+					controller.enqueue(encoder.encode(sse({ delta: { content }, finish_reason: null })));
+					const ahead = start + ((index + 1) * 1000 * TOKEN) / CPS - performance.now();
+					if (ahead > 0) await Bun.sleep(ahead);
+				}
+				controller.enqueue(encoder.encode(sse({ delta: {}, finish_reason: "stop" }) + "data: [DONE]\n\n"));
+				controller.close();
+			},
+		}),
+		{ headers: { "content-type": "text/event-stream" } },
+	);
 };
 
 const connections = createConnectionSettingsModule(database, { masterKey });
 const profile = {
-	apiFormat: "chat-completions", adapter: "openai-compatible",
-	requestUrl: "https://screenshots.invalid/v1/", modelsUrl: "https://screenshots.invalid/v1/models",
-	modelBackend: "automatic", outputTokenRepresentation: "automatic", systemPlacement: "strict", timeoutMs: 10_000,
+	apiFormat: "chat-completions",
+	adapter: "openai-compatible",
+	requestUrl: "https://screenshots.invalid/v1/",
+	modelsUrl: "https://screenshots.invalid/v1/models",
+	modelBackend: "automatic",
+	outputTokenRepresentation: "automatic",
+	systemPlacement: "strict",
+	timeoutMs: 10_000,
 } as const;
-connections.createProfile({ expectedRevision: 0, profile: { ...profile, displayName: "Screenshot provider", pinnedModels: ["deepseek-chat"] } });
-const embeddings = connections.createProfile({
-	expectedRevision: connections.get().revision,
-	profile: { ...profile, displayName: "Screenshot embeddings", apiFormat: "embeddings", requestUrl: "https://screenshots.invalid/v1/embeddings", pinnedModels: ["screenshot-embedding"] },
-}).profiles.find((entry) => entry.apiFormat === "embeddings");
+connections.createProfile({
+	expectedRevision: 0,
+	profile: { ...profile, displayName: "Screenshot provider", pinnedModels: ["deepseek-chat"] },
+});
+const embeddings = connections
+	.createProfile({
+		expectedRevision: connections.get().revision,
+		profile: {
+			...profile,
+			displayName: "Screenshot embeddings",
+			apiFormat: "embeddings",
+			requestUrl: "https://screenshots.invalid/v1/embeddings",
+			pinnedModels: ["screenshot-embedding"],
+		},
+	})
+	.profiles.find((entry) => entry.apiFormat === "embeddings");
 const memory = createMemorySettingsModule(database);
 const { revision, ...memorySettings } = memory.get();
-memory.apply({ ...memorySettings, expectedRevision: revision, embeddingProfileId: embeddings?.id ?? null, embeddingModel: "screenshot-embedding" });
+memory.apply({
+	...memorySettings,
+	expectedRevision: revision,
+	embeddingProfileId: embeddings?.id ?? null,
+	embeddingModel: "screenshot-embedding",
+});
 
 const app = createContract(database, { masterKey, fetch: fakeFetch }, join(directory, "artifacts"))
 	.get("/", () => Bun.file("dist/index.html"))

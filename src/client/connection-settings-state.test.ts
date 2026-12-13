@@ -144,7 +144,10 @@ describe("reduceConnectionSettingsController", () => {
 
 	test("a test result for an editor that changed meanwhile is dropped", () => {
 		const testing = reduceConnectionSettingsController(controllerState(), { type: "test-started" });
-		const edited = reduceConnectionSettingsController(testing, { type: "set-draft", draft: { ...editIn(testing).draft, requestUrl: "http://other.test" } });
+		const edited = reduceConnectionSettingsController(testing, {
+			type: "set-draft",
+			draft: { ...editIn(testing).draft, requestUrl: "http://other.test" },
+		});
 		const next = reduceConnectionSettingsController(edited, {
 			type: "test-succeeded",
 			editor: testedEditor(testing),
@@ -191,9 +194,15 @@ describe("reduceConnectionSettingsController", () => {
 	test("a conflict that left the Profile unchanged keeps the draft saveable at the newer revision", () => {
 		const saving = reduceConnectionSettingsController(controllerState(), { type: "apply-started", submitted: localEdit });
 		const next = reduceConnectionSettingsController(saving, {
-			type: "apply-conflicted", submitted: localEdit, theirs: { value: editOf(profile(1, "Saved")), revision: 5 }, message: "Changed elsewhere.",
+			type: "apply-conflicted",
+			submitted: localEdit,
+			theirs: { value: editOf(profile(1, "Saved")), revision: 5 },
+			message: "Changed elsewhere.",
 		});
-		const followed = reduceConnectionSettingsController(next, { type: "observed", server: { value: editOf(profile(1, "Saved")), revision: 5 } });
+		const followed = reduceConnectionSettingsController(next, {
+			type: "observed",
+			server: { value: editOf(profile(1, "Saved")), revision: 5 },
+		});
 
 		expect(followed.session?.status).toBe("dirty");
 		expect(followed.session?.status === "dirty" && followed.session.base.revision).toBe(5);

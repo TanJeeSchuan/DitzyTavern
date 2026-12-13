@@ -3,8 +3,13 @@ import { test, expect, selectBoxDecisionModel, insertBox, send, story } from "..
 
 const moods = ["not clear", "calm", "warm", "playful", "tense", "sad", "eerie"];
 const mood = (passage: string | undefined, selected: string) => ({
-	passage, match: ["What mood does"],
-	answer: { type: "choice" as const, choice: selected, probabilities: Object.fromEntries(moods.map((label) => [label, label === selected ? 0.9 : 0.1 / (moods.length - 1)])) },
+	passage,
+	match: ["What mood does"],
+	answer: {
+		type: "choice" as const,
+		choice: selected,
+		probabilities: Object.fromEntries(moods.map((label) => [label, label === selected ? 0.9 : 0.1 / (moods.length - 1)])),
+	},
 });
 
 const preview = (page: Page) => page.getByRole("complementary", { name: "Prompt Plan preview" });
@@ -14,13 +19,19 @@ const moodLine = async (page: Page, text: string) => {
 	await expect(composer).toHaveAttribute("contenteditable", "true");
 	await composer.fill(text);
 	await page.getByRole("button", { name: "Generate Variant" }).click();
-	await preview(page).getByText(/^Mood ·/).click();
+	await preview(page)
+		.getByText(/^Mood ·/)
+		.click();
 	return preview(page).getByRole("textbox").filter({ hasText: "Scene mood:" }).locator(".cm-line");
 };
 
 const dockTab = (page: Page) => page.getByRole("button", { name: /^Mood: / });
 
-test("the Mood follows digested passages, a swipe and a Writer override, and an unclear passage keeps it", async ({ page, request, llm }) => {
+test("the Mood follows digested passages, a swipe and a Writer override, and an unclear passage keeps it", async ({
+	page,
+	request,
+	llm,
+}) => {
 	await page.clock.install();
 	const { activeChatId } = await (await request.get("/api/workspace")).json();
 	const digestUrl = `/api/conversations/${activeChatId}/boxes/mood`;
@@ -31,11 +42,7 @@ test("the Mood follows digested passages, a swipe and a Writer override, and an 
 		await page.clock.fastForward(1_000);
 	};
 	await selectBoxDecisionModel(request, "mood");
-	await llm.decisions(
-		mood("The storm breaks", "tense"),
-		mood("Snow drifts", "calm"),
-		mood(undefined, "not clear"),
-	);
+	await llm.decisions(mood("The storm breaks", "tense"), mood("Snow drifts", "calm"), mood(undefined, "not clear"));
 	await llm.chat(
 		{ chunks: ["The storm breaks over the tower at dusk."] },
 		{ chunks: ["Snow drifts against the shutters."] },
@@ -52,7 +59,9 @@ test("the Mood follows digested passages, a swipe and a Writer override, and an 
 	await pollMood("tense");
 	await expect(dockTab(page)).toHaveText("Mood: 😬 tense", { timeout: 15_000 });
 
-	const reply = story(page).locator("article").nth(await story(page).locator("article").count() - 1);
+	const reply = story(page)
+		.locator("article")
+		.nth((await story(page).locator("article").count()) - 1);
 	await reply.getByRole("button", { name: "New Swipe" }).click();
 	await expect(preview(page).getByText(/^Mood ·/)).toHaveCount(0);
 	await page.getByRole("button", { name: "Send exact plan" }).click();
@@ -90,7 +99,11 @@ test.describe("a Writer override against a digest that landed meanwhile", () => 
 	// The refused save's 422 response logs one browser console error.
 	test.use({ allowedBrowserErrors: /status of 422/ });
 
-	test("a digest that lands while an override is open refuses its save, and the writer saves over what landed", async ({ page, request, llm }) => {
+	test("a digest that lands while an override is open refuses its save, and the writer saves over what landed", async ({
+		page,
+		request,
+		llm,
+	}) => {
 		await selectBoxDecisionModel(request, "mood");
 		await llm.decisions({ ...mood(undefined, "tense"), hold: true });
 		await llm.chat({ chunks: ["The storm breaks over the tower at dusk."] });
@@ -108,7 +121,11 @@ test.describe("a Writer override against a digest that landed meanwhile", () => 
 
 		await llm.release();
 		const { activeChatId } = await (await request.get("/api/workspace")).json();
-		await expect.poll(async () => (await (await request.get(`/api/conversations/${activeChatId}/boxes/mood`)).json()).passages.at(-1)?.record, { timeout: 15_000 }).toEqual({ mood: "tense" });
+		await expect
+			.poll(async () => (await (await request.get(`/api/conversations/${activeChatId}/boxes/mood`)).json()).passages.at(-1)?.record, {
+				timeout: 15_000,
+			})
+			.toEqual({ mood: "tense" });
 		await passage.getByRole("combobox", { name: "Mood" }).click();
 		await page.getByRole("option", { name: "👻 Eerie" }).click();
 		await passage.getByRole("button", { name: "Save override" }).click();

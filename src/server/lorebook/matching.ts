@@ -52,10 +52,7 @@ export interface LoreEntryMatch {
 
 const NO_SEMANTIC_MATCHES: readonly LoreSemanticMatch[] = [];
 
-const condition = (
-	matchedExpressions: readonly string[],
-	expressions: readonly string[],
-): LoreConditionEvidence => ({
+const condition = (matchedExpressions: readonly string[], expressions: readonly string[]): LoreConditionEvidence => ({
 	matched: matchedExpressions.length > 0,
 	matchedExpressions,
 	missingExpressions: expressions.filter((expression) => !matchedExpressions.includes(expression)),
@@ -84,10 +81,10 @@ const regexFor = (expression: string, entry: LoreEntryFields): RE2JS => {
 		new RegExp("", effectiveFlags);
 		return RE2JS.compile(
 			effectiveFlags.includes("y") ? `\\A(?:${source})` : source,
-			(effectiveFlags.includes("i") ? RE2JS.CASE_INSENSITIVE : 0)
-				| (effectiveFlags.includes("m") ? RE2JS.MULTILINE : 0)
-				| (effectiveFlags.includes("s") ? RE2JS.DOTALL : 0)
-				| RE2JS.LOOKBEHINDS,
+			(effectiveFlags.includes("i") ? RE2JS.CASE_INSENSITIVE : 0) |
+				(effectiveFlags.includes("m") ? RE2JS.MULTILINE : 0) |
+				(effectiveFlags.includes("s") ? RE2JS.DOTALL : 0) |
+				RE2JS.LOOKBEHINDS,
 		);
 	} catch (cause) {
 		throw new InvalidLorebookExpressionError(expression, cause);
@@ -104,13 +101,8 @@ export const validateLorebookExpressions = (entry: LoreEntryFields): void => {
 	} catch (cause) {
 		throw new InvalidLorebookExpressionError(entry.regexFlags, cause);
 	}
-	for (const expression of [
-		...entry.keywords,
-		...entry.requireAny,
-		...entry.requireAll,
-		...entry.excludeAny,
-		...entry.excludeAll,
-	]) regexFor(expression, entry);
+	for (const expression of [...entry.keywords, ...entry.requireAny, ...entry.requireAll, ...entry.excludeAny, ...entry.excludeAll])
+		regexFor(expression, entry);
 };
 
 const expressionMatches = (messages: readonly LoreScanMessage[], expression: string, entry: LoreEntryFields): boolean => {
@@ -121,16 +113,10 @@ const expressionMatches = (messages: readonly LoreScanMessage[], expression: str
 	return messages.some((message) => regex.test(message.content));
 };
 
-const matchedExpressions = (
-	messages: readonly LoreScanMessage[],
-	expressions: readonly string[],
-	entry: LoreEntryFields,
-): string[] => expressions.filter((expression) => expressionMatches(messages, expression, entry));
+const matchedExpressions = (messages: readonly LoreScanMessage[], expressions: readonly string[], entry: LoreEntryFields): string[] =>
+	expressions.filter((expression) => expressionMatches(messages, expression, entry));
 
-const secondaryEvidence = (
-	messages: readonly LoreScanMessage[],
-	entry: LoreEntryFields,
-) => {
+const secondaryEvidence = (messages: readonly LoreScanMessage[], entry: LoreEntryFields) => {
 	const requireAnyMatches = matchedExpressions(messages, entry.requireAny, entry);
 	const requireAllMatches = matchedExpressions(messages, entry.requireAll, entry);
 	const excludeAnyMatches = matchedExpressions(messages, entry.excludeAny, entry);
@@ -157,27 +143,32 @@ const secondaryEvidence = (
 	};
 };
 
-const semanticEvidence = (
-	entry: LoreEntryFields,
-	evaluation: LoreSemanticEvaluation | undefined,
-) => {
+const semanticEvidence = (entry: LoreEntryFields, evaluation: LoreSemanticEvaluation | undefined) => {
 	const threshold = evaluation?.threshold ?? null;
-	if (entry.semanticTriggers.length === 0) return {
-		available: evaluation?.available ?? true,
-		matched: false,
-		threshold: null,
-		matches: NO_SEMANTIC_MATCHES,
-		fallbackReason: evaluation?.fallbackReason,
-	};
-	if (evaluation?.available !== true) return {
-		available: false,
-		matched: false,
-		threshold,
-		matches: NO_SEMANTIC_MATCHES,
-		fallbackReason: evaluation?.fallbackReason,
-	};
+	if (entry.semanticTriggers.length === 0)
+		return {
+			available: evaluation?.available ?? true,
+			matched: false,
+			threshold: null,
+			matches: NO_SEMANTIC_MATCHES,
+			fallbackReason: evaluation?.fallbackReason,
+		};
+	if (evaluation?.available !== true)
+		return {
+			available: false,
+			matched: false,
+			threshold,
+			matches: NO_SEMANTIC_MATCHES,
+			fallbackReason: evaluation?.fallbackReason,
+		};
 	const matches = (evaluation.matches ?? []).filter((match) => entry.semanticTriggers.includes(match.trigger));
-	return { available: true, matched: matches.some((match) => match.score >= evaluation.threshold), threshold, matches, fallbackReason: evaluation.fallbackReason };
+	return {
+		available: true,
+		matched: matches.some((match) => match.score >= evaluation.threshold),
+		threshold,
+		matches,
+		fallbackReason: evaluation.fallbackReason,
+	};
 };
 
 /** @approved
@@ -190,15 +181,16 @@ export const matchLoreEntry = (
 	semantic?: LoreSemanticEvaluation,
 ): LoreEntryMatch => {
 	const empty = condition([], []);
-	if (!entry.enabled) return {
-		active: false,
-		skipped: true,
-		fallback: false,
-		primary: empty,
-		secondary: { requireAny: empty, requireAll: empty, excludeAny: empty, excludeAll: empty },
-		semantic: { available: semantic?.available ?? true, matched: false, threshold: null, matches: [] },
-		reasons: ["disabled"],
-	};
+	if (!entry.enabled)
+		return {
+			active: false,
+			skipped: true,
+			fallback: false,
+			primary: empty,
+			secondary: { requireAny: empty, requireAll: empty, excludeAny: empty, excludeAll: empty },
+			semantic: { available: semantic?.available ?? true, matched: false, threshold: null, matches: [] },
+			reasons: ["disabled"],
+		};
 	const secondary = secondaryEvidence(messages, entry);
 	const semanticResult = semanticEvidence(entry, semantic);
 	const fallback = entry.semanticTriggers.length > 0 && semantic?.available !== true;
@@ -210,9 +202,11 @@ export const matchLoreEntry = (
 	const semanticMatched = hasSemantic && semanticResult.matched;
 	const primary = {
 		...lexical,
-		matched: fallback ? primaryMatched : entry.matchOperator === "and" && hasKeywords && hasSemantic
-			? primaryMatched && semanticMatched
-			: primaryMatched || semanticMatched,
+		matched: fallback
+			? primaryMatched
+			: entry.matchOperator === "and" && hasKeywords && hasSemantic
+				? primaryMatched && semanticMatched
+				: primaryMatched || semanticMatched,
 	};
 	const reasons: string[] = [];
 	if (entry.always) reasons.push("always");
@@ -223,7 +217,8 @@ export const matchLoreEntry = (
 	if (!secondary.excludeAny.matched) reasons.push("exclude-any matched");
 	if (!secondary.excludeAll.matched) reasons.push("exclude-all matched");
 	const active = entry.always || (primary.matched && Object.values(secondary).every((e) => e.matched));
-	if (!active && !entry.always && hasSemantic && fallback && !hasKeywords) reasons.push("semantic-only entry skipped during keyword fallback");
+	if (!active && !entry.always && hasSemantic && fallback && !hasKeywords)
+		reasons.push("semantic-only entry skipped during keyword fallback");
 	return {
 		active,
 		skipped: false,

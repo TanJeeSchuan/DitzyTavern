@@ -28,27 +28,26 @@ const apiFormat = Type.Union([
 // they stand. None sends the plan exactly as authored.
 const systemPlacement = Type.Union([Type.Literal("strict"), Type.Literal("none")]);
 
-const profileDraft = Type.Object({
-	displayName: Type.String(),
-	apiFormat,
-	requestUrl: Type.String(),
-	modelsUrl: Type.String(),
-	modelBackend: Type.Union([Type.Literal("automatic"), Type.Literal("ai-sdk")]),
-	adapter: Type.Union([
-		Type.Literal("openai-compatible"),
-		Type.Literal("deepseek"),
-		Type.Literal("openrouter"),
-	]),
-	outputTokenRepresentation: Type.Union([
-		Type.Literal("automatic"),
-		Type.Literal("max_tokens"),
-		Type.Literal("max_completion_tokens"),
-		Type.Literal("omit"),
-	]),
-	systemPlacement,
-	timeoutMs: Type.Union([Type.Null(), Type.Integer()]),
-	pinnedModels: Type.Array(Type.String()),
-}, { additionalProperties: false });
+const profileDraft = Type.Object(
+	{
+		displayName: Type.String(),
+		apiFormat,
+		requestUrl: Type.String(),
+		modelsUrl: Type.String(),
+		modelBackend: Type.Union([Type.Literal("automatic"), Type.Literal("ai-sdk")]),
+		adapter: Type.Union([Type.Literal("openai-compatible"), Type.Literal("deepseek"), Type.Literal("openrouter")]),
+		outputTokenRepresentation: Type.Union([
+			Type.Literal("automatic"),
+			Type.Literal("max_tokens"),
+			Type.Literal("max_completion_tokens"),
+			Type.Literal("omit"),
+		]),
+		systemPlacement,
+		timeoutMs: Type.Union([Type.Null(), Type.Integer()]),
+		pinnedModels: Type.Array(Type.String()),
+	},
+	{ additionalProperties: false },
+);
 
 export const connectionProfile = Type.Object({
 	id: Type.Integer(),
@@ -58,7 +57,12 @@ export const connectionProfile = Type.Object({
 	modelsUrl: Type.String(),
 	modelBackend: Type.Union([Type.Literal("automatic"), Type.Literal("ai-sdk")]),
 	adapter: Type.Union([Type.Literal("openai-compatible"), Type.Literal("deepseek"), Type.Literal("openrouter")]),
-	outputTokenRepresentation: Type.Union([Type.Literal("automatic"), Type.Literal("max_tokens"), Type.Literal("max_completion_tokens"), Type.Literal("omit")]),
+	outputTokenRepresentation: Type.Union([
+		Type.Literal("automatic"),
+		Type.Literal("max_tokens"),
+		Type.Literal("max_completion_tokens"),
+		Type.Literal("omit"),
+	]),
 	systemPlacement,
 	timeoutMs: Type.Union([Type.Null(), Type.Integer()]),
 	pinnedModels: Type.Array(Type.String()),
@@ -206,7 +210,12 @@ const connectionSettingsApplied = Type.Object({
 
 export const connectionSettingsResponse = { 200: connectionSettings };
 export const connectionPresetsResponse = { 200: Type.Object({ presets: Type.Array(preset) }) };
-export const connectionCommandResponse = { 200: connectionSettingsApplied, 404: notFoundOutcome, 409: connectionSettingsConflict, 422: invalidOutcome };
+export const connectionCommandResponse = {
+	200: connectionSettingsApplied,
+	404: notFoundOutcome,
+	409: connectionSettingsConflict,
+	422: invalidOutcome,
+};
 export const connectionDiscoveryResponse = { ...connectionCommandResponse, 200: connectionDiscoveryResult };
 export const connectionTestResponse = { 200: connectionTestResult, 422: invalidOutcome };
 export const connectionTextOnlyResponse = { 200: connectionSettingsApplied, 404: notFoundOutcome, 422: invalidOutcome };
@@ -232,9 +241,7 @@ export type ConnectionTestDraftPayload = {
  * callers receive a fresh pinned-model list so drafts remain independently
  * editable.
  */
-export function connectionProfileDraftOf(
-	profile: ConnectionProfilePayload | ConnectionProfileDraftPayload,
-): ConnectionProfileDraftPayload {
+export function connectionProfileDraftOf(profile: ConnectionProfilePayload | ConnectionProfileDraftPayload): ConnectionProfileDraftPayload {
 	return {
 		displayName: profile.displayName,
 		apiFormat: profile.apiFormat,

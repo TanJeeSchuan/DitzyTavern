@@ -14,7 +14,9 @@ const directory = join(process.cwd(), ".scratch", "profile");
 mkdirSync(directory, { recursive: true });
 
 declare global {
-	interface Window { longTasks?: number[] }
+	interface Window {
+		longTasks?: number[];
+	}
 }
 
 type ProfileNode = { id: number; callFrame: { functionName: string; url: string; lineNumber: number }; hitCount?: number };
@@ -31,9 +33,10 @@ await page.addInitScript(() => {
 	new PerformanceObserver((list) => durations.push(...list.getEntries().map((entry) => entry.duration))).observe({ type: "longtask" });
 });
 
-const longTasks = (target: Page) => target.evaluate(() => {
-	return window.longTasks?.splice(0) ?? [];
-});
+const longTasks = (target: Page) =>
+	target.evaluate(() => {
+		return window.longTasks?.splice(0) ?? [];
+	});
 
 // @approved Self time per function, from the samples' time deltas, so a hot function shows even when its callers vary.
 const hottest = (profile: CpuProfile) => {
@@ -46,7 +49,10 @@ const hottest = (profile: CpuProfile) => {
 		const key = `${frame.functionName || "(anonymous)"} ${file}:${frame.lineNumber + 1}`;
 		self.set(key, (self.get(key) ?? 0) + (profile.timeDeltas?.[index] ?? 0) / 1000);
 	}
-	return [...self].filter(([key]) => !key.startsWith("(idle)") && !key.startsWith("(program)")).sort((left, right) => right[1] - left[1]).slice(0, 15);
+	return [...self]
+		.filter(([key]) => !key.startsWith("(idle)") && !key.startsWith("(program)"))
+		.sort((left, right) => right[1] - left[1])
+		.slice(0, 15);
 };
 
 const lines = ["# Browser profile", ""];
@@ -60,10 +66,14 @@ const phase = async (name: string, session: CDPSession, run: () => Promise<void>
 	await Bun.write(join(directory, `${name.replaceAll(" ", "-").toLowerCase()}.cpuprofile`), JSON.stringify(profile));
 	const tasks = await longTasks(page);
 	lines.push(
-		`## ${name}`, "",
-		`${elapsed.toFixed(0)} ms wall · ${tasks.length} long tasks totalling ${tasks.reduce((sum, value) => sum + value, 0).toFixed(0)} ms, longest ${Math.max(0, ...tasks).toFixed(0)} ms`, "",
-		"| Self ms | Function |", "| ---: | --- |",
-		...hottest(profile).map(([key, ms]) => `| ${ms.toFixed(1)} | \`${key}\` |`), "",
+		`## ${name}`,
+		"",
+		`${elapsed.toFixed(0)} ms wall · ${tasks.length} long tasks totalling ${tasks.reduce((sum, value) => sum + value, 0).toFixed(0)} ms, longest ${Math.max(0, ...tasks).toFixed(0)} ms`,
+		"",
+		"| Self ms | Function |",
+		"| ---: | --- |",
+		...hottest(profile).map(([key, ms]) => `| ${ms.toFixed(1)} | \`${key}\` |`),
+		"",
 	);
 };
 
@@ -80,7 +90,12 @@ await phase("Open the latest Chat", cdp, async () => {
 // preview's request tells which way this Chat went.
 const streamed = async (start: () => Promise<void>) => {
 	const events = page.waitForRequest((request) => request.url().includes("/events"), { timeout: 30_000 });
-	const previewed = page.waitForResponse((response) => response.url().endsWith("/generations/preview"), { timeout: 30_000 }).then(() => true, () => false);
+	const previewed = page
+		.waitForResponse((response) => response.url().endsWith("/generations/preview"), { timeout: 30_000 })
+		.then(
+			() => true,
+			() => false,
+		);
 	await start();
 	if (await Promise.race([previewed, events.then(() => false)])) await page.getByRole("button", { name: "Send exact plan" }).click();
 	await (await (await events).response())?.finished();

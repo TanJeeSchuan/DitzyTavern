@@ -44,8 +44,7 @@ const randomFloat = (environment: MacroEnvironment): number => {
 	return Number.isFinite(value) && value >= 0 && value < 1 ? value : Math.abs(value % 1);
 };
 
-const randomInteger = (environment: MacroEnvironment, maximum: number): number =>
-	Math.floor(randomFloat(environment) * maximum) + 1;
+const randomInteger = (environment: MacroEnvironment, maximum: number): number => Math.floor(randomFloat(environment) * maximum) + 1;
 
 const hash = (text: string): number => {
 	let result = 2166136261;
@@ -74,15 +73,19 @@ const listArguments = (args: readonly string[]): string[] => {
 	return result;
 };
 
-const nodeSource = (node: MacroDocumentNode): string => node.kind === "text" ? node.text : node.raw;
+const nodeSource = (node: MacroDocumentNode): string => (node.kind === "text" ? node.text : node.raw);
 const nodesSource = (nodes: readonly MacroDocumentNode[]): string => nodes.map(nodeSource).join("");
 
 const normalizeScopeNodes = (nodes: readonly MacroDocumentNode[], preserve: boolean): readonly MacroDocumentNode[] => {
 	if (preserve) return nodes;
 	const source = nodesSource(nodes);
-	const minimum = Math.min(...source.split("\n")
-		.filter((line) => line.trim() !== "")
-		.map((line) => line.match(/^[ \t]*/)?.[0].length ?? 0), Infinity);
+	const minimum = Math.min(
+		...source
+			.split("\n")
+			.filter((line) => line.trim() !== "")
+			.map((line) => line.match(/^[ \t]*/)?.[0].length ?? 0),
+		Infinity,
+	);
 	const normalized: MacroDocumentNode[] = [];
 	let lineStart = true;
 	for (const node of nodes) {
@@ -125,8 +128,7 @@ const normalizeScopeNodes = (nodes: readonly MacroDocumentNode[], preserve: bool
 	return normalized;
 };
 
-const scopedContent = (nodes: readonly MacroDocumentNode[], preserve: boolean): string =>
-	nodesSource(normalizeScopeNodes(nodes, preserve));
+const scopedContent = (nodes: readonly MacroDocumentNode[], preserve: boolean): string => nodesSource(normalizeScopeNodes(nodes, preserve));
 
 const falsy = (value: string): boolean => {
 	const normalized = value.trim().toLowerCase();
@@ -204,8 +206,12 @@ const formatDate = (format: string, environment: MacroEnvironment, timezoneArg?:
 	const locale = localeOf(environment.locale);
 	const target = dateForTimeZone(date, timezone);
 	const parts = dateParts(date, { timeZone: timezone, locale });
-	if (format === "LT") return new Intl.DateTimeFormat(locale, { timeZone: target.intlTimeZone, hour: "numeric", minute: "2-digit" }).format(target.date);
-	if (format === "LL") return new Intl.DateTimeFormat(locale, { timeZone: target.intlTimeZone, year: "numeric", month: "long", day: "numeric" }).format(target.date);
+	if (format === "LT")
+		return new Intl.DateTimeFormat(locale, { timeZone: target.intlTimeZone, hour: "numeric", minute: "2-digit" }).format(target.date);
+	if (format === "LL")
+		return new Intl.DateTimeFormat(locale, { timeZone: target.intlTimeZone, year: "numeric", month: "long", day: "numeric" }).format(
+			target.date,
+		);
 	return format
 		.replaceAll("YYYY", parts.year)
 		.replaceAll("MMMM", new Intl.DateTimeFormat(locale, { timeZone: target.intlTimeZone, month: "long" }).format(target.date))
@@ -245,8 +251,7 @@ const dice = (formula: string, environment: MacroEnvironment): string => {
 	return String(total);
 };
 
-const isDiceFormula = (formula: string): boolean =>
-	/^(\d*)d(\d+)([+-]\d+)?$/i.test(formula.trim()) || /^(\d+)$/.test(formula.trim());
+const isDiceFormula = (formula: string): boolean => /^(\d*)d(\d+)([+-]\d+)?$/i.test(formula.trim()) || /^(\d+)$/.test(formula.trim());
 
 const warn = (context: MacroDispatchContext, node: MacroNode): void => {
 	context.warnings.push({ block: context.blockLabel, macro: node.raw });
@@ -258,7 +263,7 @@ const failure = (node: MacroNode, context: MacroDispatchContext, keepLiteralDuri
 };
 
 const variable = (context: MacroDispatchContext, name: string): string => {
-	context.changing.push(...context.attemptState.changingVariables.get(name) ?? []);
+	context.changing.push(...(context.attemptState.changingVariables.get(name) ?? []));
 	return normalize(context.attemptState.variables.get(name));
 };
 
@@ -288,11 +293,7 @@ const addVariable = (context: MacroDispatchContext, name: string, addition: stri
 	}
 	const current = asNumber(currentValue === undefined ? "" : normalize(currentValue));
 	const amount = asNumber(addition);
-	setVariable(
-		context,
-		name,
-		current !== undefined && amount !== undefined ? current + amount : `${variable(context, name)}${addition}`,
-	);
+	setVariable(context, name, current !== undefined && amount !== undefined ? current + amount : `${variable(context, name)}${addition}`);
 	return variable(context, name);
 };
 
@@ -440,58 +441,118 @@ const macroDefinitions: ReadonlyMap<string, MacroDefinition> = new Map([
 	["space", { handler: (_node, args) => " ".repeat(Math.max(0, Math.trunc(Number(args[0] ?? 1) || 0))) }],
 	["newline", { handler: (_node, args) => "\n".repeat(Math.max(0, Math.trunc(Number(args[0] ?? 1) || 0))) }],
 	["noop", { handler: () => "" }],
-	["trim", { handler: (node, _args) => node.scope === undefined ? "" : scopedContent(node.scope, node.flags.includes("#")).trim() }],
-	["reverse", { handler: (node, args) => Array.from(node.scope === undefined ? args[0] ?? "" : scopedContent(node.scope, node.flags.includes("#"))).reverse().join("") }],
-	["random", { volatile: true, changes: true, validate: requiredArgumentValidation, handler: (node, args, context) => {
-		const choices = listChoices(node, args, context);
-		if (choices === undefined) return context.validationOnly ? "" : node.raw;
-		return choices[Math.floor(randomFloat(context.environment) * choices.length)] ?? "";
-	} }],
-	["pick", { volatile: true, validate: requiredArgumentValidation, handler: (node, args, context) => {
-		const choices = listChoices(node, args, context);
-		if (choices === undefined) return context.validationOnly ? "" : node.raw;
-		const identity = `${context.environment.conversationId ?? ""}|${context.environment.promptPresetId ?? ""}|${context.attemptState.macroPositionBase}|${node.raw}|${node.start}`;
-		return choices[hash(identity) % choices.length] ?? "";
-	} }],
-	["roll", { volatile: true, changes: true, validate: diceValidation, handler: (node, args, context) => {
-		const formula = args[0] ?? "";
-		if (!isDiceFormula(formula)) {
-			return failure(node, context);
-		}
-		return dice(formula, context.environment);
-	} }],
+	["trim", { handler: (node, _args) => (node.scope === undefined ? "" : scopedContent(node.scope, node.flags.includes("#")).trim()) }],
+	[
+		"reverse",
+		{
+			handler: (node, args) =>
+				Array.from(node.scope === undefined ? (args[0] ?? "") : scopedContent(node.scope, node.flags.includes("#")))
+					.reverse()
+					.join(""),
+		},
+	],
+	[
+		"random",
+		{
+			volatile: true,
+			changes: true,
+			validate: requiredArgumentValidation,
+			handler: (node, args, context) => {
+				const choices = listChoices(node, args, context);
+				if (choices === undefined) return context.validationOnly ? "" : node.raw;
+				return choices[Math.floor(randomFloat(context.environment) * choices.length)] ?? "";
+			},
+		},
+	],
+	[
+		"pick",
+		{
+			volatile: true,
+			validate: requiredArgumentValidation,
+			handler: (node, args, context) => {
+				const choices = listChoices(node, args, context);
+				if (choices === undefined) return context.validationOnly ? "" : node.raw;
+				const identity = `${context.environment.conversationId ?? ""}|${context.environment.promptPresetId ?? ""}|${context.attemptState.macroPositionBase}|${node.raw}|${node.start}`;
+				return choices[hash(identity) % choices.length] ?? "";
+			},
+		},
+	],
+	[
+		"roll",
+		{
+			volatile: true,
+			changes: true,
+			validate: diceValidation,
+			handler: (node, args, context) => {
+				const formula = args[0] ?? "";
+				if (!isDiceFormula(formula)) {
+					return failure(node, context);
+				}
+				return dice(formula, context.environment);
+			},
+		},
+	],
 	["time", { volatile: true, changes: true, handler: (_node, args, context) => formatDate("LT", context.environment, args[0]) }],
 	["date", { volatile: true, changes: true, handler: (_node, args, context) => formatDate("LL", context.environment, args[0]) }],
-	["weekday", { volatile: true, changes: true, handler: (_node, args, context) => dateParts(context.environment.now, { timeZone: timezoneOf(args[0], timezoneOf(context.environment.timeZone, "UTC")), locale: localeOf(context.environment.locale) }).weekday }],
+	[
+		"weekday",
+		{
+			volatile: true,
+			changes: true,
+			handler: (_node, args, context) =>
+				dateParts(context.environment.now, {
+					timeZone: timezoneOf(args[0], timezoneOf(context.environment.timeZone, "UTC")),
+					locale: localeOf(context.environment.locale),
+				}).weekday,
+		},
+	],
 	["isotime", { volatile: true, changes: true, handler: (_node, args, context) => formatDate("HH:mm", context.environment, args[0]) }],
 	["isodate", { volatile: true, changes: true, handler: (_node, args, context) => formatDate("YYYY-MM-DD", context.environment, args[0]) }],
-	["datetimeformat", { volatile: true, changes: true, handler: (_node, args, context) => formatDate(args[0] ?? "", context.environment, args[1]) }],
-	["timediff", { volatile: true, changes: true, handler: (node, args, context) => {
-		const then = Date.parse(args[0] ?? "");
-		if (Number.isNaN(then)) return "";
-		return humanizeDuration(context.environment.now.getTime() - then);
-	} }],
-	["if", { evaluateArgs: false, handler: (node, _args, context) => {
-		const condition = evaluateCondition(node.args[0], node, context);
-		const content = node.scope ?? node.args[1]?.nodes ?? [];
-		const normalizedContent = normalizeScopeNodes(content, node.flags.includes("#"));
-		const [whenTrue, whenFalseFromScope] = splitElse(normalizedContent);
-		const whenFalse = node.scope === undefined ? node.args[2]?.nodes : whenFalseFromScope;
-		if (context.validationOnly) {
-			context.evaluate(whenTrue);
-			context.evaluate(whenFalse ?? []);
-			return "";
-		}
-		if (condition === undefined) return node.raw;
-		const useTrue = node.flags.includes("!") ? falsy(condition) : !falsy(condition);
-		return context.evaluate((useTrue ? whenTrue : whenFalse) ?? []);
-	} }],
+	[
+		"datetimeformat",
+		{ volatile: true, changes: true, handler: (_node, args, context) => formatDate(args[0] ?? "", context.environment, args[1]) },
+	],
+	[
+		"timediff",
+		{
+			volatile: true,
+			changes: true,
+			handler: (node, args, context) => {
+				const then = Date.parse(args[0] ?? "");
+				if (Number.isNaN(then)) return "";
+				return humanizeDuration(context.environment.now.getTime() - then);
+			},
+		},
+	],
+	[
+		"if",
+		{
+			evaluateArgs: false,
+			handler: (node, _args, context) => {
+				const condition = evaluateCondition(node.args[0], node, context);
+				const content = node.scope ?? node.args[1]?.nodes ?? [];
+				const normalizedContent = normalizeScopeNodes(content, node.flags.includes("#"));
+				const [whenTrue, whenFalseFromScope] = splitElse(normalizedContent);
+				const whenFalse = node.scope === undefined ? node.args[2]?.nodes : whenFalseFromScope;
+				if (context.validationOnly) {
+					context.evaluate(whenTrue);
+					context.evaluate(whenFalse ?? []);
+					return "";
+				}
+				if (condition === undefined) return node.raw;
+				const useTrue = node.flags.includes("!") ? falsy(condition) : !falsy(condition);
+				return context.evaluate((useTrue ? whenTrue : whenFalse) ?? []);
+			},
+		},
+	],
 	["//", { evaluateArgs: false, handler: () => "" }],
 	["comment", { evaluateArgs: false, handler: () => "" }],
 	// @approved
 	//  SAFETY: Object.entries supplies only the literal variable alias keys above;
 	// each key is narrowed to the VariableOperation accepted by variableDefinition.
-	...Object.entries(variableAliases).flatMap(([operation, names]) => names.map((name) => [name, variableDefinition(operation as VariableOperation)] as const)),
+	...Object.entries(variableAliases).flatMap(([operation, names]) =>
+		names.map((name) => [name, variableDefinition(operation as VariableOperation)] as const),
+	),
 ]);
 
 const unknownMacro = (node: MacroNode, args: readonly string[], context: MacroDispatchContext): string => {
@@ -505,12 +566,17 @@ const unknownMacro = (node: MacroNode, args: readonly string[], context: MacroDi
 
 const shorthandDefinition: MacroDefinition = {
 	evaluateArgs: false,
-	handler: (node, _args, context) => evaluateCondition({
-		nodes: node.args[0]?.nodes ?? [],
-		raw: `${node.name}${node.args[0]?.raw ?? ""}`,
-		start: node.start + 2,
-		end: node.args[0]?.end ?? node.end,
-	}, node, context) ?? node.raw,
+	handler: (node, _args, context) =>
+		evaluateCondition(
+			{
+				nodes: node.args[0]?.nodes ?? [],
+				raw: `${node.name}${node.args[0]?.raw ?? ""}`,
+				start: node.start + 2,
+				end: node.args[0]?.end ?? node.end,
+			},
+			node,
+			context,
+		) ?? node.raw,
 };
 
 export const dispatchMacro = (node: MacroNode, context: MacroDispatchContext): string => {

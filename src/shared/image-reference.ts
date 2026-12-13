@@ -23,12 +23,15 @@ export const imageReferenceAt = (text: string, position: number): ImageReference
 };
 
 export const sanitizeImageName = (name: string): string =>
-	name.replace(/[[\]\\\r\n]/g, " ").replace(/\s+/g, " ").trim().slice(0, MAX_NAME_LENGTH).trim() || "image";
+	name
+		.replace(/[[\]\\\r\n]/g, " ")
+		.replace(/\s+/g, " ")
+		.trim()
+		.slice(0, MAX_NAME_LENGTH)
+		.trim() || "image";
 
-export const formatImageReference = (name: string, hash: string): string =>
-	`![${sanitizeImageName(name)}](image:${hash})`;
+export const formatImageReference = (name: string, hash: string): string => `![${sanitizeImageName(name)}](image:${hash})`;
 
 export const imageAnchor = (name: string): string => `[Image: ${name}]`;
 
-export const projectImageAnchors = (text: string): string =>
-	text.replace(REFERENCE, (_match, name: string) => imageAnchor(name));
+export const projectImageAnchors = (text: string): string => text.replace(REFERENCE, (_match, name: string) => imageAnchor(name));

@@ -1,17 +1,8 @@
 import { portraitRow } from "../../image";
 import { eq } from "drizzle-orm";
-import {
-	participantOpeningTable,
-	participantPromptTable,
-	participantTable,
-} from "../../database/schema";
+import { participantOpeningTable, participantPromptTable, participantTable } from "../../database/schema";
 import { toPromptChannelRow } from "../../character-library";
-import {
-	type ConversationDatabase,
-	requireParticipant,
-	requireParticipantName,
-	requireParticipantOpenings,
-} from "../internal";
+import { type ConversationDatabase, requireParticipant, requireParticipantName, requireParticipantOpenings } from "../internal";
 import type { Portrait } from "../../../shared/contract/image";
 import type { PromptChannels } from "../../../shared/contract/prompt-schema";
 
@@ -38,26 +29,13 @@ export interface ReplaceParticipantOpeningsInput {
 // touches only the Participant's own local records: the source Character is
 // never modified, and existing Messages keep their captured Author Stamps
 // and historical Control context untouched.
-export function renameParticipant(
-	db: ConversationDatabase,
-	input: EditParticipantNameInput,
-) {
+export function renameParticipant(db: ConversationDatabase, input: EditParticipantNameInput) {
 	const name = requireParticipantName(input.name);
-	const participant = requireParticipant(
-		db,
-		input.conversationId,
-		input.participantId,
-	);
-	db.update(participantTable)
-		.set({ name })
-		.where(eq(participantTable.id, participant.id))
-		.run();
+	const participant = requireParticipant(db, input.conversationId, input.participantId);
+	db.update(participantTable).set({ name }).where(eq(participantTable.id, participant.id)).run();
 }
 
-export function replaceParticipantPrompt(
-	db: ConversationDatabase,
-	input: ReplaceParticipantPromptInput,
-) {
+export function replaceParticipantPrompt(db: ConversationDatabase, input: ReplaceParticipantPromptInput) {
 	requireParticipant(db, input.conversationId, input.participantId);
 	const promptRow = toPromptChannelRow(input.prompt);
 	db.insert(participantPromptTable)
@@ -72,15 +50,10 @@ export function replaceParticipantPrompt(
 		.run();
 }
 
-export function replaceParticipantOpenings(
-	db: ConversationDatabase,
-	input: ReplaceParticipantOpeningsInput,
-) {
+export function replaceParticipantOpenings(db: ConversationDatabase, input: ReplaceParticipantOpeningsInput) {
 	const openings = requireParticipantOpenings(input.openings);
 	requireParticipant(db, input.conversationId, input.participantId);
-	db.delete(participantOpeningTable)
-		.where(eq(participantOpeningTable.participant_id, input.participantId))
-		.run();
+	db.delete(participantOpeningTable).where(eq(participantOpeningTable.participant_id, input.participantId)).run();
 	if (openings.length > 0) {
 		db.insert(participantOpeningTable)
 			.values(
@@ -94,18 +67,36 @@ export function replaceParticipantOpenings(
 	}
 }
 
-export function updateParticipantDefinition(db: ConversationDatabase, input: {
-	conversationId: number;
-	participantId: number;
-	definition: { name: string; prompt: PromptChannels; sendAppearanceImages: boolean; openings: string[]; portrait?: Portrait | undefined };
-}) {
+export function updateParticipantDefinition(
+	db: ConversationDatabase,
+	input: {
+		conversationId: number;
+		participantId: number;
+		definition: {
+			name: string;
+			prompt: PromptChannels;
+			sendAppearanceImages: boolean;
+			openings: string[];
+			portrait?: Portrait | undefined;
+		};
+	},
+) {
 	const name = requireParticipantName(input.definition.name);
 	const openings = requireParticipantOpenings(input.definition.openings);
 	const participant = requireParticipant(db, input.conversationId, input.participantId);
 	db.update(participantTable).set({ name }).where(eq(participantTable.id, participant.id)).run();
-	const promptRow = { ...toPromptChannelRow(input.definition.prompt), send_appearance_images: input.definition.sendAppearanceImages, ...portraitRow(db, input.definition.portrait) };
-	db.insert(participantPromptTable).values({ participant_id: participant.id, ...promptRow })
-		.onConflictDoUpdate({ target: participantPromptTable.participant_id, set: promptRow }).run();
+	const promptRow = {
+		...toPromptChannelRow(input.definition.prompt),
+		send_appearance_images: input.definition.sendAppearanceImages,
+		...portraitRow(db, input.definition.portrait),
+	};
+	db.insert(participantPromptTable)
+		.values({ participant_id: participant.id, ...promptRow })
+		.onConflictDoUpdate({ target: participantPromptTable.participant_id, set: promptRow })
+		.run();
 	db.delete(participantOpeningTable).where(eq(participantOpeningTable.participant_id, participant.id)).run();
-	if (openings.length > 0) db.insert(participantOpeningTable).values(openings.map((content, index) => ({ participant_id: participant.id, position: index + 1, content }))).run();
+	if (openings.length > 0)
+		db.insert(participantOpeningTable)
+			.values(openings.map((content, index) => ({ participant_id: participant.id, position: index + 1, content })))
+			.run();
 }

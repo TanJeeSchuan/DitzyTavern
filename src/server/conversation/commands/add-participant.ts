@@ -27,18 +27,10 @@ export interface AddParticipantInput {
 // single existing assignment and deriving playability automatically. Complete
 // native Conversations are never touched: both seats are always occupied, so
 // the append stays a plain Cast addition.
-export function addParticipant(
-	db: ConversationDatabase,
-	input: AddParticipantInput,
-) {
+export function addParticipant(db: ConversationDatabase, input: AddParticipantInput) {
 	const definition = requireParticipantDefinition(input.definition);
-	if (
-		input.sourceCharacterId !== undefined &&
-		!Number.isInteger(input.sourceCharacterId)
-	) {
-		throw new InvalidConversationCommandError(
-			"Provenance must reference an existing Character.",
-		);
+	if (input.sourceCharacterId !== undefined && !Number.isInteger(input.sourceCharacterId)) {
+		throw new InvalidConversationCommandError("Provenance must reference an existing Character.");
 	}
 
 	// @approved
@@ -48,12 +40,7 @@ export function addParticipant(
 	const latestPosition = db
 		.select({ value: max(participantTable.position) })
 		.from(participantTable)
-		.where(
-			and(
-				eq(participantTable.conversation_id, input.conversationId),
-				isActive(participantTable),
-			),
-		)
+		.where(and(eq(participantTable.conversation_id, input.conversationId), isActive(participantTable)))
 		.get()?.value;
 
 	const inserted = insertParticipant(db, input.conversationId, {
@@ -69,10 +56,7 @@ export function addParticipant(
 	// new Participant fills the one empty seat, so the added Participant
 	// derives playability automatically without a separate status toggle.
 	const control = readControlAssignment(db, input.conversationId);
-	if (
-		control.humanParticipantId === null ||
-		control.modelParticipantId === null
-	) {
+	if (control.humanParticipantId === null || control.modelParticipantId === null) {
 		const next = {
 			humanParticipantId: control.humanParticipantId,
 			modelParticipantId: control.modelParticipantId,

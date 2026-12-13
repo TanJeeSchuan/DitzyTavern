@@ -4,7 +4,14 @@ import variant from "@jitl/quickjs-wasmfile-release-sync";
 import { newQuickJSWASMModuleFromVariant, newVariant, type QuickJSDeferredPromise, type QuickJSHandle } from "quickjs-emscripten-core";
 import type { BoxId } from "../../shared/contract/box";
 import { assertChecked } from "../../shared/contract/box-descriptor";
-import { sandboxedDeclaration, sandboxedDecideInput, sandboxedFailure, sandboxedOutcome, sandboxedReadOutput, type SandboxedFailure } from "../../shared/contract/box-sandboxed";
+import {
+	sandboxedDeclaration,
+	sandboxedDecideInput,
+	sandboxedFailure,
+	sandboxedOutcome,
+	sandboxedReadOutput,
+	type SandboxedFailure,
+} from "../../shared/contract/box-sandboxed";
 import type { BoxValue } from "../../shared/contract/box-value";
 import type { Portrait } from "../../shared/contract/image";
 import type { GenerationJsonValue } from "../../shared/contract/json-value";
@@ -23,7 +30,19 @@ const SANDBOX_ENTRY_MS = 100;
 const SANDBOX_LIMITS: GuestLimits = { ms: SANDBOX_ENTRY_MS, heapBytes: SANDBOX_HEAP_BYTES };
 
 /** @approved The hooks a sandboxed Box may declare in this SDK; any other key its `logic.js` exports is refused. */
-const supportedHooks = ["setupError", "dependencies", "moves.render", "records.initial", "records.fold", "records.digest.window", "records.digest.run", "advance.run", "read", "status", "delegate.apply"];
+const supportedHooks = [
+	"setupError",
+	"dependencies",
+	"moves.render",
+	"records.initial",
+	"records.fold",
+	"records.digest.window",
+	"records.digest.run",
+	"advance.run",
+	"read",
+	"status",
+	"delegate.apply",
+];
 
 // @approved
 //  Runs in the guest context before `logic.js`: logic has no clock and no
@@ -93,11 +112,16 @@ const bridge = `(box) => {
 // its own instance of the one compiled module, on a WebAssembly memory that
 // cannot grow past the heap limit; an allocation past it fails in the guest
 // as out of memory. The variant's memory starts at 16 MiB.
-const compiled = Bun.file(Bun.resolveSync("@jitl/quickjs-wasmfile-release-sync/wasm", import.meta.dir)).arrayBuffer().then((bytes) => WebAssembly.compile(bytes));
-const quickjs = async (heapBytes: number) => newQuickJSWASMModuleFromVariant(newVariant(variant, {
-	wasmModule: await compiled,
-	wasmMemory: new WebAssembly.Memory({ initial: 16 * 1024 * 1024 / WASM_PAGE_BYTES, maximum: heapBytes / WASM_PAGE_BYTES }),
-}));
+const compiled = Bun.file(Bun.resolveSync("@jitl/quickjs-wasmfile-release-sync/wasm", import.meta.dir))
+	.arrayBuffer()
+	.then((bytes) => WebAssembly.compile(bytes));
+const quickjs = async (heapBytes: number) =>
+	newQuickJSWASMModuleFromVariant(
+		newVariant(variant, {
+			wasmModule: await compiled,
+			wasmMemory: new WebAssembly.Memory({ initial: (16 * 1024 * 1024) / WASM_PAGE_BYTES, maximum: heapBytes / WASM_PAGE_BYTES }),
+		}),
+	);
 const mebibytes = (bytes: number) => `${bytes / 1024 / 1024} MiB`;
 
 /** @approved A QuickJS runtime on its own module instance and capped memory, with the deadline each entry into its guest arms. */
@@ -106,7 +130,13 @@ export const guestRuntime = async (heapBytes: number, entryMs: number) => {
 	let deadline = 0;
 	const expired = () => performance.now() > deadline;
 	runtime.setInterruptHandler(expired);
-	return { runtime, expired, enter: () => { deadline = performance.now() + entryMs; } };
+	return {
+		runtime,
+		expired,
+		enter: () => {
+			deadline = performance.now() + entryMs;
+		},
+	};
 };
 type GuestRuntime = Awaited<ReturnType<typeof guestRuntime>>;
 
@@ -119,19 +149,29 @@ export type GuestLimits = { readonly ms: number; readonly heapBytes: number };
 
 /** @approved A guest failure as the host words it, naming the Box, the entry it stopped and the limits that stop one. */
 export const guestError = (id: BoxId, hook: string, limits: GuestLimits, { name, message }: SandboxedFailure) =>
-	new Error(name === "InternalError" && message === "interrupted" ? `The ${id} Box's ${hook} ran past its ${limits.ms} ms limit.`
-		: name === "InternalError" && message === "out of memory" ? `The ${id} Box's ${hook} ran out of its ${mebibytes(limits.heapBytes)} heap.`
-		: `The ${id} Box's ${hook} threw ${name}: ${message}`);
+	new Error(
+		name === "InternalError" && message === "interrupted"
+			? `The ${id} Box's ${hook} ran past its ${limits.ms} ms limit.`
+			: name === "InternalError" && message === "out of memory"
+				? `The ${id} Box's ${hook} ran out of its ${mebibytes(limits.heapBytes)} heap.`
+				: `The ${id} Box's ${hook} threw ${name}: ${message}`,
+	);
 
 /** @approved What a sandboxed Box's `read` gets: its setup and folded state, the Cast with each Portrait and source Character, and the human seat. */
 export type SandboxedReadInput = {
 	readonly setup: BoxValue | undefined;
 	readonly state: GenerationJsonValue | undefined;
 	readonly human: number | null;
-	readonly cast: readonly { readonly id: number; readonly name: string; readonly portrait: Portrait | null; readonly character: { readonly id: number; readonly name: string | null } | null }[];
+	readonly cast: readonly {
+		readonly id: number;
+		readonly name: string;
+		readonly portrait: Portrait | null;
+		readonly character: { readonly id: number; readonly name: string | null } | null;
+	}[];
 };
 
-const overLimit = (id: BoxId, hook: string, direction: "input" | "result") => new Error(`The ${id} Box's ${hook} ${direction} is over the ${mebibytes(SANDBOX_JSON_BYTES)} limit.`);
+const overLimit = (id: BoxId, hook: string, direction: "input" | "result") =>
+	new Error(`The ${id} Box's ${hook} ${direction} is over the ${mebibytes(SANDBOX_JSON_BYTES)} limit.`);
 
 // @approved
 // A host operation shares one module instance across its hooks and fold chunks.
@@ -160,7 +200,9 @@ export const sandboxedBox = async (id: BoxId, source: string) => {
 			try {
 				const dumped: unknown = vm.dump(handle);
 				return Value.Check(sandboxedFailure, dumped) ? dumped : { name: "Error", message: String(dumped) };
-			} finally { handle.dispose(); }
+			} finally {
+				handle.dispose();
+			}
 		};
 		const unwrap = (hook: string, result: { error?: QuickJSHandle; value?: QuickJSHandle }): QuickJSHandle => {
 			if (result.error !== undefined) throw guestError(id, hook, SANDBOX_LIMITS, failure(result.error));
@@ -171,7 +213,7 @@ export const sandboxedBox = async (id: BoxId, source: string) => {
 		// deadline, and returns its value's handle, or undefined once no job is
 		// left and it is still pending.
 		const pumped = (hook: string, promise: QuickJSHandle): QuickJSHandle | undefined => {
-			for (let idle = false; ; ) {
+			for (let idle = false; ;) {
 				const state = vm.getPromiseState(promise);
 				// @approved
 				// A module without top-level await evaluates to its namespace, which reads as already fulfilled with the same handle.
@@ -191,7 +233,9 @@ export const sandboxedBox = async (id: BoxId, source: string) => {
 				const value = pumped(hook, promise);
 				if (value === undefined) throw neverSettled(hook);
 				return value;
-			} finally { promise.dispose(); }
+			} finally {
+				promise.dispose();
+			}
 		};
 		/** @approved Settles `promise` while host operations answer it: `waiting` hands over the next one in flight, which the pump awaits before it pumps again. */
 		const settledAsync = async (hook: string, promise: QuickJSHandle, waiting: () => Promise<void> | undefined): Promise<QuickJSHandle> => {
@@ -203,7 +247,9 @@ export const sandboxedBox = async (id: BoxId, source: string) => {
 					if (next === undefined) throw neverSettled(hook);
 					await next;
 				}
-			} finally { promise.dispose(); }
+			} finally {
+				promise.dispose();
+			}
 		};
 		const evaluate = (code: string, file: string, type: "global" | "module") => {
 			enter();
@@ -220,7 +266,9 @@ export const sandboxedBox = async (id: BoxId, source: string) => {
 				// UTF-8 is never shorter than the string's UTF-16 length, so the length refuses an oversized reply before it is copied out.
 				if (reply === undefined || Buffer.byteLength(reply) > SANDBOX_JSON_BYTES) throw overLimit(id, hook, "result");
 				return reply;
-			} finally { handle.dispose(); }
+			} finally {
+				handle.dispose();
+			}
 		};
 		try {
 			evaluate(determinism, "determinism.js", "global").dispose();
@@ -244,11 +292,12 @@ export const sandboxedBox = async (id: BoxId, source: string) => {
 			// held to the byte limit. `answer` returns the guest's handle on its
 			// reply, a JSON string built with `reply` or a Promise the host
 			// settles later.
-			const capability = (name: string, answer: (json: string) => QuickJSHandle) => vm.newFunction(name, (argument) => {
-				const json = vm.getString(argument);
-				if (Buffer.byteLength(json) > SANDBOX_JSON_BYTES) throw overLimit(id, name, "input");
-				return answer(json);
-			});
+			const capability = (name: string, answer: (json: string) => QuickJSHandle) =>
+				vm.newFunction(name, (argument) => {
+					const json = vm.getString(argument);
+					if (Buffer.byteLength(json) > SANDBOX_JSON_BYTES) throw overLimit(id, name, "input");
+					return answer(json);
+				});
 			const reply = (name: string, json: string) => {
 				if (Buffer.byteLength(json) > SANDBOX_JSON_BYTES) throw overLimit(id, name, "result");
 				return vm.newString(json);
@@ -260,11 +309,13 @@ export const sandboxedBox = async (id: BoxId, source: string) => {
 					const name = vm.newString(hook);
 					const argument = vm.newString(json);
 					enter();
-					const result = vm.callFunction(enterHook, vm.undefined, name, argument, ...capability === undefined ? [] : [capability]);
+					const result = vm.callFunction(enterHook, vm.undefined, name, argument, ...(capability === undefined ? [] : [capability]));
 					name.dispose();
 					argument.dispose();
 					return unwrap(hook, result);
-				} finally { capability?.dispose(); }
+				} finally {
+					capability?.dispose();
+				}
 			};
 			return { vm, declaration, call, capability, reply, text, settled, settledAsync, dispose };
 		} catch (error) {
@@ -274,14 +325,20 @@ export const sandboxedBox = async (id: BoxId, source: string) => {
 
 	const dispose = () => {
 		disposed = true;
-		try { standalone?.runtime.dispose(); } catch { /* @approved A trapped heap is reclaimed whole by the host GC. */ }
+		try {
+			standalone?.runtime.dispose();
+		} catch {
+			/* @approved A trapped heap is reclaimed whole by the host GC. */
+		}
 	};
 	const finish = (scope: Operation, whole: boolean) => {
 		if (scope.discard) return;
 		try {
 			scope.guest?.dispose();
 			if (whole) scope.runtime.runtime.dispose();
-		} catch { scope.discard = true; /* @approved Pending guest jobs or a trapped allocator require dropping the runtime whole. */ }
+		} catch {
+			scope.discard = true; /* @approved Pending guest jobs or a trapped allocator require dropping the runtime whole. */
+		}
 	};
 	const operation = async <T>(run: () => T): Promise<Awaited<T>> => {
 		const scope: Operation = { runtime: await guestRuntime(SANDBOX_HEAP_BYTES, SANDBOX_ENTRY_MS), discard: false };
@@ -299,25 +356,34 @@ export const sandboxedBox = async (id: BoxId, source: string) => {
 	};
 	const synchronous = <T>(hook: string, run: () => T): T => {
 		if (current.getStore() !== undefined) return run();
-		if (standalone === undefined) throw new Error(`The ${id} Box's ${hook} ${recoveryError ?? "is waiting for its sandbox runtime to recover."}`);
+		if (standalone === undefined)
+			throw new Error(`The ${id} Box's ${hook} ${recoveryError ?? "is waiting for its sandbox runtime to recover."}`);
 		const scope: Operation = { runtime: standalone, discard: false };
-		try { return current.run(scope, run); }
-		catch (error) { if (error instanceof WebAssembly.RuntimeError) scope.discard = true; throw error instanceof Error ? worded(hook, error) : error; }
-		finally {
+		try {
+			return current.run(scope, run);
+		} catch (error) {
+			if (error instanceof WebAssembly.RuntimeError) scope.discard = true;
+			throw error instanceof Error ? worded(hook, error) : error;
+		} finally {
 			finish(scope, false);
 			if (scope.discard) {
 				standalone = undefined;
-				void guestRuntime(SANDBOX_HEAP_BYTES, SANDBOX_ENTRY_MS).then((fresh) => {
-					if (disposed) fresh.runtime.dispose();
-					else standalone = fresh;
-				}, (error: Error) => { recoveryError = `could not recover its sandbox runtime: ${String(error)}`; });
+				void guestRuntime(SANDBOX_HEAP_BYTES, SANDBOX_ENTRY_MS).then(
+					(fresh) => {
+						if (disposed) fresh.runtime.dispose();
+						else standalone = fresh;
+					},
+					(error: Error) => {
+						recoveryError = `could not recover its sandbox runtime: ${String(error)}`;
+					},
+				);
 			}
 		}
 	};
 	const guest = () => {
 		const scope = current.getStore();
 		if (scope === undefined) throw new Error(`The ${id} Box's hooks need a host operation.`);
-		return scope.guest ??= open(scope.runtime);
+		return (scope.guest ??= open(scope.runtime));
 	};
 
 	try {
@@ -325,8 +391,11 @@ export const sandboxedBox = async (id: BoxId, source: string) => {
 		if (declaration.declared.length === 0) throw new Error(`The ${id} Box's logic.js must default-export an object of hooks.`);
 		const declared = new Map(declaration.declared.map(([key, kind]) => [key, kind] as const));
 		const unsupported = [...declared.keys()].filter((key) => !supportedHooks.includes(key));
-		if (unsupported.length > 0) throw new Error(`The ${id} Box's logic.js declares ${unsupported.join(", ")}, which a sandboxed Box cannot.`);
-		const notFunctions = [...declared].filter(([key, kind]) => key !== "records.initial" && key !== "records.digest.window" && kind !== "function").map(([key]) => key);
+		if (unsupported.length > 0)
+			throw new Error(`The ${id} Box's logic.js declares ${unsupported.join(", ")}, which a sandboxed Box cannot.`);
+		const notFunctions = [...declared]
+			.filter(([key, kind]) => key !== "records.initial" && key !== "records.digest.window" && kind !== "function")
+			.map(([key]) => key);
 		if (notFunctions.length > 0) throw new Error(`The ${id} Box's logic.js declares ${notFunctions.join(", ")}, which must be functions.`);
 
 		const outcome = (hook: string, reply: string): GenerationJsonValue | undefined => {
@@ -337,64 +406,95 @@ export const sandboxedBox = async (id: BoxId, source: string) => {
 			// SAFETY: JSON.parse returns only JSON values, and the registry checks this one against the hook's output schema.
 			return parsed.value as GenerationJsonValue | undefined;
 		};
-		const sync = (hook: string, json: string) => synchronous(hook, () => {
-			try { const fresh = guest(); return outcome(hook, fresh.text(hook, fresh.call(hook, json))); }
-			catch (error) { throw error instanceof Error ? worded(hook, error) : error; }
-		});
+		const sync = (hook: string, json: string) =>
+			synchronous(hook, () => {
+				try {
+					const fresh = guest();
+					return outcome(hook, fresh.text(hook, fresh.call(hook, json)));
+				} catch (error) {
+					throw error instanceof Error ? worded(hook, error) : error;
+				}
+			});
 		const asyncHook = async (hook: string, json: string) => {
 			const run = () => {
-				try { const fresh = guest(); return outcome(hook, fresh.text(hook, fresh.settled(hook, fresh.call(hook, json)))); }
-				catch (error) { throw error instanceof Error ? worded(hook, error) : error; }
+				try {
+					const fresh = guest();
+					return outcome(hook, fresh.text(hook, fresh.settled(hook, fresh.call(hook, json))));
+				} catch (error) {
+					throw error instanceof Error ? worded(hook, error) : error;
+				}
 			};
 			return current.getStore() === undefined ? await operation(run) : run();
 		};
 		type State = GenerationJsonValue | undefined;
 		type Setup = BoxValue | undefined;
-		const foldAll = (state: State, records: readonly GenerationJsonValue[], setup: Setup) => synchronous("records.fold", () => {
-			for (let at = 0; at < records.length;) {
-				const start = JSON.stringify({ state, setup, records: [] }).slice(0, -2);
-				let bytes = Buffer.byteLength(start) + 2;
-				const chunk: string[] = [];
-				// @approved
-				// Bound record count as well as bytes: the Race takes about 34 ms for 200 records.
-				while (at < records.length && chunk.length < 100) {
-					const record = JSON.stringify(records[at]);
-					const size = Buffer.byteLength(record) + (chunk.length === 0 ? 0 : 1);
-					if (bytes + size > SANDBOX_JSON_BYTES) {
-						if (chunk.length === 0) throw overLimit(id, "records.fold", "input");
-						break;
+		const foldAll = (state: State, records: readonly GenerationJsonValue[], setup: Setup) =>
+			synchronous("records.fold", () => {
+				for (let at = 0; at < records.length;) {
+					const start = JSON.stringify({ state, setup, records: [] }).slice(0, -2);
+					let bytes = Buffer.byteLength(start) + 2;
+					const chunk: string[] = [];
+					// @approved
+					// Bound record count as well as bytes: the Race takes about 34 ms for 200 records.
+					while (at < records.length && chunk.length < 100) {
+						const record = JSON.stringify(records[at]);
+						const size = Buffer.byteLength(record) + (chunk.length === 0 ? 0 : 1);
+						if (bytes + size > SANDBOX_JSON_BYTES) {
+							if (chunk.length === 0) throw overLimit(id, "records.fold", "input");
+							break;
+						}
+						chunk.push(record);
+						bytes += size;
+						at += 1;
 					}
-					chunk.push(record);
-					bytes += size;
-					at += 1;
+					state = sync("records.fold", `${start}${chunk.join(",")}]}`);
 				}
-				state = sync("records.fold", `${start}${chunk.join(",")}]}`);
-			}
-			return state;
-		});
+				return state;
+			});
 		// @approved
 		//  The guest's `read`: its view and Status line, which it builds from its
 		// setup, state and Cast, and its own stored values through `snapshot`,
 		// which answers each query as JSON. A Chat's window read hands it the
 		// production `boxSnapshot`; a scenario hands it scripted answers.
-		const guestRead = (input: SandboxedReadInput, snapshot: (query: string) => string) => synchronous("read", () => {
-			const fresh = guest();
-			try {
-				const output = outcome("read", fresh.text("read", fresh.call("read", JSON.stringify(input), fresh.capability("snapshot", (query) => fresh.reply("snapshot", snapshot(query))))));
-				assertChecked(sandboxedReadOutput, output, `The ${id} Box's read result`);
-				return output;
-			} catch (error) { throw error instanceof Error ? worded("read", error) : error; }
-		});
+		const guestRead = (input: SandboxedReadInput, snapshot: (query: string) => string) =>
+			synchronous("read", () => {
+				const fresh = guest();
+				try {
+					const output = outcome(
+						"read",
+						fresh.text(
+							"read",
+							fresh.call(
+								"read",
+								JSON.stringify(input),
+								fresh.capability("snapshot", (query) => fresh.reply("snapshot", snapshot(query))),
+							),
+						),
+					);
+					assertChecked(sandboxedReadOutput, output, `The ${id} Box's read result`);
+					return output;
+				} catch (error) {
+					throw error instanceof Error ? worded("read", error) : error;
+				}
+			});
 		// @approved
 		//  The window read: the guest's read over this Chat, and the Chat revision
 		// it read at, which its commits name as their snapshot.
 		const read = ({ db, conversationId, summary, setup, state }: BoxWindowRead<Setup, State>) => {
-			const output = guestRead({
-				setup, state, human: summary.control.humanParticipantId,
-				cast: summary.cast.map(({ id: participantId, name, portrait, sourceCharacterId, sourceCharacterName }) => ({
-					id: participantId, name, portrait: portrait ?? null, character: sourceCharacterId === null ? null : { id: sourceCharacterId, name: sourceCharacterName },
-				})),
-			}, boxSnapshot(db, id, conversationId));
+			const output = guestRead(
+				{
+					setup,
+					state,
+					human: summary.control.humanParticipantId,
+					cast: summary.cast.map(({ id: participantId, name, portrait, sourceCharacterId, sourceCharacterName }) => ({
+						id: participantId,
+						name,
+						portrait: portrait ?? null,
+						character: sourceCharacterId === null ? null : { id: sourceCharacterId, name: sourceCharacterName },
+					})),
+				},
+				boxSnapshot(db, id, conversationId),
+			);
 			return { snapshot: summary.revision, status: output.status ?? null, view: output.view };
 		};
 		// @approved
@@ -430,13 +530,16 @@ export const sandboxedBox = async (id: BoxId, source: string) => {
 					pending.dispose();
 				} catch (error) {
 					settlementError = error instanceof Error ? error : new Error(String(error));
-				} finally { woken(); }
+				} finally {
+					woken();
+				}
 			};
-			const reject = ({ name, message }: Error) => answer((pending) => {
-				const handle = fresh.vm.newError({ name, message });
-				pending.reject(handle);
-				handle.dispose();
-			});
+			const reject = ({ name, message }: Error) =>
+				answer((pending) => {
+					const handle = fresh.vm.newError({ name, message });
+					pending.reject(handle);
+					handle.dispose();
+				});
 			const cancel = () => reject(new Error(`The ${id} Box's digest was cancelled.`));
 			ctx.signal.addEventListener("abort", cancel);
 			try {
@@ -448,7 +551,9 @@ export const sandboxedBox = async (id: BoxId, source: string) => {
 					const pending = fresh.vm.newPromise();
 					const handle = pending.handle.dup();
 					deferred = pending;
-					wake = new Promise((resolve) => { woken = resolve; });
+					wake = new Promise((resolve) => {
+						woken = resolve;
+					});
 					void (async () => {
 						try {
 							// @approved
@@ -461,7 +566,9 @@ export const sandboxedBox = async (id: BoxId, source: string) => {
 								settling.resolve(text);
 								text.dispose();
 							});
-						} catch (error) { reject(error instanceof Error ? error : new Error(String(error))); }
+						} catch (error) {
+							reject(error instanceof Error ? error : new Error(String(error)));
+						}
 					})();
 					return handle;
 				});
@@ -489,24 +596,46 @@ export const sandboxedBox = async (id: BoxId, source: string) => {
 			}
 		};
 		const box = {
-			...declared.has("status") && { status: (setup: Setup, state: State) => sync("status", JSON.stringify([setup, state])) },
-			...declared.has("setupError") && { setupError: (setup: Setup, previous: Setup) => sync("setupError", JSON.stringify([setup, previous])) },
-			...declared.has("dependencies") && { dependencies: ({ seed, intent, cast }: Pick<CaptureRead, "seed" | "intent" | "cast">, setup: Setup) => sync("dependencies", JSON.stringify([{ seed, intent, cast }, setup])) },
-			...declared.has("moves.render") && { moves: { render: (move: BoxValue, author: string) => sync("moves.render", JSON.stringify([move, author])) } },
-			...(declared.has("records.initial") || declared.has("records.fold") || declared.has("records.digest.run")) && { records: {
-				...declared.has("records.initial") && { initial: declaration.initial },
-				...declared.has("records.fold") && { fold: (state: State, record: GenerationJsonValue, setup: Setup) => foldAll(state, [record], setup), foldAll },
-				...declared.has("records.digest.run") && { digest: { window: declaration.window, run: (window: DigestWindow, ctx: DigestContext) => current.getStore() === undefined ? operation(() => digest(window, ctx)) : digest(window, ctx) } },
-			} },
-			...declared.has("advance.run") && { advance: {
-				run: async ({ setup, dependencies, state, moves }: AdvanceInput<Setup, unknown, State, BoxValue>) =>
-					asyncHook("advance.run", JSON.stringify({ setup, dependencies, state, moves })),
-			} },
-			...declared.has("read") && { read },
-			...declared.has("delegate.apply") && { delegate: {
-				apply: async ({ setup, state, operations, cast }: DelegateInput<Setup, State>) =>
-					asyncHook("delegate.apply", JSON.stringify({ setup, state, operations, cast })),
-			} },
+			...(declared.has("status") && { status: (setup: Setup, state: State) => sync("status", JSON.stringify([setup, state])) }),
+			...(declared.has("setupError") && {
+				setupError: (setup: Setup, previous: Setup) => sync("setupError", JSON.stringify([setup, previous])),
+			}),
+			...(declared.has("dependencies") && {
+				dependencies: ({ seed, intent, cast }: Pick<CaptureRead, "seed" | "intent" | "cast">, setup: Setup) =>
+					sync("dependencies", JSON.stringify([{ seed, intent, cast }, setup])),
+			}),
+			...(declared.has("moves.render") && {
+				moves: { render: (move: BoxValue, author: string) => sync("moves.render", JSON.stringify([move, author])) },
+			}),
+			...((declared.has("records.initial") || declared.has("records.fold") || declared.has("records.digest.run")) && {
+				records: {
+					...(declared.has("records.initial") && { initial: declaration.initial }),
+					...(declared.has("records.fold") && {
+						fold: (state: State, record: GenerationJsonValue, setup: Setup) => foldAll(state, [record], setup),
+						foldAll,
+					}),
+					...(declared.has("records.digest.run") && {
+						digest: {
+							window: declaration.window,
+							run: (window: DigestWindow, ctx: DigestContext) =>
+								current.getStore() === undefined ? operation(() => digest(window, ctx)) : digest(window, ctx),
+						},
+					}),
+				},
+			}),
+			...(declared.has("advance.run") && {
+				advance: {
+					run: async ({ setup, dependencies, state, moves }: AdvanceInput<Setup, unknown, State, BoxValue>) =>
+						asyncHook("advance.run", JSON.stringify({ setup, dependencies, state, moves })),
+				},
+			}),
+			...(declared.has("read") && { read }),
+			...(declared.has("delegate.apply") && {
+				delegate: {
+					apply: async ({ setup, state, operations, cast }: DelegateInput<Setup, State>) =>
+						asyncHook("delegate.apply", JSON.stringify({ setup, state, operations, cast })),
+				},
+			}),
 		};
 		return { box, guestRead: declared.has("read") ? guestRead : undefined, dispose, operation };
 	} catch (error) {

@@ -46,7 +46,9 @@
 	border-radius: 1rem;
 	background: var(--surface-muted);
 	color: var(--foreground);
-	transition: border-color 160ms ease, background-color 160ms ease;
+	transition:
+		border-color 160ms ease,
+		background-color 160ms ease;
 }
 
 .import-file-button:hover,

@@ -1,4 +1,9 @@
-import { readTestConversationSnapshot, createConversationWithHistory, shortReplyPrompt, participantSeed } from "../test-fixtures/conversation";
+import {
+	readTestConversationSnapshot,
+	createConversationWithHistory,
+	shortReplyPrompt,
+	participantSeed,
+} from "../test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { openInitializedDatabase } from "../database/database";
@@ -29,10 +34,7 @@ describe("Conversation write observer composition contract", () => {
 		const module = db;
 		const created = createConversationWithHistory(module, {
 			name: "Observer Chat",
-			participants: [
-				participantSeed("Writer", { prompt }),
-				participantSeed("Maren", { prompt, openings: ["Original answer."] }),
-			],
+			participants: [participantSeed("Writer", { prompt }), participantSeed("Maren", { prompt, openings: ["Original answer."] })],
 			control: { human: 0, model: 1 },
 		});
 		const snapshot = readTestConversationSnapshot(module, created.id);
@@ -43,9 +45,7 @@ describe("Conversation write observer composition contract", () => {
 
 	test("a write reporting a change without a registered observer throws the named composition error", () => {
 		const chat = createChatWithVariant(database);
-		expect(() => deleteConversation(database, chat.id)).toThrow(
-			ConversationWriteObserverMissingError,
-		);
+		expect(() => deleteConversation(database, chat.id)).toThrow(ConversationWriteObserverMissingError);
 		const after = readTestConversationSnapshot(database, chat.id);
 		// The throwing delivery rolls the write back; the Chat still exists.
 		expect(after).not.toBeUndefined();

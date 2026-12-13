@@ -17,7 +17,12 @@ const strip = (text: string): Segment[] => {
 	return segments;
 };
 
-const lens = createBoxLens("aside", () => ({}), strip, (run) => run.join(" + "));
+const lens = createBoxLens(
+	"aside",
+	() => ({}),
+	strip,
+	(run) => run.join(" + "),
+);
 // SAFETY: the gate ignores the Chat it is given, and only the returned `lift` runs.
 const conversation = {} as ConversationSummary;
 const lift = (text: string) => lens.gate(conversation)!(text);
@@ -43,7 +48,16 @@ describe("delegateLens", () => {
 	test("it lifts exactly the requests the server runs, leaving one nested in another Box's markup raw", () => {
 		installBoxes([
 			{ metadata: { id: "thought", label: "Thoughts", summary: "", instructions: "", lens: "thought" }, descriptor: undefined },
-			{ metadata: { id: "scene", label: "Scene", summary: "", instructions: "", delegate: { tag: "scene", summary: "", description: "", off: "" } }, descriptor: undefined },
+			{
+				metadata: {
+					id: "scene",
+					label: "Scene",
+					summary: "",
+					instructions: "",
+					delegate: { tag: "scene", summary: "", description: "", off: "" },
+				},
+				descriptor: undefined,
+			},
 		]);
 		const nested = " She waits. <thought><scene>open the door</scene></thought>";
 		expect(delegateLens("scene").gate(conversation)!(`<scene>light the lantern</scene>${nested}`)).toEqual([

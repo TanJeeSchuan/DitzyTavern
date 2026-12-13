@@ -28,10 +28,19 @@ export interface MemoryLabelState {
 
 /** @approved The Chat's Cast labels, each Participant with every name its Messages were captured under, its current name first. */
 export const readMemoryLabelState = (database: Database, conversationId: number): MemoryLabelState => {
-	const { identities, merges, revision } = readChatValue(drizzle(database), conversationId, "memory", "labels", memoryLabels, { identities: {}, merges: [] });
+	const { identities, merges, revision } = readChatValue(drizzle(database), conversationId, "memory", "labels", memoryLabels, {
+		identities: {},
+		merges: [],
+	});
 	const path = readMessageAuthors(database, conversationId);
 	const cast = readParticipants(database, conversationId).map(({ id, name }) => ({
-		id, names: [...new Set([name, ...path.flatMap((message) => message.authorParticipantId === id && message.author !== null ? [message.author] : [])])],
+		id,
+		names: [
+			...new Set([
+				name,
+				...path.flatMap((message) => (message.authorParticipantId === id && message.author !== null ? [message.author] : [])),
+			]),
+		],
 	}));
 	return { revision, merges, identities, cast };
 };

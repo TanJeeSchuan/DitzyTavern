@@ -17,19 +17,15 @@ export type BlockDraft =
 // Box blocks accept instruction and role drafts, and authored instructions
 // accept name, text and role drafts. The same rule drives dirtiness, batch
 // building and submitted-version retirement.
-export function draftToPatch(
-	slot: ResolvedPromptPresetSlot,
-	draft: BlockDraft,
-): PromptPresetBlockPatch | null {
-	if (draft.kind === "enabled") return draft.enabled === slot.enabled
-		? null
-		: { occurrenceId: slot.id, type: "enabled", enabled: draft.enabled };
+export function draftToPatch(slot: ResolvedPromptPresetSlot, draft: BlockDraft): PromptPresetBlockPatch | null {
+	if (draft.kind === "enabled")
+		return draft.enabled === slot.enabled ? null : { occurrenceId: slot.id, type: "enabled", enabled: draft.enabled };
 	const enabledChanged = draft.enabled !== undefined && draft.enabled !== slot.enabled;
 	if (slot.reference === "history") return null;
 	if (isAuthoredTextSlot(slot)) {
 		if (draft.kind !== "content") return null;
 		const { content, role } = draft;
-		const name = slot.reference === "instruction" ? draft.name ?? slot.name : undefined;
+		const name = slot.reference === "instruction" ? (draft.name ?? slot.name) : undefined;
 		const nameChanged = slot.reference === "instruction" && name !== slot.name;
 		if (!nameChanged && content === slot.content && role === slot.role && !enabledChanged) return null;
 		const patch: PromptPresetBlockPatch = { occurrenceId: slot.id, type: "content", content, role };
@@ -44,8 +40,7 @@ export function draftToPatch(
 	return patch;
 }
 
-export const draftIsDirty = (slot: ResolvedPromptPresetSlot, draft: BlockDraft): boolean =>
-	draftToPatch(slot, draft) !== null;
+export const draftIsDirty = (slot: ResolvedPromptPresetSlot, draft: BlockDraft): boolean => draftToPatch(slot, draft) !== null;
 
 export interface DirtyBlockPatches {
 	patches: PromptPresetBlockPatch[];
@@ -56,10 +51,7 @@ export interface DirtyBlockPatches {
 //  Save-on-leave submits every dirty occurrence in one typed domain command.
 // The patches address occurrences, and the submitted map carries the exact
 // versions that may be retired once a fresh recipe is accepted.
-export function dirtyBlockPatches(
-	preset: ConversationPromptPreset,
-	drafts: Record<number, BlockDraft>,
-): DirtyBlockPatches {
+export function dirtyBlockPatches(preset: ConversationPromptPreset, drafts: Record<number, BlockDraft>): DirtyBlockPatches {
 	const patches: PromptPresetBlockPatch[] = [];
 	const submitted: Record<number, BlockDraft> = {};
 	for (const slot of preset.slots) {

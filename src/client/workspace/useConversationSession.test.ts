@@ -13,20 +13,32 @@ afterEach(() => {
 	globalThis.fetch = originalFetch;
 });
 
-interface HistoryRefreshResult { conversation: ConversationSummary | null; failure?: unknown }
+interface HistoryRefreshResult {
+	conversation: ConversationSummary | null;
+	failure?: unknown;
+}
 
 async function historyRefresh(historyResponse: () => Promise<Response>) {
 	const conversation: ConversationSummary = conversationSummary({ name: "Chat", revision: 1 });
 	let refreshing = false;
 	installFetch(async (input: RequestInfo | URL) =>
-		String(input).includes("/history") ? refreshing ? historyResponse() : Response.json({ outcome: "not-found" }, { status: 404 }) : Response.json(conversation));
+		String(input).includes("/history")
+			? refreshing
+				? historyResponse()
+				: Response.json({ outcome: "not-found" }, { status: 404 })
+			: Response.json(conversation),
+	);
 	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 	const hook = await renderHook(() => useConversationSession({ initialChatId: "1" }), client);
 	await flushHook();
 	refreshing = true;
 	const result: HistoryRefreshResult = { conversation: null };
 	await hook.act(async () => {
-		try { result.conversation = await hook.current.refreshStory(1); } catch (error) { result.failure = error; }
+		try {
+			result.conversation = await hook.current.refreshStory(1);
+		} catch (error) {
+			result.failure = error;
+		}
 		await new Promise((resolve) => setTimeout(resolve, 0));
 	});
 	await flushHook();
@@ -44,14 +56,16 @@ describe("history refresh error classification", () => {
 			name: "Chat",
 			revision: 1,
 			cast: [],
-			messages: [historyMessage({
-				id: 11,
-				authorRole: null,
-				continuable: false,
-				swipe: { eligible: false, reason: "conversation-not-playable" },
-				author: null,
-				variants: [],
-			})],
+			messages: [
+				historyMessage({
+					id: 11,
+					authorRole: null,
+					continuable: false,
+					swipe: { eligible: false, reason: "conversation-not-playable" },
+					author: null,
+					variants: [],
+				}),
+			],
 			page: { pageSize: 10, totalMessages: 1, totalPages: 1, hasOlder: false },
 		});
 		const { conversation, story } = await historyRefresh(async () => Response.json(page));
@@ -66,7 +80,9 @@ describe("history refresh error classification", () => {
 	});
 
 	test("a rejected fetch stays an offline NetworkError", async () => {
-		const refresh = historyRefresh(async () => { throw new TypeError("fetch failed"); });
+		const refresh = historyRefresh(async () => {
+			throw new TypeError("fetch failed");
+		});
 		await expect(refresh).rejects.toBeInstanceOf(NetworkError);
 	});
 

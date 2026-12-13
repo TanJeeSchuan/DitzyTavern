@@ -15,12 +15,7 @@ export const generationIntent = Type.Union([
 	Type.Object({
 		type: Type.Literal("continuation"),
 		strategy: Type.Literal("assistant-prefill"),
-		suffix: Type.Union([
-			Type.Literal(""),
-			Type.Literal(" "),
-			Type.Literal("\n"),
-			Type.Literal("\n\n"),
-		]),
+		suffix: Type.Union([Type.Literal(""), Type.Literal(" "), Type.Literal("\n"), Type.Literal("\n\n")]),
 	}),
 ]);
 

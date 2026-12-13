@@ -1,28 +1,23 @@
 import { emptyPromptChannels } from "../../shared/definition";
-import { type TestConversationSnapshot, readTestConversationSnapshot, createConversationWithHistory, participantSeed, participantDefinition } from "../test-fixtures/conversation";
+import {
+	type TestConversationSnapshot,
+	readTestConversationSnapshot,
+	createConversationWithHistory,
+	participantSeed,
+	participantDefinition,
+} from "../test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
-import {
-	characterTable,
-	participantOpeningTable,
-	participantPromptTable,
-	participantTable,
-} from "../database/schema";
+import { characterTable, participantOpeningTable, participantPromptTable, participantTable } from "../database/schema";
 import { createCharacterLibraryModule } from "../character-library";
-import {
-	InvalidConversationCommandError,
-	ParticipantNotRemovableError,
-	SiblingVariantUnavailableError,
-	type ConversationAction,
-} from ".";
+import { InvalidConversationCommandError, ParticipantNotRemovableError, SiblingVariantUnavailableError, type ConversationAction } from ".";
 import { openObservedDatabase, applyCommand } from "../test-fixtures/conversation";
 import { runGenerationLifecycle } from "../workflows/generate";
 import { createFakeModelClient } from "../test-fixtures/model-client";
 
-const castNames = (snapshot: TestConversationSnapshot) =>
-	snapshot.cast.map((participant) => participant.name);
+const castNames = (snapshot: TestConversationSnapshot) => snapshot.cast.map((participant) => participant.name);
 
 // Participant removal through the public Conversation seam on a real
 // migrated SQLite store: seat protection, hard deletion versus tombstoning,
@@ -38,11 +33,7 @@ describe("Participant removal", () => {
 		database.close();
 	});
 
-	const append = (
-		module: Database,
-		snapshot: TestConversationSnapshot,
-		action: ConversationAction,
-	) =>
+	const append = (module: Database, snapshot: TestConversationSnapshot, action: ConversationAction) =>
 		applyCommand(module, {
 			conversationId: snapshot.id,
 			expectedRevision: snapshot.revision,
@@ -53,10 +44,7 @@ describe("Participant removal", () => {
 		const module = database;
 		const snapshot = createConversationWithHistory(module, {
 			name: "Removal Conversation",
-			participants: [
-				participantSeed("Writer"),
-				participantSeed("Maren Voss", { openings: ["The lamp turns."] }),
-			],
+			participants: [participantSeed("Writer"), participantSeed("Maren Voss", { openings: ["The lamp turns."] })],
 			control: { human: 0, model: 1 },
 		});
 		return {
@@ -70,10 +58,7 @@ describe("Participant removal", () => {
 	// Appends a third Participant and replaces the model seat with it, so the
 	// original model Participant becomes unseated (and removable) while the
 	// Conversation stays playable.
-	const unseatModel = (
-		module: Database,
-		snapshot: TestConversationSnapshot,
-	) => {
+	const unseatModel = (module: Database, snapshot: TestConversationSnapshot) => {
 		const withThird = append(module, snapshot, {
 			type: "add-participant",
 			definition: participantDefinition("Juno Ashfeld"),
@@ -86,10 +71,7 @@ describe("Participant removal", () => {
 		});
 	};
 
-	const unseatHuman = (
-		module: Database,
-		snapshot: TestConversationSnapshot,
-	) => {
+	const unseatHuman = (module: Database, snapshot: TestConversationSnapshot) => {
 		const withThird = append(module, snapshot, {
 			type: "add-participant",
 			definition: participantDefinition("Juno Ashfeld"),
@@ -138,10 +120,7 @@ describe("Participant removal", () => {
 		const { module, snapshot } = setup();
 		const other = createConversationWithHistory(database, {
 			name: "Other",
-			participants: [
-				participantSeed("Outsider"),
-				participantSeed("Local"),
-			],
+			participants: [participantSeed("Outsider"), participantSeed("Local")],
 			control: { human: 0, model: 1 },
 		});
 		expect(() =>
@@ -156,9 +135,7 @@ describe("Participant removal", () => {
 		const { module, snapshot, modelId } = setup();
 		const unseated = unseatModel(module, snapshot);
 
-		const maren = unseated.cast.find(
-			(participant) => participant.id === modelId,
-		);
+		const maren = unseated.cast.find((participant) => participant.id === modelId);
 		expect(maren).toBeDefined();
 		expect(maren?.removal).toEqual({
 			eligible: true,
@@ -208,35 +185,17 @@ describe("Participant removal", () => {
 			participantId: junoId,
 		});
 		expect(castNames(removed)).toEqual(["Writer", "Maren Voss", "Bram Okafor"]);
-		expect(removed.cast.map((participant) => participant.position)).toEqual([
-			1, 2, 3,
-		]);
+		expect(removed.cast.map((participant) => participant.position)).toEqual([1, 2, 3]);
 		expect(removed.control).toEqual(withFourth.control);
 		expect(removed.playable).toBe(true);
 		expect(removed.messages).toHaveLength(1);
 
 		// Hard deletion removed every row: lifecycle base plus children.
 		const drizzleDb = drizzle(database);
+		expect(drizzleDb.select().from(participantTable).where(eq(participantTable.id, junoId)).get()).toBeUndefined();
+		expect(drizzleDb.select().from(participantPromptTable).where(eq(participantPromptTable.participant_id, junoId)).get()).toBeUndefined();
 		expect(
-			drizzleDb
-				.select()
-				.from(participantTable)
-				.where(eq(participantTable.id, junoId))
-				.get(),
-		).toBeUndefined();
-		expect(
-			drizzleDb
-				.select()
-				.from(participantPromptTable)
-				.where(eq(participantPromptTable.participant_id, junoId))
-				.get(),
-		).toBeUndefined();
-		expect(
-			drizzleDb
-				.select()
-				.from(participantOpeningTable)
-				.where(eq(participantOpeningTable.participant_id, junoId))
-				.get(),
+			drizzleDb.select().from(participantOpeningTable).where(eq(participantOpeningTable.participant_id, junoId)).get(),
 		).toBeUndefined();
 	});
 
@@ -274,17 +233,11 @@ describe("Participant removal", () => {
 		});
 		// The tombstone leaves the Cast while general members and seats stay.
 		expect(castNames(removed)).toEqual(["Writer", "Juno Ashfeld"]);
-		expect(removed.cast.map((participant) => participant.position)).toEqual([
-			1, 2,
-		]);
+		expect(removed.cast.map((participant) => participant.position)).toEqual([1, 2]);
 		expect(removed.control).toEqual(unseated.control);
 
 		const drizzleDb = drizzle(database);
-		const tombstone = drizzleDb
-			.select()
-			.from(participantTable)
-			.where(eq(participantTable.id, modelId))
-			.get();
+		const tombstone = drizzleDb.select().from(participantTable).where(eq(participantTable.id, modelId)).get();
 		expect(tombstone).toBeDefined();
 		expect(tombstone?.deleted_at).not.toBeNull();
 		// Retained: stable identity, final name, Conversation identity, and
@@ -294,19 +247,9 @@ describe("Participant removal", () => {
 		expect(tombstone?.name).toBe("Maren Voss");
 		expect(tombstone?.source_character_id).toBe(source.id);
 		expect(tombstone?.position).toBe(0);
+		expect(drizzleDb.select().from(participantPromptTable).where(eq(participantPromptTable.participant_id, modelId)).get()).toBeUndefined();
 		expect(
-			drizzleDb
-				.select()
-				.from(participantPromptTable)
-				.where(eq(participantPromptTable.participant_id, modelId))
-				.get(),
-		).toBeUndefined();
-		expect(
-			drizzleDb
-				.select()
-				.from(participantOpeningTable)
-				.where(eq(participantOpeningTable.participant_id, modelId))
-				.get(),
+			drizzleDb.select().from(participantOpeningTable).where(eq(participantOpeningTable.participant_id, modelId)).get(),
 		).toBeUndefined();
 
 		// The tombstone is nonrestorable: every command treats it as missing
@@ -332,10 +275,7 @@ describe("Participant removal", () => {
 		const module = database;
 		const snapshot = createConversationWithHistory(module, {
 			name: "Composed History",
-			participants: [
-				participantSeed("Writer"),
-				participantSeed("Maren Voss"),
-			],
+			participants: [participantSeed("Writer"), participantSeed("Maren Voss")],
 			control: { human: 0, model: 1 },
 		});
 		const writerId = snapshot.cast[0]?.id ?? 0;
@@ -354,9 +294,7 @@ describe("Participant removal", () => {
 		// regenerate: the removal impact counts zero even though the Author
 		// Stamp demands a tombstone.
 		const unseated = unseatHuman(module, composed);
-		const writer = unseated.cast.find(
-			(participant) => participant.id === writerId,
-		);
+		const writer = unseated.cast.find((participant) => participant.id === writerId);
 		expect(writer?.removal).toEqual({
 			eligible: true,
 			reason: null,
@@ -369,11 +307,7 @@ describe("Participant removal", () => {
 			participantId: writerId,
 		});
 		expect(removed.cast.find((p) => p.id === writerId)).toBeUndefined();
-		const tombstone = drizzle(database)
-			.select()
-			.from(participantTable)
-			.where(eq(participantTable.id, writerId))
-			.get();
+		const tombstone = drizzle(database).select().from(participantTable).where(eq(participantTable.id, writerId)).get();
 		expect(tombstone?.deleted_at).not.toBeNull();
 		// The composed Message still displays the captured name with the
 		// removed state.
@@ -389,9 +323,7 @@ describe("Participant removal", () => {
 		// The greeting's historical pair is (Writer, Maren); Writer is
 		// referenced only as the context human, never as an author.
 		const unseated = unseatHuman(module, snapshot);
-		const writer = unseated.cast.find(
-			(participant) => participant.id === humanId,
-		);
+		const writer = unseated.cast.find((participant) => participant.id === humanId);
 		expect(writer?.removal).toEqual({
 			eligible: true,
 			reason: null,
@@ -403,11 +335,7 @@ describe("Participant removal", () => {
 			type: "remove-participant",
 			participantId: humanId,
 		});
-		const tombstone = drizzle(database)
-			.select()
-			.from(participantTable)
-			.where(eq(participantTable.id, humanId))
-			.get();
+		const tombstone = drizzle(database).select().from(participantTable).where(eq(participantTable.id, humanId)).get();
 		expect(tombstone?.deleted_at).not.toBeNull();
 		// The greeting authored by Maren keeps its pair pointing at the
 		// tombstone, displaying no-longer-in-Cast for both participants.
@@ -440,7 +368,8 @@ describe("Participant removal", () => {
 		// reason before any transport is contacted.
 		const greetingId = removed.messages[0]?.id ?? 0;
 		await expect(
-			runGenerationLifecycle(database, {connection: null,
+			runGenerationLifecycle(database, {
+				connection: null,
 				conversationId: removed.id,
 				target: { kind: "sibling", messageId: greetingId },
 				modelClient: createFakeModelClient(() => "Never produced"),
@@ -518,11 +447,7 @@ describe("Participant removal", () => {
 
 		// The tombstone row still exists with its stripped state; it was
 		// neither deleted nor restored.
-		const tombstone = drizzle(database)
-			.select()
-			.from(participantTable)
-			.where(eq(participantTable.id, modelId))
-			.get();
+		const tombstone = drizzle(database).select().from(participantTable).where(eq(participantTable.id, modelId)).get();
 		expect(tombstone?.deleted_at).not.toBeNull();
 		expect(tombstone?.name).toBe("Maren Voss");
 	});
@@ -550,9 +475,7 @@ describe("Participant removal", () => {
 			type: "delete-message",
 			messageId: greetingId,
 		});
-		expect(
-			drizzle(database).select().from(participantTable).all().length,
-		).toBe(3);
+		expect(drizzle(database).select().from(participantTable).all().length).toBe(3);
 		expect(oneRefLeft.messages.map((message) => message.position)).toEqual([2]);
 
 		// Deleting the final referencing Message garbage-collects the
@@ -563,13 +486,7 @@ describe("Participant removal", () => {
 			messageId: finalRef,
 		});
 		expect(collected.messages).toEqual([]);
-		expect(
-			drizzle(database)
-				.select()
-				.from(participantTable)
-				.where(eq(participantTable.id, tombstoneId))
-				.get(),
-		).toBeUndefined();
+		expect(drizzle(database).select().from(participantTable).where(eq(participantTable.id, tombstoneId)).get()).toBeUndefined();
 		// The Cast is untouched by tombstone collection and stays compacted.
 		expect(castNames(collected)).toEqual(["Maren Voss", "Juno Ashfeld"]);
 		expect(collected.cast.map((p) => p.position)).toEqual([1, 2]);
@@ -622,11 +539,7 @@ describe("Participant removal", () => {
 		expect(reread?.playable).toBe(true);
 
 		// Provenance was never cleared merely because the source was deleted.
-		const provenance = drizzle(database)
-			.select()
-			.from(participantTable)
-			.where(eq(participantTable.id, modelId))
-			.get();
+		const provenance = drizzle(database).select().from(participantTable).where(eq(participantTable.id, modelId)).get();
 		expect(provenance?.source_character_id).toBe(source.id);
 	});
 
@@ -667,13 +580,7 @@ describe("Participant removal", () => {
 			participantId: forkId,
 		});
 		expect(castNames(removed)).toEqual(["Writer", "Juno Ashfeld"]);
-		expect(
-			drizzle(database)
-				.select()
-				.from(characterTable)
-				.where(eq(characterTable.id, source.id))
-				.get(),
-		).toBeUndefined();
+		expect(drizzle(database).select().from(characterTable).where(eq(characterTable.id, source.id)).get()).toBeUndefined();
 	});
 
 	test("collecting the final Message reference garbage-collects a tombstoned Character", () => {
@@ -710,13 +617,7 @@ describe("Participant removal", () => {
 			type: "remove-participant",
 			participantId: snapshot.cast[1]?.id ?? 0,
 		});
-		expect(
-			drizzle(database)
-				.select()
-				.from(characterTable)
-				.where(eq(characterTable.id, source.id))
-				.get(),
-		).toBeDefined();
+		expect(drizzle(database).select().from(characterTable).where(eq(characterTable.id, source.id)).get()).toBeDefined();
 
 		// Deleting the final referencing Message collects the Participant
 		// tombstone and, with it, the now-unreferenced Character tombstone.
@@ -726,12 +627,6 @@ describe("Participant removal", () => {
 			messageId: greetingId,
 		});
 		expect(collected.messages).toEqual([]);
-		expect(
-			drizzle(database)
-				.select()
-				.from(characterTable)
-				.where(eq(characterTable.id, source.id))
-				.get(),
-		).toBeUndefined();
+		expect(drizzle(database).select().from(characterTable).where(eq(characterTable.id, source.id)).get()).toBeUndefined();
 	});
 });

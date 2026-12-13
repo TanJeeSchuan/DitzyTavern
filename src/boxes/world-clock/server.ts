@@ -18,7 +18,9 @@ const elapsedBins = {
 	"several days": { minutes: [2880, 7200], criteria: "Days pass, as in a time skip" },
 } as const satisfies Record<string, { readonly minutes: readonly [number, number]; readonly criteria: string }>;
 type ElapsedBin = keyof typeof elapsedBins;
-const elapsedBinNames = /* @approved SAFETY: Object.keys of the literal table returns exactly its keys. */ Object.keys(elapsedBins) as ElapsedBin[];
+const elapsedBinNames = /* @approved SAFETY: Object.keys of the literal table returns exactly its keys. */ Object.keys(
+	elapsedBins,
+) as ElapsedBin[];
 
 const weatherKinds = {
 	clear: { label: "Clear", icon: "☀️", offset: 0, criteria: "Clear or sunny sky" },
@@ -60,8 +62,8 @@ export const temperature = (setup: Pick<WorldClockSetup, "climate" | "hemisphere
 	// @approved
 	//  Date.UTC reads years 0 to 99 as 1900 to 1999; setUTCFullYear does not.
 	const dayOfYear = (at.getTime() - new Date(0).setUTCFullYear(at.getUTCFullYear())) / 86_400_000;
-	const season = -Math.cos(2 * Math.PI * (dayOfYear - 15 + (setup.hemisphere === "south" ? 182 : 0)) / 365);
-	const day = -Math.cos(2 * Math.PI * (at.getUTCHours() + at.getUTCMinutes() / 60 - 3) / 24);
+	const season = -Math.cos((2 * Math.PI * (dayOfYear - 15 + (setup.hemisphere === "south" ? 182 : 0))) / 365);
+	const day = -Math.cos((2 * Math.PI * (at.getUTCHours() + at.getUTCMinutes() / 60 - 3)) / 24);
 	const celsius = curve.mean + curve.seasonal * season + curve.diurnal * day + weatherKinds[weather].offset;
 	return Math.round(weather === "snow" ? Math.min(celsius, 0) : celsius);
 };
@@ -86,7 +88,7 @@ const clockReading = (setup: WorldClockSetup, state: WorldClockState) => {
 	const weather = state.weather !== null && state.minutes - state.weather.at < WEATHER_MEMORY_MINUTES ? state.weather.kind : null;
 	if (weather === null) return { time, date, weather: null };
 	const celsius = temperature(setup, at, weather);
-	const degrees = setup.unit === "C" ? `${celsius}°C` : `${Math.round(celsius * 9 / 5 + 32)}°F`;
+	const degrees = setup.unit === "C" ? `${celsius}°C` : `${Math.round((celsius * 9) / 5 + 32)}°F`;
 	const icon = weather === "clear" && (hour < 6 || hour >= 19) ? "🌙" : weatherKinds[weather].icon;
 	return { time, date, weather: { icon, label: weatherKinds[weather].label, degrees } };
 };
@@ -109,7 +111,7 @@ const choiceOf = <Option extends string>(answer: DecisionAnswer | undefined, opt
 };
 
 const worldClockBox = {
-	setupError: (setup) => isWorldClockStart(setup.start) ? undefined : "Enter a real calendar date and time, such as 2025-06-01T08:00.",
+	setupError: (setup) => (isWorldClockStart(setup.start) ? undefined : "Enter a real calendar date and time, such as 2025-06-01T08:00."),
 	records: {
 		initial: { minutes: 0, weather: null },
 		fold: (state, record) => {
@@ -119,18 +121,24 @@ const worldClockBox = {
 		digest: {
 			window: 1,
 			run: async ({ passage, preceding, seed }, ctx) => {
-				const answers = await ctx.decide({ passage, preceding }, {
-					elapsed: {
-						type: "choice",
-						instructions: { question: "How much in-world time passes during `passage`?" },
-						criteria: Object.fromEntries(elapsedBinNames.map((bin) => [bin, elapsedBins[bin].criteria])),
+				const answers = await ctx.decide(
+					{ passage, preceding },
+					{
+						elapsed: {
+							type: "choice",
+							instructions: { question: "How much in-world time passes during `passage`?" },
+							criteria: Object.fromEntries(elapsedBinNames.map((bin) => [bin, elapsedBins[bin].criteria])),
+						},
+						weather: {
+							type: "choice",
+							instructions: { question: "What weather does `passage` establish?" },
+							criteria: {
+								[NOT_MENTIONED]: "`passage` does not mention the weather",
+								...Object.fromEntries(Object.entries(weatherKinds).map(([kind, { criteria }]) => [kind, criteria])),
+							},
+						},
 					},
-					weather: {
-						type: "choice",
-						instructions: { question: "What weather does `passage` establish?" },
-						criteria: { [NOT_MENTIONED]: "`passage` does not mention the weather", ...Object.fromEntries(Object.entries(weatherKinds).map(([kind, { criteria }]) => [kind, criteria])) },
-					},
-				});
+				);
 				const bin = choiceOf(answers.get("elapsed"), elapsedBinNames);
 				const weather = choiceOf(answers.get("weather"), [NOT_MENTIONED, ...weathers]);
 				return { minutes: drawMinutes(bin, seed), weather: weather === NOT_MENTIONED ? null : weather };

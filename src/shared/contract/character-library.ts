@@ -23,10 +23,7 @@ const characterLibrarySummary = Type.Object({
 	provenanceReferenceCount: Type.Integer(),
 });
 
-const characterDeletionMode = Type.Union([
-	Type.Literal("hard-delete"),
-	Type.Literal("tombstone"),
-]);
+const characterDeletionMode = Type.Union([Type.Literal("hard-delete"), Type.Literal("tombstone")]);
 
 // @approved
 //  Derived deletion impact presented with every authoritative read so the

@@ -40,17 +40,18 @@ const connect = (database: Database) => drizzle(database);
 type LoreDatabase = ReturnType<typeof connect>;
 
 /** @approved Resolve scope before deduplication: an ineligible use cannot veto an eligible use. */
-const readLorebookAttachmentEligibilityFrom = (
-	db: LoreDatabase,
-	conversationId: number,
-): LoreAttachmentEligibility[] => {
+const readLorebookAttachmentEligibilityFrom = (db: LoreDatabase, conversationId: number): LoreAttachmentEligibility[] => {
 	const control = readControlAssignment(db, conversationId);
-	const controlled = new Set([control.humanParticipantId, control.modelParticipantId]
-		.filter((participantId): participantId is number => participantId !== null));
+	const controlled = new Set(
+		[control.humanParticipantId, control.modelParticipantId].filter((participantId): participantId is number => participantId !== null),
+	);
 	const cast = new Set(readActiveCast(db, conversationId).map((row) => row.id));
 	const rows: LoreAttachmentEligibility[] = [];
-	for (const row of db.select().from(conversationLorebookAttachmentTable)
-		.where(eq(conversationLorebookAttachmentTable.conversation_id, conversationId)).all()) {
+	for (const row of db
+		.select()
+		.from(conversationLorebookAttachmentTable)
+		.where(eq(conversationLorebookAttachmentTable.conversation_id, conversationId))
+		.all()) {
 		rows.push({
 			id: row.id,
 			owner: "conversation",
@@ -62,11 +63,15 @@ const readLorebookAttachmentEligibilityFrom = (
 			reason: row.enabled ? "eligible" : "disabled",
 		});
 	}
-	for (const row of db.select().from(participantLorebookAttachmentTable)
+	for (const row of db
+		.select()
+		.from(participantLorebookAttachmentTable)
 		.innerJoin(participantTable, eq(participantTable.id, participantLorebookAttachmentTable.participant_id))
-		.where(and(eq(participantTable.conversation_id, conversationId), isActive(participantTable))).all()) {
+		.where(and(eq(participantTable.conversation_id, conversationId), isActive(participantTable)))
+		.all()) {
 		const attachment = row.participant_lorebook_attachment;
-		const eligible = attachment.enabled && (attachment.scope === "cast" ? cast.has(attachment.participant_id) : controlled.has(attachment.participant_id));
+		const eligible =
+			attachment.enabled && (attachment.scope === "cast" ? cast.has(attachment.participant_id) : controlled.has(attachment.participant_id));
 		rows.push({
 			id: attachment.id,
 			owner: "participant",
@@ -81,15 +86,10 @@ const readLorebookAttachmentEligibilityFrom = (
 	return rows;
 };
 
-export const readLorebookAttachmentEligibility = (
-	database: Database,
-	conversationId: number,
-): LoreAttachmentEligibility[] => readLorebookAttachmentEligibilityFrom(connect(database), conversationId);
+export const readLorebookAttachmentEligibility = (database: Database, conversationId: number): LoreAttachmentEligibility[] =>
+	readLorebookAttachmentEligibilityFrom(connect(database), conversationId);
 
-export const readLorebookAttachmentState = (
-	database: Database,
-	conversationId: number,
-) => {
+export const readLorebookAttachmentState = (database: Database, conversationId: number) => {
 	const db = connect(database);
 	const conversation = findConversation(db, conversationId);
 	if (conversation === undefined) return undefined;
@@ -103,10 +103,7 @@ export const readLorebookAttachmentState = (
 	};
 };
 
-export const readLorebookAttachmentImpact = (
-	database: Database,
-	bookId: number,
-) => {
+export const readLorebookAttachmentImpact = (database: Database, bookId: number) => {
 	const db = connect(database);
 	if (db.select({ id: lorebookTable.id }).from(lorebookTable).where(eq(lorebookTable.id, bookId)).get() === undefined) return undefined;
 	return {
@@ -200,8 +197,11 @@ export const readLoreSettings = (database: Database, conversationId: number): Lo
 	readLoreSettingsFrom(connect(database), conversationId);
 
 const readLoreSettingsFrom = (db: LoreDatabase, conversationId: number): LoreSettings => {
-	const row = db.select().from(conversationLoreSettingsTable)
-		.where(eq(conversationLoreSettingsTable.conversation_id, conversationId)).get();
+	const row = db
+		.select()
+		.from(conversationLoreSettingsTable)
+		.where(eq(conversationLoreSettingsTable.conversation_id, conversationId))
+		.get();
 	return { scanDepth: row?.scan_depth ?? 4, allowance: row?.allowance ?? 2048 };
 };
 

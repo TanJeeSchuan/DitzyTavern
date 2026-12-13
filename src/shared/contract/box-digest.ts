@@ -5,12 +5,13 @@ import { Type, type Static, type TSchema } from "@sinclair/typebox";
 // edit is digested again and a reselection is not. `error` is the last failed
 // digest and the hash of the text it failed on: live work does not retry that
 // text, a catch-up run does, and a successful digest clears it.
-export const boxRecordSlot = <Record extends TSchema>(record: Record) => Type.Object({
-	automatic: Type.Optional(record),
-	writer: Type.Optional(record),
-	source: Type.Optional(Type.String()),
-	error: Type.Optional(Type.Object({ source: Type.String(), message: Type.String() })),
-});
+export const boxRecordSlot = <Record extends TSchema>(record: Record) =>
+	Type.Object({
+		automatic: Type.Optional(record),
+		writer: Type.Optional(record),
+		source: Type.Optional(Type.String()),
+		error: Type.Optional(Type.Object({ source: Type.String(), message: Type.String() })),
+	});
 
 // @approved
 //  What a slot's automatic record is for its passage's current text: none, a
@@ -31,11 +32,14 @@ export type DigestStatus = Static<typeof boxDigestStatus>;
 //  settles the passage, so its failed digest needs no attention; the digest
 //  queue still keeps the automatic record beneath it current, so Reset
 //  restores one for this text.
-export const boxSlotStatus = Type.Union([...boxDigestStatus.anyOf, Type.Object({ kind: Type.Literal("overridden"), automatic: boxDigestStatus })]);
+export const boxSlotStatus = Type.Union([
+	...boxDigestStatus.anyOf,
+	Type.Object({ kind: Type.Literal("overridden"), automatic: boxDigestStatus }),
+]);
 export type SlotStatus = Static<typeof boxSlotStatus>;
 
 /** @approved The automatic record's status, beneath an override or not. */
-export const automaticStatus = (status: SlotStatus): DigestStatus => status.kind === "overridden" ? status.automatic : status;
+export const automaticStatus = (status: SlotStatus): DigestStatus => (status.kind === "overridden" ? status.automatic : status);
 
 /** @approved Whether the automatic record that folds came from an earlier text. */
 export const isStale = (status: DigestStatus): boolean => status.kind === "stale" || (status.kind === "failed" && status.stale);
@@ -64,21 +68,24 @@ export const digestStatusRead = Type.Object({ status: Type.Union([Type.Null(), T
 //  enough for the timeline's two lines, its resolved record (`writer ?? automatic`, null when not digested),
 //  and its slot status.
 //  `digestReady` reports whether the Box's Decision Model is selected.
-export const digestRead = <Record extends TSchema>(record: Record) => Type.Object({
-	conversationId: Type.Integer(),
-	revision: Type.Integer(),
-	status: Type.Union([Type.Null(), Type.String()]),
-	digestReady: Type.Boolean(),
-	catchUp: Type.Union([Type.Null(), boxCatchUp]),
-	passages: Type.Array(Type.Object({
-		messageId: Type.Integer(),
-		variantId: Type.Integer(),
-		author: Type.Union([Type.Null(), Type.String()]),
-		excerpt: Type.String(),
-		record: Type.Union([Type.Null(), record]),
-		status: boxSlotStatus,
-	})),
-});
+export const digestRead = <Record extends TSchema>(record: Record) =>
+	Type.Object({
+		conversationId: Type.Integer(),
+		revision: Type.Integer(),
+		status: Type.Union([Type.Null(), Type.String()]),
+		digestReady: Type.Boolean(),
+		catchUp: Type.Union([Type.Null(), boxCatchUp]),
+		passages: Type.Array(
+			Type.Object({
+				messageId: Type.Integer(),
+				variantId: Type.Integer(),
+				author: Type.Union([Type.Null(), Type.String()]),
+				excerpt: Type.String(),
+				record: Type.Union([Type.Null(), record]),
+				status: boxSlotStatus,
+			}),
+		),
+	});
 export type DigestRead<Record extends TSchema> = Static<ReturnType<typeof digestRead<Record>>>;
 
 // @approved
@@ -93,7 +100,14 @@ export const delegateRead = Type.Object({
 	pending: Type.Integer({ minimum: 0 }),
 	catchUp: Type.Union([Type.Null(), boxCatchUp]),
 	landed: Type.Integer({ minimum: 0 }),
-	setting: Type.Union([Type.Object({ kind: Type.Literal("off") }), Type.Object({ kind: Type.Literal("ready") }), Type.Object({ kind: Type.Literal("broken"), reason: Type.String() })]),
-	failed: Type.Union([Type.Object({ messageId: Type.Integer(), variantId: Type.Integer(), number: Type.Integer(), error: Type.String() }), Type.Null()]),
+	setting: Type.Union([
+		Type.Object({ kind: Type.Literal("off") }),
+		Type.Object({ kind: Type.Literal("ready") }),
+		Type.Object({ kind: Type.Literal("broken"), reason: Type.String() }),
+	]),
+	failed: Type.Union([
+		Type.Object({ messageId: Type.Integer(), variantId: Type.Integer(), number: Type.Integer(), error: Type.String() }),
+		Type.Null(),
+	]),
 });
 export type DelegateRead = Static<typeof delegateRead>;

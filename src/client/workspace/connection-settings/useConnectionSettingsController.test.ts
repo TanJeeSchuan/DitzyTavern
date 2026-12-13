@@ -7,11 +7,19 @@ import type { ConnectionProfile, ConnectionSettings } from "../../connection-set
 
 const { useConnectionSettingsController } = await import("./useConnectionSettingsController");
 const originalFetch = globalThis.fetch;
-afterEach(() => { globalThis.fetch = originalFetch; });
+afterEach(() => {
+	globalThis.fetch = originalFetch;
+});
 const key = ["connection-settings", "settings"];
 const profile = (name: string): ConnectionProfile => ({
-	...blankConnectionProfileDraft, id: 1, displayName: name, requestUrl: "https://provider.example/v1",
-	credentialState: "saved", discoveryCatalog: [], textOnlyModels: [], headers: [],
+	...blankConnectionProfileDraft,
+	id: 1,
+	displayName: name,
+	requestUrl: "https://provider.example/v1",
+	credentialState: "saved",
+	discoveryCatalog: [],
+	textOnlyModels: [],
+	headers: [],
 });
 const settings = (revision: number, name: string): ConnectionSettings => ({ revision, profiles: [profile(name)] });
 const client = () => new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
@@ -34,12 +42,18 @@ test("a late settings read cannot roll back a successful save", async () => {
 		return lateRead.promise;
 	});
 	const editor = await renderHook(useConnectionSettingsController, cache);
-	await editor.act(async () => { void cache.refetchQueries({ queryKey: key }, { cancelRefetch: false }); });
+	await editor.act(async () => {
+		void cache.refetchQueries({ queryKey: key }, { cancelRefetch: false });
+	});
 	await editor.act(async () => editor.current.chooseProfile(profile("Original")));
-	await editor.act(async () => { await editor.current.applyDraft(); });
+	await editor.act(async () => {
+		await editor.current.applyDraft();
+	});
 	await flushHook();
 	expect(editor.current.settings?.revision).toBe(3);
-	await editor.act(async () => { lateRead.resolve(Response.json(settings(2, "Original"))); });
+	await editor.act(async () => {
+		lateRead.resolve(Response.json(settings(2, "Original")));
+	});
 	await flushHook();
 	expect(editor.current.settings?.revision).toBe(3);
 	expect(editor.current.settings?.profiles[0]?.displayName).toBe("Saved");
@@ -60,7 +74,10 @@ test("a conflict adopts authority for every reader while retaining the edited Pr
 	installFetch(async (url, init) => {
 		if (url.endsWith("/presets")) return Response.json({ presets: [] });
 		submitted = JSON.parse(String(init?.body));
-		return Response.json({ outcome: "conflict", reason: "stale-revision", expectedRevision: 2, actualRevision: 4, current: settings(4, "Authority") }, { status: 409 });
+		return Response.json(
+			{ outcome: "conflict", reason: "stale-revision", expectedRevision: 2, actualRevision: 4, current: settings(4, "Authority") },
+			{ status: 409 },
+		);
 	});
 	const editor = await renderHook(useConnectionSettingsController, cache);
 	const reader = await renderHook(connectionsReader, cache);
@@ -69,7 +86,9 @@ test("a conflict adopts authority for every reader while retaining the edited Pr
 		editor.current.setDraft({ ...editor.current.draft, displayName: "Local" });
 		editor.current.setCredentialDraft("secret");
 	});
-	await editor.act(async () => { expect(await editor.current.applyDraft()).toBe(false); });
+	await editor.act(async () => {
+		expect(await editor.current.applyDraft()).toBe(false);
+	});
 	await flushHook();
 	expect(submitted).toMatchObject({ expectedRevision: 2, profile: { displayName: "Local" }, credential: "secret" });
 	expect(editor.current.settings).toEqual(settings(4, "Authority"));
@@ -89,23 +108,34 @@ test("a Profile changed elsewhere after it was opened conflicts on save instead 
 		sent.push(expectedRevision);
 		return expectedRevision === 3
 			? Response.json({ outcome: "applied", settings: settings(4, "Local") })
-			: Response.json({ outcome: "conflict", reason: "stale-revision", expectedRevision, actualRevision: 3, current: settings(3, "Theirs") }, { status: 409 });
+			: Response.json(
+					{ outcome: "conflict", reason: "stale-revision", expectedRevision, actualRevision: 3, current: settings(3, "Theirs") },
+					{ status: 409 },
+				);
 	});
 	const editor = await renderHook(useConnectionSettingsController, cache);
 	await editor.act(async () => editor.current.chooseProfile(profile("Original")));
 	await editor.act(async () => editor.current.setDraft({ ...editor.current.draft, displayName: "Local" }));
-	await editor.act(async () => { publishConnectionSettings(cache, settings(3, "Theirs")); });
+	await editor.act(async () => {
+		publishConnectionSettings(cache, settings(3, "Theirs"));
+	});
 	await flushHook();
 	expect(editor.current.draft.displayName).toBe("Local");
 
-	await editor.act(async () => { await editor.current.applyDraft(); });
-	await editor.act(async () => { await editor.current.applyDraft(); });
+	await editor.act(async () => {
+		await editor.current.applyDraft();
+	});
+	await editor.act(async () => {
+		await editor.current.applyDraft();
+	});
 	expect(sent).toEqual([2]);
 	expect(editor.current.conflict).toBe(true);
 	expect(editor.current.draft.displayName).toBe("Local");
 
 	await editor.act(async () => editor.current.keepMine());
-	await editor.act(async () => { await editor.current.applyDraft(); });
+	await editor.act(async () => {
+		await editor.current.applyDraft();
+	});
 	expect(sent).toEqual([2, 3]);
 	expect(editor.current.dirty).toBe(false);
 });
@@ -123,7 +153,9 @@ test("deletion adopts authority for every reader and clears pending deletion", a
 	const editor = await renderHook(useConnectionSettingsController, cache);
 	const reader = await renderHook(connectionsReader, cache);
 	await editor.act(async () => editor.current.requestProfileDeletion(profile("Original")));
-	await editor.act(async () => { await editor.current.deletePendingProfile(); });
+	await editor.act(async () => {
+		await editor.current.deletePendingProfile();
+	});
 	await flushHook();
 	expect(submitted).toEqual({ type: "delete-profile", expectedRevision: 2, profileId: 1 });
 	expect(editor.current.settings).toEqual(deleted);
@@ -136,16 +168,21 @@ test("saving A then editing B and restoring A preserves the credential draft and
 	const cache = client();
 	cache.setQueryData(key, settings(2, "Original"));
 	const response = Promise.withResolvers<Response>();
-	installFetch(async (url) => url.endsWith("/presets") ? Response.json({ presets: [] }) : response.promise);
+	installFetch(async (url) => (url.endsWith("/presets") ? Response.json({ presets: [] }) : response.promise));
 	const editor = await renderHook(useConnectionSettingsController, cache);
 	await editor.act(async () => editor.current.chooseProfile(profile("Original")));
 	await editor.act(async () => editor.current.setCredentialDraft("secret"));
 	const draft = editor.current.draft;
 	let saving: Promise<boolean> | undefined;
-	await editor.act(async () => { saving = editor.current.applyDraft(); });
+	await editor.act(async () => {
+		saving = editor.current.applyDraft();
+	});
 	await editor.act(async () => editor.current.setDraft({ ...draft, displayName: "B" }));
 	await editor.act(async () => editor.current.setDraft(draft));
-	await editor.act(async () => { response.resolve(Response.json({ outcome: "applied", settings: settings(3, "Normalized") })); await saving; });
+	await editor.act(async () => {
+		response.resolve(Response.json({ outcome: "applied", settings: settings(3, "Normalized") }));
+		await saving;
+	});
 	await flushHook();
 	expect(editor.current.settings).toEqual(settings(3, "Normalized"));
 	expect(editor.current.draft.displayName).toBe("Original");
@@ -157,7 +194,10 @@ test("StrictMode mount and repeated readers share one settings request and all s
 	const cache = client();
 	let reads = 0;
 	const response = Promise.withResolvers<Response>();
-	installFetch(async () => { reads++; return response.promise; });
+	installFetch(async () => {
+		reads++;
+		return response.promise;
+	});
 	const first = await renderHook(connectionsReader, cache, true);
 	const others = [];
 	for (let i = 0; i < 20; i++) others.push(await renderHook(connectionsReader, cache));
@@ -166,7 +206,9 @@ test("StrictMode mount and repeated readers share one settings request and all s
 	await first.act(async () => response.resolve(Response.json(settings(2, "Original"))));
 	await flushHook();
 	expect(reads).toBe(1);
-	await first.act(async () => { publishConnectionSettings(cache, settings(3, "Pinned")); });
+	await first.act(async () => {
+		publishConnectionSettings(cache, settings(3, "Pinned"));
+	});
 	await flushHook();
 	expect(first.current.data).toEqual(settings(3, "Pinned"));
 	for (const reader of others) expect(reader.current.data).toEqual(settings(3, "Pinned"));
@@ -179,7 +221,10 @@ test("a settings request aborts when its last reader unmounts", async () => {
 	const cache = client();
 	const response = Promise.withResolvers<Response>();
 	let signal: AbortSignal | null | undefined;
-	installFetch(async (_url, init) => { signal = init?.signal; return response.promise; });
+	installFetch(async (_url, init) => {
+		signal = init?.signal;
+		return response.promise;
+	});
 	const reader = await renderHook(connectionsReader, cache);
 	await reader.unmount();
 	expect(signal?.aborted).toBe(true);
@@ -193,11 +238,18 @@ test("a late read cannot undo a text-only write at the same revision", async () 
 	cache.setQueryData(key, settings(2, "Original"));
 	const response = Promise.withResolvers<Response>();
 	let signal: AbortSignal | null | undefined;
-	installFetch(async (_url, init) => { signal = init?.signal; return response.promise; });
+	installFetch(async (_url, init) => {
+		signal = init?.signal;
+		return response.promise;
+	});
 	const reader = await renderHook(connectionsReader, cache);
-	await reader.act(async () => { void reader.current.refetch(); });
+	await reader.act(async () => {
+		void reader.current.refetch();
+	});
 	const marked: ConnectionSettings = { revision: 2, profiles: [{ ...profile("Original"), textOnlyModels: ["model"] }] };
-	await reader.act(async () => { publishConnectionSettings(cache, marked); });
+	await reader.act(async () => {
+		publishConnectionSettings(cache, marked);
+	});
 	await reader.act(async () => response.resolve(Response.json(settings(2, "Original"))));
 	await flushHook();
 	expect(signal?.aborted).toBe(true);
@@ -222,14 +274,22 @@ test("a save overtaken by a newer change to its Profile keeps the draft and does
 	const cache = client();
 	cache.setQueryData(key, settings(2, "Original"));
 	const response = Promise.withResolvers<Response>();
-	installFetch(async (url) => url.endsWith("/presets") ? Response.json({ presets: [] }) : response.promise);
+	installFetch(async (url) => (url.endsWith("/presets") ? Response.json({ presets: [] }) : response.promise));
 	const editor = await renderHook(useConnectionSettingsController, cache);
 	await editor.act(async () => editor.current.chooseProfile(profile("Original")));
-	await editor.act(async () => { editor.current.setDraft({ ...editor.current.draft, displayName: "Mine" }); });
+	await editor.act(async () => {
+		editor.current.setDraft({ ...editor.current.draft, displayName: "Mine" });
+	});
 	let saved: Promise<boolean> = Promise.resolve(true);
-	await editor.act(async () => { saved = editor.current.applyDraft(); });
-	await editor.act(async () => { publishConnectionSettings(cache, settings(3, "Theirs")); });
-	await editor.act(async () => { response.resolve(Response.json({ outcome: "applied", settings: settings(2, "Mine") })); });
+	await editor.act(async () => {
+		saved = editor.current.applyDraft();
+	});
+	await editor.act(async () => {
+		publishConnectionSettings(cache, settings(3, "Theirs"));
+	});
+	await editor.act(async () => {
+		response.resolve(Response.json({ outcome: "applied", settings: settings(2, "Mine") }));
+	});
 	await flushHook();
 	expect(await saved).toBe(false);
 	expect(editor.current.draft.displayName).toBe("Mine");
@@ -240,16 +300,24 @@ test("a created Profile settles against itself when a newer revision arrives dur
 	const cache = client();
 	cache.setQueryData(key, { revision: 1, profiles: [] });
 	const response = Promise.withResolvers<Response>();
-	installFetch(async (url) => url.endsWith("/presets") ? Response.json({ presets: [] }) : response.promise);
+	installFetch(async (url) => (url.endsWith("/presets") ? Response.json({ presets: [] }) : response.promise));
 	const editor = await renderHook(useConnectionSettingsController, cache);
 	const created = settings(2, "Created");
-	await editor.act(async () => editor.current.choosePreset({ id: "custom", label: "Custom", description: "", profile: { ...created.profiles[0]! } }));
+	await editor.act(async () =>
+		editor.current.choosePreset({ id: "custom", label: "Custom", description: "", profile: { ...created.profiles[0]! } }),
+	);
 	let saved: Promise<boolean> = Promise.resolve(false);
-	await editor.act(async () => { saved = editor.current.applyDraft(); });
-	await editor.act(async () => { publishConnectionSettings(cache, { revision: 3, profiles: created.profiles }); });
+	await editor.act(async () => {
+		saved = editor.current.applyDraft();
+	});
+	await editor.act(async () => {
+		publishConnectionSettings(cache, { revision: 3, profiles: created.profiles });
+	});
 	await flushHook();
 	expect(editor.current.settings?.revision).toBe(3);
-	await editor.act(async () => { response.resolve(Response.json({ outcome: "applied", settings: created })); });
+	await editor.act(async () => {
+		response.resolve(Response.json({ outcome: "applied", settings: created }));
+	});
 	await flushHook();
 	expect(await saved).toBe(true);
 	expect(editor.current.conflict).toBe(false);
@@ -280,7 +348,9 @@ test("an unsaved Request URL change hides cached discovery options and blocks re
 	expect(editor.current.refreshModelsDisabledReason).toBe("Save URL changes before refreshing.");
 	expect(editor.current.discoveryCatalog).toEqual([]);
 
-	await editor.act(async () => { await editor.current.refreshModels(); });
+	await editor.act(async () => {
+		await editor.current.refreshModels();
+	});
 	expect(refreshCalls).toBe(0);
 	expect(editor.current.error).toBe("Save URL changes before refreshing the catalog.");
 });

@@ -4,10 +4,7 @@ export function EmptyChat() {
 	return (
 		<section className="empty-chat">
 			<h2>This Chat has no Messages yet.</h2>
-			<p>
-				New Chats start with the model Participant's opening Message.
-				Messages appear here as they are added.
-			</p>
+			<p>New Chats start with the model Participant's opening Message. Messages appear here as they are added.</p>
 		</section>
 	);
 }

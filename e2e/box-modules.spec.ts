@@ -14,20 +14,29 @@ const openPromptPresets = async (page: Page) => {
 	return page.getByRole("region", { name: "Preset contents", exact: true });
 };
 
-test("a Box client module that fails to import or is malformed loses its surfaces, and its Decision Model settings and preset copy stay", async ({ page }) => {
+test("a Box client module that fails to import or is malformed loses its surfaces, and its Decision Model settings and preset copy stay", async ({
+	page,
+}) => {
 	await page.route("**/boxes/memory/client.js", async (route) => {
 		const response = await route.fetch();
 		await route.fulfill({ response, body: `${await response.text()}\nthrow new Error("The Memory client is broken.");` });
 	});
-	await page.route("**/boxes/thought/client.js", (route) => route.fulfill({ contentType: "text/javascript", body: `
+	await page.route("**/boxes/thought/client.js", (route) =>
+		route.fulfill({
+			contentType: "text/javascript",
+			body: `
 		import thought from "/boxes/thought/client.js?original";
 		export default { ...thought, Window: { ...thought.Window, size: undefined } };
-	` }));
+	`,
+		}),
+	);
 	await page.goto("/");
 	const boxes = await openBoxes(page);
 	const memory = boxes.getByRole("listitem").filter({ hasText: "Memory" });
 	await expect(memory).toContainText("Did not load: The Memory client is broken.");
-	await expect(boxes.getByRole("listitem").filter({ hasText: "Thoughts" })).toContainText("Did not load: Its client module is invalid at /Window/size");
+	await expect(boxes.getByRole("listitem").filter({ hasText: "Thoughts" })).toContainText(
+		"Did not load: Its client module is invalid at /Window/size",
+	);
 	await boxes.getByRole("button", { name: "Add Thoughts", exact: true }).click();
 	await expect(boxes.getByRole("switch", { name: "Thoughts in this Chat" })).toBeChecked();
 	await memory.getByRole("switch", { name: "Memory in this Chat" }).click();
@@ -71,9 +80,13 @@ test("a Box client module that fails to import or is malformed loses its surface
 	await expect(page.getByText("Without one, Memory remembers and recalls nothing.")).toBeVisible();
 });
 
-test("a Box client module that never finishes loading is refused at its deadline, and the Chat renders with the Box's preset copy", async ({ page }) => {
+test("a Box client module that never finishes loading is refused at its deadline, and the Chat renders with the Box's preset copy", async ({
+	page,
+}) => {
 	await page.clock.install();
-	await page.route("**/boxes/memory/client.js", (route) => route.fulfill({ contentType: "text/javascript", body: "await new Promise(() => {});\nexport default {};" }));
+	await page.route("**/boxes/memory/client.js", (route) =>
+		route.fulfill({ contentType: "text/javascript", body: "await new Promise(() => {});\nexport default {};" }),
+	);
 	await page.goto("/", { waitUntil: "networkidle" });
 	await page.clock.fastForward(10_000);
 	await page.clock.resume();
@@ -91,14 +104,19 @@ test("a Box client module that never finishes loading is refused at its deadline
 });
 
 test("a Box surface or icon that throws shows its failure in its frame, and the rest of the Chat keeps working", async ({ page, llm }) => {
-	await page.route("**/boxes/memory/client.js", (route) => route.fulfill({ contentType: "text/javascript", body: `
+	await page.route("**/boxes/memory/client.js", (route) =>
+		route.fulfill({
+			contentType: "text/javascript",
+			body: `
 		import memory from "/boxes/memory/client.js?original";
 		export default {
 			...memory,
 			icon: () => { throw new Error("The Memory icon is broken."); },
 			Inspector: { ...memory.Inspector, Component: () => { throw new Error("The Memories inspector is broken."); } },
 		};
-	` }));
+	`,
+		}),
+	);
 	await llm.chat({ chunks: ["The lantern stays lit."] });
 	await page.goto("/");
 	await expect(page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Memory", exact: true })).toBeVisible();
@@ -112,10 +130,15 @@ test("a Box surface or icon that throws shows its failure in its frame, and the 
 });
 
 test("a lens whose output is malformed shows its failure beside the prose it left unlifted", async ({ page, llm }) => {
-	await page.route("**/boxes/thought/client.js", (route) => route.fulfill({ contentType: "text/javascript", body: `
+	await page.route("**/boxes/thought/client.js", (route) =>
+		route.fulfill({
+			contentType: "text/javascript",
+			body: `
 		import thought from "/boxes/thought/client.js?original";
 		export default { ...thought, Window: { ...thought.Window, lens: { tag: "thought", gate: () => () => [{ kind: "prose" }] } } };
-	` }));
+	`,
+		}),
+	);
 	await llm.chat({ chunks: ["Theodora smiles.\n<thought>He knows.</thought>"] });
 	await page.goto("/");
 	await insertBox(page, "Thoughts");

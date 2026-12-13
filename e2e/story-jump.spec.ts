@@ -2,23 +2,36 @@ import { test, expect, send, story } from "./fixtures";
 
 test.use({ allowedBrowserErrors: /status of 404/ });
 
-test("a missing Inspector source opens latest; jumping to a source reads one window, pages newer, returns to latest and sends", async ({ page, request, llm }) => {
+test("a missing Inspector source opens latest; jumping to a source reads one window, pages newer, returns to latest and sends", async ({
+	page,
+	request,
+	llm,
+}) => {
 	const { activeChatId } = await (await request.get("/api/workspace")).json();
 	const historyUrl = `/api/conversations/${activeChatId}/history`;
 	const initial = await (await request.get(historyUrl)).json();
 	let conversation = await (await request.get(`/api/conversations/${activeChatId}`)).json();
 	for (let position = initial.page.totalMessages + 1; position <= 225; position++) {
-		const response = await request.post(`/api/conversations/${activeChatId}/commands`, { data: {
-			expectedRevision: conversation.revision,
-			action: { type: "create-message", timestamp: new Date(Date.UTC(2026, 0, 1, 0, position)).toISOString(), authorParticipantId: conversation.control.humanParticipantId, variantContents: [`History passage ${position}.`] },
-		} });
+		const response = await request.post(`/api/conversations/${activeChatId}/commands`, {
+			data: {
+				expectedRevision: conversation.revision,
+				action: {
+					type: "create-message",
+					timestamp: new Date(Date.UTC(2026, 0, 1, 0, position)).toISOString(),
+					authorParticipantId: conversation.control.humanParticipantId,
+					variantContents: [`History passage ${position}.`],
+				},
+			},
+		});
 		expect(response.ok()).toBe(true);
 		({ conversation } = await response.json());
 	}
 	const early = await (await request.get(`${historyUrl}?page=4`)).json();
 	const target = early.messages.find((message: { position: number }) => message.position === 50);
 	const requests: string[] = [];
-	page.on("request", (request) => { if (new URL(request.url()).pathname === historyUrl) requests.push(request.url()); });
+	page.on("request", (request) => {
+		if (new URL(request.url()).pathname === historyUrl) requests.push(request.url());
+	});
 	await page.goto("/");
 	const articles = story(page).locator("article[data-message-id]");
 	await expect(articles).toHaveCount(50);
@@ -79,7 +92,9 @@ test("a missing Inspector source opens latest; jumping to a source reads one win
 	await expect(latestReply).toHaveCount(0);
 
 	for (let step = 1; step < 50; step++) await coverage.press("ArrowRight");
-	await page.route(`**${historyUrl}?aroundMessageId=${target.id}`, (route) => route.fulfill({ status: 404, json: { outcome: "not-found" } }));
+	await page.route(`**${historyUrl}?aroundMessageId=${target.id}`, (route) =>
+		route.fulfill({ status: 404, json: { outcome: "not-found" } }),
+	);
 	await Promise.all([
 		page.waitForResponse((response) => response.url().endsWith(`${historyUrl}?page=1`) && response.ok(), { timeout: 5_000 }),
 		coverage.press("Enter"),
@@ -93,10 +108,17 @@ test("Write accepts the first input before the next frame while reading older Me
 	const url = `/api/conversations/${activeChatId}`;
 	let conversation = await (await request.get(url)).json();
 	for (let i = 0; i < 51; i++) {
-		const added = await request.post(`${url}/commands`, { data: {
-			expectedRevision: conversation.revision,
-			action: { type: "create-message", timestamp: new Date().toISOString(), authorParticipantId: conversation.control.humanParticipantId, variantContents: [`Passage ${i}.`] },
-		} });
+		const added = await request.post(`${url}/commands`, {
+			data: {
+				expectedRevision: conversation.revision,
+				action: {
+					type: "create-message",
+					timestamp: new Date().toISOString(),
+					authorParticipantId: conversation.control.humanParticipantId,
+					variantContents: [`Passage ${i}.`],
+				},
+			},
+		});
 		expect(added.ok()).toBe(true);
 		({ conversation } = await added.json());
 	}

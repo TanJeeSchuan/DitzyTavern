@@ -7,13 +7,18 @@ const fold = (records: WorldClockRecord[]) => records.reduce(worldClockBox.recor
 
 describe("World Clock calendar", () => {
 	test("rolls the weekday, month and year over midnight on New Year's Eve", () => {
-		expect(clockLine({ ...setup, start: "2025-12-31T23:30" }, fold([{ minutes: 45, weather: null }])))
-			.toBe("12:15 AM | 🗓️ Thursday, January 1, 2026 AD");
+		expect(clockLine({ ...setup, start: "2025-12-31T23:30" }, fold([{ minutes: 45, weather: null }]))).toBe(
+			"12:15 AM | 🗓️ Thursday, January 1, 2026 AD",
+		);
 	});
 
 	test("counts February 29 in a leap year and skips it otherwise", () => {
-		expect(clockLine({ ...setup, start: "2024-02-28T12:00" }, fold([{ minutes: 24 * 60, weather: null }]))).toContain("Thursday, February 29, 2024");
-		expect(clockLine({ ...setup, start: "2100-02-28T12:00" }, fold([{ minutes: 24 * 60, weather: null }]))).toContain("Monday, March 1, 2100");
+		expect(clockLine({ ...setup, start: "2024-02-28T12:00" }, fold([{ minutes: 24 * 60, weather: null }]))).toContain(
+			"Thursday, February 29, 2024",
+		);
+		expect(clockLine({ ...setup, start: "2100-02-28T12:00" }, fold([{ minutes: 24 * 60, weather: null }]))).toContain(
+			"Monday, March 1, 2100",
+		);
 	});
 
 	test("keeps years before 100 as written", () => {
@@ -30,7 +35,9 @@ describe("World Clock weather", () => {
 		const mentioned = { minutes: 10, weather: "rain" } as const;
 		expect(clockLine(setup, fold([mentioned, { minutes: 24 * 60 - 1, weather: null }]))).toContain("Rain");
 		expect(clockLine(setup, fold([mentioned, { minutes: 24 * 60, weather: null }]))).not.toContain("Rain");
-		expect(clockLine(setup, fold([mentioned, { minutes: 20 * 60, weather: "rain" }, { minutes: 20 * 60, weather: null }]))).toContain("Rain");
+		expect(clockLine(setup, fold([mentioned, { minutes: 20 * 60, weather: "rain" }, { minutes: 20 * 60, weather: null }]))).toContain(
+			"Rain",
+		);
 	});
 });
 
@@ -51,7 +58,9 @@ describe("World Clock temperature", () => {
 
 	test("is warmer in the afternoon than before dawn", () => {
 		const arid = { climate: "arid", hemisphere: "north" } as const;
-		expect(temperature(arid, new Date("2025-04-01T15:00:00Z"), "clear") - temperature(arid, new Date("2025-04-01T03:00:00Z"), "clear")).toBe(16);
+		expect(
+			temperature(arid, new Date("2025-04-01T15:00:00Z"), "clear") - temperature(arid, new Date("2025-04-01T03:00:00Z"), "clear"),
+		).toBe(16);
 	});
 
 	test("cools under storms and keeps snow at or below freezing", () => {

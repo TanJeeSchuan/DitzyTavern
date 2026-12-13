@@ -25,8 +25,7 @@ const source = (messageId: number, claims: MemoryClaim[], selected = true): Memo
 	status: { kind: "fresh" },
 });
 
-const path = (...messageIds: number[]) =>
-	messageIds.map((messageId) => ({ messageId, author: "Sage", authorParticipantId: 1 }));
+const path = (...messageIds: number[]) => messageIds.map((messageId) => ({ messageId, author: "Sage", authorParticipantId: 1 }));
 
 const memories = (cast: ConversationMemories["cast"]): ConversationMemories => ({
 	revision: 1,
@@ -42,8 +41,14 @@ const memories = (cast: ConversationMemories["cast"]): ConversationMemories => (
 });
 
 const cast = memoryCastMembers(
-	[{ id: 1, name: "Sage" }, { id: 2, name: "Frost" }],
-	memories([{ id: 1, names: ["Sage", "The Sage"] }, { id: 2, names: ["Frost"] }]),
+	[
+		{ id: 1, name: "Sage" },
+		{ id: 2, name: "Frost" },
+	],
+	memories([
+		{ id: 1, names: ["Sage", "The Sage"] },
+		{ id: 2, names: ["Frost"] },
+	]),
 );
 
 describe("memory entries", () => {
@@ -92,9 +97,12 @@ describe("memory cast", () => {
 
 describe("memory people groups", () => {
 	test("claims naming the same people collapse into one group, people in Cast order", () => {
-		const entries = memoryEntries([
-			source(10, [claim("A bell rings.", ["Frost", "The Sage"]), claim("A door opens.", ["The Sage", "Frost"])]),
-		], memoryPositions(path(10)), null, "");
+		const entries = memoryEntries(
+			[source(10, [claim("A bell rings.", ["Frost", "The Sage"]), claim("A door opens.", ["The Sage", "Frost"])])],
+			memoryPositions(path(10)),
+			null,
+			"",
+		);
 		const groups = groupEntriesByPeople(entries, cast);
 		expect(groups).toHaveLength(1);
 		expect(groups[0]?.people).toEqual(["The Sage", "Frost"]);
@@ -102,31 +110,36 @@ describe("memory people groups", () => {
 	});
 
 	test("groups follow the Cast, with strangers next and unlabelled claims last", () => {
-		const entries = memoryEntries([
-			source(10, [
-				claim("The hall empties."),
-				claim("Winter arrives.", ["Frost"]),
-				claim("The gate opens.", ["Sage"]),
-				claim("A stranger speaks.", ["Stranger"]),
-			]),
-		], memoryPositions(path(10)), null, "");
-		expect(groupEntriesByPeople(entries, cast).map((group) => group.people)).toEqual([
-			["Sage"],
-			["Frost"],
-			["Stranger"],
-			[],
-		]);
+		const entries = memoryEntries(
+			[
+				source(10, [
+					claim("The hall empties."),
+					claim("Winter arrives.", ["Frost"]),
+					claim("The gate opens.", ["Sage"]),
+					claim("A stranger speaks.", ["Stranger"]),
+				]),
+			],
+			memoryPositions(path(10)),
+			null,
+			"",
+		);
+		expect(groupEntriesByPeople(entries, cast).map((group) => group.people)).toEqual([["Sage"], ["Frost"], ["Stranger"], []]);
 	});
 
 	test("groups of the same Cast rank order by fewer people, then more claims", () => {
-		const entries = memoryEntries([
-			source(10, [
-				claim("Sage alone.", ["Sage"]),
-				claim("Sage and Frost.", ["Sage", "Frost"]),
-				claim("Sage and Frost again.", ["Sage", "Frost"]),
-				claim("Sage and Moss.", ["Sage", "Moss"]),
-			]),
-		], memoryPositions(path(10)), null, "");
+		const entries = memoryEntries(
+			[
+				source(10, [
+					claim("Sage alone.", ["Sage"]),
+					claim("Sage and Frost.", ["Sage", "Frost"]),
+					claim("Sage and Frost again.", ["Sage", "Frost"]),
+					claim("Sage and Moss.", ["Sage", "Moss"]),
+				]),
+			],
+			memoryPositions(path(10)),
+			null,
+			"",
+		);
 		expect(groupEntriesByPeople(entries, cast).map((group) => [group.people, group.entries.length])).toEqual([
 			[["Sage"], 1],
 			[["Sage", "Frost"], 2],

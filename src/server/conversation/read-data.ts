@@ -13,11 +13,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { conversationDataTable, conversationTable } from "../database/schema";
 import { queryBatches } from "../database/query-batches";
 import { connectConversationDatabase } from "./internal";
-import type {
-	ConversationDataEntry,
-	ConversationDataRead,
-	ConversationDataReadFilter,
-} from "./types";
+import type { ConversationDataEntry, ConversationDataRead, ConversationDataReadFilter } from "./types";
 
 // @approved
 //  Reads the Conversation's name and the Conversation-scoped data entries,
@@ -29,8 +25,7 @@ export const readConversationData = (
 	database: Database,
 	conversationId: number,
 	filter: ConversationDataReadFilter = {},
-): ConversationDataRead | undefined =>
-	readConversationDataBatch(database, [conversationId], filter).get(conversationId);
+): ConversationDataRead | undefined => readConversationDataBatch(database, [conversationId], filter).get(conversationId);
 
 // @approved
 //  The batched form of the same read: one name read and one entry read per
@@ -46,21 +41,25 @@ export function readConversationDataBatch(
 	const db = connectConversationDatabase(database);
 	const reads = new Map<number, ConversationDataRead>();
 	for (const batch of queryBatches([...new Set(conversationIds)])) {
-		const names = new Map(db
-			.select({ id: conversationTable.id, name: conversationTable.name })
-			.from(conversationTable)
-			.where(inArray(conversationTable.id, batch))
-			.all()
-			.map((row) => [row.id, row.name] as const));
+		const names = new Map(
+			db
+				.select({ id: conversationTable.id, name: conversationTable.name })
+				.from(conversationTable)
+				.where(inArray(conversationTable.id, batch))
+				.all()
+				.map((row) => [row.id, row.name] as const),
+		);
 		const entries = new Map<number, ConversationDataEntry[]>();
 		const rows = db
 			.select()
 			.from(conversationDataTable)
-			.where(and(
-				inArray(conversationDataTable.conversation_id, batch),
-				filter.namespace === undefined ? undefined : eq(conversationDataTable.namespace, filter.namespace),
-				filter.keys === undefined ? undefined : inArray(conversationDataTable.key, filter.keys),
-			))
+			.where(
+				and(
+					inArray(conversationDataTable.conversation_id, batch),
+					filter.namespace === undefined ? undefined : eq(conversationDataTable.namespace, filter.namespace),
+					filter.keys === undefined ? undefined : inArray(conversationDataTable.key, filter.keys),
+				),
+			)
 			.orderBy(asc(conversationDataTable.conversation_id), asc(conversationDataTable.namespace), asc(conversationDataTable.key))
 			.all();
 		for (const row of rows) entries.set(row.conversation_id, [...(entries.get(row.conversation_id) ?? []), toDataEntry(row)]);

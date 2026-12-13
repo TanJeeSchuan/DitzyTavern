@@ -1,4 +1,10 @@
-import { readTestConversationSnapshot, createConversationWithHistory, shortReplyPrompt, participantSeed, pairChat } from "../test-fixtures/conversation";
+import {
+	readTestConversationSnapshot,
+	createConversationWithHistory,
+	shortReplyPrompt,
+	participantSeed,
+	pairChat,
+} from "../test-fixtures/conversation";
 import { acceptGeneration, resolveConversationGeneration } from "../conversation";
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import type { Database } from "bun:sqlite";
@@ -7,16 +13,8 @@ import { createConnectionSettingsModule } from "../connection-settings";
 import { ConversationNotFoundError, checkpointConversationGeneration } from "../conversation";
 import { openObservedDatabase, requireSnapshot } from "../test-fixtures/conversation";
 import { gracefullyShutdownGenerations } from "../workflows/generation-recovery";
-import {
-	generationRuntimeFor,
-	type GenerationRuntime,
-	type StartGenerationRuntimeInput,
-} from "../workflows";
-import {
-	createGenerationCoordinator,
-	type GenerationStopAllOutcome,
-	type GenerationStopOutcome,
-} from "./generation-coordinator";
+import { generationRuntimeFor, type GenerationRuntime, type StartGenerationRuntimeInput } from "../workflows";
+import { createGenerationCoordinator, type GenerationStopAllOutcome, type GenerationStopOutcome } from "./generation-coordinator";
 
 const key = new Uint8Array(32).fill(31);
 const prompt = shortReplyPrompt({ systemInstruction: "Write briefly.", scenario: "A quiet room." });
@@ -33,10 +31,15 @@ const profile = {
 	pinnedModels: [],
 };
 
-const streamResponse = () => new Response(
-	["data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Coordinator output.\"},\"finish_reason\":null}]}\n\n", "data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n", "data: [DONE]\n\n"].join(""),
-	{ headers: { "content-type": "text/event-stream" } },
-);
+const streamResponse = () =>
+	new Response(
+		[
+			'data: {"choices":[{"index":0,"delta":{"content":"Coordinator output."},"finish_reason":null}]}\n\n',
+			'data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\n',
+			"data: [DONE]\n\n",
+		].join(""),
+		{ headers: { "content-type": "text/event-stream" } },
+	);
 
 describe("GenerationCoordinator", () => {
 	let database: Database;
@@ -45,12 +48,14 @@ describe("GenerationCoordinator", () => {
 		database = openObservedDatabase();
 	});
 
-	afterEach(() => { processStateFor(database).dispose(); database.close(); });
+	afterEach(() => {
+		processStateFor(database).dispose();
+		database.close();
+	});
 
 	// Generation results carry the Conversation header; Message assertions
 	// re-read the full snapshot immediately after the attempt they follow.
-	const currentSnapshot = (conversationId: number) =>
-		requireSnapshot(database, conversationId);
+	const currentSnapshot = (conversationId: number) => requireSnapshot(database, conversationId);
 
 	test("shares runtime and transport setup across tail, continuation, and sibling starts", async () => {
 		const conversation = pairChat(database, "Coordinator Chat", { prompt });
@@ -73,7 +78,8 @@ describe("GenerationCoordinator", () => {
 		expect(first.runtime.state.status).toBe("complete");
 		expect(currentSnapshot(conversation.id).messages).toHaveLength(2);
 
-		const continuation = await coordinator.startGeneration({target: { kind: "continuation" },
+		const continuation = await coordinator.startGeneration({
+			target: { kind: "continuation" },
 			conversationId: conversation.id,
 			expectedRevision: firstResult.conversation.revision,
 		});
@@ -82,45 +88,59 @@ describe("GenerationCoordinator", () => {
 		expect(currentSnapshot(conversation.id).messages).toHaveLength(3);
 
 		const targetMessageId = firstResult.messageId;
-		const sibling = await coordinator.startGeneration({target: { kind: "sibling", messageId: targetMessageId },
+		const sibling = await coordinator.startGeneration({
+			target: { kind: "sibling", messageId: targetMessageId },
 			conversationId: conversation.id,
 		});
 		const siblingResult = await sibling.result;
 		expect(sibling.runtime.state.status).toBe("complete");
-		expect(siblingResult).toEqual(expect.objectContaining({
-			generationId: sibling.runtime.state.generationId,
-			messageId: targetMessageId,
-			provisionalVariantId: expect.any(Number),
-		}));
+		expect(siblingResult).toEqual(
+			expect.objectContaining({
+				generationId: sibling.runtime.state.generationId,
+				messageId: targetMessageId,
+				provisionalVariantId: expect.any(Number),
+			}),
+		);
 	});
 
 	test("rejects a missing conversation before resolving transport", async () => {
 		const coordinator = createGenerationCoordinator(database);
 
-		await expect(coordinator.startGeneration({
-			conversationId: 404,
-			expectedRevision: 0,
-			target: { kind: "send", content: "Start the scene." },
-		})).rejects.toBeInstanceOf(ConversationNotFoundError);
+		await expect(
+			coordinator.startGeneration({
+				conversationId: 404,
+				expectedRevision: 0,
+				target: { kind: "send", content: "Start the scene." },
+			}),
+		).rejects.toBeInstanceOf(ConversationNotFoundError);
 	});
 
 	test("shutdown joins a provider that settles after cancellation before closing the database", async () => {
 		const conversation = pairChat(database, "Shutdown Chat", { prompt });
 		createConnectionSettingsModule(database, { masterKey: key }).createProfile({
-			expectedRevision: 0, profile, credential: "shutdown-test-secret",
+			expectedRevision: 0,
+			profile,
+			credential: "shutdown-test-secret",
 		});
 		const requested = Promise.withResolvers<void>();
 		const response = Promise.withResolvers<Response>();
 		const coordinator = createGenerationCoordinator(database, {
 			masterKey: key,
-			fetch: () => { requested.resolve(); return response.promise; },
+			fetch: () => {
+				requested.resolve();
+				return response.promise;
+			},
 		});
 		const started = await coordinator.startGeneration({
-			conversationId: conversation.id, expectedRevision: conversation.revision, target: { kind: "send", content: "Stop on shutdown." },
+			conversationId: conversation.id,
+			expectedRevision: conversation.revision,
+			target: { kind: "send", content: "Stop on shutdown." },
 		});
 		await requested.promise;
 		let drained = false;
-		const shutdown = gracefullyShutdownGenerations(database).then(() => { drained = true; });
+		const shutdown = gracefullyShutdownGenerations(database).then(() => {
+			drained = true;
+		});
 		await Promise.resolve();
 		expect(drained).toBe(false);
 		response.resolve(streamResponse());
@@ -226,16 +246,16 @@ describe("Generation Coordinator Stop lifecycle", () => {
 		database = openObservedDatabase();
 	});
 
-	afterEach(() => { processStateFor(database).dispose(); database.close(); });
+	afterEach(() => {
+		processStateFor(database).dispose();
+		database.close();
+	});
 
 	const setup = () => {
 		const module = database;
 		const conversation = createConversationWithHistory(module, {
 			name: "Stop lifecycle",
-			participants: [
-				participantSeed("Writer", { prompt }),
-				participantSeed("Maren", { prompt, openings: ["Original."] }),
-			],
+			participants: [participantSeed("Writer", { prompt }), participantSeed("Maren", { prompt, openings: ["Original."] })],
 			control: { human: 0, model: 1 },
 		});
 		const human = conversation.cast[0];
@@ -245,32 +265,54 @@ describe("Generation Coordinator Stop lifecycle", () => {
 	};
 
 	const acceptTail = (input: ReturnType<typeof setup>, content: string) =>
-		acceptGeneration(input.module, {
-			seed: "test-generation-seed",
-			conversationId: input.conversation.id,
-			timestamp: "2026-08-27T00:00:00.000Z",
-			humanParticipantId: input.human.id,
-			modelParticipantId: input.model.id,
-			capturedHumanName: input.human.name,
-			capturedModelName: input.model.name,
-			promptPlan: { blocks: [], warnings: [], images: [] },
-			modelId: "fixture-model",
-			promptInspection: { tokenEstimate: 0, responseBudget: 64, safetyAllowance: 0, contextLimit: 128, totalRequiredTokens: 64, omittedContext: [] },
-		}, { kind: "send", expectedRevision: input.conversation.revision, content: content });
+		acceptGeneration(
+			input.module,
+			{
+				seed: "test-generation-seed",
+				conversationId: input.conversation.id,
+				timestamp: "2026-08-27T00:00:00.000Z",
+				humanParticipantId: input.human.id,
+				modelParticipantId: input.model.id,
+				capturedHumanName: input.human.name,
+				capturedModelName: input.model.name,
+				promptPlan: { blocks: [], warnings: [], images: [] },
+				modelId: "fixture-model",
+				promptInspection: {
+					tokenEstimate: 0,
+					responseBudget: 64,
+					safetyAllowance: 0,
+					contextLimit: 128,
+					totalRequiredTokens: 64,
+					omittedContext: [],
+				},
+			},
+			{ kind: "send", expectedRevision: input.conversation.revision, content: content },
+		);
 
 	const acceptSibling = (input: ReturnType<typeof setup>, messageId: number, timestamp: string) =>
-		acceptGeneration(input.module, {
-			seed: "test-generation-seed",
-			conversationId: input.conversation.id,
-			timestamp,
-			humanParticipantId: input.human.id,
-			modelParticipantId: input.model.id,
-			capturedHumanName: input.human.name,
-			capturedModelName: input.model.name,
-			promptPlan: { blocks: [], warnings: [], images: [] },
-			modelId: "fixture-model",
-			promptInspection: { tokenEstimate: 0, responseBudget: 64, safetyAllowance: 0, contextLimit: 128, totalRequiredTokens: 64, omittedContext: [] },
-		}, { kind: "sibling", messageId: messageId });
+		acceptGeneration(
+			input.module,
+			{
+				seed: "test-generation-seed",
+				conversationId: input.conversation.id,
+				timestamp,
+				humanParticipantId: input.human.id,
+				modelParticipantId: input.model.id,
+				capturedHumanName: input.human.name,
+				capturedModelName: input.model.name,
+				promptPlan: { blocks: [], warnings: [], images: [] },
+				modelId: "fixture-model",
+				promptInspection: {
+					tokenEstimate: 0,
+					responseBudget: 64,
+					safetyAllowance: 0,
+					contextLimit: 128,
+					totalRequiredTokens: 64,
+					omittedContext: [],
+				},
+			},
+			{ kind: "sibling", messageId: messageId },
+		);
 
 	const startRuntime = (
 		conversationId: number,
@@ -328,7 +370,11 @@ describe("Generation Coordinator Stop lifecycle", () => {
 		const owner = setup();
 		const accepted = acceptTail(owner, "Owned elsewhere.");
 		let cancelled = false;
-		const runtime = startRuntime(owner.conversation.id, accepted, { onStop: () => { cancelled = true; } });
+		const runtime = startRuntime(owner.conversation.id, accepted, {
+			onStop: () => {
+				cancelled = true;
+			},
+		});
 		const coordinator = createGenerationCoordinator(database);
 
 		const outcome = await coordinator.stopGeneration(addressed.conversation.id, accepted.generationId);
@@ -354,8 +400,7 @@ describe("Generation Coordinator Stop lifecycle", () => {
 		runtime.publish({ type: "content", text: "partial output" });
 		const coordinator = createGenerationCoordinator(database);
 
-		await expect(coordinator.stopGeneration(input.conversation.id, accepted.generationId))
-			.rejects.toThrow("Checkpoint write failed.");
+		await expect(coordinator.stopGeneration(input.conversation.id, accepted.generationId)).rejects.toThrow("Checkpoint write failed.");
 
 		// The durable transition never ran: the Active Generation survives so
 		// a later Stop cannot settle from stale output.
@@ -402,9 +447,10 @@ describe("Generation Coordinator Stop lifecycle", () => {
 		firstRuntime.publish({ type: "content", text: "First keeps this." });
 		secondRuntime.publish({ type: "content", text: "Second keeps this." });
 		const terminalStates: string[] = [];
-		for (const runtime of [firstRuntime, secondRuntime]) runtime.onStateChange((state) => {
-			if (state.status !== "active") terminalStates.push(state.status);
-		});
+		for (const runtime of [firstRuntime, secondRuntime])
+			runtime.onStateChange((state) => {
+				if (state.status !== "active") terminalStates.push(state.status);
+			});
 		const coordinator = createGenerationCoordinator(database);
 
 		const outcome = await coordinator.stopAllGenerations(input.conversation.id);
@@ -492,16 +538,16 @@ describe("Generation Coordinator terminal races", () => {
 		database = openObservedDatabase();
 	});
 
-	afterEach(() => { processStateFor(database).dispose(); database.close(); });
+	afterEach(() => {
+		processStateFor(database).dispose();
+		database.close();
+	});
 
 	const setup = () => {
 		const module = database;
 		const conversation = createConversationWithHistory(module, {
 			name: "Terminal race",
-			participants: [
-				participantSeed("Writer", { prompt }),
-				participantSeed("Maren", { prompt, openings: ["Original."] }),
-			],
+			participants: [participantSeed("Writer", { prompt }), participantSeed("Maren", { prompt, openings: ["Original."] })],
 			control: { human: 0, model: 1 },
 		});
 		const human = conversation.cast[0];
@@ -511,18 +557,29 @@ describe("Generation Coordinator terminal races", () => {
 	};
 
 	const acceptTail = (input: ReturnType<typeof setup>, content: string) =>
-		acceptGeneration(input.module, {
-			seed: "test-generation-seed",
-			conversationId: input.conversation.id,
-			timestamp: "2026-08-27T00:00:00.000Z",
-			humanParticipantId: input.human.id,
-			modelParticipantId: input.model.id,
-			capturedHumanName: input.human.name,
-			capturedModelName: input.model.name,
-			promptPlan: { blocks: [], warnings: [], images: [] },
-			modelId: "fixture-model",
-			promptInspection: { tokenEstimate: 0, responseBudget: 64, safetyAllowance: 0, contextLimit: 128, totalRequiredTokens: 64, omittedContext: [] },
-		}, { kind: "send", expectedRevision: input.conversation.revision, content: content });
+		acceptGeneration(
+			input.module,
+			{
+				seed: "test-generation-seed",
+				conversationId: input.conversation.id,
+				timestamp: "2026-08-27T00:00:00.000Z",
+				humanParticipantId: input.human.id,
+				modelParticipantId: input.model.id,
+				capturedHumanName: input.human.name,
+				capturedModelName: input.model.name,
+				promptPlan: { blocks: [], warnings: [], images: [] },
+				modelId: "fixture-model",
+				promptInspection: {
+					tokenEstimate: 0,
+					responseBudget: 64,
+					safetyAllowance: 0,
+					contextLimit: 128,
+					totalRequiredTokens: 64,
+					omittedContext: [],
+				},
+			},
+			{ kind: "send", expectedRevision: input.conversation.revision, content: content },
+		);
 
 	test("Stop releases terminal ownership when the provider wins during cancellation", async () => {
 		const input = setup();
@@ -559,8 +616,10 @@ describe("Generation Coordinator terminal races", () => {
 		expect(snapshot?.activeGenerations).toEqual([]);
 		expect(snapshot?.messages.at(-1)?.variants).toHaveLength(1);
 		expect(snapshot?.messages.at(-1)?.variants[0]?.content).toBe("Provider won.");
-		expect(snapshot?.messages.at(-1)?.variants[0]?.data).not.toContainEqual(
-			{ namespace: "generation", key: "outcome", value: "interrupted" },
-		);
+		expect(snapshot?.messages.at(-1)?.variants[0]?.data).not.toContainEqual({
+			namespace: "generation",
+			key: "outcome",
+			value: "interrupted",
+		});
 	});
 });

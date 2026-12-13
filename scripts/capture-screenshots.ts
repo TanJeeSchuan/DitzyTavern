@@ -35,8 +35,7 @@ import { chromium, type Browser, type Page, type Request } from "@playwright/tes
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-const arg = (name: string, fallback: string) =>
-	process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
+const arg = (name: string, fallback: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
 
 let BASE = "";
 let captureFailed = false;
@@ -64,13 +63,21 @@ const audit = (mobile: boolean) => {
 	const found: string[] = [];
 	const [vw, vh] = [document.documentElement.clientWidth, innerHeight];
 	const label = (el: Element) => {
-		const name = (el.getAttribute("aria-label") ?? (el instanceof HTMLElement ? el.innerText : "")).trim().replace(/\s+/g, " ").slice(0, 40);
-		return `${el.tagName.toLowerCase()}${[...el.classList].slice(0, 2).map((c) => `.${c}`).join("")}${name ? ` "${name}"` : ""}`;
+		const name = (el.getAttribute("aria-label") ?? (el instanceof HTMLElement ? el.innerText : ""))
+			.trim()
+			.replace(/\s+/g, " ")
+			.slice(0, 40);
+		return `${el.tagName.toLowerCase()}${[...el.classList]
+			.slice(0, 2)
+			.map((c) => `.${c}`)
+			.join("")}${name ? ` "${name}"` : ""}`;
 	};
-	const shown = (el: Element) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !el.closest("[inert], [aria-hidden=true]");
+	const shown = (el: Element) =>
+		el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !el.closest("[inert], [aria-hidden=true]");
 	const outside = (r: DOMRect) => r.right > vw + 1 || r.left < -1;
 	const clipped = (el: Element) => {
-		for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) if (getComputedStyle(p).overflowX !== "visible") return true;
+		for (let p = el.parentElement; p && p !== document.body; p = p.parentElement)
+			if (getComputedStyle(p).overflowX !== "visible") return true;
 		return false;
 	};
 	for (const el of document.body.querySelectorAll("*")) {
@@ -78,11 +85,38 @@ const audit = (mobile: boolean) => {
 		if (r.width === 0 || !outside(r) || outside(el.parentElement!.getBoundingClientRect()) || clipped(el) || !shown(el)) continue;
 		found.push(`overflow: ${label(el)} spans ${Math.round(r.left)}..${Math.round(r.right)} of ${vw}px`);
 	}
-	const roles = ["button", "link", "tab", "menuitem", "menuitemradio", "menuitemcheckbox", "checkbox", "switch", "radio", "slider", "option"];
-	const targets = ["a[href]", "button", "input:not([type=hidden])", "select", "textarea", "summary", ...roles.map((role) => `[role=${role}]`)];
+	const roles = [
+		"button",
+		"link",
+		"tab",
+		"menuitem",
+		"menuitemradio",
+		"menuitemcheckbox",
+		"checkbox",
+		"switch",
+		"radio",
+		"slider",
+		"option",
+	];
+	const targets = [
+		"a[href]",
+		"button",
+		"input:not([type=hidden])",
+		"select",
+		"textarea",
+		"summary",
+		...roles.map((role) => `[role=${role}]`),
+	];
 	for (const el of document.querySelectorAll(targets.join(", "))) {
 		const r = el.getBoundingClientRect();
-		if (r.width < 2 || r.height < 2 || el.matches(":disabled, [aria-disabled=true]") || getComputedStyle(el).display === "inline" || !shown(el)) continue;
+		if (
+			r.width < 2 ||
+			r.height < 2 ||
+			el.matches(":disabled, [aria-disabled=true]") ||
+			getComputedStyle(el).display === "inline" ||
+			!shown(el)
+		)
+			continue;
 		const [cx, cy] = [r.left + r.width / 2, r.top + r.height / 2];
 		if (cx < 0 || cy < 0 || cx > vw || cy > vh) continue;
 		const owns = (x: number, y: number) => {
@@ -102,10 +136,13 @@ const audit = (mobile: boolean) => {
 		const [w, h] = [reach(-1, 0) + reach(1, 0) + 1, reach(0, -1) + reach(0, 1) + 1];
 		if (Math.min(w, h) < (mobile ? 40 : 24)) found.push(`${Math.min(w, h) < 24 ? "small" : "tight"}: ${label(el)} hit area ${w}x${h}`);
 	}
-	if (mobile) for (const el of document.querySelectorAll("input:not([type=checkbox], [type=radio], [type=range]), textarea, select, [contenteditable=true]")) {
-		const size = parseFloat(getComputedStyle(el).fontSize);
-		if (size < 16 && shown(el)) found.push(`zoom: ${label(el)} font-size ${size}px`);
-	}
+	if (mobile)
+		for (const el of document.querySelectorAll(
+			"input:not([type=checkbox], [type=radio], [type=range]), textarea, select, [contenteditable=true]",
+		)) {
+			const size = parseFloat(getComputedStyle(el).fontSize);
+			if (size < 16 && shown(el)) found.push(`zoom: ${label(el)} font-size ${size}px`);
+		}
 	return found;
 };
 
@@ -118,9 +155,24 @@ type Capture = { file: string; path: string; steps: Step[]; problems: string[] }
 
 const ACTION_ROLES = ["button", "tab", "menuitem", "menuitemradio", "menuitemcheckbox"] as const satisfies Role[];
 const CONTEXT_ROLES = [
-	"dialog", "alertdialog", "menu", "listbox", "tablist", "region", "navigation", "main",
-	"complementary", "form", "textbox", "searchbox", "combobox", "checkbox", "switch",
-	"slider", "spinbutton", "radio",
+	"dialog",
+	"alertdialog",
+	"menu",
+	"listbox",
+	"tablist",
+	"region",
+	"navigation",
+	"main",
+	"complementary",
+	"form",
+	"textbox",
+	"searchbox",
+	"combobox",
+	"checkbox",
+	"switch",
+	"slider",
+	"spinbutton",
+	"radio",
 ];
 // Their names are message text, so only presence distinguishes a surface.
 const NAMELESS_ROLES = ["alert", "status"];
@@ -186,10 +238,13 @@ const readSurface = async (page: Page) => {
 };
 
 const stepKey = (step: Step) => `${step.role} "${step.name}"`;
-const describe = (path: Step[]) =>
-	path.map((s) => (s.nth > 0 ? `${s.name} #${s.nth + 1}` : s.name)).join(" › ") || "Home";
+const describe = (path: Step[]) => path.map((s) => (s.nth > 0 ? `${s.name} #${s.nth + 1}` : s.name)).join(" › ") || "Home";
 const fileOf = (index: number, surface: Surface) =>
-	`${String(index).padStart(3, "0")}-${describe(surface.path).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80)}.png`;
+	`${String(index).padStart(3, "0")}-${describe(surface.path)
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, "-")
+		.replace(/^-|-$/g, "")
+		.slice(0, 80)}.png`;
 
 // ── Browser session ────────────────────────────────────────────────────
 
@@ -241,7 +296,7 @@ const openSession = async (browser: Browser) => {
 
 	// Wait for pending requests and two frames without new requests for React to commit.
 	const settle = async () => {
-		for (const deadline = Date.now() + 5000; Date.now() < deadline; ) {
+		for (const deadline = Date.now() + 5000; Date.now() < deadline;) {
 			const started = requestsStarted;
 			await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 			if (inflight.size === 0 && requestsStarted === started) return;
@@ -298,7 +353,13 @@ type Session = Awaited<ReturnType<typeof openSession>>;
 const crawl = async (session: Session) => {
 	await session.open([]);
 	const root = await readSurface(session.page);
-	const home: Surface = { path: [], signature: root.signature, actions: new Set(root.actions.map(stepKey)), explore: root.actions, problems: session.takeProblems() };
+	const home: Surface = {
+		path: [],
+		signature: root.signature,
+		actions: new Set(root.actions.map(stepKey)),
+		explore: root.actions,
+		problems: session.takeProblems(),
+	};
 	const surfaces = [home];
 	const known = new Set([root.signature]);
 	await session.capture(fileOf(0, home), []);
@@ -363,9 +424,7 @@ const resetServer = async () => {
 
 const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
-const saved: { surfaces: Capture[] } | undefined = REPLAY
-	? JSON.parse(readFileSync(join(OUT_DIR, "manifest.json"), "utf8"))
-	: undefined;
+const saved: { surfaces: Capture[] } | undefined = REPLAY ? JSON.parse(readFileSync(join(OUT_DIR, "manifest.json"), "utf8")) : undefined;
 for (const scheme of SCHEMES) {
 	rmSync(join(OUT_DIR, scheme), { recursive: true, force: true });
 	mkdirSync(join(OUT_DIR, scheme), { recursive: true });
@@ -422,9 +481,10 @@ writeFileSync(
 <style>body{font:14px system-ui;margin:24px;background:#1b1b1b;color:#ddd}figure{margin:0 0 40px}figcaption{margin-bottom:8px}.shots{display:flex;gap:8px}.shots a{flex:1;min-width:0}.shots img{width:100%;border:1px solid #444}.problems{color:#f88}</style>
 ${captures
 	.map(
-		(s, index) => `<figure id="${index}"><figcaption>${index} · ${escapeHtml(s.path)}${s.problems.length ? ` <span class="problems">⚠ ${escapeHtml(s.problems.join("; "))}</span>` : ""}</figcaption><div class="shots">${SCHEMES.map(
-			(scheme) => `<a href="${scheme}/${s.file}"><img loading="lazy" src="${scheme}/${s.file}"></a>`,
-		).join("")}</div></figure>`,
+		(s, index) =>
+			`<figure id="${index}"><figcaption>${index} · ${escapeHtml(s.path)}${s.problems.length ? ` <span class="problems">⚠ ${escapeHtml(s.problems.join("; "))}</span>` : ""}</figcaption><div class="shots">${SCHEMES.map(
+				(scheme) => `<a href="${scheme}/${s.file}"><img loading="lazy" src="${scheme}/${s.file}"></a>`,
+			).join("")}</div></figure>`,
 	)
 	.join("\n")}`,
 );
@@ -433,5 +493,7 @@ await browser.close();
 await server.stop();
 const withProblems = captures.filter((s) => s.problems.length > 0);
 for (const s of withProblems) console.log(`⚠ ${s.path}\n    ${s.problems.join("\n    ")}`);
-console.log(`\n${captureFailed ? "Incomplete" : "Done"}. ${captures.length} surfaces × ${SCHEMES.length} schemes → ${join(OUT_DIR, "index.html")}`);
+console.log(
+	`\n${captureFailed ? "Incomplete" : "Done"}. ${captures.length} surfaces × ${SCHEMES.length} schemes → ${join(OUT_DIR, "index.html")}`,
+);
 process.exit(captureFailed ? 1 : 0);

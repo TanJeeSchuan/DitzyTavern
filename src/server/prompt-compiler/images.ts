@@ -11,7 +11,10 @@ interface ImageDimensions {
 
 export type ImageLookup = (hash: string) => ImageDimensions | undefined;
 
-interface BoxImageGrant { readonly label: string; readonly hashes: ReadonlySet<string> }
+interface BoxImageGrant {
+	readonly label: string;
+	readonly hashes: ReadonlySet<string>;
+}
 export type BoxImageGrants = ReadonlyMap<string, BoxImageGrant>;
 
 export const guardBoxPromptImages = (text: string, grant: BoxImageGrant | undefined, warnings: PromptWarning[]): string => {
@@ -44,19 +47,29 @@ export const resolvePromptImages = (
 	{ lookup, placement, sendImages, boxGrants }: PromptImageResolution,
 ): PromptPlan => {
 	const warnings = [...plan.warnings];
-	const blocks = plan.blocks.map((block) => ({ ...block, content: guardBoxPromptImages(block.content, boxGrants?.get(block.kind), warnings) }));
+	const blocks = plan.blocks.map((block) => ({
+		...block,
+		content: guardBoxPromptImages(block.content, boxGrants?.get(block.kind), warnings),
+	}));
 	const occurrences = blocks.flatMap(({ content }, block) =>
-		parseImageReferences(content).map(({ start, hash, name }) => ({ block, start, hash, name, dimensions: lookup(hash) })));
+		parseImageReferences(content).map(({ start, hash, name }) => ({ block, start, hash, name, dimensions: lookup(hash) })),
+	);
 	const chosen = new Map<string, number>();
 	occurrences.forEach(({ hash, dimensions }, index) => {
 		if (dimensions !== undefined && (placement === "last" || !chosen.has(hash))) chosen.set(hash, index);
 	});
 	return {
-		...plan, blocks, warnings,
+		...plan,
+		blocks,
+		warnings,
 		images: occurrences.map(({ dimensions, ...occurrence }, index): PromptImage => {
 			if (dimensions === undefined) return { ...occurrence, disposition: "missing", tokens: 0 };
 			if (!sendImages) return { ...occurrence, disposition: "text-only", tokens: 0 };
-			return { ...occurrence, disposition: placement === "every" || chosen.get(occurrence.hash) === index ? "send" : "anchor", tokens: imageTokenCost(dimensions) };
+			return {
+				...occurrence,
+				disposition: placement === "every" || chosen.get(occurrence.hash) === index ? "send" : "anchor",
+				tokens: imageTokenCost(dimensions),
+			};
 		}),
 	};
 };

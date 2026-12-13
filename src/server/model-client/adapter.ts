@@ -3,11 +3,7 @@ import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import type { ModelFetch } from "./model-fetch";
 
-const MODEL_ADAPTERS = [
-	"deepseek",
-	"openrouter",
-	"openai-compatible",
-] as const;
+const MODEL_ADAPTERS = ["deepseek", "openrouter", "openai-compatible"] as const;
 
 export type ModelAdapter = (typeof MODEL_ADAPTERS)[number];
 

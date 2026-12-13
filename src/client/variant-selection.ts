@@ -40,23 +40,31 @@ export async function requestVariantSelection(
 	selections.set(signal, slot);
 	dispatchStory({ type: confirmed ? "preview-confirmed" : "selection-requested", ...target(requested) });
 	try {
-		const applied = await runConversationCommand({ ...surface, conversationId, revision: async (previous, queued) => {
-			if (mode.kind === "confirm") return baseRevision;
-			const needsHistory = previousSlot !== undefined || queued;
-			const refreshed = needsHistory ? await mode.waitForHistory(previous ?? 0).catch(() => undefined) : null;
-			slot.claimed = true;
-			const { baseRevision: selectionRevision, messageId, request } = slot.selection;
-			if (refreshed === null) return selectionRevision;
-			if (refreshed === undefined || !isStoryReady(refreshed) || refreshed.revision < selectionRevision) return null;
-			const persisted = { ...refreshed, requestedSelections: new Map() };
-			const selection = classifyVariantSelection(persisted, messageId, request.value);
-			return selection.kind === "immediate" ? refreshed.revision : null;
-		} }, (expectedRevision) => {
-			const { messageId, request } = slot.selection;
-			return applyConversationCommand(conversationId, expectedRevision, { type: "select-variant", messageId, variantId: request.value });
-		}, {
-			onApplied: ({ revision }) => dispatchStory({ type: "selection-settled", ...target(slot.selection), revision }),
-		});
+		const applied = await runConversationCommand(
+			{
+				...surface,
+				conversationId,
+				revision: async (previous, queued) => {
+					if (mode.kind === "confirm") return baseRevision;
+					const needsHistory = previousSlot !== undefined || queued;
+					const refreshed = needsHistory ? await mode.waitForHistory(previous ?? 0).catch(() => undefined) : null;
+					slot.claimed = true;
+					const { baseRevision: selectionRevision, messageId, request } = slot.selection;
+					if (refreshed === null) return selectionRevision;
+					if (refreshed === undefined || !isStoryReady(refreshed) || refreshed.revision < selectionRevision) return null;
+					const persisted = { ...refreshed, requestedSelections: new Map() };
+					const selection = classifyVariantSelection(persisted, messageId, request.value);
+					return selection.kind === "immediate" ? refreshed.revision : null;
+				},
+			},
+			(expectedRevision) => {
+				const { messageId, request } = slot.selection;
+				return applyConversationCommand(conversationId, expectedRevision, { type: "select-variant", messageId, variantId: request.value });
+			},
+			{
+				onApplied: ({ revision }) => dispatchStory({ type: "selection-settled", ...target(slot.selection), revision }),
+			},
+		);
 		if (!applied && !signal.aborted) dispatchStory({ type: "selection-settled", ...target(slot.selection), revision: null });
 	} finally {
 		if (selections.get(signal) === slot) selections.delete(signal);

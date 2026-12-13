@@ -71,10 +71,7 @@ describe("Chat import transport adapters", () => {
 			duplicateConfirmed: boolean;
 			participants: {
 				name: string;
-				outcome:
-					| { type: "fork"; characterId: number }
-					| { type: "new-character" }
-					| { type: "chat-only" };
+				outcome: { type: "fork"; characterId: number } | { type: "new-character" } | { type: "chat-only" };
 				messagePositions: number[];
 			}[];
 		},
@@ -88,16 +85,21 @@ describe("Chat import transport adapters", () => {
 		);
 
 	test("imports the Author Note with native participant macros and preserves its writing", async () => {
-		const staged = await stage(Buffer.from(jsonl([{ ...header, chat_metadata: { ...header.chat_metadata, note_depth: 4 } }, writer]), "utf8"));
+		const staged = await stage(
+			Buffer.from(jsonl([{ ...header, chat_metadata: { ...header.chat_metadata, note_depth: 4 } }, writer]), "utf8"),
+		);
 		expect(staged.status).toBe(200);
 		const { token, preview } = await staged.json();
 		const response = await commit(token, preview.sha256, {
-			title: "Quiet story", duplicateConfirmed: true,
+			title: "Quiet story",
+			duplicateConfirmed: true,
 			participants: [{ name: "Writer", outcome: { type: "chat-only" }, messagePositions: [1] }],
 		});
 		expect(response.status).toBe(200);
 		const { conversation, receipt } = await response.json();
-		expect(preview.warnings).toEqual(["Author's Note placement (position 1, depth 4) was not kept; the default Author Note slot is after history."]);
+		expect(preview.warnings).toEqual([
+			"Author's Note placement (position 1, depth 4) was not kept; the default Author Note slot is after history.",
+		]);
 		expect(receipt.warnings).toEqual(preview.warnings);
 		const details = await app.handle(new Request(`http://localhost/api/conversations/${conversation.id}/import-details`));
 		expect(details.status).toBe(200);
@@ -105,13 +107,12 @@ describe("Chat import transport adapters", () => {
 		const read = await createConversationRoutes(database).handle(new Request(`http://localhost/api/conversations/${conversation.id}`));
 		expect(read.status).toBe(200);
 		expect(await read.json()).toMatchObject({
-			boxSetups: { "author-note": '  *Keep the story quiet.* {{self}} guides {{other}}; {{self}} listens to {{other}}.\n' },
+			boxSetups: { "author-note": "  *Keep the story quiet.* {{self}} guides {{other}}; {{self}} listens to {{other}}.\n" },
 			revision: 0,
 		});
 	});
 
-	const sha256Of = (bytes: Uint8Array) =>
-		createHash("sha256").update(bytes).digest("hex");
+	const sha256Of = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
 	interface PreviewResponseBody {
 		outcome: string;
@@ -132,8 +133,7 @@ describe("Chat import transport adapters", () => {
 	// SAFETY: the preview endpoint is exercised from the module tests with
 	// the same typed shape, so parsing the response against this structural
 	// contract at the test boundary is sound.
-	const previewBody = async (response: Response): Promise<PreviewResponseBody> =>
-		(await response.json()) as PreviewResponseBody;
+	const previewBody = async (response: Response): Promise<PreviewResponseBody> => (await response.json()) as PreviewResponseBody;
 
 	test("stages a streamed upload with the typed staged outcome and a bound preview", async () => {
 		const bytes = Buffer.from(jsonl([header, writer]), "utf8");
@@ -179,9 +179,7 @@ describe("Chat import transport adapters", () => {
 			reason: "A file name is required with this upload.",
 		});
 
-		const broken = await stage(
-			Buffer.from(`${JSON.stringify(header)}\n{"broken`, "utf8"),
-		);
+		const broken = await stage(Buffer.from(`${JSON.stringify(header)}\n{"broken`, "utf8"));
 		expect(broken.status).toBe(422);
 		expect(await broken.json()).toEqual({
 			outcome: "invalid",
@@ -238,9 +236,7 @@ describe("Chat import transport adapters", () => {
 		const response = await commit(token, preview.sha256, {
 			title: "Lantern House",
 			duplicateConfirmed: true,
-			participants: [
-				{ name: "Writer", outcome: { type: "chat-only" }, messagePositions: [1] },
-			],
+			participants: [{ name: "Writer", outcome: { type: "chat-only" }, messagePositions: [1] }],
 		});
 		expect(response.status).toBe(200);
 		const body = await response.json();
@@ -254,18 +250,14 @@ describe("Chat import transport adapters", () => {
 			byteLength: bytes.length,
 			counts: { messages: 1, variants: 1 },
 		});
-		expect(body.receipt.participants).toEqual([
-			{ name: "Writer", outcome: "chat-only", sourceCharacterId: null },
-		]);
+		expect(body.receipt.participants).toEqual([{ name: "Writer", outcome: "chat-only", sourceCharacterId: null }]);
 
 		// Retrying the same token after a lost response returns the same
 		// committed Chat rather than creating another one.
 		const retry = await commit(token, preview.sha256, {
 			title: "Lantern House",
 			duplicateConfirmed: true,
-			participants: [
-				{ name: "Writer", outcome: { type: "chat-only" }, messagePositions: [1] },
-			],
+			participants: [{ name: "Writer", outcome: { type: "chat-only" }, messagePositions: [1] }],
 		});
 		expect(retry.status).toBe(200);
 		const retryBody = await retry.json();
@@ -307,15 +299,11 @@ describe("Chat import transport adapters", () => {
 		// A hash that does not match the binding is rejected.
 		const mismatchStaged = await stage(bytes, "mismatch.jsonl");
 		const mismatchBody = await mismatchStaged.json();
-		const mismatched = await commit(
-			mismatchBody.token,
-			sha256Of(Buffer.from("other")),
-			{
-				title: "X",
-				duplicateConfirmed: true,
-				participants: [],
-			},
-		);
+		const mismatched = await commit(mismatchBody.token, sha256Of(Buffer.from("other")), {
+			title: "X",
+			duplicateConfirmed: true,
+			participants: [],
+		});
 		expect(mismatched.status).toBe(422);
 		expect(await mismatched.json()).toMatchObject({ outcome: "invalid" });
 	});
@@ -325,18 +313,13 @@ describe("Chat import transport adapters", () => {
 		const module = createChatImportModule(database, { artifactDirectory });
 		const { conversation: prior } = await importChatFixture(module, jsonl([header, writer]), "prior-duplicate.jsonl");
 
-		const staged = await stage(
-			Buffer.from(jsonl([header, writer]), "utf8"),
-			"copy.jsonl",
-		);
+		const staged = await stage(Buffer.from(jsonl([header, writer]), "utf8"), "copy.jsonl");
 		const { token, preview } = await staged.json();
 
 		const blocked = await commit(token, preview.sha256, {
 			title: "Copy",
 			duplicateConfirmed: false,
-			participants: [
-				{ name: "Writer", outcome: { type: "chat-only" }, messagePositions: [1] },
-			],
+			participants: [{ name: "Writer", outcome: { type: "chat-only" }, messagePositions: [1] }],
 		});
 		expect(blocked.status).toBe(422);
 		expect(await blocked.json()).toMatchObject({ outcome: "invalid" });
@@ -344,15 +327,11 @@ describe("Chat import transport adapters", () => {
 		const confirmed = await commit(token, preview.sha256, {
 			title: "Copy",
 			duplicateConfirmed: true,
-			participants: [
-				{ name: "Writer", outcome: { type: "chat-only" }, messagePositions: [1] },
-			],
+			participants: [{ name: "Writer", outcome: { type: "chat-only" }, messagePositions: [1] }],
 		});
 		expect(confirmed.status).toBe(200);
 		const confirmedBody = await confirmed.json();
-		expect(confirmedBody.receipt.duplicates.exact).toEqual([
-			{ id: prior.id, name: prior.name },
-		]);
+		expect(confirmedBody.receipt.duplicates.exact).toEqual([{ id: prior.id, name: prior.name }]);
 		// The independent copy gets its own Chat identity, never a rerun.
 		expect(confirmedBody.conversation.id).not.toBe(prior.id);
 	});
@@ -381,9 +360,7 @@ describe("Chat import transport adapters", () => {
 
 		const conversationApp = createConversationRoutes(database);
 		const history = await conversationApp.handle(
-			new Request(
-				`http://localhost/api/conversations/${conversationId}/history?page=1&pageSize=1`,
-			),
+			new Request(`http://localhost/api/conversations/${conversationId}/history?page=1&pageSize=1`),
 		);
 		expect(history.status).toBe(200);
 		const historyBody = await history.json();
@@ -398,11 +375,7 @@ describe("Chat import transport adapters", () => {
 
 		// Import Details: the persisted receipt, source identity, duplicate
 		// evidence excluding self, and exact-artifact availability.
-		const details = await app.handle(
-			new Request(
-				`http://localhost/api/conversations/${conversationId}/import-details`,
-			),
-		);
+		const details = await app.handle(new Request(`http://localhost/api/conversations/${conversationId}/import-details`));
 		expect(details.status).toBe(200);
 		const detailsBody = await details.json();
 		expect(detailsBody.receipt).toMatchObject({
@@ -416,32 +389,20 @@ describe("Chat import transport adapters", () => {
 		expect(detailsBody.artifact.availability).toEqual({ status: "available" });
 
 		// A Chat without import provenance reports the typed not-found.
-		const noProvenance = await app.handle(
-			new Request("http://localhost/api/conversations/999999/import-details"),
-		);
+		const noProvenance = await app.handle(new Request("http://localhost/api/conversations/999999/import-details"));
 		expect(noProvenance.status).toBe(404);
 		expect(await noProvenance.json()).toEqual({ outcome: "not-found" });
 
 		// Exact download streams the stored bytes with the original leaf
 		// filename and the exact media type.
-		const download = await app.handle(
-			new Request(
-				`http://localhost/api/conversations/${conversationId}/import-source`,
-			),
-		);
+		const download = await app.handle(new Request(`http://localhost/api/conversations/${conversationId}/import-source`));
 		expect(download.status).toBe(200);
 		expect(download.headers.get("content-type")).toBe("application/jsonl");
-		expect(download.headers.get("content-disposition")).toContain(
-			"lantern-house.jsonl",
-		);
-		expect(sha256Of(new Uint8Array(await download.arrayBuffer()))).toBe(
-			preview.sha256,
-		);
+		expect(download.headers.get("content-disposition")).toContain("lantern-house.jsonl");
+		expect(sha256Of(new Uint8Array(await download.arrayBuffer()))).toBe(preview.sha256);
 
 		// Missing Chat: typed not-found on both detail and download routes.
-		const missingSource = await app.handle(
-			new Request("http://localhost/api/conversations/999999/import-source"),
-		);
+		const missingSource = await app.handle(new Request("http://localhost/api/conversations/999999/import-source"));
 		expect(missingSource.status).toBe(404);
 		expect(await missingSource.json()).toEqual({ outcome: "not-found" });
 	});

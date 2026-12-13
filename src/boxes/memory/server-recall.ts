@@ -1,8 +1,18 @@
 import { sliceByTokens } from "tokenx";
 import {
-	cosineSimilarity, effectiveRecord, largestFittingBatch, decisionRequest, readActiveVariantIds, readBoxDecision,
-	sha256, slotStatus, tokenxEstimator,
-	type BoxContext, type CaptureRead, type DecisionAnswer, type EmbeddingConfiguration,
+	cosineSimilarity,
+	effectiveRecord,
+	largestFittingBatch,
+	decisionRequest,
+	readActiveVariantIds,
+	readBoxDecision,
+	sha256,
+	slotStatus,
+	tokenxEstimator,
+	type BoxContext,
+	type CaptureRead,
+	type DecisionAnswer,
+	type EmbeddingConfiguration,
 } from "@/box-sdk/server";
 import { automaticStatus, isStale, projectImageAnchors, type SlotStatus } from "@/box-sdk/shared";
 import type { MemoryActivationRecord, MemoryRecallCandidateRecord, MemoryRecord } from "./contract";
@@ -78,7 +88,10 @@ const sceneTextFor = (read: CaptureRead<MemoryRecord>, limit: number) => {
 const scoreLabels = ["irrelevant", "incidental", "useful", "central"] as const;
 const relevanceQuestion = (candidate: RecallCandidate) => ({
 	type: "score",
-	instructions: { memory: { claim: candidate.claim, attribution: candidate.attribution }, question: "How much does `memory` help write the next reply to `scene`?" },
+	instructions: {
+		memory: { claim: candidate.claim, attribution: candidate.attribution },
+		question: "How much does `memory` help write the next reply to `scene`?",
+	},
 	criteria: [
 		"Irrelevant: the next reply would be the same without it",
 		"Incidental: loosely connected, such as background detail about someone present",
@@ -91,10 +104,12 @@ const parseScore = (answer: DecisionAnswer | undefined) => {
 	if (answer?.type !== "score" || !(answer.score >= 0 && answer.score <= scoreLabels.length - 1)) {
 		throw new Error("Decision Model returned a missing or malformed Memory relevance score.");
 	}
-	if (scoreLabels.some((_, index) => {
-		const probability = answer.probabilities[String(index)];
-		return probability === undefined || !(probability >= 0 && probability <= 1);
-	})) {
+	if (
+		scoreLabels.some((_, index) => {
+			const probability = answer.probabilities[String(index)];
+			return probability === undefined || !(probability >= 0 && probability <= 1);
+		})
+	) {
 		throw new Error("Decision Model returned incomplete Memory relevance probabilities.");
 	}
 	/** @approved The score was checked within the labels' range above, so its rounding names a label. */
@@ -104,7 +119,13 @@ const parseScore = (answer: DecisionAnswer | undefined) => {
 // @approved
 //  Judges as many shortlisted candidates as fit one Decision Model request,
 //  in shortlist order; the rest stay unjudged.
-export async function judgeMemoryRecallCandidates({ candidates, scene, relevanceMinimum, selection, decide }: {
+export async function judgeMemoryRecallCandidates({
+	candidates,
+	scene,
+	relevanceMinimum,
+	selection,
+	decide,
+}: {
 	candidates: readonly RecallCandidate[];
 	scene: string;
 	relevanceMinimum: number;
@@ -113,7 +134,9 @@ export async function judgeMemoryRecallCandidates({ candidates, scene, relevance
 }): Promise<RecallCandidate[]> {
 	if (candidates.length === 0) return [];
 	const batch = largestFittingBatch(candidates, (values) => {
-		const questions = Object.fromEntries(values.map((candidate) => [`candidate_${candidate.identity}_relevance`, relevanceQuestion(candidate)]));
+		const questions = Object.fromEntries(
+			values.map((candidate) => [`candidate_${candidate.identity}_relevance`, relevanceQuestion(candidate)]),
+		);
 		return decisionRequest(selection, { scene }, questions);
 	});
 	if (batch === undefined) throw new Error("Required Memory recall evidence exceeds the bounded Decision Model request.");
@@ -121,7 +144,12 @@ export async function judgeMemoryRecallCandidates({ candidates, scene, relevance
 	const judged = new Map<string, RecallCandidate>();
 	for (const candidate of batch.items) {
 		const relevance = parseScore(answers.get(`candidate_${candidate.identity}_relevance`));
-		judged.set(candidate.identity, { ...candidate, relevance: relevance.label, relevanceScore: relevance.score, admission: relevance.score >= relevanceMinimum ? "admitted" : "not-retained" });
+		judged.set(candidate.identity, {
+			...candidate,
+			relevance: relevance.label,
+			relevanceScore: relevance.score,
+			admission: relevance.score >= relevanceMinimum ? "admitted" : "not-retained",
+		});
 	}
 	return candidates.map((candidate) => judged.get(candidate.identity) ?? { ...candidate, ...unjudged });
 }
@@ -140,7 +168,10 @@ const activationState = (input: {
 	return input.failedSourceCount > 0 ? "source-failed" : "empty";
 };
 
-type RecallCandidateBase = Omit<RecallCandidate, "semanticSimilarity" | "semanticRank" | "recentRank" | "relevance" | "relevanceScore" | "admission">;
+type RecallCandidateBase = Omit<
+	RecallCandidate,
+	"semanticSimilarity" | "semanticRank" | "recentRank" | "relevance" | "relevanceScore" | "admission"
+>;
 
 // @approved
 //  One pass over the selected path's Memory records. A Writer override
@@ -152,7 +183,9 @@ type RecallCandidateBase = Omit<RecallCandidate, "semanticSimilarity" | "semanti
 const scanMemorySources = (read: CaptureRead<MemoryRecord>) => {
 	const active = readActiveVariantIds(read.database, read.conversationId);
 	const labels = readMemoryLabelState(read.database, read.conversationId);
-	const messages = read.messages.filter((message) => !active.has(message.variantId) && !isExcludedAuthor(labels, message.authorId) && message.prose.trim() !== "");
+	const messages = read.messages.filter(
+		(message) => !active.has(message.variantId) && !isExcludedAuthor(labels, message.authorId) && message.prose.trim() !== "",
+	);
 	const sources: { readonly variantId: number; readonly record: string | null; readonly status: SlotStatus }[] = [];
 	const writers: { readonly variantId: number; readonly record: string }[] = [];
 	const claimed: ClaimedMemory[] = [];
@@ -167,20 +200,21 @@ const scanMemorySources = (read: CaptureRead<MemoryRecord>) => {
 		sources.push({ variantId: message.variantId, record: hash, status });
 		if (slot?.writer !== undefined) writers.push({ variantId: message.variantId, record: sha256(JSON.stringify(slot.writer)) });
 		if (record === undefined || hash === null) continue;
-		for (const [claimIndex, claim] of record.claims.entries()) claimed.push({
-			record: {
-				identity: `${message.messageId}:${message.variantId}:${claimIndex}:${hash}`,
-				messageId: message.messageId,
-				variantId: message.variantId,
-				writer: status.kind === "overridden",
-				sourceChanged: isStale(automaticStatus(status)),
-				claimIndex,
-				claim: claim.claim,
-				attribution: claim.attribution,
-				sourcePosition: message.position,
-			},
-			renderedText: renderMemoryClaim(claim),
-		});
+		for (const [claimIndex, claim] of record.claims.entries())
+			claimed.push({
+				record: {
+					identity: `${message.messageId}:${message.variantId}:${claimIndex}:${hash}`,
+					messageId: message.messageId,
+					variantId: message.variantId,
+					writer: status.kind === "overridden",
+					sourceChanged: isStale(automaticStatus(status)),
+					claimIndex,
+					claim: claim.claim,
+					attribution: claim.attribution,
+					sourcePosition: message.position,
+				},
+				renderedText: renderMemoryClaim(claim),
+			});
 	}
 	return { sources, writers, claimed, counts, labelRevision: labels.revision, eligibleSourceCount: messages.length };
 };
@@ -191,7 +225,11 @@ export const captureMemoryRecallSnapshot = (read: CaptureRead<MemoryRecord>): Me
 	const { status, ...decision } = readBoxDecision(read.database, "memory");
 	const embedding = readMemoryEmbedding(read.database);
 	const scene = sceneTextFor(read, Math.min(SCENE_TOKEN_LIMIT, decision.decisionStateTokenLimit));
-	const path = read.messages.map((message) => ({ messageId: message.messageId, variantId: message.variantId, contentHash: sha256(message.content) }));
+	const path = read.messages.map((message) => ({
+		messageId: message.messageId,
+		variantId: message.variantId,
+		contentHash: sha256(message.content),
+	}));
 	const scan = scanMemorySources(read);
 	const unconfigured = embedding === undefined && scan.claimed.length > 0;
 	const ready = unconfigured ? 0 : scan.claimed.length;
@@ -217,17 +255,29 @@ export const captureMemoryRecallSnapshot = (read: CaptureRead<MemoryRecord>): Me
 		candidates: [],
 	};
 	const claimed = unconfigured ? [] : scan.claimed;
-	const recent = [...claimed].sort((left, right) => right.record.sourcePosition - left.record.sourcePosition || left.record.identity.localeCompare(right.record.identity)).slice(0, 16);
-	const freshnessFingerprint = sha256(JSON.stringify({
-		recallRelevanceMinimum,
-		allowanceRevision,
-		labelRevision: scan.labelRevision,
-		embedding: embedding ?? null,
-		writers: scan.writers,
-	}));
+	const recent = [...claimed]
+		.sort(
+			(left, right) =>
+				right.record.sourcePosition - left.record.sourcePosition || left.record.identity.localeCompare(right.record.identity),
+		)
+		.slice(0, 16);
+	const freshnessFingerprint = sha256(
+		JSON.stringify({
+			recallRelevanceMinimum,
+			allowanceRevision,
+			labelRevision: scan.labelRevision,
+			embedding: embedding ?? null,
+			writers: scan.writers,
+		}),
+	);
 	return {
-		freshnessFingerprint, activation, embedding, claimed, recent,
-		decision: status, selection: { model: decision.decisionModel, stateTokenLimit: decision.decisionStateTokenLimit },
+		freshnessFingerprint,
+		activation,
+		embedding,
+		claimed,
+		recent,
+		decision: status,
+		selection: { model: decision.decisionModel, stateTokenLimit: decision.decisionStateTokenLimit },
 	};
 };
 
@@ -238,9 +288,12 @@ export const evaluateMemoryRecallSnapshot = async (snapshot: MemoryRecallSnapsho
 	const { activation, claimed, recent, embedding } = snapshot;
 	if (activation.allowance === 0 || claimed.length === 0 || embedding === undefined) return { ...activation, candidates: [] };
 	switch (snapshot.decision.kind) {
-		case "off": throw new Error("Choose a Memory Decision Model in Connection Settings.");
-		case "unavailable": throw new Error(`${snapshot.decision.reason} Check the Memory Decision Model in Connection Settings.`);
-		case "ready": break;
+		case "off":
+			throw new Error("Choose a Memory Decision Model in Connection Settings.");
+		case "unavailable":
+			throw new Error(`${snapshot.decision.reason} Check the Memory Decision Model in Connection Settings.`);
+		case "ready":
+			break;
 		default: {
 			const _exhaustive: never = snapshot.decision;
 			throw new Error(`Unhandled Memory Decision state: ${JSON.stringify(_exhaustive)}`);
@@ -251,36 +304,69 @@ export const evaluateMemoryRecallSnapshot = async (snapshot: MemoryRecallSnapsho
 		// @approved The scene and claim embeddings run together; when one fails, the other is cancelled.
 		const sibling = new AbortController();
 		const together = async <T>(work: Promise<T>) => {
-			try { return await work; } catch (error) { sibling.abort(); throw error; }
+			try {
+				return await work;
+			} catch (error) {
+				sibling.abort();
+				throw error;
+			}
 		};
 		const [[queryVector], vectors] = await Promise.all([
 			together(ctx.embed([activation.scene], embedding, { signal: sibling.signal })),
-			together(ctx.embed(claimed.map(({ renderedText }) => renderedText), embedding, { cache: true, signal: sibling.signal })),
+			together(
+				ctx.embed(
+					claimed.map(({ renderedText }) => renderedText),
+					embedding,
+					{ cache: true, signal: sibling.signal },
+				),
+			),
 		]);
 		if (!queryVector) throw new Error("The embedding endpoint returned no Memory query vector.");
 		if (vectors.some((vector) => vector.length !== queryVector.length)) {
-			throw new Error("The embedding endpoint answered with a different vector size than the Memories it embedded before. Choose another embedding model in Memory Settings.");
+			throw new Error(
+				"The embedding endpoint answered with a different vector size than the Memories it embedded before. Choose another embedding model in Memory Settings.",
+			);
 		}
 		/** @approved `embed` returns one vector per text, in order. */
-		const closest = claimed.map((candidate, index) => ({ candidate, vector: vectors[index]!, similarity: cosineSimilarity(queryVector, vectors[index]!) }))
-			.sort((left, right) => right.similarity - left.similarity || left.candidate.record.identity.localeCompare(right.candidate.record.identity))
+		const closest = claimed
+			.map((candidate, index) => ({ candidate, vector: vectors[index]!, similarity: cosineSimilarity(queryVector, vectors[index]!) }))
+			.sort(
+				(left, right) =>
+					right.similarity - left.similarity || left.candidate.record.identity.localeCompare(right.candidate.record.identity),
+			)
 			.slice(0, 96);
 		// One fact remembered from several scenes takes one slot: among the closest 96 matches, a
 		// claim drops out when a later one, or a closer one from the same Message, repeats it.
 		const position = (entry: (typeof closest)[number]) => entry.candidate.record.sourcePosition;
-		semantic = closest.filter((entry, index) => !closest.some((other, otherIndex) =>
-			(position(other) > position(entry) || (position(other) === position(entry) && otherIndex < index))
-			&& cosineSimilarity(other.vector, entry.vector) >= NEAR_DUPLICATE_SIMILARITY)).slice(0, 48);
+		semantic = closest
+			.filter(
+				(entry, index) =>
+					!closest.some(
+						(other, otherIndex) =>
+							(position(other) > position(entry) || (position(other) === position(entry) && otherIndex < index)) &&
+							cosineSimilarity(other.vector, entry.vector) >= NEAR_DUPLICATE_SIMILARITY,
+					),
+			)
+			.slice(0, 48);
 	}
 	const shortlist = new Map<string, RecallCandidate>();
 	for (const [index, { candidate, similarity }] of semantic.entries()) {
-		shortlist.set(candidate.record.identity, { ...candidate.record, semanticSimilarity: similarity, semanticRank: index + 1, recentRank: null, ...unjudged });
+		shortlist.set(candidate.record.identity, {
+			...candidate.record,
+			semanticSimilarity: similarity,
+			semanticRank: index + 1,
+			recentRank: null,
+			...unjudged,
+		});
 	}
 	for (const [index, candidate] of recent.entries()) {
 		const existing = shortlist.get(candidate.record.identity);
-		shortlist.set(candidate.record.identity, existing
-			? { ...existing, recentRank: index + 1 }
-			: { ...candidate.record, semanticSimilarity: null, semanticRank: null, recentRank: index + 1, ...unjudged });
+		shortlist.set(
+			candidate.record.identity,
+			existing
+				? { ...existing, recentRank: index + 1 }
+				: { ...candidate.record, semanticSimilarity: null, semanticRank: null, recentRank: index + 1, ...unjudged },
+		);
 	}
 	ctx.signal.throwIfAborted();
 	const candidates = await judgeMemoryRecallCandidates({

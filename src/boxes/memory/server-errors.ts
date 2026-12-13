@@ -22,6 +22,8 @@ class StaleMemoryError extends Error {
 }
 
 /** @approved A stored-value guard: the write lands only on `expectedRevision`. */
-export const memoryGuard = <Revision extends number | string>(expectedRevision: Revision, details: (actualRevision: Revision) => MemoryConflict) => (current: { readonly revision: Revision }) => {
-	if (current.revision !== expectedRevision) throw new StaleMemoryError(details(current.revision));
-};
+export const memoryGuard =
+	<Revision extends number | string>(expectedRevision: Revision, details: (actualRevision: Revision) => MemoryConflict) =>
+	(current: { readonly revision: Revision }) => {
+		if (current.revision !== expectedRevision) throw new StaleMemoryError(details(current.revision));
+	};

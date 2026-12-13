@@ -20,10 +20,21 @@ export async function teardownRaceAvatars(databasePath?: string, folder?: string
 		let removed = 0;
 		for (const { name, path } of raceAvatarFiles(folder)) {
 			const { hash } = await ingestImage(await Bun.file(path).bytes());
-			removed += drizzle(database).delete(libraryDataTable).where(and(
-				eq(libraryDataTable.namespace, boxReference("race")), eq(libraryDataTable.key, `${RACE_AVATAR_PREFIX}${name}`), eq(libraryDataTable.value, hash),
-			)).returning().all().length;
-			drizzle(database).delete(boxImageGrantTable).where(and(eq(boxImageGrantTable.box_id, "race"), eq(boxImageGrantTable.hash, hash))).run();
+			removed += drizzle(database)
+				.delete(libraryDataTable)
+				.where(
+					and(
+						eq(libraryDataTable.namespace, boxReference("race")),
+						eq(libraryDataTable.key, `${RACE_AVATAR_PREFIX}${name}`),
+						eq(libraryDataTable.value, hash),
+					),
+				)
+				.returning()
+				.all().length;
+			drizzle(database)
+				.delete(boxImageGrantTable)
+				.where(and(eq(boxImageGrantTable.box_id, "race"), eq(boxImageGrantTable.hash, hash)))
+				.run();
 		}
 		console.log(`[teardown:race-avatars] removed ${removed} avatars matching ${folder ?? RACE_AVATAR_FOLDER}/`);
 	} finally {

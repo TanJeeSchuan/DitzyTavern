@@ -14,11 +14,17 @@ function clock() {
 		scheduleInterval: (callback: () => void, interval: number) => {
 			const job = { callback, interval, next: now + interval };
 			jobs.add(job);
-			return () => { jobs.delete(job); };
+			return () => {
+				jobs.delete(job);
+			};
 		},
 		advance: (duration: number) => {
 			now += duration;
-			for (const job of jobs) while (job.next <= now && jobs.has(job)) { job.next += job.interval; job.callback(); }
+			for (const job of jobs)
+				while (job.next <= now && jobs.has(job)) {
+					job.next += job.interval;
+					job.callback();
+				}
 		},
 	};
 }
@@ -27,7 +33,22 @@ test("an enabled official server checks at startup and every 24 hours until shut
 	const database = openInitializedDatabase({ path: ":memory:" });
 	const time = clock();
 	let number = 9;
-	const checker = createUpdateChecker(database, { build: official, scheduleInterval: time.scheduleInterval, registryFetch: async (url) => url.includes("/token?") ? Response.json({ token: "anonymous" }) : Response.json({ schemaVersion: 2, mediaType: "application/vnd.oci.image.index.v1+json", annotations: { "io.ditzytavern.distribution": "official", "io.ditzytavern.build-number": String(++number), "org.opencontainers.image.revision": official.revision } }) });
+	const checker = createUpdateChecker(database, {
+		build: official,
+		scheduleInterval: time.scheduleInterval,
+		registryFetch: async (url) =>
+			url.includes("/token?")
+				? Response.json({ token: "anonymous" })
+				: Response.json({
+						schemaVersion: 2,
+						mediaType: "application/vnd.oci.image.index.v1+json",
+						annotations: {
+							"io.ditzytavern.distribution": "official",
+							"io.ditzytavern.build-number": String(++number),
+							"org.opencontainers.image.revision": official.revision,
+						},
+					}),
+	});
 	try {
 		checker.start();
 		checker.start();
@@ -47,14 +68,24 @@ test("an enabled official server checks at startup and every 24 hours until shut
 		await checker.stop();
 		time.advance(86_400_000);
 		expect(checker.get().result?.buildNumber).toBe(12);
-	} finally { await checker.stop(); database.close(); }
+	} finally {
+		await checker.stop();
+		database.close();
+	}
 });
 
 test("custom servers make no registry requests at startup, on preference changes, or after 24 hours", async () => {
 	const database = openInitializedDatabase({ path: ":memory:" });
 	const time = clock();
 	let requests = 0;
-	const checker = createUpdateChecker(database, { build: { distribution: "custom", buildNumber: null, revision: null }, scheduleInterval: time.scheduleInterval, registryFetch: async () => { requests++; throw new Error("No custom registry access"); } });
+	const checker = createUpdateChecker(database, {
+		build: { distribution: "custom", buildNumber: null, revision: null },
+		scheduleInterval: time.scheduleInterval,
+		registryFetch: async () => {
+			requests++;
+			throw new Error("No custom registry access");
+		},
+	});
 	try {
 		checker.start();
 		checker.setAutomaticChecks(false);
@@ -63,7 +94,10 @@ test("custom servers make no registry requests at startup, on preference changes
 		await checker.check();
 		expect(checker.get()).toMatchObject({ automaticChecks: true, result: null, attempt: null });
 		expect(requests).toBe(0);
-	} finally { await checker.stop(); database.close(); }
+	} finally {
+		await checker.stop();
+		database.close();
+	}
 });
 
 test("automatic-check preference survives reopening while comparison and attempt state clear", async () => {
@@ -71,7 +105,21 @@ test("automatic-check preference survives reopening while comparison and attempt
 	const path = join(directory, "data.sqlite");
 	let database = openInitializedDatabase({ path });
 	try {
-		const checker = createUpdateChecker(database, { build: official, registryFetch: async (url) => url.includes("/token?") ? Response.json({ token: "anonymous" }) : Response.json({ schemaVersion: 2, mediaType: "application/vnd.oci.image.index.v1+json", annotations: { "io.ditzytavern.distribution": "official", "io.ditzytavern.build-number": "10", "org.opencontainers.image.revision": "b".repeat(40) } }) });
+		const checker = createUpdateChecker(database, {
+			build: official,
+			registryFetch: async (url) =>
+				url.includes("/token?")
+					? Response.json({ token: "anonymous" })
+					: Response.json({
+							schemaVersion: 2,
+							mediaType: "application/vnd.oci.image.index.v1+json",
+							annotations: {
+								"io.ditzytavern.distribution": "official",
+								"io.ditzytavern.build-number": "10",
+								"org.opencontainers.image.revision": "b".repeat(40),
+							},
+						}),
+		});
 		expect(checker.get().automaticChecks).toBe(true);
 		checker.setAutomaticChecks(false);
 		await checker.check();
@@ -82,7 +130,12 @@ test("automatic-check preference survives reopening while comparison and attempt
 		const reopened = createUpdateChecker(database, { build: official });
 		expect(reopened.get()).toMatchObject({ automaticChecks: false, result: null, attempt: null });
 		await reopened.stop();
-	} finally { database.close(); try { rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch {} }
+	} finally {
+		database.close();
+		try {
+			rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+		} catch {}
+	}
 });
 
 test("disabled servers skip startup, enabling checks immediately, and disabling retains manual checking", async () => {
@@ -90,11 +143,25 @@ test("disabled servers skip startup, enabling checks immediately, and disabling 
 	const time = clock();
 	let requests = 0;
 	const pending = Promise.withResolvers<Response>();
-	const checker = createUpdateChecker(database, { build: official, scheduleInterval: time.scheduleInterval, registryFetch: async (url) => {
-		requests++;
-		if (requests === 1) return pending.promise;
-		return url.includes("/token?") ? Response.json({ token: "anonymous" }) : Response.json({ schemaVersion: 2, mediaType: "application/vnd.oci.image.index.v1+json", annotations: { "io.ditzytavern.distribution": "official", "io.ditzytavern.build-number": "10", "org.opencontainers.image.revision": official.revision } });
-	} });
+	const checker = createUpdateChecker(database, {
+		build: official,
+		scheduleInterval: time.scheduleInterval,
+		registryFetch: async (url) => {
+			requests++;
+			if (requests === 1) return pending.promise;
+			return url.includes("/token?")
+				? Response.json({ token: "anonymous" })
+				: Response.json({
+						schemaVersion: 2,
+						mediaType: "application/vnd.oci.image.index.v1+json",
+						annotations: {
+							"io.ditzytavern.distribution": "official",
+							"io.ditzytavern.build-number": "10",
+							"org.opencontainers.image.revision": official.revision,
+						},
+					});
+		},
+	});
 	try {
 		checker.setAutomaticChecks(false);
 		checker.start();
@@ -114,5 +181,8 @@ test("disabled servers skip startup, enabling checks immediately, and disabling 
 		expect(requests).toBe(2);
 		await checker.check();
 		expect(requests).toBe(4);
-	} finally { await checker.stop(); database.close(); }
+	} finally {
+		await checker.stop();
+		database.close();
+	}
 });

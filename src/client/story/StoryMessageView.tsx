@@ -2,30 +2,13 @@ import { MessageAction } from "./MessageAction";
 import { IllustrationRows } from "./IllustrationRows";
 import { hasMoves, type BoxMoves } from "../../shared/contract/box-generation";
 import { MoveChips } from "./MoveChips";
-import {
-	Dices,
-	Paintbrush,
-	ChevronDown,
-	ChevronLeft,
-	ChevronRight,
-	Edit3,
-	Info,
-	RefreshCw,
-	Trash2,
-	GitFork,
-	Undo2,
-} from "lucide-react";
+import { Dices, Paintbrush, ChevronDown, ChevronLeft, ChevronRight, Edit3, Info, RefreshCw, Trash2, GitFork, Undo2 } from "lucide-react";
 import { Collapsible, Tooltip } from "radix-ui";
 import type { Portrait as PortraitImage } from "../../shared/contract/image";
 import type { SwipeBrowsing } from "../workspace";
 import { memo, type ReactNode, type TouchEvent, useEffect, useRef, useState } from "react";
 import { BoxMessageActions } from "../box-windows/BoxMessageActions";
-import {
-	type InlineMessageDraft,
-	type StoryMessage,
-	type StoryVariant,
-	visibleVariantContent,
-} from "../story";
+import { type InlineMessageDraft, type StoryMessage, type StoryVariant, visibleVariantContent } from "../story";
 import { formatTimestamp } from "../lib/format";
 import { GenerationSphere } from "./GenerationSphere";
 import { Portrait } from "./Portrait";
@@ -133,9 +116,7 @@ export const StoryMessageView = memo(function StoryMessageView({
 	const [advancedActionsSelected, setAdvancedActionsSelected] = useState(false);
 	const streamed = useStreamedVariant(message.swipes.find((variant) => variant.id === visibleId));
 	const { variant: active, failed: textFailed } = useVariantText(conversationId, message.id, streamed);
-	const activeIndex = active === undefined
-		? message.activeSwipe
-		: message.swipes.findIndex((variant) => variant.id === active.id);
+	const activeIndex = active === undefined ? message.activeSwipe : message.swipes.findIndex((variant) => variant.id === active.id);
 	const atLastSwipe = activeIndex === message.swipes.length - 1;
 	const previousSwipeDisabled = (mutationsDisabled && !previewTarget) || activeIndex === 0;
 	const nextSwipeDisabled = (mutationsDisabled && !previewTarget) || (atLastSwipe && onSibling === undefined);
@@ -188,7 +169,10 @@ export const StoryMessageView = memo(function StoryMessageView({
 		const touch = event.touches[0];
 		// @approved
 		//  The Swipes dialog is portalled out of the article, but its touches still bubble here through React.
-		const onControl = !(event.target instanceof Element) || !event.currentTarget.contains(event.target) || event.target.closest("button, textarea, input, [contenteditable]") !== null;
+		const onControl =
+			!(event.target instanceof Element) ||
+			!event.currentTarget.contains(event.target) ||
+			event.target.closest("button, textarea, input, [contenteditable]") !== null;
 		touchStart.current = event.touches.length === 1 && touch !== undefined && !onControl ? { x: touch.clientX, y: touch.clientY } : null;
 	};
 	const endTouch = (event: TouchEvent<HTMLElement>) => {
@@ -233,7 +217,9 @@ export const StoryMessageView = memo(function StoryMessageView({
 			}}
 			onTouchStart={startTouch}
 			onTouchEnd={endTouch}
-			onTouchCancel={() => { touchStart.current = null; }}
+			onTouchCancel={() => {
+				touchStart.current = null;
+			}}
 			onBlur={(event) => {
 				if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
 					setAdvancedActionsSelected(false);
@@ -252,33 +238,80 @@ export const StoryMessageView = memo(function StoryMessageView({
 					</div>
 				</div>
 				<Tooltip.Provider delayDuration={0}>
-				<div className="advanced-actions" aria-label="Advanced Message actions">
-					{onPaint !== undefined && <MessageAction label="Paint" disabled={paintDisabledReason !== undefined || generationActive || active === undefined}
-						title={paintDisabledReason} onClick={() => { if (active !== undefined) onPaint(active.id); }}><Paintbrush aria-hidden="true" /></MessageAction>}
-					{onSibling !== undefined && <MessageAction label="New Swipe" disabled={mutationsDisabled} onClick={() => onSibling(message.id)}><RefreshCw aria-hidden="true" /></MessageAction>}
-					{onReroll !== undefined && <MessageAction label="Re-roll" disabled={mutationsDisabled} onClick={() => onReroll(message.id)}><Dices aria-hidden="true" /></MessageAction>}
-					{onInspect !== undefined && active !== undefined && <MessageAction label="Details" onClick={() => onInspect(message.id, active.id)}><Info aria-hidden="true" /></MessageAction>}
-					{lens !== undefined && onOpenInspector !== undefined && <BoxMessageActions conversation={lens.conversation} messageId={message.id} onOpen={onOpenInspector} />}
-					{onDelete !== undefined && <MessageAction label="Delete" className="edit-action delete-action" disabled={writesDisabled} onClick={() => {
-						if (window.confirm("Delete this Message?")) onDelete(message.id, historyRevision);
-					}}><Trash2 aria-hidden="true" /></MessageAction>}
-				</div>
+					<div className="advanced-actions" aria-label="Advanced Message actions">
+						{onPaint !== undefined && (
+							<MessageAction
+								label="Paint"
+								disabled={paintDisabledReason !== undefined || generationActive || active === undefined}
+								title={paintDisabledReason}
+								onClick={() => {
+									if (active !== undefined) onPaint(active.id);
+								}}
+							>
+								<Paintbrush aria-hidden="true" />
+							</MessageAction>
+						)}
+						{onSibling !== undefined && (
+							<MessageAction label="New Swipe" disabled={mutationsDisabled} onClick={() => onSibling(message.id)}>
+								<RefreshCw aria-hidden="true" />
+							</MessageAction>
+						)}
+						{onReroll !== undefined && (
+							<MessageAction label="Re-roll" disabled={mutationsDisabled} onClick={() => onReroll(message.id)}>
+								<Dices aria-hidden="true" />
+							</MessageAction>
+						)}
+						{onInspect !== undefined && active !== undefined && (
+							<MessageAction label="Details" onClick={() => onInspect(message.id, active.id)}>
+								<Info aria-hidden="true" />
+							</MessageAction>
+						)}
+						{lens !== undefined && onOpenInspector !== undefined && (
+							<BoxMessageActions conversation={lens.conversation} messageId={message.id} onOpen={onOpenInspector} />
+						)}
+						{onDelete !== undefined && (
+							<MessageAction
+								label="Delete"
+								className="edit-action delete-action"
+								disabled={writesDisabled}
+								onClick={() => {
+									if (window.confirm("Delete this Message?")) onDelete(message.id, historyRevision);
+								}}
+							>
+								<Trash2 aria-hidden="true" />
+							</MessageAction>
+						)}
+					</div>
 				</Tooltip.Provider>
 			</header>
-			<MoveChips moves={message.moves} disabled={writesDisabled}
-				onChange={onMovesChange === undefined ? undefined : (moves) => { if (!writesDisabled) onMovesChange(message.id, moves, historyRevision); }} />
+			<MoveChips
+				moves={message.moves}
+				disabled={writesDisabled}
+				onChange={
+					onMovesChange === undefined
+						? undefined
+						: (moves) => {
+								if (!writesDisabled) onMovesChange(message.id, moves, historyRevision);
+							}
+				}
+			/>
 			{draft !== undefined ? (
 				<div className="message-editor">
 					<span>Edit Message</span>
-					<ProseEditor value={draft.text} onChange={(text) => onEditDraft(message.id, text)} ariaLabel="Edit Message" autoFocus={focusEditor.current} disabled={draft.saving} />
-					{draft.conflict !== undefined && <small className="field-error" role="alert">{draft.conflict}</small>}
+					<ProseEditor
+						value={draft.text}
+						onChange={(text) => onEditDraft(message.id, text)}
+						ariaLabel="Edit Message"
+						autoFocus={focusEditor.current}
+						disabled={draft.saving}
+					/>
+					{draft.conflict !== undefined && (
+						<small className="field-error" role="alert">
+							{draft.conflict}
+						</small>
+					)}
 					<div>
-						<button
-							className="secondary-button"
-							type="button"
-							disabled={draft.saving}
-							onClick={() => onCloseDraft(message.id)}
-						>
+						<button className="secondary-button" type="button" disabled={draft.saving} onClick={() => onCloseDraft(message.id)}>
 							Cancel
 						</button>
 						<button
@@ -300,11 +333,7 @@ export const StoryMessageView = memo(function StoryMessageView({
 					</div>
 				</div>
 			) : (
-				<div
-					key={active?.id}
-					className="variant-content"
-					data-swipe-direction={swipeDirection}
-				>
+				<div key={active?.id} className="variant-content" data-swipe-direction={swipeDirection}>
 					{active?.hasReasoning === true && (
 						<Collapsible.Root className="reasoning-content" aria-label="Reasoning Content">
 							<Collapsible.Trigger className="reasoning-trigger">
@@ -316,16 +345,18 @@ export const StoryMessageView = memo(function StoryMessageView({
 							</Collapsible.Content>
 						</Collapsible.Root>
 					)}
-					{!(active?.empty === true && hasMoves(message.moves)) && <div
-						className="prose"
-						data-empty-variant={active?.empty === true && !generationActive}
-						data-generation-active={generationActive}
-					>
-						{textFailed && <p role="alert">This Swipe's text could not be loaded.</p>}
-						{active !== undefined && !(generationActive && active.empty)
-							? <LensedProse text={visibleVariantContent(active)} streaming={generationActive} lens={lens} />
-							: null}
-					</div>}
+					{!(active?.empty === true && hasMoves(message.moves)) && (
+						<div
+							className="prose"
+							data-empty-variant={active?.empty === true && !generationActive}
+							data-generation-active={generationActive}
+						>
+							{textFailed && <p role="alert">This Swipe's text could not be loaded.</p>}
+							{active !== undefined && !(generationActive && active.empty) ? (
+								<LensedProse text={visibleVariantContent(active)} streaming={generationActive} lens={lens} />
+							) : null}
+						</div>
+					)}
 				</div>
 			)}
 
@@ -342,9 +373,11 @@ export const StoryMessageView = memo(function StoryMessageView({
 					<button className="edit-action" type="button" disabled={mutationsDisabled} onClick={() => onFork(message.id)}>
 						<GitFork aria-hidden="true" /> Fork
 					</button>
-					{onRewind !== undefined && <button className="edit-action" type="button" disabled={mutationsDisabled} onClick={() => onRewind(message.id)}>
-						<Undo2 aria-hidden="true" /> Rewind
-					</button>}
+					{onRewind !== undefined && (
+						<button className="edit-action" type="button" disabled={mutationsDisabled} onClick={() => onRewind(message.id)}>
+							<Undo2 aria-hidden="true" /> Rewind
+						</button>
+					)}
 					{generationControls}
 					{onRegenerate !== undefined && (
 						<button
@@ -368,19 +401,34 @@ export const StoryMessageView = memo(function StoryMessageView({
 					)}
 				</div>
 				<div className="swipe-controls" aria-label="Swipe controls">
-					<button
-						className="icon-button"
-						type="button"
-						onClick={movePrevious}
-						disabled={previousSwipeDisabled}
-						aria-label="Previous Swipe"
-					>
+					<button className="icon-button" type="button" onClick={movePrevious} disabled={previousSwipeDisabled} aria-label="Previous Swipe">
 						<ChevronLeft aria-hidden="true" />
 					</button>
-					<button ref={swipeCount} className="swipe-count" type="button" disabled={message.swipes.length < 2} aria-disabled={browsingPaused || undefined} aria-haspopup="dialog" onClick={() => { if (!browsingPaused) browse(true); }} aria-label={`${activeIndex + 1} of ${message.swipes.length}, browse Swipes`}>
+					<button
+						ref={swipeCount}
+						className="swipe-count"
+						type="button"
+						disabled={message.swipes.length < 2}
+						aria-disabled={browsingPaused || undefined}
+						aria-haspopup="dialog"
+						onClick={() => {
+							if (!browsingPaused) browse(true);
+						}}
+						aria-label={`${activeIndex + 1} of ${message.swipes.length}, browse Swipes`}
+					>
 						{activeIndex + 1} of {message.swipes.length}
 					</button>
-					{browsing && <SwipeBrowser disabled={browsingDisabled} mode={swipeBrowsing} variants={browsed} shownIndex={activeIndex} returnFocus={swipeCount} onClose={() => browse(false)} onSelect={selectVariant} />}
+					{browsing && (
+						<SwipeBrowser
+							disabled={browsingDisabled}
+							mode={swipeBrowsing}
+							variants={browsed}
+							shownIndex={activeIndex}
+							returnFocus={swipeCount}
+							onClose={() => browse(false)}
+							onSelect={selectVariant}
+						/>
+					)}
 					<button
 						className="icon-button"
 						type="button"

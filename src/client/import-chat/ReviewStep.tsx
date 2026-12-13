@@ -6,11 +6,7 @@ import {
 	type ChatImportFlowState,
 	variantCountForGroup,
 } from "../import-chat-flow";
-import {
-	ImportRelatedNotice,
-	ImportTitleField,
-	ImportWarningsList,
-} from "./ImportNotices";
+import { ImportRelatedNotice, ImportTitleField, ImportWarningsList } from "./ImportNotices";
 import { outcomeLabel } from "./presentation";
 import { SourceCard } from "./SourceCard";
 
@@ -34,10 +30,7 @@ export function ReviewStep({
 
 	return (
 		<div className="import-review">
-			<ImportTitleField
-				title={flow.title}
-				onTitleChange={(title) => onDispatch({ type: "title-changed", title })}
-			/>
+			<ImportTitleField title={flow.title} onTitleChange={(title) => onDispatch({ type: "title-changed", title })} />
 
 			<SourceCard handle={flow.handle} counts={flow.counts} />
 
@@ -46,16 +39,12 @@ export function ReviewStep({
 				<ul>
 					{flow.groups.map((group) => (
 						<li key={group.id}>
-							<span className="import-review-name">
-								{group.participantName.trim() || "Unnamed Participant"}
-							</span>
-							<span className="import-review-outcome">
-								{outcomeLabel(group.outcome)}
-							</span>
+							<span className="import-review-name">{group.participantName.trim() || "Unnamed Participant"}</span>
+							<span className="import-review-outcome">{outcomeLabel(group.outcome)}</span>
 							<small>
 								{group.messages.length} Message
-								{group.messages.length === 1 ? "" : "s"} · {variantCountForGroup(group)}{" "}
-								Variant{variantCountForGroup(group) === 1 ? "" : "s"}
+								{group.messages.length === 1 ? "" : "s"} · {variantCountForGroup(group)} Variant
+								{variantCountForGroup(group) === 1 ? "" : "s"}
 							</small>
 						</li>
 					))}
@@ -68,9 +57,8 @@ export function ReviewStep({
 				<section className="import-duplicate-confirm" role="alert">
 					<TriangleAlert aria-hidden="true" />
 					<span>
-						This exact file was already imported as{" "}
-						{flow.duplicates.exact.map((match) => `Chat ${match.id}`).join(", ")}.
-						Importing again creates a separate Chat.
+						This exact file was already imported as {flow.duplicates.exact.map((match) => `Chat ${match.id}`).join(", ")}. Importing again
+						creates a separate Chat.
 					</span>
 					<label>
 						<input
@@ -87,9 +75,7 @@ export function ReviewStep({
 					</label>
 				</section>
 			)}
-			{exactCount === 0 && (
-				<ImportRelatedNotice related={flow.duplicates.related} />
-			)}
+			{exactCount === 0 && <ImportRelatedNotice related={flow.duplicates.related} />}
 
 			{flow.problem !== null && (
 				<p className="import-problem" role="alert">
@@ -101,12 +87,7 @@ export function ReviewStep({
 				<button className="secondary-button" type="button" onClick={onBack}>
 					<ArrowLeft aria-hidden="true" /> Back to resolution
 				</button>
-				<button
-					className="primary-button"
-					type="button"
-					disabled={!commitReady}
-					onClick={onCommit}
-				>
+				<button className="primary-button" type="button" disabled={!commitReady} onClick={onCommit}>
 					Import this Chat
 				</button>
 				<p className="panel-note">
@@ -118,4 +99,3 @@ export function ReviewStep({
 		</div>
 	);
 }
-

@@ -83,9 +83,7 @@ export class StagedChatImportDuplicateConfirmationError extends Error {
 	readonly details = { reason: this.message };
 
 	constructor() {
-		super(
-			"This exact source was already imported. Confirm that you want to import another independent copy.",
-		);
+		super("This exact source was already imported. Confirm that you want to import another independent copy.");
 		this.name = "StagedChatImportDuplicateConfirmationError";
 	}
 }

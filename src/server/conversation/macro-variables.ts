@@ -11,25 +11,14 @@ import {
 	promptPresetTable,
 } from "../database/schema";
 import { deriveMacroVariables, macroInitialValuePrefix, macroInitialValueKey, macroWritesToData, readMacroWrites } from "../prompt-macros";
-import {
-	isMacroValue,
-	isMacroVariableName,
-	type MacroValue,
-	type MacroVariableWrite,
-} from "../../shared/contract/macro-variable-write";
+import { isMacroValue, isMacroVariableName, type MacroValue, type MacroVariableWrite } from "../../shared/contract/macro-variable-write";
 import type { MacroVariables } from "../../shared/contract/macro-variables";
 import type { ConversationSummary } from "./types";
 import { requireConversationRevision, type ConversationDatabase } from "./internal";
 import { readSelectedHistoryFromConnection } from "./selected-history";
 import { readVariantData } from "./variant-data";
-import {
-	advanceConversationRevision,
-	runConversationReadTransaction,
-	runConversationTransaction,
-} from "./commands/transaction";
-import {
-	InvalidConversationCommandError,
-} from "./errors";
+import { advanceConversationRevision, runConversationReadTransaction, runConversationTransaction } from "./commands/transaction";
+import { InvalidConversationCommandError } from "./errors";
 
 export interface ReadMacroVariablesInput {
 	promptPresetId?: number | undefined;
@@ -90,13 +79,14 @@ const readMacroVariablesFromConnection = (
 	if (!Number.isInteger(presetId) || presetId <= 0) {
 		throw new InvalidConversationCommandError("Prompt Preset ID must be a positive integer.");
 	}
-	const requestedPreset = presetId === preset.id
-		? preset
-		: db
-				.select({ id: promptPresetTable.id, name: promptPresetTable.name })
-				.from(promptPresetTable)
-				.where(eq(promptPresetTable.id, presetId))
-				.get();
+	const requestedPreset =
+		presetId === preset.id
+			? preset
+			: db
+					.select({ id: promptPresetTable.id, name: promptPresetTable.name })
+					.from(promptPresetTable)
+					.where(eq(promptPresetTable.id, presetId))
+					.get();
 	if (requestedPreset === undefined) return undefined;
 	const requestedPosition = input.position;
 	if (requestedPosition !== undefined) requireNumber(requestedPosition, "History position");
@@ -106,15 +96,25 @@ const readMacroVariablesFromConnection = (
 		conversationDataKeyPrefix: macroInitialValuePrefix(presetId),
 	});
 	if (history === undefined) return undefined;
-	const macroWrites = readVariantData(db, history.messages.flatMap((message) => message.variant === null ? [] : [message.variant.id]), ["macroWrites"]);
-	const selectedVariants = history.messages.flatMap((message) => message.variant === null ? [] : [{
-			selected: true as const,
-			macroWrites: macroWrites.get(message.variant.id)?.macroWrites ?? [],
-			messageId: message.id,
-			messagePosition: message.position,
-			variantId: message.variant.id,
-			variantPosition: message.variant.position,
-		}]);
+	const macroWrites = readVariantData(
+		db,
+		history.messages.flatMap((message) => (message.variant === null ? [] : [message.variant.id])),
+		["macroWrites"],
+	);
+	const selectedVariants = history.messages.flatMap((message) =>
+		message.variant === null
+			? []
+			: [
+					{
+						selected: true as const,
+						macroWrites: macroWrites.get(message.variant.id)?.macroWrites ?? [],
+						messageId: message.id,
+						messagePosition: message.position,
+						variantId: message.variant.id,
+						variantPosition: message.variant.position,
+					},
+				],
+	);
 	const targetVariant = selectedVariants.at(-1);
 	const variables = deriveMacroVariables({ initialData: history.initialData, presetId, selectedVariants });
 	return {
@@ -122,15 +122,16 @@ const readMacroVariablesFromConnection = (
 		promptPresetId: presetId,
 		promptPresetName: requestedPreset.name,
 		position: history.position,
-		target: targetVariant === undefined
-			? { type: "initial" }
-			: {
-				type: "variant",
-				messageId: targetVariant.messageId,
-				messagePosition: targetVariant.messagePosition,
-				variantId: targetVariant.variantId,
-				variantPosition: targetVariant.variantPosition,
-			},
+		target:
+			targetVariant === undefined
+				? { type: "initial" }
+				: {
+						type: "variant",
+						messageId: targetVariant.messageId,
+						messagePosition: targetVariant.messagePosition,
+						variantId: targetVariant.variantId,
+						variantPosition: targetVariant.variantPosition,
+					},
 		variables,
 	};
 };
@@ -139,10 +140,8 @@ export const readMacroVariables = (
 	database: Database,
 	conversationId: number,
 	input: ReadMacroVariablesInput = {},
-): MacroVariables | undefined => runConversationReadTransaction(
-	database,
-	(db) => readMacroVariablesFromConnection(db, conversationId, input),
-);
+): MacroVariables | undefined =>
+	runConversationReadTransaction(database, (db) => readMacroVariablesFromConnection(db, conversationId, input));
 
 export const editMacroVariables = (database: Database, input: EditMacroVariablesInput): EditedMacroVariables =>
 	runConversationTransaction(database, (db) => {
@@ -152,7 +151,9 @@ export const editMacroVariables = (database: Database, input: EditMacroVariables
 			throw new InvalidConversationCommandError("Prompt Preset ID must be a positive integer.");
 		}
 		if (!isMacroVariableName(input.name)) {
-			throw new InvalidConversationCommandError("Macro Variable names must start with a letter and contain only letters, numbers, underscores, or hyphens.");
+			throw new InvalidConversationCommandError(
+				"Macro Variable names must start with a letter and contain only letters, numbers, underscores, or hyphens.",
+			);
 		}
 		const preset = readConversationPreset(db, input.conversationId);
 		if (preset === undefined) throw new InvalidConversationCommandError("The Conversation has no selected Prompt Preset.");
@@ -160,17 +161,19 @@ export const editMacroVariables = (database: Database, input: EditMacroVariables
 			throw new InvalidConversationCommandError("Macro Variables can only be edited for the active Prompt Preset.");
 		}
 		requireNumber(input.position, "History position");
-		const lastPosition = db
-			.select({ value: max(messageTable.position) })
-			.from(messageTable)
-			.where(eq(messageTable.conversation_id, input.conversationId))
-			.get()?.value ?? 0;
+		const lastPosition =
+			db
+				.select({ value: max(messageTable.position) })
+				.from(messageTable)
+				.where(eq(messageTable.conversation_id, input.conversationId))
+				.get()?.value ?? 0;
 		if (input.position > lastPosition) {
 			throw new InvalidConversationCommandError(`History position ${input.position} is beyond the end of this Conversation.`);
 		}
-		const write: MacroVariableWrite = input.operation === "set"
-			? { name: input.name, operation: "set", value: requireMacroValue(input.value) }
-			: { name: input.name, operation: "delete" as const, value: undefined };
+		const write: MacroVariableWrite =
+			input.operation === "set"
+				? { name: input.name, operation: "set", value: requireMacroValue(input.value) }
+				: { name: input.name, operation: "delete" as const, value: undefined };
 		if (input.position === 0) {
 			const key = macroInitialValueKey(input.promptPresetId, input.name);
 			if (write.operation === "set") {
@@ -189,21 +192,20 @@ export const editMacroVariables = (database: Database, input: EditMacroVariables
 					.run();
 			} else {
 				db.delete(conversationDataTable)
-					.where(and(
-						eq(conversationDataTable.conversation_id, input.conversationId),
-						eq(conversationDataTable.namespace, MACRO_DATA_NAMESPACE),
-						eq(conversationDataTable.key, key),
-					))
+					.where(
+						and(
+							eq(conversationDataTable.conversation_id, input.conversationId),
+							eq(conversationDataTable.namespace, MACRO_DATA_NAMESPACE),
+							eq(conversationDataTable.key, key),
+						),
+					)
 					.run();
 			}
 		} else {
 			const message = db
 				.select({ id: messageTable.id })
 				.from(messageTable)
-				.where(and(
-					eq(messageTable.conversation_id, input.conversationId),
-					eq(messageTable.position, input.position),
-				))
+				.where(and(eq(messageTable.conversation_id, input.conversationId), eq(messageTable.position, input.position)))
 				.get();
 			if (message === undefined) throw new InvalidConversationCommandError("The selected history position has no Message.");
 			const variant = db
@@ -218,11 +220,7 @@ export const editMacroVariables = (database: Database, input: EditMacroVariables
 			db.insert(messageVariantDataTable)
 				.values({ message_variant_id: variant.id, ...entry })
 				.onConflictDoUpdate({
-					target: [
-						messageVariantDataTable.message_variant_id,
-						messageVariantDataTable.namespace,
-						messageVariantDataTable.key,
-					],
+					target: [messageVariantDataTable.message_variant_id, messageVariantDataTable.namespace, messageVariantDataTable.key],
 					set: { value: entry.value },
 				})
 				.run();

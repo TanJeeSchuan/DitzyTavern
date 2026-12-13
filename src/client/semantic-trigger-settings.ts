@@ -2,10 +2,7 @@ import { api } from "./lib/eden";
 import { requestData } from "./lib/request-outcome";
 import { requestOutcome } from "./lib/request-route-outcome";
 import type { SemanticTriggerSettingsCommand, SemanticTriggerSettingsPayload } from "../shared/contract/semantic-trigger-settings";
-import {
-	semanticTriggerSettingsCommandResponse,
-	semanticTriggerSettingsReadResponse,
-} from "../shared/contract/semantic-trigger-settings";
+import { semanticTriggerSettingsCommandResponse, semanticTriggerSettingsReadResponse } from "../shared/contract/semantic-trigger-settings";
 
 export type SemanticTriggerSettings = SemanticTriggerSettingsPayload;
 
@@ -14,8 +11,5 @@ export async function loadSemanticTriggerSettings(): Promise<SemanticTriggerSett
 }
 
 export async function saveSemanticTriggerSettings(command: SemanticTriggerSettingsCommand) {
-	return requestOutcome(
-		api.api["semantic-trigger-settings"].commands.post(command),
-		semanticTriggerSettingsCommandResponse,
-	);
+	return requestOutcome(api.api["semantic-trigger-settings"].commands.post(command), semanticTriggerSettingsCommandResponse);
 }

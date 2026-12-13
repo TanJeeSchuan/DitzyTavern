@@ -12,8 +12,12 @@ const thoughtBox = {
 export default thoughtBox;
 
 function readThoughts({ conversationId, summary, history }: BoxWindowRead<undefined, undefined>): ThoughtRead {
-	const thoughts = history.messages.flatMap(({ author, variant }) => variant === null ? [] : stripThoughts(variant.content)
-		.flatMap((segment) => segment.kind === "thought" ? [segment.text] : [])
-		.map((text, index) => ({ key: `${variant.id}:${index}`, author: author?.capturedName ?? null, text })));
+	const thoughts = history.messages.flatMap(({ author, variant }) =>
+		variant === null
+			? []
+			: stripThoughts(variant.content)
+					.flatMap((segment) => (segment.kind === "thought" ? [segment.text] : []))
+					.map((text, index) => ({ key: `${variant.id}:${index}`, author: author?.capturedName ?? null, text })),
+	);
 	return { conversationId, revision: summary.revision, thoughts };
 }

@@ -96,4 +96,3 @@ export interface StagedRecord {
 	relativePath: string;
 	preview: ChatImportPreview;
 }
-

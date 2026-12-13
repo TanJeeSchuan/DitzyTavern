@@ -14,7 +14,10 @@ export function setMessageMoves(db: ConversationDatabase, input: { conversationI
 	const invalid = boxMovesError(input.moves, (id) => boxes.get(id)?.descriptor);
 	if (invalid !== undefined) throw new InvalidConversationCommandError(invalid);
 	const message = requireMessage(db, input.conversationId, input.messageId);
-	const role = authorRoleOf({ author: { participantId: message.author_participant_id }, historicalContext: toHistoricalContext(message) }, readControlAssignment(db, input.conversationId));
+	const role = authorRoleOf(
+		{ author: { participantId: message.author_participant_id }, historicalContext: toHistoricalContext(message) },
+		readControlAssignment(db, input.conversationId),
+	);
 	if (role !== "human") throw new InvalidConversationCommandError("Only a Human-authored Message carries Moves.");
 	writeMessageMoves(db, input.messageId, input.moves);
 }

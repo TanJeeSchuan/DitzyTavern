@@ -12,7 +12,7 @@ const definition = (name: string, hash?: string) => ({
 	prompt: emptyPromptChannels(),
 	sendAppearanceImages: true,
 	openings: [],
-	...hash !== undefined && { portrait: { hash, focalX: 0.5, focalY: 0.5 } },
+	...(hash !== undefined && { portrait: { hash, focalX: 0.5, focalY: 0.5 } }),
 });
 const frameIn = (database: Database) => {
 	const chat = createConversationWithHistory(database, { name: "Here", participants: [{ definition: definition("Ann") }] });
@@ -27,8 +27,13 @@ const frameIn = (database: Database) => {
 // answer may be cached past a later check.
 test("a frame serves its own Chat's Cast Portraits and its Box's uploads, uncached, and no other Image", async () => {
 	const database = openInitializedDatabase({ path: ":memory:" });
-	const [own, elsewhere, stray] = await Promise.all([1, 2, 3].map(async (width) => (await uploadImage(database, pngFixture({ width }))).hash));
-	const chat = createConversationWithHistory(database, { name: "Here", participants: [{ definition: definition("Ann", own) }, { definition: definition("Bo") }] });
+	const [own, elsewhere, stray] = await Promise.all(
+		[1, 2, 3].map(async (width) => (await uploadImage(database, pngFixture({ width }))).hash),
+	);
+	const chat = createConversationWithHistory(database, {
+		name: "Here",
+		participants: [{ definition: definition("Ann", own) }, { definition: definition("Bo") }],
+	});
 	createConversationWithHistory(database, { name: "There", participants: [{ definition: definition("Cy", elsewhere) }] });
 	const token = openBoxFrame({ box: "race", conversationId: chat.id, instance: insertBox(database, chat.id, "race"), version: undefined });
 	const served = (hash: string | undefined) => boxFrameImage(database, token, hash!)?.status;
@@ -72,11 +77,15 @@ test.each([
 	const { token } = frameIn(database);
 	for (let index = 0; index < images; index++) {
 		const hash = index.toString(16).padStart(64, "0");
-		database.query("INSERT INTO image (hash, bytes, media_type, byte_size, width, height) VALUES (?, x'00', 'image/png', ?, 1, 1)").run(hash, size);
+		database
+			.query("INSERT INTO image (hash, bytes, media_type, byte_size, width, height) VALUES (?, x'00', 'image/png', ?, 1, 1)")
+			.run(hash, size);
 		database.query("INSERT INTO box_image_grant (box_id, hash) VALUES ('race', ?)").run(hash);
 	}
 	const stored = database.query("SELECT count(*) AS images FROM image").get();
-	await expect(uploadBoxFrameImage(database, token, pngFixture({ width: 6 }))).rejects.toThrow("The race Box already holds its 200 images or 100 MiB of uploads.");
+	await expect(uploadBoxFrameImage(database, token, pngFixture({ width: 6 }))).rejects.toThrow(
+		"The race Box already holds its 200 images or 100 MiB of uploads.",
+	);
 	expect(database.query("SELECT count(*) AS images FROM image").get()).toEqual(stored);
 	database.close();
 });
@@ -86,10 +95,15 @@ test("concurrent uploads from two of a Box's frames cannot both pass its quota, 
 	const [first, second] = [frameIn(database), frameIn(database)];
 	for (let index = 0; index < BOX_IMAGE_COUNT - 1; index++) {
 		const hash = index.toString(16).padStart(64, "0");
-		database.query("INSERT INTO image (hash, bytes, media_type, byte_size, width, height) VALUES (?, x'00', 'image/png', 1, 1, 1)").run(hash);
+		database
+			.query("INSERT INTO image (hash, bytes, media_type, byte_size, width, height) VALUES (?, x'00', 'image/png', 1, 1, 1)")
+			.run(hash);
 		database.query("INSERT INTO box_image_grant (box_id, hash) VALUES ('race', ?)").run(hash);
 	}
-	const results = await Promise.allSettled([uploadBoxFrameImage(database, first.token, pngFixture({ width: 7 })), uploadBoxFrameImage(database, second.token, pngFixture({ width: 8 }))]);
+	const results = await Promise.allSettled([
+		uploadBoxFrameImage(database, first.token, pngFixture({ width: 7 })),
+		uploadBoxFrameImage(database, second.token, pngFixture({ width: 8 })),
+	]);
 	expect(results.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
 	expect(database.query("SELECT count(*) AS grants FROM box_image_grant WHERE box_id = 'race'").get()).toEqual({ grants: BOX_IMAGE_COUNT });
 	const third = frameIn(database);

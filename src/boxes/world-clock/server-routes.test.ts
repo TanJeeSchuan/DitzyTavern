@@ -11,24 +11,36 @@ import { digestRead } from "../../shared/contract/box-digest";
 import { initialWorldClockSetup, worldClockRecord } from "./contract";
 
 let database: Database;
-beforeEach(() => { database = openObservedDatabase(); });
+beforeEach(() => {
+	database = openObservedDatabase();
+});
 afterEach(() => database.close());
 const initial = initialWorldClockSetup;
 const createClockChat = () => pairChat(database, "Clock Chat");
 const saveSetup = (app: ReturnType<typeof createContract>, id: number, revision: number, setup: typeof initial) =>
-	app.handle(new Request(`http://localhost/api/conversations/${id}/commands`, {
-		method: "POST", headers: { "content-type": "application/json" },
-		body: JSON.stringify({ expectedRevision: revision, action: { type: "set-box-setup", box: "world-clock", setup } }),
-	}));
+	app.handle(
+		new Request(`http://localhost/api/conversations/${id}/commands`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ expectedRevision: revision, action: { type: "set-box-setup", box: "world-clock", setup } }),
+		}),
+	);
 const readClock = async (app: ReturnType<typeof createContract>, id: number) =>
-	Value.Decode(digestRead(worldClockRecord), await (await app.handle(new Request(`http://localhost/api/conversations/${id}/boxes/world-clock`))).json());
+	Value.Decode(
+		digestRead(worldClockRecord),
+		await (await app.handle(new Request(`http://localhost/api/conversations/${id}/boxes/world-clock`))).json(),
+	);
 
 const addPassage = (conversationId: number, content: string) => {
-	const message = database.query<{ id: number }, [number]>("INSERT INTO messages (conversation_id, position, timestamp) VALUES (?, 1, '2026-01-01') RETURNING id").get(conversationId);
+	const message = database
+		.query<{ id: number }, [number]>("INSERT INTO messages (conversation_id, position, timestamp) VALUES (?, 1, '2026-01-01') RETURNING id")
+		.get(conversationId);
 	if (message === null) throw new Error("The test Message was not inserted.");
-	const variant = database.query<{ id: number }, [number, string]>(
-		"INSERT INTO message_variant (message_id, position, content, timestamp, selected) VALUES (?, 0, ?, '2026-01-01', 1) RETURNING id",
-	).get(message.id, content);
+	const variant = database
+		.query<{ id: number }, [number, string]>(
+			"INSERT INTO message_variant (message_id, position, content, timestamp, selected) VALUES (?, 0, ?, '2026-01-01', 1) RETURNING id",
+		)
+		.get(message.id, content);
 	if (variant === null) throw new Error("The test Variant was not inserted.");
 	return { messageId: message.id, variantId: variant.id };
 };
@@ -48,10 +60,19 @@ test("a passage whose prose was cleared leaves the timeline but keeps its record
 	const app = createContract(database);
 	const clock = insertBox(database, chat.id, "world-clock");
 	const { variantId } = addPassage(chat.id, "The lamp turns.");
-	writeAutomaticRecord(drizzle(database), boxDescriptor("world-clock"), clock, variantId, { minutes: 60, weather: null }, sha256("The lamp turns."));
+	writeAutomaticRecord(
+		drizzle(database),
+		boxDescriptor("world-clock"),
+		clock,
+		variantId,
+		{ minutes: 60, weather: null },
+		sha256("The lamp turns."),
+	);
 	database.run("UPDATE message_variant SET content = '' WHERE id = ?", [variantId]);
 	const read = await readClock(app, chat.id);
 	expect(read.passages).toEqual([]);
 	expect(read.status).toBe("9:00 AM");
-	expect(await (await app.handle(new Request(`http://localhost/api/conversations/${chat.id}/boxes/world-clock/status`))).json()).toEqual({ status: "9:00 AM" });
+	expect(await (await app.handle(new Request(`http://localhost/api/conversations/${chat.id}/boxes/world-clock/status`))).json()).toEqual({
+		status: "9:00 AM",
+	});
 });

@@ -5,11 +5,26 @@ import { importTarget, isTestFile, repositoryPath } from "../path.ts";
 import { referenceOf } from "../scope.ts";
 
 const conversationTables = new Set([
-	"activeGenerationTable", "artifactTable", "conversationControlTable", "conversationDataTable",
-	"conversationGenerationSettingsTable", "conversationLoreSettingsTable", "conversationLorebookAttachmentTable",
-	"conversationPromptPresetTable", "conversationTable", "generationCaptureTable", "generationCheckpointTable",
-	"generationReplayTable", "messageDataTable", "messageTable", "messageVariantDataTable", "messageVariantTable",
-	"participantDataTable", "participantLorebookAttachmentTable", "participantOpeningTable", "participantPromptTable",
+	"activeGenerationTable",
+	"artifactTable",
+	"conversationControlTable",
+	"conversationDataTable",
+	"conversationGenerationSettingsTable",
+	"conversationLoreSettingsTable",
+	"conversationLorebookAttachmentTable",
+	"conversationPromptPresetTable",
+	"conversationTable",
+	"generationCaptureTable",
+	"generationCheckpointTable",
+	"generationReplayTable",
+	"messageDataTable",
+	"messageTable",
+	"messageVariantDataTable",
+	"messageVariantTable",
+	"participantDataTable",
+	"participantLorebookAttachmentTable",
+	"participantOpeningTable",
+	"participantPromptTable",
 	"participantTable",
 ]);
 const mutations = new Set(["insert", "update", "delete"]);
@@ -20,15 +35,21 @@ const existingWrites = new Map<string, readonly string[]>([
 	["src/server/box/version-pin.ts", ["insert conversationDataTable"]], // The version store persists each Chat's pins for Box command and install flows.
 	["src/server/connection-settings/index.ts", ["update conversationGenerationSettingsTable"]], // Profile creation fills empty Chat defaults in the profile transaction.
 	["src/server/database/teardown.ts", ["delete conversationTable"]], // Dev teardown matches and removes only seeded Chats.
-	["src/server/painting/index.ts", ["insert conversationDataTable", "delete conversationDataTable", "insert messageVariantDataTable", "delete messageVariantDataTable"]], // Paint owns existing gallery, aspect ratio and Illustration storage.
+	[
+		"src/server/painting/index.ts",
+		["insert conversationDataTable", "delete conversationDataTable", "insert messageVariantDataTable", "delete messageVariantDataTable"],
+	], // Paint owns existing gallery, aspect ratio and Illustration storage.
 	["src/server/prompt-preset/library.ts", ["update conversationPromptPresetTable"]], // Library deletion reassigns affected selections inside the preset deletion transaction.
 	["src/server/prompt-preset/recipe.ts", ["insert conversationPromptPresetTable", "update conversationPromptPresetTable"]], // Existing helpers use the Chat command's transaction.
 ]);
 
 const schemaBinding = (source: SourceCode, path: string, identifier: ESTree.IdentifierReference) => {
 	const definition = referenceOf(source, identifier)?.resolved?.defs[0];
-	return definition?.type === "ImportBinding" && definition.parent?.type === "ImportDeclaration" &&
-		importTarget(path, definition.parent.source.value) === "src/server/database/schema" ? definition.node : undefined;
+	return definition?.type === "ImportBinding" &&
+		definition.parent?.type === "ImportDeclaration" &&
+		importTarget(path, definition.parent.source.value) === "src/server/database/schema"
+		? definition.node
+		: undefined;
 };
 
 const schemaTable = (source: SourceCode, path: string, argument: ESTree.Expression): string | undefined => {
@@ -39,7 +60,8 @@ const schemaTable = (source: SourceCode, path: string, argument: ESTree.Expressi
 	}
 	if (node.type === "MemberExpression") {
 		const namespace = unwrapExpression(node.object);
-		if (namespace.type === "Identifier" && schemaBinding(source, path, namespace)?.type === "ImportNamespaceSpecifier") return memberName(node);
+		if (namespace.type === "Identifier" && schemaBinding(source, path, namespace)?.type === "ImportNamespaceSpecifier")
+			return memberName(node);
 	}
 	return undefined;
 };
@@ -53,7 +75,12 @@ function createsCollection(source: SourceCode, expression: ESTree.Expression): b
 	if (value.type === "NewExpression" && value.callee.type === "Identifier") return nativeCollection(source, value.callee);
 	if (value.type !== "CallExpression" || value.callee.type !== "MemberExpression") return false;
 	const factory = value.callee;
-	return factory.object.type === "Identifier" && factory.object.name === "Map" && nativeCollection(source, factory.object) && memberName(factory) === "groupBy";
+	return (
+		factory.object.type === "Identifier" &&
+		factory.object.name === "Map" &&
+		nativeCollection(source, factory.object) &&
+		memberName(factory) === "groupBy"
+	);
 }
 
 function isCollection(source: SourceCode, expression: ESTree.Expression): boolean {
@@ -62,7 +89,8 @@ function isCollection(source: SourceCode, expression: ESTree.Expression): boolea
 	if (variable == null) return createsCollection(source, receiver);
 	const binding = variable.defs[0];
 	const annotation = binding?.name.type === "Identifier" ? binding.name.typeAnnotation?.typeAnnotation : undefined;
-	if (annotation?.type === "TSTypeReference" && annotation.typeName.type === "Identifier" && nativeCollection(source, annotation.typeName)) return true;
+	if (annotation?.type === "TSTypeReference" && annotation.typeName.type === "Identifier" && nativeCollection(source, annotation.typeName))
+		return true;
 
 	const node = binding?.node;
 	const init = node?.type === "VariableDeclarator" ? node.init : undefined;
@@ -87,8 +115,13 @@ export const noConversationTableWritesRule = defineRule({
 				const argument = node.arguments[0];
 				if (method === undefined || !mutations.has(method) || argument === undefined || argument.type === "SpreadElement") return;
 				const table = schemaTable(context.sourceCode, path, argument);
-				if (table === undefined || !conversationTables.has(table) || existingWrites.get(path)?.includes(`${method} ${table}`) ||
-					(method === "delete" && isCollection(context.sourceCode, callee.object))) return;
+				if (
+					table === undefined ||
+					!conversationTables.has(table) ||
+					existingWrites.get(path)?.includes(`${method} ${table}`) ||
+					(method === "delete" && isCollection(context.sourceCode, callee.object))
+				)
+					return;
 				context.report({ node, messageId: "directWrite", data: { table } });
 			},
 		};

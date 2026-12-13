@@ -53,14 +53,21 @@ export const boxDescriptorSchema = Type.Object({
 	startsEnabled: Type.Boolean(),
 	alwaysRender: Type.Optional(Type.Literal(true)),
 	setup: Type.Optional(Type.Object({ schema, initial: boxValue })),
-	values: Type.Optional(Type.Object({ chat: Type.Optional(Type.Record(Type.String(), schema)), participant: Type.Optional(Type.Record(Type.String(), schema)) })),
+	values: Type.Optional(
+		Type.Object({
+			chat: Type.Optional(Type.Record(Type.String(), schema)),
+			participant: Type.Optional(Type.Record(Type.String(), schema)),
+		}),
+	),
 	record: Type.Optional(Type.Unsafe<TObject>({ [Kind]: "BoxRecordSchema" })),
-	moves: Type.Optional(Type.Object({
-		schema,
-		max: Type.Integer({ minimum: 1 }),
-		label: Type.Unsafe<(move: never) => string>(Type.Function([], Type.String())),
-		seatBound: Type.Optional(Type.Literal(true)),
-	})),
+	moves: Type.Optional(
+		Type.Object({
+			schema,
+			max: Type.Integer({ minimum: 1 }),
+			label: Type.Unsafe<(move: never) => string>(Type.Function([], Type.String())),
+			seatBound: Type.Optional(Type.Literal(true)),
+		}),
+	),
 	delegate: Type.Optional(Type.Object({ ...boxDelegateCopy.properties, operations: schema })),
 	exports: Type.Optional(Type.Record(Type.String(), Type.Object({ description: Type.String(), input: schema, output: schema }))),
 });
@@ -77,11 +84,14 @@ export function assertChecked<Schema extends TSchema>(schema: Schema, value: unk
 export function assertBoxDescriptor(descriptor: unknown): asserts descriptor is BoxDescriptor {
 	assertChecked(boxDescriptorSchema, descriptor, "Its descriptor");
 	if (Object.hasOwn(Object.prototype, descriptor.id)) throw new Error(`Its id, ${descriptor.id}, names an Object.prototype property.`);
-	if (descriptor.setup !== undefined && !Value.Check(descriptor.setup.schema, descriptor.setup.initial)) throw new Error("Its initial setup does not match its setup schema.");
+	if (descriptor.setup !== undefined && !Value.Check(descriptor.setup.schema, descriptor.setup.initial))
+		throw new Error("Its initial setup does not match its setup schema.");
 	if (descriptor.sdk !== boxSdkVersion) throw new Error(`It was built for Box SDK ${descriptor.sdk}; this host runs ${boxSdkVersion}.`);
 	const operations = descriptor.delegate?.operations;
-	if (operations !== undefined && !(TypeGuard.IsArray(operations) && operations.maxItems !== undefined)) throw new Error("Its delegate's operations must be an array schema with maxItems.");
-	if (descriptor.delegate !== undefined && descriptor.lens !== undefined) throw new Error("It declares a lens and a delegate; the host gives a delegating Box the lens for its tag.");
+	if (operations !== undefined && !(TypeGuard.IsArray(operations) && operations.maxItems !== undefined))
+		throw new Error("Its delegate's operations must be an array schema with maxItems.");
+	if (descriptor.delegate !== undefined && descriptor.lens !== undefined)
+		throw new Error("It declares a lens and a delegate; the host gives a delegating Box the lens for its tag.");
 }
 
 //  What the host reads from a Box's client module beside its descriptor,
@@ -93,11 +103,13 @@ const component = Type.Union([Type.Function([], Type.Unknown()), Type.Object({ $
 export const boxClientSchema = Type.Object({
 	descriptor: Type.Unknown(),
 	icon: component,
-	Window: Type.Optional(Type.Object({
-		size: Type.Object({ width: Type.Number({ exclusiveMinimum: 0 }), height: Type.Number({ exclusiveMinimum: 0 }) }),
-		Panel: component,
-		lens: Type.Optional(Type.Object({ tag: Type.String({ minLength: 1 }), gate: Type.Function([], Type.Unknown()) })),
-	})),
+	Window: Type.Optional(
+		Type.Object({
+			size: Type.Object({ width: Type.Number({ exclusiveMinimum: 0 }), height: Type.Number({ exclusiveMinimum: 0 }) }),
+			Panel: component,
+			lens: Type.Optional(Type.Object({ tag: Type.String({ minLength: 1 }), gate: Type.Function([], Type.Unknown()) })),
+		}),
+	),
 	Status: Type.Optional(component),
 	header: Type.Optional(Type.Literal(true)),
 	PrimaryPanel: Type.Optional(component),
@@ -118,11 +130,13 @@ const boxServerSchema = Type.Object({
 	setupError: Type.Optional(hook),
 	moves: Type.Optional(Type.Object({ render: hook })),
 	dependencies: Type.Optional(hook),
-	records: Type.Optional(Type.Object({
-		initial: Type.Optional(Type.Unknown()),
-		fold: Type.Optional(hook),
-		digest: Type.Optional(Type.Object({ window: Type.Integer({ minimum: 0 }), run: hook })),
-	})),
+	records: Type.Optional(
+		Type.Object({
+			initial: Type.Optional(Type.Unknown()),
+			fold: Type.Optional(hook),
+			digest: Type.Optional(Type.Object({ window: Type.Integer({ minimum: 0 }), run: hook })),
+		}),
+	),
 	advance: Type.Optional(Type.Object({ trace: Type.Optional(schema), run: hook, fingerprint: Type.Optional(hook) })),
 	status: Type.Optional(hook),
 	importSillyTavernNote: Type.Optional(hook),
@@ -152,7 +166,14 @@ export const boxHookOutputs = (descriptor: BoxDescriptor, trace: TSchema | undef
 		"records.fold": state,
 		"records.digest.run": record,
 		"advance.run": Type.Object({
-			items: Type.Array(Type.Object({ text: Type.String(), priority: Type.Number(), pinned: Type.Optional(Type.Boolean()), literal: Type.Optional(Type.Boolean()) })),
+			items: Type.Array(
+				Type.Object({
+					text: Type.String(),
+					priority: Type.Number(),
+					pinned: Type.Optional(Type.Boolean()),
+					literal: Type.Optional(Type.Boolean()),
+				}),
+			),
 			allowance: Type.Optional(Type.Integer({ minimum: 0 })),
 			trace: Type.Optional(trace === undefined ? Type.Undefined() : Type.Intersect([boxValue, trace])),
 			record: Type.Optional(descriptor.delegate === undefined ? record : Type.Never()),
@@ -165,21 +186,28 @@ export const boxHookOutputs = (descriptor: BoxDescriptor, trace: TSchema | undef
 
 //  What a lens returns for a stretch of prose, checked each time the story
 //  lenses it: the prose it leaves and one line for each mark it lifts.
-const lensPieces = Type.Array(Type.Union([
-	Type.Object({ kind: Type.Literal("prose"), text: Type.String() }),
-	Type.Object({ kind: Type.Literal("lifted"), line: Type.String() }),
-]));
+const lensPieces = Type.Array(
+	Type.Union([
+		Type.Object({ kind: Type.Literal("prose"), text: Type.String() }),
+		Type.Object({ kind: Type.Literal("lifted"), line: Type.String() }),
+	]),
+);
 export function assertLensPieces(pieces: unknown): asserts pieces is Static<typeof lensPieces> {
 	assertChecked(lensPieces, pieces, "Its lens output");
 }
 
 /** @approved Throws why the host refuses a Box's client module: a surface, or its descriptor as `assertBoxDescriptor` checks it. */
-export function assertBoxClient(client: unknown): asserts client is Static<typeof boxClientSchema> & { readonly descriptor: BoxDescriptor } {
+export function assertBoxClient(
+	client: unknown,
+): asserts client is Static<typeof boxClientSchema> & { readonly descriptor: BoxDescriptor } {
 	assertChecked(boxClientSchema, client, "Its client module");
-	if (client.header === true && (client.Status === undefined || client.Window === undefined)) throw new Error("Its header item needs both a Status and a Window.");
+	if (client.header === true && (client.Status === undefined || client.Window === undefined))
+		throw new Error("Its header item needs both a Status and a Window.");
 	assertBoxDescriptor(client.descriptor);
-	if (client.Window?.lens?.tag !== client.descriptor.lens) throw new Error(`Its lens must lift the tag its descriptor's lens names, ${client.descriptor.lens ?? "none"}.`);
-	if (client.descriptor.delegate !== undefined && client.Window === undefined) throw new Error("It delegates, so it needs a Window for its read.");
+	if (client.Window?.lens?.tag !== client.descriptor.lens)
+		throw new Error(`Its lens must lift the tag its descriptor's lens names, ${client.descriptor.lens ?? "none"}.`);
+	if (client.descriptor.delegate !== undefined && client.Window === undefined)
+		throw new Error("It delegates, so it needs a Window for its read.");
 }
 
 /** @approved A Box's server module as the host checked it: each hook it declares has the shape the host calls. */
@@ -192,7 +220,12 @@ export function assertBoxServer(server: unknown): asserts server is BoxServerMod
 /** @approved A descriptor's `setup`, its initial value typed by its schema. */
 export const describeSetup = <Schema extends TSchema>(schema: Schema, initial: Static<Schema> & BoxValue) => ({ schema, initial });
 /** @approved A descriptor's `moves`, its chip label typed by the Move schema. */
-export const describeMoves = <Schema extends TSchema>(schema: Schema, max: number, label: (move: Static<Schema>) => string) => ({ schema, max, label });
+export const describeMoves = <Schema extends TSchema>(schema: Schema, max: number, label: (move: Static<Schema>) => string) => ({
+	schema,
+	max,
+	label,
+});
 
 /** @approved What a delegate's `apply` tool takes: one batch of the Box's declared operations, which the host checks before anything is applied. */
-export const delegateApplyInput = (operations: TSchema) => Type.Object({ operations: Type.Unsafe<readonly BoxValue[]>(operations) }, { additionalProperties: false });
+export const delegateApplyInput = (operations: TSchema) =>
+	Type.Object({ operations: Type.Unsafe<readonly BoxValue[]>(operations) }, { additionalProperties: false });

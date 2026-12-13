@@ -60,7 +60,9 @@
 	height: 0.2rem;
 	border-radius: 1px;
 	background: var(--border);
-	transition: background-color 150ms ease, height 200ms ease;
+	transition:
+		background-color 150ms ease,
+		height 200ms ease;
 }
 
 .memory-bucket[data-kind="skipped"] {
@@ -492,11 +494,16 @@
 }
 
 @keyframes memory-shimmer {
-	to { background-position: -200% 0; }
+	to {
+		background-position: -200% 0;
+	}
 }
 
 @keyframes memory-arrive {
-	from { opacity: 0; transform: translateY(3px); }
+	from {
+		opacity: 0;
+		transform: translateY(3px);
+	}
 }
 
 @media (prefers-reduced-motion: no-preference) {

@@ -16,7 +16,10 @@ test("Remove Fork link uses the Summary while the Fork's history is loading", as
 	await message.hover();
 	await message.getByRole("button", { name: "Fork", exact: true }).click();
 	const held = Promise.withResolvers<void>();
-	await page.route("**/api/conversations/*/history*", async (route) => { await withDeadline(held.promise, "release of the held history route"); await route.continue(); });
+	await page.route("**/api/conversations/*/history*", async (route) => {
+		await withDeadline(held.promise, "release of the held history route");
+		await route.continue();
+	});
 	try {
 		const forked = page.waitForResponse((response) => response.url().endsWith("/fork") && response.ok(), { timeout: 5_000 });
 		await page.getByRole("dialog", { name: "Fork Chat" }).getByRole("button", { name: "Fork", exact: true }).click();
@@ -27,7 +30,10 @@ test("Remove Fork link uses the Summary while the Fork's history is loading", as
 		const url = `/api/conversations/${conversation.id}`;
 		const unlink = page.waitForResponse((response) => response.url().endsWith(`${url}/commands`) && response.ok(), { timeout: 5_000 });
 		await page.getByRole("button", { name: "Remove Fork link" }).click();
-		expect((await unlink).request().postDataJSON()).toMatchObject({ expectedRevision: conversation.revision, action: { type: "unlink-fork" } });
+		expect((await unlink).request().postDataJSON()).toMatchObject({
+			expectedRevision: conversation.revision,
+			action: { type: "unlink-fork" },
+		});
 		await expect(origin).toBeHidden();
 		expect((await (await request.get(url)).json()).forkedFrom).toBeNull();
 	} finally {
@@ -36,7 +42,12 @@ test("Remove Fork link uses the Summary while the Fork's history is loading", as
 });
 
 test("a trimmed Fork is independent and Rewind restores the human draft", async ({ page, llm }) => {
-	await llm.chat({ chunks: ["First answer."] }, { chunks: ["Second answer."] }, { chunks: ["Fork answer."] }, { chunks: ["Rewritten answer."] });
+	await llm.chat(
+		{ chunks: ["First answer."] },
+		{ chunks: ["Second answer."] },
+		{ chunks: ["Fork answer."] },
+		{ chunks: ["Rewritten answer."] },
+	);
 	await page.goto("/");
 	await send(page, "Original guidance.");
 	const reply = story(page).locator("article").last();
@@ -73,7 +84,9 @@ test("forking a preview leaves the source selection intact", async ({ page, llm 
 	await llm.chat({ chunks: ["First answer."] }, { chunks: ["Second answer."] }, { chunks: ["Later answer."] });
 	await page.goto("/");
 	await send(page, "First guidance.");
-	const reply = story(page).locator("article").filter({ hasText: /First answer\.|Second answer\./ });
+	const reply = story(page)
+		.locator("article")
+		.filter({ hasText: /First answer\.|Second answer\./ });
 	await expect(reply.getByText("First answer.")).toBeVisible();
 	await reply.getByRole("button", { name: "New Swipe" }).click();
 	await page.getByRole("button", { name: "Send exact plan" }).click();

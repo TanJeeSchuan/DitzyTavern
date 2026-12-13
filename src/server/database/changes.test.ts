@@ -8,7 +8,9 @@ import { subscribeDatabaseChanges, watchDatabaseChanges, withoutAnnouncing } fro
 const TICK = 5;
 const cleanups: (() => void)[] = [];
 // Last registered runs first, so a database closes before its folder is removed.
-afterEach(() => { for (const cleanup of cleanups.splice(0).reverse()) cleanup(); });
+afterEach(() => {
+	for (const cleanup of cleanups.splice(0).reverse()) cleanup();
+});
 
 const watched = (path = ":memory:") => {
 	const database = new Database(path);
@@ -18,8 +20,17 @@ const watched = (path = ":memory:") => {
 	const stop = watchDatabaseChanges(database, TICK);
 	const heard: number[] = [];
 	let closed = false;
-	subscribeDatabaseChanges(database, (seq) => heard.push(seq), () => { closed = true; });
-	cleanups.push(() => { stop(); database.close(); });
+	subscribeDatabaseChanges(
+		database,
+		(seq) => heard.push(seq),
+		() => {
+			closed = true;
+		},
+	);
+	cleanups.push(() => {
+		stop();
+		database.close();
+	});
 	return { database, heard, stop, closed: () => closed };
 };
 const ticks = () => Bun.sleep(TICK * 4);

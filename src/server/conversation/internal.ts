@@ -30,10 +30,7 @@ import { BOX_VERSION_NAMESPACE } from "../box/version-pin";
 import { readBoxLifecycles } from "../box/setup";
 import { SEED_NAMESPACE } from "../box/seed";
 import { parseStoredBoxJson } from "../box/stored-json";
-import {
-	ConversationNotFoundError,
-	InvalidConversationCommandError,
-} from "./errors";
+import { ConversationNotFoundError, InvalidConversationCommandError } from "./errors";
 import { guardRevision } from "../revision";
 
 export const connectConversationDatabase = (database: Database) => drizzle(database);
@@ -42,10 +39,7 @@ export type ConversationDatabase = ReturnType<typeof connectConversationDatabase
 // @approved
 //  Reads the current Control assignment. A Conversation is playable only when
 // both distinct seats are occupied; this derived state is never stored.
-export const readControlAssignment = (
-	db: ConversationDatabase,
-	conversationId: number,
-): ControlAssignment => {
+export const readControlAssignment = (db: ConversationDatabase, conversationId: number): ControlAssignment => {
 	const rows = db
 		.select({
 			seat: conversationControlTable.seat,
@@ -67,8 +61,7 @@ export const readControlAssignment = (
 };
 
 export const isPlayable = (control: ControlAssignment): boolean =>
-	control.humanParticipantId !== null &&
-	control.modelParticipantId !== null;
+	control.humanParticipantId !== null && control.modelParticipantId !== null;
 
 export interface ActiveCastRow {
 	id: number;
@@ -91,11 +84,7 @@ export interface ActiveCastRow {
 // complete row keeps lightweight history reads and detailed snapshots on one
 // active-membership definition while callers choose their own projection. An
 // optional Participant allow-list keeps focused reads at the controlled rows.
-export const readActiveCast = (
-	db: ConversationDatabase,
-	conversationId: number,
-	participantIds?: readonly number[],
-): ActiveCastRow[] =>
+export const readActiveCast = (db: ConversationDatabase, conversationId: number, participantIds?: readonly number[]): ActiveCastRow[] =>
 	db
 		.select({
 			id: participantTable.id,
@@ -123,9 +112,7 @@ export const readActiveCast = (
 			and(
 				eq(participantTable.conversation_id, conversationId),
 				isActive(participantTable),
-				...(participantIds === undefined
-					? []
-					: [inArray(participantTable.id, participantIds)]),
+				...(participantIds === undefined ? [] : [inArray(participantTable.id, participantIds)]),
 			),
 		)
 		.orderBy(asc(participantTable.position))
@@ -153,14 +140,8 @@ export const groupRowsByNumber = <Row, Value>(
 // violation on the per-Participant Control index during an atomic swap or an
 // incomplete-import completion fill. Shared by assign-control and by the
 // add-participant completion path so seat writes never diverge.
-export const writeControlAssignment = (
-	db: ConversationDatabase,
-	conversationId: number,
-	assignment: ControlAssignment,
-) => {
-	db.delete(conversationControlTable)
-		.where(eq(conversationControlTable.conversation_id, conversationId))
-		.run();
+export const writeControlAssignment = (db: ConversationDatabase, conversationId: number, assignment: ControlAssignment) => {
+	db.delete(conversationControlTable).where(eq(conversationControlTable.conversation_id, conversationId)).run();
 	const rows = [];
 	if (assignment.humanParticipantId !== null) {
 		rows.push({
@@ -190,9 +171,7 @@ export const normalizeParticipantName = (name: string) => name.trim();
 export const requireParticipantName = (name: string): string => {
 	const normalized = normalizeParticipantName(name);
 	if (normalized === "") {
-		throw new InvalidConversationCommandError(
-			"A Participant name is required.",
-		);
+		throw new InvalidConversationCommandError("A Participant name is required.");
 	}
 	return normalized;
 };
@@ -200,14 +179,10 @@ export const requireParticipantName = (name: string): string => {
 // @approved
 //  Openings are stored exactly as authored; only fully blank entries are
 // rejected, matching Character Library rules.
-export const requireParticipantOpenings = (
-	openings: string[],
-): string[] => {
+export const requireParticipantOpenings = (openings: string[]): string[] => {
 	openings.forEach((opening, index) => {
 		if (opening.trim() === "") {
-			throw new InvalidConversationCommandError(
-				`Opening at position ${index + 1} is blank; openings must contain text.`,
-			);
+			throw new InvalidConversationCommandError(`Opening at position ${index + 1} is blank; openings must contain text.`);
 		}
 	});
 	return openings;
@@ -216,9 +191,7 @@ export const requireParticipantOpenings = (
 // @approved
 //  Validates a complete Participant Definition for Cast management
 // commands, mirroring creation-time rules.
-export const requireParticipantDefinition = (
-	definition: ParticipantDefinition,
-): ParticipantDefinition => ({
+export const requireParticipantDefinition = (definition: ParticipantDefinition): ParticipantDefinition => ({
 	name: requireParticipantName(definition.name),
 	prompt: definition.prompt,
 	sendAppearanceImages: definition.sendAppearanceImages,
@@ -240,26 +213,14 @@ export const findActiveParticipant = (
 	db
 		.select()
 		.from(participantTable)
-		.where(
-			and(
-				eq(participantTable.id, participantId),
-				eq(participantTable.conversation_id, conversationId),
-				isActive(participantTable),
-			),
-		)
+		.where(and(eq(participantTable.id, participantId), eq(participantTable.conversation_id, conversationId), isActive(participantTable)))
 		.get();
 
-export const requireParticipant = (
-	db: ConversationDatabase,
-	conversationId: number,
-	participantId: number,
-): ParticipantRow => {
+export const requireParticipant = (db: ConversationDatabase, conversationId: number, participantId: number): ParticipantRow => {
 	const participant = findActiveParticipant(db, conversationId, participantId);
 
 	if (participant === undefined) {
-		throw new InvalidConversationCommandError(
-			`Participant ${participantId} does not belong to Conversation ${conversationId}.`,
-		);
+		throw new InvalidConversationCommandError(`Participant ${participantId} does not belong to Conversation ${conversationId}.`);
 	}
 
 	return participant;
@@ -277,20 +238,14 @@ export interface ConversationProbe {
 	revision: number;
 }
 
-export const findConversation = (
-	db: ConversationDatabase,
-	conversationId: number,
-): ConversationProbe | undefined =>
+export const findConversation = (db: ConversationDatabase, conversationId: number): ConversationProbe | undefined =>
 	db
 		.select({ id: conversationTable.id, revision: conversationTable.revision })
 		.from(conversationTable)
 		.where(eq(conversationTable.id, conversationId))
 		.get();
 
-export const requireConversation = (
-	db: ConversationDatabase,
-	conversationId: number,
-): ConversationProbe => {
+export const requireConversation = (db: ConversationDatabase, conversationId: number): ConversationProbe => {
 	const conversation = findConversation(db, conversationId);
 	if (conversation === undefined) {
 		throw new ConversationNotFoundError(conversationId);
@@ -340,10 +295,7 @@ export interface ParticipantReferenceRow {
 // Participant through its Author Stamp or its historical Control pair.
 // Every site consumes this predicate so a new reference kind can never
 // drift between derivation and enforcement.
-export const messageReferencesParticipant = (
-	message: ParticipantReferenceRow,
-	participantId: number,
-): boolean =>
+export const messageReferencesParticipant = (message: ParticipantReferenceRow, participantId: number): boolean =>
 	message.authorParticipantId === participantId ||
 	message.contextHumanParticipantId === participantId ||
 	message.contextModelParticipantId === participantId;
@@ -352,11 +304,7 @@ export const messageReferencesParticipant = (
 //  Whether any Message of the Conversation still refers to the Participant.
 // These are the retained references that demand a tombstone; without any,
 // the Participant can be hard-deleted.
-export const hasRetainedParticipantReference = (
-	db: ConversationDatabase,
-	conversationId: number,
-	participantId: number,
-) =>
+export const hasRetainedParticipantReference = (db: ConversationDatabase, conversationId: number, participantId: number) =>
 	db
 		.select({ id: messageTable.id })
 		.from(messageTable)
@@ -384,37 +332,22 @@ export const requireGenericDataNamespace = (namespace: string): void => {
 		);
 	}
 	if (namespace === SEED_NAMESPACE || namespace === BOX_VERSION_NAMESPACE || boxIdOf(namespace) !== undefined) {
-		throw new InvalidConversationCommandError(
-			`The ${namespace} namespace is Box-owned; generic data commands cannot address it.`,
-		);
+		throw new InvalidConversationCommandError(`The ${namespace} namespace is Box-owned; generic data commands cannot address it.`);
 	}
 	if (isMacroDataNamespace(namespace)) {
-		throw new InvalidConversationCommandError(
-			`The ${namespace} namespace is macro-owned state; generic data commands cannot address it.`,
-		);
+		throw new InvalidConversationCommandError(`The ${namespace} namespace is macro-owned state; generic data commands cannot address it.`);
 	}
 };
 
-export const requireMessage = (
-	db: ConversationDatabase,
-	conversationId: number,
-	messageId: number,
-) => {
+export const requireMessage = (db: ConversationDatabase, conversationId: number, messageId: number) => {
 	const message = db
 		.select()
 		.from(messageTable)
-		.where(
-			and(
-				eq(messageTable.id, messageId),
-				eq(messageTable.conversation_id, conversationId),
-			),
-		)
+		.where(and(eq(messageTable.id, messageId), eq(messageTable.conversation_id, conversationId)))
 		.get();
 
 	if (message === undefined) {
-		throw new InvalidConversationCommandError(
-			`Message ${messageId} does not belong to Conversation ${conversationId}.`,
-		);
+		throw new InvalidConversationCommandError(`Message ${messageId} does not belong to Conversation ${conversationId}.`);
 	}
 
 	return message;
@@ -428,7 +361,9 @@ export const participantValueAccepted = (descriptor: BoxDescriptor, key: string,
 	try {
 		parseStoredBoxJson(value, participant[key]!, `participant/${key}`); // @approved hasOwn checked the key.
 		return true;
-	} catch { return false; }
+	} catch {
+		return false;
+	}
 };
 
 export const requireBox = (db: ConversationDatabase, conversationId: number, box: BoxId): LoadedBox => {
@@ -445,28 +380,16 @@ export const requireBoxInstance = (db: ConversationDatabase, conversationId: num
 	return instance;
 };
 
-export const requireVariant = (
-	db: ConversationDatabase,
-	conversationId: number,
-	messageId: number,
-	variantId: number,
-) => {
+export const requireVariant = (db: ConversationDatabase, conversationId: number, messageId: number, variantId: number) => {
 	requireMessage(db, conversationId, messageId);
 	const variant = db
 		.select()
 		.from(messageVariantTable)
-		.where(
-			and(
-				eq(messageVariantTable.id, variantId),
-				eq(messageVariantTable.message_id, messageId),
-			),
-		)
+		.where(and(eq(messageVariantTable.id, variantId), eq(messageVariantTable.message_id, messageId)))
 		.get();
 
 	if (variant === undefined) {
-		throw new InvalidConversationCommandError(
-			`Variant ${variantId} does not belong to Message ${messageId}.`,
-		);
+		throw new InvalidConversationCommandError(`Variant ${variantId} does not belong to Message ${messageId}.`);
 	}
 
 	return variant;
@@ -502,16 +425,14 @@ export const insertParticipant = (
 		.returning({ id: participantTable.id })
 		.get();
 	if (inserted === undefined) {
-		throw new InvalidConversationCommandError(
-			"Participant insertion did not return an identifier.",
-		);
+		throw new InvalidConversationCommandError("Participant insertion did not return an identifier.");
 	}
 
 	db.insert(participantPromptTable)
 		.values({
 			participant_id: inserted.id,
 			...toPromptChannelRow(definition.prompt),
-				send_appearance_images: definition.sendAppearanceImages,
+			send_appearance_images: definition.sendAppearanceImages,
 			...portraitRow(db, definition.portrait),
 		})
 		.run();
@@ -529,14 +450,22 @@ export const insertParticipant = (
 			.run();
 	}
 	if (sourceCharacterId !== null) {
-		const attachments = db.select().from(characterLorebookAttachmentTable)
-			.where(eq(characterLorebookAttachmentTable.character_id, sourceCharacterId)).all();
-		if (attachments.length > 0) db.insert(participantLorebookAttachmentTable).values(attachments.map((row) => ({
-			participant_id: inserted.id,
-			lorebook_id: row.lorebook_id,
-			scope: row.scope,
-			enabled: row.enabled,
-		}))).run();
+		const attachments = db
+			.select()
+			.from(characterLorebookAttachmentTable)
+			.where(eq(characterLorebookAttachmentTable.character_id, sourceCharacterId))
+			.all();
+		if (attachments.length > 0)
+			db.insert(participantLorebookAttachmentTable)
+				.values(
+					attachments.map((row) => ({
+						participant_id: inserted.id,
+						lorebook_id: row.lorebook_id,
+						scope: row.scope,
+						enabled: row.enabled,
+					})),
+				)
+				.run();
 		// @approved
 		//  The seed copy: every Character Box-data row becomes the new
 		//  Participant's own row at this moment, except keys a loaded Box, at
@@ -546,18 +475,27 @@ export const insertParticipant = (
 		//  older pinned one can't read. The two are independent afterwards, so
 		//  a later Character edit never reaches this Participant.
 		const boxes = chatBoxes(db, conversationId);
-		const data = db.select().from(characterDataTable)
-			.where(eq(characterDataTable.character_id, sourceCharacterId)).all().filter(({ namespace, key, value }) => {
+		const data = db
+			.select()
+			.from(characterDataTable)
+			.where(eq(characterDataTable.character_id, sourceCharacterId))
+			.all()
+			.filter(({ namespace, key, value }) => {
 				const box = boxIdOf(namespace);
 				const descriptor = box === undefined ? undefined : boxes.get(box)?.descriptor;
 				return descriptor === undefined || participantValueAccepted(descriptor, key, value);
 			});
-		if (data.length > 0) db.insert(participantDataTable).values(data.map((row) => ({
-			participant_id: inserted.id,
-			namespace: row.namespace,
-			key: row.key,
-			value: row.value,
-		}))).run();
+		if (data.length > 0)
+			db.insert(participantDataTable)
+				.values(
+					data.map((row) => ({
+						participant_id: inserted.id,
+						namespace: row.namespace,
+						key: row.key,
+						value: row.value,
+					})),
+				)
+				.run();
 	}
 
 	return { id: inserted.id, name, openings };
@@ -608,9 +546,7 @@ export const insertMessage = (
 		.returning({ id: messageTable.id })
 		.get();
 	if (inserted === undefined) {
-		throw new InvalidConversationCommandError(
-			"The Message could not be persisted.",
-		);
+		throw new InvalidConversationCommandError("The Message could not be persisted.");
 	}
 	return inserted.id;
 };
@@ -627,10 +563,7 @@ export interface VariantInsertValues {
 //  One Variant insertion with its required returning id, so callers
 // that address the new Variant (provisional targets, per-Variant data rows)
 // never read an undefined identifier.
-export const insertVariant = (
-	db: ConversationDatabase,
-	values: VariantInsertValues,
-): number => {
+export const insertVariant = (db: ConversationDatabase, values: VariantInsertValues): number => {
 	const inserted = db
 		.insert(messageVariantTable)
 		.values({
@@ -643,9 +576,7 @@ export const insertVariant = (
 		.returning({ id: messageVariantTable.id })
 		.get();
 	if (inserted === undefined) {
-		throw new InvalidConversationCommandError(
-			"The Variant could not be persisted.",
-		);
+		throw new InvalidConversationCommandError("The Variant could not be persisted.");
 	}
 	return inserted.id;
 };
@@ -653,10 +584,7 @@ export const insertVariant = (
 // @approved
 //  Batch Variant insertion for Messages created with several Variants
 // at once; the returning ids keep per-Variant data rows addressable.
-export const insertVariants = (
-	db: ConversationDatabase,
-	values: readonly VariantInsertValues[],
-): number[] => {
+export const insertVariants = (db: ConversationDatabase, values: readonly VariantInsertValues[]): number[] => {
 	if (values.length === 0) return [];
 	return db
 		.insert(messageVariantTable)
@@ -686,15 +614,13 @@ export const appendSelectedVariant = (
 		timestamp: string;
 	},
 ): number => {
-	db.update(messageVariantTable)
-		.set({ selected: false })
-		.where(eq(messageVariantTable.message_id, values.messageId))
-		.run();
-	const position = db
-		.select({ value: max(messageVariantTable.position) })
-		.from(messageVariantTable)
-		.where(eq(messageVariantTable.message_id, values.messageId))
-		.get()?.value ?? 0;
+	db.update(messageVariantTable).set({ selected: false }).where(eq(messageVariantTable.message_id, values.messageId)).run();
+	const position =
+		db
+			.select({ value: max(messageVariantTable.position) })
+			.from(messageVariantTable)
+			.where(eq(messageVariantTable.message_id, values.messageId))
+			.get()?.value ?? 0;
 	return insertVariant(db, {
 		messageId: values.messageId,
 		position: position + 1,

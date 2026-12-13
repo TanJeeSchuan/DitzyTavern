@@ -46,12 +46,15 @@ interface LoreBookAttachmentSelectionEvidence {
 	readonly reason: string;
 }
 
-const attachmentSelectionEvidence = (source: Pick<ScopedLoreBookSource, "selectedAttachmentId" | "deduplicatedAttachmentIds">): LoreBookAttachmentSelectionEvidence => ({
+const attachmentSelectionEvidence = (
+	source: Pick<ScopedLoreBookSource, "selectedAttachmentId" | "deduplicatedAttachmentIds">,
+): LoreBookAttachmentSelectionEvidence => ({
 	selectedAttachmentId: source.selectedAttachmentId,
 	deduplicatedAttachmentIds: [...source.deduplicatedAttachmentIds],
-	reason: source.deduplicatedAttachmentIds.length > 0
-		? "The first eligible use was selected; later eligible uses were deduplicated because this book is evaluated once by book identity."
-		: "The only eligible use was selected for this book.",
+	reason:
+		source.deduplicatedAttachmentIds.length > 0
+			? "The first eligible use was selected; later eligible uses were deduplicated because this book is evaluated once by book identity."
+			: "The only eligible use was selected for this book.",
 });
 
 // @approved
@@ -150,22 +153,24 @@ const collectSources = (input: ScopedLoreInput): ScopedLoreSources => {
 };
 
 const assembleEvaluation = (sources: ScopedLoreSources, semantic?: import("./matching").LoreSemanticEvaluation): ScopedLoreEvaluation => {
-	const evidence: GenerationJsonValue[] = [{
-		attachments: sources.eligibleUses.map((use) => ({
-			id: use.id,
-			owner: use.owner,
-			ownerId: use.ownerId,
-			bookId: use.bookId,
-			scope: use.scope,
-			enabled: use.enabled,
-			eligible: use.eligible,
-			reason: use.reason,
-		})),
-		books: sources.books.map((source) => ({
-			bookId: source.book.id,
-			...attachmentSelectionEvidence(source),
-		})),
-	}];
+	const evidence: GenerationJsonValue[] = [
+		{
+			attachments: sources.eligibleUses.map((use) => ({
+				id: use.id,
+				owner: use.owner,
+				ownerId: use.ownerId,
+				bookId: use.bookId,
+				scope: use.scope,
+				enabled: use.enabled,
+				eligible: use.eligible,
+				reason: use.reason,
+			})),
+			books: sources.books.map((source) => ({
+				bookId: source.book.id,
+				...attachmentSelectionEvidence(source),
+			})),
+		},
+	];
 	const candidates: PromptLoreEntry[] = [];
 	const matches: ScopedLoreMatch[] = [];
 	let hasSemanticTriggers = false;
@@ -189,7 +194,9 @@ const assembleEvaluation = (sources: ScopedLoreSources, semantic?: import("./mat
 		}
 	}
 	const mode = sources.eligibleUses.some((use) => use.eligible)
-		? hasSemanticTriggers && semantic?.available !== true ? "keyword-fallback" : "semantic"
+		? hasSemanticTriggers && semantic?.available !== true
+			? "keyword-fallback"
+			: "semantic"
 		: "none";
 	return {
 		candidates,
@@ -219,7 +226,10 @@ export const evaluateScopedLore = (input: ScopedLoreInput): ScopedLoreEvaluation
  * captured. Semantic matching is performed once for the captured window; any incomplete provider
  * pass is represented as one unavailable result so every entry follows the same keyword fallback policy.
  */
-export const evaluateScopedLoreAsync = async (sources: ScopedLoreSources, options: { fetch?: ModelFetch | undefined; signal?: AbortSignal }): Promise<ScopedLoreEvaluation> => {
+export const evaluateScopedLoreAsync = async (
+	sources: ScopedLoreSources,
+	options: { fetch?: ModelFetch | undefined; signal?: AbortSignal },
+): Promise<ScopedLoreEvaluation> => {
 	const semantic = await evaluateSemanticLore({
 		entries: sources.books.flatMap(({ book }) => book.entries),
 		messages: sources.scanMessages,

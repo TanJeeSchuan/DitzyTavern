@@ -5,10 +5,23 @@ import { historyMessage as message, historyPage as page, historyVariant } from "
 import { createVariantStreamReader, createVariantStreams, streamedVariant, type VariantObservation } from "./variant-streams";
 
 const checkpoint = (lastEventId: number, content: string, reasoning = ""): StoryVariant => ({
-	id: 100, position: 1, content, reasoning, hasReasoning: reasoning !== "", empty: content === "", generationId: 55, lastEventId,
+	id: 100,
+	position: 1,
+	content,
+	reasoning,
+	hasReasoning: reasoning !== "",
+	empty: content === "",
+	generationId: 55,
+	lastEventId,
 });
 const append = (eventId: number, text: string): VariantObservation => ({
-	messageId: 10, variantId: 100, generationId: 55, eventId, mode: "append", stream: "content", text,
+	messageId: 10,
+	variantId: 100,
+	generationId: 55,
+	eventId,
+	mode: "append",
+	stream: "content",
+	text,
 });
 
 describe("Variant stream checkpoints", () => {
@@ -22,7 +35,11 @@ describe("Variant stream checkpoints", () => {
 		streams.checkpoint([]);
 		streams.observe(append(3, " Three."), undefined);
 		// Reject appending to event 1 after navigation discarded the event-2 page.
-		expect(streamedVariant(page, streams.get(100))).toMatchObject({ content: "One. Two. Three.", reasoning: "New thought", lastEventId: 3 });
+		expect(streamedVariant(page, streams.get(100))).toMatchObject({
+			content: "One. Two. Three.",
+			reasoning: "New thought",
+			lastEventId: 3,
+		});
 	});
 
 	test("a live checkpoint seeds text before any delta, and an older page cannot rewind it", () => {
@@ -90,7 +107,11 @@ describe("Variant stream checkpoints", () => {
 
 describe("the Swipes browser stream reader", () => {
 	const otherSwipe = (): StoryVariant => ({ ...checkpoint(0, ""), id: 101, generationId: 56 });
-	const otherDelta = (eventId: number, text: string): VariantObservation => ({ ...append(eventId, text), variantId: 101, generationId: 56 });
+	const otherDelta = (eventId: number, text: string): VariantObservation => ({
+		...append(eventId, text),
+		variantId: 101,
+		generationId: 56,
+	});
 
 	test("a non-selected Swipe shows its streamed text and stops showing the empty placeholder", () => {
 		const streams = createVariantStreams();
@@ -129,7 +150,9 @@ function reader() {
 		messages.find((entry) => entry.id === messageId)?.swipes.find((variant) => variant.id === variantId);
 
 	return {
-		receive(received: ChatHistoryPage) { messages = received.messages.map(toStoryMessage); },
+		receive(received: ChatHistoryPage) {
+			messages = received.messages.map(toStoryMessage);
+		},
 		observe(...observations: VariantObservation[]) {
 			for (const observation of observations) streams.observe(observation, placed(observation.messageId, observation.variantId));
 		},
@@ -141,31 +164,50 @@ function reader() {
 }
 
 const target = { messageId: 10, variantId: 100, generationId: 55 };
-const delta = (eventId: number, text: string, stream: "content" | "reasoning" = "content", at = target): VariantObservation =>
-	({ ...at, eventId, mode: "append", stream, text });
-const replace = (eventId: number, content: string, reasoning = "", at = target): VariantObservation =>
-	({ ...at, eventId, mode: "replace", content, reasoning });
+const delta = (eventId: number, text: string, stream: "content" | "reasoning" = "content", at = target): VariantObservation => ({
+	...at,
+	eventId,
+	mode: "append",
+	stream,
+	text,
+});
+const replace = (eventId: number, content: string, reasoning = "", at = target): VariantObservation => ({
+	...at,
+	eventId,
+	mode: "replace",
+	content,
+	reasoning,
+});
 
 describe("streaming Provisional Variant content", () => {
-	const provisional = { id: 100, position: 1, content: "", empty: true, hasReasoning: false, timestamp: "2026-01-01T00:00:00.000Z", selected: true,
-		liveGeneration: { generationId: 55, eventId: 0, content: "", reasoning: "" } };
+	const provisional = {
+		id: 100,
+		position: 1,
+		content: "",
+		empty: true,
+		hasReasoning: false,
+		timestamp: "2026-01-01T00:00:00.000Z",
+		selected: true,
+		liveGeneration: { generationId: 55, eventId: 0, content: "", reasoning: "" },
+	};
 	const stateWithProvisional = () => {
 		const story = reader();
 		story.receive(page({ revision: 4, messages: [message({ id: 10, variants: [provisional] })] }));
 		return story;
 	};
 
-	for (const observedLive of [false, true]) test(`terminal history rejects later replay after live history was ${observedLive ? "observed" : "not observed"}`, () => {
-		const story = observedLive ? stateWithProvisional() : reader();
-		const content = "The tide turns against the pier.\n\nThen the";
-		story.receive(page({ revision: 5, messages: [message({ id: 10, variants: [historyVariant({ content, hasReasoning: true })] })] }));
-		for (const [index, text] of ["The tide turns against the pier.\n\n", "Then the"].entries()) {
-			story.observe(delta(index + 1, text));
-			expect(story.shown(100)?.content).toBe(content);
-		}
-		story.observe(replace(3, "Stale checkpoint", "Stale thought"));
-		expect(story.shown(100)).toMatchObject({ content, reasoning: "", hasReasoning: true });
-	});
+	for (const observedLive of [false, true])
+		test(`terminal history rejects later replay after live history was ${observedLive ? "observed" : "not observed"}`, () => {
+			const story = observedLive ? stateWithProvisional() : reader();
+			const content = "The tide turns against the pier.\n\nThen the";
+			story.receive(page({ revision: 5, messages: [message({ id: 10, variants: [historyVariant({ content, hasReasoning: true })] })] }));
+			for (const [index, text] of ["The tide turns against the pier.\n\n", "Then the"].entries()) {
+				story.observe(delta(index + 1, text));
+				expect(story.shown(100)?.content).toBe(content);
+			}
+			story.observe(replace(3, "Stale checkpoint", "Stale thought"));
+			expect(story.shown(100)).toMatchObject({ content, reasoning: "", hasReasoning: true });
+		});
 
 	test("Content deltas append to the Provisional Variant and update the empty placeholder", () => {
 		const story = stateWithProvisional();
@@ -186,9 +228,9 @@ describe("streaming Provisional Variant content", () => {
 		story.observe(replace(2, "Finished.", "Authoritative thought."));
 		expect(story.shown(100)?.reasoning).toBe("Authoritative thought.");
 
-		story.receive(page({ revision: 5, messages: [message({ id: 10, variants: [
-			historyVariant({ content: "Finished.", hasReasoning: true }),
-		] })] }));
+		story.receive(
+			page({ revision: 5, messages: [message({ id: 10, variants: [historyVariant({ content: "Finished.", hasReasoning: true })] })] }),
+		);
 		// A stream that missed its end must not stand in for the persisted text.
 		expect(story.shown(100)).toMatchObject({ content: "Finished.", reasoning: "", hasReasoning: true });
 	});
@@ -203,7 +245,11 @@ describe("streaming Provisional Variant content", () => {
 	test("stream events that land before the page placing their Variant show once it arrives", () => {
 		const early = () => {
 			const story = reader();
-			story.observe(delta(1, "The tide.", "content", unplaced), delta(2, " The lights.", "content", unplaced), delta(3, " Then the", "content", unplaced));
+			story.observe(
+				delta(1, "The tide.", "content", unplaced),
+				delta(2, " The lights.", "content", unplaced),
+				delta(3, " Then the", "content", unplaced),
+			);
 			return story;
 		};
 		const live = early();
@@ -223,7 +269,11 @@ describe("streaming Provisional Variant content", () => {
 		const detached = () => {
 			const story = reader();
 			story.receive(page({ messages: [] }));
-			story.observe(delta(1, "One.", "content", unplaced), delta(2, " Two.", "content", unplaced), delta(3, " Three.", "content", unplaced));
+			story.observe(
+				delta(1, "One.", "content", unplaced),
+				delta(2, " Two.", "content", unplaced),
+				delta(3, " Three.", "content", unplaced),
+			);
 			return story;
 		};
 		const latest = placing({ eventId: 1, content: "One." });
@@ -244,10 +294,27 @@ describe("streaming Provisional Variant content", () => {
 
 	test("history checkpoint and replay resume share one ordered projection", () => {
 		const story = reader();
-		story.receive(page({ messages: [message({ id: 10, variants: [{
-			id: 100, position: 1, content: "Saved", empty: false, hasReasoning: false, timestamp: "2026-01-01T00:00:00.000Z", selected: true,
-			liveGeneration: { generationId: 55, eventId: 1, content: "Saved", reasoning: "" },
-		}] })] }));
+		story.receive(
+			page({
+				messages: [
+					message({
+						id: 10,
+						variants: [
+							{
+								id: 100,
+								position: 1,
+								content: "Saved",
+								empty: false,
+								hasReasoning: false,
+								timestamp: "2026-01-01T00:00:00.000Z",
+								selected: true,
+								liveGeneration: { generationId: 55, eventId: 1, content: "Saved", reasoning: "" },
+							},
+						],
+					}),
+				],
+			}),
+		);
 		story.observe(delta(1, "Saved"));
 		expect(story.shown(100)?.content).toBe("Saved");
 		story.observe(delta(2, " next"));

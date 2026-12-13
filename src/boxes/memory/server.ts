@@ -17,14 +17,25 @@ const memoryBox = {
 		trace: memoryActivationRecord,
 		fingerprint: ({ dependencies }) => dependencies.freshnessFingerprint,
 		run: async ({ dependencies }, ctx) => {
-			try { return memoryItems(await evaluateMemoryRecallSnapshot(dependencies, ctx)); }
-			catch (error) {
+			try {
+				return memoryItems(await evaluateMemoryRecallSnapshot(dependencies, ctx));
+			} catch (error) {
 				ctx.signal.throwIfAborted();
-				throw new InvalidConversationCommandError(`Memory recall failed: ${error instanceof Error ? error.message : "Retry preparation or disable Memory."}`);
+				throw new InvalidConversationCommandError(
+					`Memory recall failed: ${error instanceof Error ? error.message : "Retry preparation or disable Memory."}`,
+				);
 			}
 		},
 	},
 	routes: memoryRoutes,
 	exports: memoryExports,
-} satisfies Box<undefined, MemoryRecallSnapshot, MemoryActivationRecord, MemoryRecord, undefined, never, ExportsOf<typeof descriptor.exports>>;
+} satisfies Box<
+	undefined,
+	MemoryRecallSnapshot,
+	MemoryActivationRecord,
+	MemoryRecord,
+	undefined,
+	never,
+	ExportsOf<typeof descriptor.exports>
+>;
 export default memoryBox;

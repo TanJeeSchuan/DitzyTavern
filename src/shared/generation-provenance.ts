@@ -24,10 +24,7 @@ export interface GenerationProvenanceDataEntry {
 	value: string;
 }
 
-export const parseGenerationJson = (
-	value: string,
-	fallback: GenerationJsonValue,
-): GenerationJsonValue => {
+export const parseGenerationJson = (value: string, fallback: GenerationJsonValue): GenerationJsonValue => {
 	try {
 		// @approved
 		//  SAFETY: JSON.parse is the only boundary from persisted text into the
@@ -90,10 +87,10 @@ export const generationProvenanceCodec = {
 	// @approved
 	// The terminal record written beside the durable Variant: the start-time
 	// record with the attempt's terminal outcome applied.
-	terminal: (serialized: string, data: readonly GenerationProvenanceDataEntry[], place: string): string => JSON.stringify(project(
-		decodeStored(generationProvenanceRecord, serialized, "Generation provenance", place),
-		terminalMetadata(data, place),
-	)),
+	terminal: (serialized: string, data: readonly GenerationProvenanceDataEntry[], place: string): string =>
+		JSON.stringify(
+			project(decodeStored(generationProvenanceRecord, serialized, "Generation provenance", place), terminalMetadata(data, place)),
+		),
 	// @approved
 	// A Variant's displayed provenance: its terminal record, or the
 	// all-unavailable record under terminal metadata written without one.

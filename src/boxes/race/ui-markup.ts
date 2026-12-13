@@ -5,8 +5,11 @@ export const esc = (value: string | number) => String(value).replace(/[&<>"']/g,
 const initialFor = (name: string): string => name.trim().charAt(0).toLocaleUpperCase() || "?";
 /** @approved A Runner's Portrait or avatar from the frame's image path, else its initial, as the host's Portrait draws one. */
 export const portrait = (image: (hash: string) => string, name: string, picture: RacePortrait | undefined) =>
-	`<span class="race-portrait" aria-hidden="true">${picture === undefined ? esc(initialFor(name))
-		: `<img src="${esc(image(picture.hash))}" alt="" style="object-position: ${picture.focalX * 100}% ${picture.focalY * 100}%">`}</span>`;
+	`<span class="race-portrait" aria-hidden="true">${
+		picture === undefined
+			? esc(initialFor(name))
+			: `<img src="${esc(image(picture.hash))}" alt="" style="object-position: ${picture.focalX * 100}% ${picture.focalY * 100}%">`
+	}</span>`;
 
 /** @approved
  *  A spectator's oval: the drawn course is one stylized 1600 m lap, the
@@ -39,14 +42,24 @@ const canonicalPoint = (distance: number): TrackPoint => {
 	const at = wrap(distance, PERIMETER);
 	if (at < TURN_LENGTH) {
 		const angle = Math.PI / 2 - at / TURN_RADIUS;
-		return { x: CENTRE_X + STRAIGHT_HALF + TURN_RADIUS * Math.cos(angle), y: CENTRE_Y + TURN_RADIUS * Math.sin(angle), normalX: Math.cos(angle), normalY: Math.sin(angle) };
+		return {
+			x: CENTRE_X + STRAIGHT_HALF + TURN_RADIUS * Math.cos(angle),
+			y: CENTRE_Y + TURN_RADIUS * Math.sin(angle),
+			normalX: Math.cos(angle),
+			normalY: Math.sin(angle),
+		};
 	}
 	if (at < TURN_LENGTH + 2 * STRAIGHT_HALF) {
 		return { x: CENTRE_X + STRAIGHT_HALF - (at - TURN_LENGTH), y: CENTRE_Y - TURN_RADIUS, normalX: 0, normalY: -1 };
 	}
 	if (at < 2 * TURN_LENGTH + 2 * STRAIGHT_HALF) {
 		const angle = -Math.PI / 2 - (at - TURN_LENGTH - 2 * STRAIGHT_HALF) / TURN_RADIUS;
-		return { x: CENTRE_X - STRAIGHT_HALF + TURN_RADIUS * Math.cos(angle), y: CENTRE_Y + TURN_RADIUS * Math.sin(angle), normalX: Math.cos(angle), normalY: Math.sin(angle) };
+		return {
+			x: CENTRE_X - STRAIGHT_HALF + TURN_RADIUS * Math.cos(angle),
+			y: CENTRE_Y + TURN_RADIUS * Math.sin(angle),
+			normalX: Math.cos(angle),
+			normalY: Math.sin(angle),
+		};
 	}
 	return { x: CENTRE_X - STRAIGHT_HALF + (at - 2 * TURN_LENGTH - 2 * STRAIGHT_HALF), y: CENTRE_Y + TURN_RADIUS, normalX: 0, normalY: 1 };
 };
@@ -57,14 +70,15 @@ const pointBehind = (metres: number, direction: RaceCourse["direction"]): TrackP
 	return direction === "left" ? point : { x: 2 * CENTRE_X - point.x, y: point.y, normalX: -point.normalX, normalY: point.normalY };
 };
 
-const stadiumPath = (radius: number): string => [
-	`M ${CENTRE_X - STRAIGHT_HALF} ${CENTRE_Y - radius}`,
-	`L ${CENTRE_X + STRAIGHT_HALF} ${CENTRE_Y - radius}`,
-	`A ${radius} ${radius} 0 0 1 ${CENTRE_X + STRAIGHT_HALF} ${CENTRE_Y + radius}`,
-	`L ${CENTRE_X - STRAIGHT_HALF} ${CENTRE_Y + radius}`,
-	`A ${radius} ${radius} 0 0 1 ${CENTRE_X - STRAIGHT_HALF} ${CENTRE_Y - radius}`,
-	"Z",
-].join(" ");
+const stadiumPath = (radius: number): string =>
+	[
+		`M ${CENTRE_X - STRAIGHT_HALF} ${CENTRE_Y - radius}`,
+		`L ${CENTRE_X + STRAIGHT_HALF} ${CENTRE_Y - radius}`,
+		`A ${radius} ${radius} 0 0 1 ${CENTRE_X + STRAIGHT_HALF} ${CENTRE_Y + radius}`,
+		`L ${CENTRE_X - STRAIGHT_HALF} ${CENTRE_Y + radius}`,
+		`A ${radius} ${radius} 0 0 1 ${CENTRE_X - STRAIGHT_HALF} ${CENTRE_Y - radius}`,
+		"Z",
+	].join(" ");
 
 const laneFor = (index: number, count: number): number => {
 	if (count <= 1) return 0;
@@ -72,7 +86,8 @@ const laneFor = (index: number, count: number): number => {
 	return (index - (count - 1) / 2) * spacing;
 };
 
-const band = (point: TrackPoint) => `x1="${point.x + point.normalX * TRACK_HALF_WIDTH}" y1="${point.y + point.normalY * TRACK_HALF_WIDTH}" x2="${point.x - point.normalX * TRACK_HALF_WIDTH}" y2="${point.y - point.normalY * TRACK_HALF_WIDTH}"`;
+const band = (point: TrackPoint) =>
+	`x1="${point.x + point.normalX * TRACK_HALF_WIDTH}" y1="${point.y + point.normalY * TRACK_HALF_WIDTH}" x2="${point.x - point.normalX * TRACK_HALF_WIDTH}" y2="${point.y - point.normalY * TRACK_HALF_WIDTH}"`;
 
 type Pictures = ReadonlyMap<string, RacePortrait>;
 
@@ -80,15 +95,26 @@ type Pictures = ReadonlyMap<string, RacePortrait>;
 //  Markers are HTML over the SVG, placed in percent of the drawn course, since
 // the frame's markup carries no SVG image link. They render in gate order, so
 // each keeps its place in the document, and stack by rank.
-export function ovalMarkup(image: (hash: string) => string, course: RaceCourse, state: RaceSpectatorState, gates: readonly string[], pictures: Pictures): string {
+export function ovalMarkup(
+	image: (hash: string) => string,
+	course: RaceCourse,
+	state: RaceSpectatorState,
+	gates: readonly string[],
+	pictures: Pictures,
+): string {
 	const runners = state.standings;
 	const leader = runners[0];
 	const startBehind = wrap(course.distance, LAP_METRES);
-	const placed = runners.map((runner, index) => {
-		const point = pointBehind(startBehind - runner.distance + (runner.distance === leader?.distance ? index * TIED_GATE_STAGGER : 0), course.direction);
-		const lane = laneFor(index, runners.length);
-		return { name: runner.name, rank: index + 1, x: point.x + point.normalX * lane, y: point.y + point.normalY * lane };
-	}).sort((a, b) => gates.indexOf(a.name) - gates.indexOf(b.name));
+	const placed = runners
+		.map((runner, index) => {
+			const point = pointBehind(
+				startBehind - runner.distance + (runner.distance === leader?.distance ? index * TIED_GATE_STAGGER : 0),
+				course.direction,
+			);
+			const lane = laneFor(index, runners.length);
+			return { name: runner.name, rank: index + 1, x: point.x + point.normalX * lane, y: point.y + point.normalY * lane };
+		})
+		.sort((a, b) => gates.indexOf(a.name) - gates.indexOf(b.name));
 	const finish = pointBehind(0, course.direction);
 	const start = pointBehind(startBehind, course.direction);
 	const postTop = finish.y + TRACK_HALF_WIDTH + 2;
@@ -109,15 +135,29 @@ export function ovalMarkup(image: (hash: string) => string, course: RaceCourse, 
 			<text class="race-oval-label" x="${finish.x}" y="${postTop + 32}">Finish</text>
 		</g>
 	</svg>`;
-	const markers = placed.map(({ name, rank, x, y }) => `<span id="race-marker-${gates.indexOf(name)}" class="race-marker"${rank === 1 ? " data-leader" : ""}
-		style="left: ${(x / VIEW_WIDTH * 100).toFixed(3)}%; top: ${(y / VIEW_HEIGHT * 100).toFixed(3)}%; z-index: ${runners.length - rank + 1}">
-		${portrait(image, name, pictures.get(name))}<span class="race-marker-rank">${rank}</span></span>`).join("");
-	const order = runners.map((runner, index, [first = runner]) => `<li${index === 0 ? " data-leader" : ""}>
+	const markers = placed
+		.map(
+			({ name, rank, x, y }) => `<span id="race-marker-${gates.indexOf(name)}" class="race-marker"${rank === 1 ? " data-leader" : ""}
+		style="left: ${((x / VIEW_WIDTH) * 100).toFixed(3)}%; top: ${((y / VIEW_HEIGHT) * 100).toFixed(3)}%; z-index: ${runners.length - rank + 1}">
+		${portrait(image, name, pictures.get(name))}<span class="race-marker-rank">${rank}</span></span>`,
+		)
+		.join("");
+	const order = runners
+		.map(
+			(runner, index, [first = runner]) => `<li${index === 0 ? " data-leader" : ""}>
 		<span class="race-field-place">${index + 1}</span>${portrait(image, runner.name, pictures.get(runner.name))}
 		<span class="race-field-name">${esc(runner.name)}</span>
-		<span class="race-field-gap">${state.finished
-			? index === 0 ? `${runner.time.toFixed(2)} s` : `+${(runner.time - first.time).toFixed(2)} s`
-			: index === 0 ? "Leader" : `+${(first.distance - runner.distance).toFixed(1)} m`}</span></li>`).join("");
+		<span class="race-field-gap">${
+			state.finished
+				? index === 0
+					? `${runner.time.toFixed(2)} s`
+					: `+${(runner.time - first.time).toFixed(2)} s`
+				: index === 0
+					? "Leader"
+					: `+${(first.distance - runner.distance).toFixed(1)} m`
+		}</span></li>`,
+		)
+		.join("");
 	return `<div class="race-oval"><div class="race-oval-track">${svg}${markers}</div><ol class="race-field" aria-label="Race order">${order}</ol></div>`;
 }
 
@@ -125,24 +165,42 @@ export function ovalMarkup(image: (hash: string) => string, course: RaceCourse, 
 //  The finished race, Stretch by Stretch: each Runner's place, energy left,
 //  the decisions it made (marked when the writer ordered them), and any
 //  Hidden intent it was carrying.
-export function replayMarkup(image: (hash: string) => string, replay: NonNullable<RaceView["replay"]>, index: number, pictures: Pictures): string {
+export function replayMarkup(
+	image: (hash: string) => string,
+	replay: NonNullable<RaceView["replay"]>,
+	index: number,
+	pictures: Pictures,
+): string {
 	const [stretch, final] = [replay.stretches[index], replay.stretches.at(-1)];
 	if (stretch === undefined || final === undefined) return "";
 	const last = final.stretch;
-	const runners = stretch.runners.map((runner, place) => {
-		const intent = replay.intents.find(({ runner: name, formed, payoff }) => name === runner.name && formed <= stretch.stretch && stretch.stretch <= (payoff ?? last));
-		const energy = Math.round(runner.energy * 100);
-		const notes = [
-			...runner.decisions.map(({ kind, writer, success }) => `<span${success ? "" : " data-missed"}>${raceMoveCatalog[kind].icon} ${raceMoveCatalog[kind].label}${writer ? " (order)" : ""}${success ? "" : ", missed"}</span>`),
-			...intent === undefined ? [] : [`<span data-intent>${intent.payoff === stretch.stretch ? "Charges as planned" : "Planning a late charge"}</span>`],
-		].join("");
-		return `<li><span class="race-field-place">${place + 1}</span>${portrait(image, runner.name, pictures.get(runner.name))}
+	const runners = stretch.runners
+		.map((runner, place) => {
+			const intent = replay.intents.find(
+				({ runner: name, formed, payoff }) => name === runner.name && formed <= stretch.stretch && stretch.stretch <= (payoff ?? last),
+			);
+			const energy = Math.round(runner.energy * 100);
+			const notes = [
+				...runner.decisions.map(
+					({ kind, writer, success }) =>
+						`<span${success ? "" : " data-missed"}>${raceMoveCatalog[kind].icon} ${raceMoveCatalog[kind].label}${writer ? " (order)" : ""}${success ? "" : ", missed"}</span>`,
+				),
+				...(intent === undefined
+					? []
+					: [`<span data-intent>${intent.payoff === stretch.stretch ? "Charges as planned" : "Planning a late charge"}</span>`]),
+			].join("");
+			return `<li><span class="race-field-place">${place + 1}</span>${portrait(image, runner.name, pictures.get(runner.name))}
 			<span class="race-field-name">${esc(runner.name)}</span>
 			<span class="race-replay-energy" title="Energy left"><span><span style="width: ${energy}%"></span></span><small>${energy}%</small></span>
 			<span class="race-replay-notes">${notes}</span></li>`;
-	}).join("");
-	const intents = replay.intents.map(({ runner, formed, payoff }) =>
-		`<li>${esc(runner)} planned a late charge in Stretch ${formed}${payoff !== null && payoff <= last ? ` and launched it in Stretch ${payoff}.` : " but never launched it."}</li>`).join("");
+		})
+		.join("");
+	const intents = replay.intents
+		.map(
+			({ runner, formed, payoff }) =>
+				`<li>${esc(runner)} planned a late charge in Stretch ${formed}${payoff !== null && payoff <= last ? ` and launched it in Stretch ${payoff}.` : " but never launched it."}</li>`,
+		)
+		.join("");
 	return `<section class="race-replay" aria-label="Replay">
 		<div class="race-replay-heading"><h3>Replay</h3><span>Stretch ${stretch.stretch} · ${replay.stretches[index - 1]?.metres ?? 0}–${stretch.metres} m</span></div>
 		<input id="race-replay" type="range" aria-label="Replay Stretch" min="0" max="${replay.stretches.length - 1}" step="1" value="${index}" data-on="replay">

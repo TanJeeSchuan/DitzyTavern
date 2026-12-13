@@ -50,7 +50,9 @@ export const subscribeDatabaseChanges = (database: Database, hear: (seq: number)
 	const listener = { hear, close };
 	feed.listeners.add(listener);
 	hear(feed.seq);
-	return () => { feed.listeners.delete(listener); };
+	return () => {
+		feed.listeners.delete(listener);
+	};
 };
 
 /** @approved Announces state the server keeps beside the database, such as a catch-up run starting or ending, which no row records. */

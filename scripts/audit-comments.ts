@@ -40,7 +40,9 @@ for (const finding of findings) {
 const rows = [...perFile.entries()].sort((a, b) => b[1] - a[1]);
 
 console.log(`unapproved comments: ${findings.length} across ${rows.length} of ${report.number_of_files} files`);
-console.log(`approval directive: put @approved first in a block or trailing comment, or use an exact // @approved line first in a standalone comment run.`);
+console.log(
+	`approval directive: put @approved first in a block or trailing comment, or use an exact // @approved line first in a standalone comment run.`,
+);
 console.log("");
 for (const [file, count] of rows) {
 	console.log(`${String(count).padStart(5)}  ${file}`);

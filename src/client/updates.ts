@@ -14,7 +14,11 @@ export async function setAutomaticUpdateChecks(enabled: boolean): Promise<Update
 export function observeUpdates(onStatus: (state: UpdateStatus) => void, onError: () => void) {
 	const source = new EventSource("/api/updates/events");
 	source.addEventListener("status", (event) => {
-		try { onStatus(Value.Decode(updateStatus, JSON.parse(event.data))); } catch { onError(); }
+		try {
+			onStatus(Value.Decode(updateStatus, JSON.parse(event.data)));
+		} catch {
+			onError();
+		}
 	});
 	source.onerror = onError;
 	return () => source.close();

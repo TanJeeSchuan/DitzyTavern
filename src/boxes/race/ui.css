@@ -290,7 +290,9 @@
 	width: 3.5cqw;
 	height: 3.5cqw;
 	transform: translate(-50%, -50%);
-	transition: left 650ms cubic-bezier(0.33, 1, 0.68, 1), top 650ms cubic-bezier(0.33, 1, 0.68, 1);
+	transition:
+		left 650ms cubic-bezier(0.33, 1, 0.68, 1),
+		top 650ms cubic-bezier(0.33, 1, 0.68, 1);
 }
 
 .race-marker .race-portrait {

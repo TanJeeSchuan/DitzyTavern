@@ -8,22 +8,26 @@ import { executeLorebookCommand, importNativeLorebook, importSillyTavernLorebook
 describe("SillyTavern Lorebook import", () => {
 	let database: Database;
 
-	beforeEach(() => { database = openInitializedDatabase({ path: ":memory:" }); });
+	beforeEach(() => {
+		database = openInitializedDatabase({ path: ":memory:" });
+	});
 	afterEach(() => database.close());
 
 	test("warns about macros in explicit secondary fields and preserves them literally", () => {
 		const result = importSillyTavernLorebook(database, {
 			data: {
 				name: "Imported",
-				entries: [{
-					comment: "Entry",
-					content: "Content",
-					key: ["keyword"],
-					requireAny: ["{{user}}"],
-					requireAll: ["{{char}}"],
-					excludeAny: ["{{random}}"],
-					excludeAll: ["{{scenario}}"],
-				}],
+				entries: [
+					{
+						comment: "Entry",
+						content: "Content",
+						key: ["keyword"],
+						requireAny: ["{{user}}"],
+						requireAll: ["{{char}}"],
+						excludeAny: ["{{random}}"],
+						excludeAll: ["{{scenario}}"],
+					},
+				],
 			},
 		});
 
@@ -40,7 +44,9 @@ describe("SillyTavern Lorebook import", () => {
 describe("Lorebook entry resequencing", () => {
 	let database: Database;
 
-	beforeEach(() => { database = openInitializedDatabase({ path: ":memory:" }); });
+	beforeEach(() => {
+		database = openInitializedDatabase({ path: ":memory:" });
+	});
 	afterEach(() => database.close());
 
 	const fields = (title: string): LoreEntryFields => loreEntryFixture({ title, content: `${title} content` });
@@ -56,37 +62,37 @@ describe("Lorebook entry resequencing", () => {
 			description: "",
 			entries: ["Alpha", "Beta", "Gamma"].map(fields),
 		});
-		expect(listLorebooks(database)).toEqual([
-			{ id: book.id, name: "World", description: "", revision: 0, entryCount: 3 },
-		]);
+		expect(listLorebooks(database)).toEqual([{ id: book.id, name: "World", description: "", revision: 0, entryCount: 3 }]);
 
 		// The last entry's target position is still held by an unmoved row, so
 		// the renumber must move the scope aside before assigning final slots.
-		const reordered = asBook(executeLorebookCommand(database, {
-			type: "reorder-entry",
-			bookId: book.id,
-			entryId: book.entries[2]!.id,
-			expectedRevision: 0,
-			toPosition: 1,
-		}));
+		const reordered = asBook(
+			executeLorebookCommand(database, {
+				type: "reorder-entry",
+				bookId: book.id,
+				entryId: book.entries[2]!.id,
+				expectedRevision: 0,
+				toPosition: 1,
+			}),
+		);
 		expect(reordered.entries.map(({ title, position }) => [title, position])).toEqual([
 			["Gamma", 1],
 			["Alpha", 2],
 			["Beta", 3],
 		]);
 
-		const compacted = asBook(executeLorebookCommand(database, {
-			type: "delete-entry",
-			bookId: book.id,
-			entryId: reordered.entries[1]!.id,
-			expectedRevision: reordered.revision,
-		}));
+		const compacted = asBook(
+			executeLorebookCommand(database, {
+				type: "delete-entry",
+				bookId: book.id,
+				entryId: reordered.entries[1]!.id,
+				expectedRevision: reordered.revision,
+			}),
+		);
 		expect(compacted.entries.map(({ title, position }) => [title, position])).toEqual([
 			["Gamma", 1],
 			["Beta", 2],
 		]);
-		expect(listLorebooks(database)).toEqual([
-			{ id: book.id, name: "World", description: "", revision: 2, entryCount: 2 },
-		]);
+		expect(listLorebooks(database)).toEqual([{ id: book.id, name: "World", description: "", revision: 2, entryCount: 2 }]);
 	});
 });

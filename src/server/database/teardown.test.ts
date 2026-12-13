@@ -96,9 +96,13 @@ describe("Database seed and teardown", () => {
 		const rows = () => {
 			const database = openInitializedDatabase({ path: databasePath });
 			try {
-				const tables = database.query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all();
+				const tables = database
+					.query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+					.all();
 				return Object.fromEntries(tables.map(({ name }) => [name, database.query(`SELECT * FROM ${name}`).all()]));
-			} finally { database.close(); }
+			} finally {
+				database.close();
+			}
 		};
 		const before = rows();
 		seed(databasePath);
@@ -107,7 +111,9 @@ describe("Database seed and teardown", () => {
 	});
 
 	test("every db:seed script has a db:teardown script", () => {
-		const missing = Object.keys(scripts).filter((name) => name.startsWith("db:seed") && !Object.hasOwn(scripts, name.replace("db:seed", "db:teardown")));
+		const missing = Object.keys(scripts).filter(
+			(name) => name.startsWith("db:seed") && !Object.hasOwn(scripts, name.replace("db:seed", "db:teardown")),
+		);
 		expect(missing).toEqual([]);
 	});
 
@@ -121,27 +127,35 @@ describe("Database seed and teardown", () => {
 			const character = createCharacterLibraryModule(database).get(source.id)!;
 			sourceId = character.id;
 			chatId = createConversationWithHistory(database, {
-				name: "User fork", participants: [{ definition: character, sourceCharacterId: character.id }],
+				name: "User fork",
+				participants: [{ definition: character, sourceCharacterId: character.id }],
 			}).id;
-		} finally { database.close(); }
+		} finally {
+			database.close();
+		}
 		teardown(databasePath);
 		teardown(databasePath);
 		const after = openInitializedDatabase({ path: databasePath });
 		try {
 			expect(createCharacterLibraryModule(after).get(sourceId)).toBeUndefined();
-			expect(after.query("SELECT name, source_character_id FROM participant WHERE conversation_id = ?").get(chatId))
-				.toMatchObject({ source_character_id: sourceId });
+			expect(after.query("SELECT name, source_character_id FROM participant WHERE conversation_id = ?").get(chatId)).toMatchObject({
+				source_character_id: sourceId,
+			});
 			expect(after.query("SELECT deleted_at FROM character WHERE id = ?").get(sourceId)).toMatchObject({ deleted_at: expect.any(String) });
 			expect(after.query("SELECT name FROM conversation WHERE id = ?").get(chatId)).toEqual({ name: "User fork" });
-		} finally { after.close(); }
+		} finally {
+			after.close();
+		}
 		seed(databasePath);
 		seed(databasePath);
 		const reseeded = openInitializedDatabase({ path: databasePath });
 		try {
 			expect(createCharacterLibraryModule(reseeded).list()).toHaveLength(characters.length);
-			expect(reseeded.query("SELECT source_character_id FROM participant WHERE conversation_id = ?").get(chatId))
-				.toEqual({ source_character_id: sourceId });
-		} finally { reseeded.close(); }
+			expect(reseeded.query("SELECT source_character_id FROM participant WHERE conversation_id = ?").get(chatId)).toEqual({
+				source_character_id: sourceId,
+			});
+		} finally {
+			reseeded.close();
+		}
 	});
-
 });

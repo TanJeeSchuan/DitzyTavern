@@ -84,12 +84,23 @@
 	line-height: 1.5;
 }
 
-.settings-panel-body section > .field + .field { margin-top: 16px; }
+.settings-panel-body section > .field + .field {
+	margin-top: 16px;
+}
 
-.app-icon-picker { margin-top: 1rem; }
-.app-icon-picker .segmented-control-item { padding: 0.4rem 0.2rem; }
-.app-icon-picker .segmented-control-item[data-state="checked"] { box-shadow: inset 0 0 0 2px var(--accent); }
-.app-icon-picker img { width: 2rem; max-width: 100%; }
+.app-icon-picker {
+	margin-top: 1rem;
+}
+.app-icon-picker .segmented-control-item {
+	padding: 0.4rem 0.2rem;
+}
+.app-icon-picker .segmented-control-item[data-state="checked"] {
+	box-shadow: inset 0 0 0 2px var(--accent);
+}
+.app-icon-picker img {
+	width: 2rem;
+	max-width: 100%;
+}
 
 .settings-section {
 	margin-top: 1.4rem;
@@ -97,9 +108,20 @@
 	border-top: 1px solid var(--border);
 }
 
-.update-settings-body { display: grid; gap: 0.65rem; margin-top: 0.75rem; }
-.update-settings-body [role="status"] { display: grid; gap: 0.35rem; }
-.update-settings-actions { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.update-settings-body {
+	display: grid;
+	gap: 0.65rem;
+	margin-top: 0.75rem;
+}
+.update-settings-body [role="status"] {
+	display: grid;
+	gap: 0.35rem;
+}
+.update-settings-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.35rem;
+}
 
 .settings-feedback,
 .settings-feedback-error {
@@ -296,13 +318,21 @@
 }
 
 @media (max-width: 720px) {
-	.toast-viewport { top: 4.75rem; }
+	.toast-viewport {
+		top: 4.75rem;
+	}
 }
 
-.control-change-toast[data-state="open"] { animation: generation-toast-in 160ms ease-out; }
-.control-change-toast[data-state="closed"] { animation: generation-toast-out 160ms ease-in; }
+.control-change-toast[data-state="open"] {
+	animation: generation-toast-in 160ms ease-out;
+}
+.control-change-toast[data-state="closed"] {
+	animation: generation-toast-out 160ms ease-in;
+}
 
-.generation-error-toast .workspace-toast-heading svg { color: var(--destructive); }
+.generation-error-toast .workspace-toast-heading svg {
+	color: var(--destructive);
+}
 
 .generation-error-toast[data-state="open"] {
 	animation: generation-toast-in 160ms ease-out;
@@ -313,11 +343,17 @@
 }
 
 @keyframes generation-toast-in {
-	from { opacity: 0; transform: translateY(0.5rem); }
+	from {
+		opacity: 0;
+		transform: translateY(0.5rem);
+	}
 }
 
 @keyframes generation-toast-out {
-	to { opacity: 0; transform: translateY(0.35rem); }
+	to {
+		opacity: 0;
+		transform: translateY(0.35rem);
+	}
 }
 
 @media (prefers-reduced-motion: reduce) {

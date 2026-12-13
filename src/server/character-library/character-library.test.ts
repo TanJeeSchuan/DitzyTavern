@@ -6,17 +6,8 @@ import type { Database } from "bun:sqlite";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { openInitializedDatabase } from "../database/database";
-import {
-	characterOpeningTable,
-	characterPromptTable,
-	characterTable,
-} from "../database/schema";
-import {
-	createCharacterLibraryModule,
-	CharacterNotFoundError,
-	InvalidCharacterCommandError,
-	InvalidCharacterDefinitionError,
-} from ".";
+import { characterOpeningTable, characterPromptTable, characterTable } from "../database/schema";
+import { createCharacterLibraryModule, CharacterNotFoundError, InvalidCharacterCommandError, InvalidCharacterDefinitionError } from ".";
 import { StaleRevisionError } from "../revision";
 import type { CharacterDefinition } from ".";
 import { type ParticipantDefinition } from "../conversation";
@@ -54,11 +45,28 @@ describe("Character Library", () => {
 
 	test("saves a complete Character Definition in one revision", () => {
 		const created = library.execute({ type: "create", definition: definition() });
-		const next = definition({ name: "Maren Vale", prompt: { ...created.prompt, identity: "A different identity." }, sendAppearanceImages: true, openings: ["A new beginning."] });
-		const saved = library.execute({ type: "update-definition", characterId: created.id, expectedRevision: created.revision, definition: next });
+		const next = definition({
+			name: "Maren Vale",
+			prompt: { ...created.prompt, identity: "A different identity." },
+			sendAppearanceImages: true,
+			openings: ["A new beginning."],
+		});
+		const saved = library.execute({
+			type: "update-definition",
+			characterId: created.id,
+			expectedRevision: created.revision,
+			definition: next,
+		});
 		expect(saved.revision).toBe(created.revision + 1);
 		expect(saved).toMatchObject(next);
-		expect(() => library.execute({ type: "update-definition", characterId: created.id, expectedRevision: saved.revision, definition: { ...next, name: "Invalid", openings: [""] } })).toThrow("Opening at position 1 is blank");
+		expect(() =>
+			library.execute({
+				type: "update-definition",
+				characterId: created.id,
+				expectedRevision: saved.revision,
+				definition: { ...next, name: "Invalid", openings: [""] },
+			}),
+		).toThrow("Opening at position 1 is blank");
 		expect(library.get(created.id)).toEqual(saved);
 	});
 
@@ -70,10 +78,7 @@ describe("Character Library", () => {
 				scenario: "Unicode stays: café, 灯台, 🜃.",
 				exampleDialogue: "Raw\nmulti-line\n\ttext",
 			},
-			openings: [
-				"First opening with trailing spaces   ",
-				"First opening with trailing spaces   ",
-			],
+			openings: ["First opening with trailing spaces   ", "First opening with trailing spaces   "],
 		});
 
 		const created = library.execute({
@@ -85,10 +90,7 @@ describe("Character Library", () => {
 		expect(created.pinned).toBe(false);
 		expect(created.name).toBe(exact.name);
 		expect(created.prompt).toEqual(exact.prompt);
-		expect(created.openings).toEqual([
-			"First opening with trailing spaces   ",
-			"First opening with trailing spaces   ",
-		]);
+		expect(created.openings).toEqual(["First opening with trailing spaces   ", "First opening with trailing spaces   "]);
 
 		const reread = library.get(created.id);
 		expect(reread).toEqual(created);
@@ -204,12 +206,7 @@ describe("Character Library", () => {
 			pinned: true,
 		});
 
-		expect(library.list().map((character) => character.name)).toEqual([
-			"beta",
-			"Zebra",
-			"Alpha",
-			"MIDDLE",
-		]);
+		expect(library.list().map((character) => character.name)).toEqual(["beta", "Zebra", "Alpha", "MIDDLE"]);
 		expect(alpha.id).toBeLessThan(middle.id);
 	});
 
@@ -411,9 +408,7 @@ describe("Character deletion", () => {
 			],
 			control: { human: 0, model: 1 },
 		});
-		const participant = conversation.cast.find(
-			(entry) => entry.sourceCharacterId === characterId,
-		);
+		const participant = conversation.cast.find((entry) => entry.sourceCharacterId === characterId);
 		if (participant === undefined) {
 			throw new Error("Expected the forked Participant in the Cast");
 		}
@@ -484,27 +479,11 @@ describe("Character deletion", () => {
 		// The Character is gone from every read, and the Definition children
 		// cascaded away with the base row.
 		expect(library.get(created.id)).toBeUndefined();
-		expect(library.list().map((character) => character.id)).not.toContain(
-			created.id,
-		);
+		expect(library.list().map((character) => character.id)).not.toContain(created.id);
 		const db = drizzle(database);
-		expect(
-			db.select().from(characterTable).where(eq(characterTable.id, created.id)).get(),
-		).toBeUndefined();
-		expect(
-			db
-				.select()
-				.from(characterPromptTable)
-				.where(eq(characterPromptTable.character_id, created.id))
-				.get(),
-		).toBeUndefined();
-		expect(
-			db
-				.select()
-				.from(characterOpeningTable)
-				.where(eq(characterOpeningTable.character_id, created.id))
-				.all(),
-		).toHaveLength(0);
+		expect(db.select().from(characterTable).where(eq(characterTable.id, created.id)).get()).toBeUndefined();
+		expect(db.select().from(characterPromptTable).where(eq(characterPromptTable.character_id, created.id)).get()).toBeUndefined();
+		expect(db.select().from(characterOpeningTable).where(eq(characterOpeningTable.character_id, created.id)).all()).toHaveLength(0);
 
 		// Deleting a hard-deleted Character is not found, never a silent no-op.
 		expect(() =>
@@ -556,34 +535,16 @@ describe("Character deletion", () => {
 
 		// Hidden from every public read and picker.
 		expect(library.get(created.id)).toBeUndefined();
-		expect(library.list().map((character) => character.id)).not.toContain(
-			created.id,
-		);
+		expect(library.list().map((character) => character.id)).not.toContain(created.id);
 
 		// The base row retains stable identity and final name while the
 		// Definition children are stripped.
 		const db = drizzle(database);
-		const tombstone = db
-			.select()
-			.from(characterTable)
-			.where(eq(characterTable.id, created.id))
-			.get();
+		const tombstone = db.select().from(characterTable).where(eq(characterTable.id, created.id)).get();
 		expect(tombstone?.deleted_at).not.toBeNull();
 		expect(tombstone?.name).toBe(created.name);
-		expect(
-			db
-				.select()
-				.from(characterPromptTable)
-				.where(eq(characterPromptTable.character_id, created.id))
-				.get(),
-		).toBeUndefined();
-		expect(
-			db
-				.select()
-				.from(characterOpeningTable)
-				.where(eq(characterOpeningTable.character_id, created.id))
-				.all(),
-		).toHaveLength(0);
+		expect(db.select().from(characterPromptTable).where(eq(characterPromptTable.character_id, created.id)).get()).toBeUndefined();
+		expect(db.select().from(characterOpeningTable).where(eq(characterOpeningTable.character_id, created.id)).all()).toHaveLength(0);
 
 		// Nonrestorable: every mutation and a second deletion report not found.
 		for (const command of [
@@ -632,15 +593,9 @@ describe("Character deletion", () => {
 
 		// The tombstone row is untouched; only the fresh identity is listed.
 		const db = drizzle(database);
-		const tombstone = db
-			.select()
-			.from(characterTable)
-			.where(eq(characterTable.id, created.id))
-			.get();
+		const tombstone = db.select().from(characterTable).where(eq(characterTable.id, created.id)).get();
 		expect(tombstone?.deleted_at).not.toBeNull();
-		expect(library.list().map((character) => character.id)).toEqual([
-			recreated.id,
-		]);
+		expect(library.list().map((character) => character.id)).toEqual([recreated.id]);
 	});
 
 	test("a stale deletion fails with the typed conflict carrying the authoritative Character and changes nothing", () => {

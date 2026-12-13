@@ -4,40 +4,37 @@ import type { TerminalOutcome } from "../../shared/contract/generation-phase";
 // Domain modules add tables here; run `bun run db:generate` to produce migrations.
 
 import { sql, type SQLWrapper } from "drizzle-orm";
-import {
-	blob,
-	check,
-	index,
-	int,
-	primaryKey,
-	real,
-	sqliteTable,
-	type AnySQLiteColumn,
-	text,
-	uniqueIndex,
-} from "drizzle-orm/sqlite-core";
+import { blob, check, index, int, primaryKey, real, sqliteTable, type AnySQLiteColumn, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { DEFAULT_BRIEF_MESSAGE_COUNT } from "../../shared/contract/painting";
 import { DEFAULT_DECISION_STATE_TOKEN_LIMIT } from "../../shared/contract/decision-model";
 import type { ConnectionProfileDraftPayload } from "../../shared/contract/connection-settings";
 import type { LoreAttachmentScope } from "../../shared/contract/lorebook";
 
-export const updateSettingsTable = sqliteTable("update_settings", {
-	id: int().primaryKey().default(1),
-	automatic_checks: int({ mode: "boolean" }).notNull().default(true),
-}, (table) => [check("update_settings_singleton", sql`${table.id} = 1`)]);
+export const updateSettingsTable = sqliteTable(
+	"update_settings",
+	{
+		id: int().primaryKey().default(1),
+		automatic_checks: int({ mode: "boolean" }).notNull().default(true),
+	},
+	(table) => [check("update_settings_singleton", sql`${table.id} = 1`)],
+);
 
-export const imageTable = sqliteTable("image", {
-	hash: text().primaryKey(),
-	bytes: blob({ mode: "buffer" }).notNull(),
-	media_type: text().notNull(),
-	byte_size: int().notNull(),
-	width: int().notNull(),
-	height: int().notNull(),
-	orphaned_at: int(),
-}, (table) => [
-	index("image_metadata_index").on(table.hash, table.orphaned_at, table.width, table.height),
-	index("image_orphaned_at_index").on(table.orphaned_at),
-]);
+export const imageTable = sqliteTable(
+	"image",
+	{
+		hash: text().primaryKey(),
+		bytes: blob({ mode: "buffer" }).notNull(),
+		media_type: text().notNull(),
+		byte_size: int().notNull(),
+		width: int().notNull(),
+		height: int().notNull(),
+		orphaned_at: int(),
+	},
+	(table) => [
+		index("image_metadata_index").on(table.hash, table.orphaned_at, table.width, table.height),
+		index("image_orphaned_at_index").on(table.orphaned_at),
+	],
+);
 
 function portraitColumns() {
 	return {
@@ -49,7 +46,10 @@ function portraitColumns() {
 
 const portraitComplete = (name: string, table: Record<keyof PortraitColumnRow, SQLWrapper>) => {
 	const [hash, focalX, focalY] = [table.portrait_hash, table.portrait_focal_x, table.portrait_focal_y];
-	return check(name, sql`(${hash} IS NULL AND ${focalX} IS NULL AND ${focalY} IS NULL) OR (${hash} IS NOT NULL AND ${focalX} IS NOT NULL AND ${focalY} IS NOT NULL)`);
+	return check(
+		name,
+		sql`(${hash} IS NULL AND ${focalX} IS NULL AND ${focalY} IS NULL) OR (${hash} IS NOT NULL AND ${focalX} IS NOT NULL AND ${focalY} IS NOT NULL)`,
+	);
 };
 
 export interface PortraitColumnRow {
@@ -78,7 +78,9 @@ export const promptPresetTable = sqliteTable(
 		revision: int().notNull().default(0),
 	},
 	(table) => [
-		uniqueIndex("prompt_preset_single_default_paint").on(table.is_default_paint).where(sql`${table.is_default_paint} = 1`),
+		uniqueIndex("prompt_preset_single_default_paint")
+			.on(table.is_default_paint)
+			.where(sql`${table.is_default_paint} = 1`),
 		uniqueIndex("prompt_preset_single_default")
 			.on(table.is_default)
 			.where(sql`${table.is_default} = 1`),
@@ -111,16 +113,19 @@ export const promptPresetBlockTable = sqliteTable(
 		content: text(),
 	},
 	(table) => [
-		uniqueIndex("prompt_preset_block_position_unique").on(
-			table.preset_id,
-			table.position,
-		),
+		uniqueIndex("prompt_preset_block_position_unique").on(table.preset_id, table.position),
 		uniqueIndex("prompt_preset_single_lore_block")
 			.on(table.preset_id)
 			.where(sql`${table.reference} = 'lore'`),
-		uniqueIndex("prompt_preset_single_cast_appearance").on(table.preset_id).where(sql`${table.reference} = 'cast-appearance'`),
-		uniqueIndex("prompt_preset_single_brief_instruction").on(table.preset_id).where(sql`${table.reference} = 'brief-instruction'`),
-		uniqueIndex("prompt_preset_single_box_block").on(table.preset_id, table.reference).where(sql`${table.reference} LIKE 'box:%'`),
+		uniqueIndex("prompt_preset_single_cast_appearance")
+			.on(table.preset_id)
+			.where(sql`${table.reference} = 'cast-appearance'`),
+		uniqueIndex("prompt_preset_single_brief_instruction")
+			.on(table.preset_id)
+			.where(sql`${table.reference} = 'brief-instruction'`),
+		uniqueIndex("prompt_preset_single_box_block")
+			.on(table.preset_id, table.reference)
+			.where(sql`${table.reference} LIKE 'box:%'`),
 		check(
 			"prompt_preset_block_shape_check",
 			sql`(
@@ -202,9 +207,7 @@ export const lorebookEntryTable = sqliteTable(
 		priority: int().notNull().default(0),
 		enabled: int({ mode: "boolean" }).notNull().default(true),
 	},
-	(table) => [
-		uniqueIndex("lorebook_entry_position_unique").on(table.lorebook_id, table.position),
-	],
+	(table) => [uniqueIndex("lorebook_entry_position_unique").on(table.lorebook_id, table.position)],
 );
 
 // @approved
@@ -215,8 +218,12 @@ export const characterLorebookAttachmentTable = sqliteTable(
 	"character_lorebook_attachment",
 	{
 		id: int().primaryKey({ autoIncrement: true }),
-		character_id: int().notNull().references(() => characterTable.id, { onDelete: "cascade" }),
-		lorebook_id: int().notNull().references(() => lorebookTable.id, { onDelete: "cascade" }),
+		character_id: int()
+			.notNull()
+			.references(() => characterTable.id, { onDelete: "cascade" }),
+		lorebook_id: int()
+			.notNull()
+			.references(() => lorebookTable.id, { onDelete: "cascade" }),
 		scope: text().$type<Exclude<LoreAttachmentScope, "chat">>().notNull().default("cast"),
 		enabled: int({ mode: "boolean" }).notNull().default(true),
 	},
@@ -230,8 +237,12 @@ export const participantLorebookAttachmentTable = sqliteTable(
 	"participant_lorebook_attachment",
 	{
 		id: int().primaryKey({ autoIncrement: true }),
-		participant_id: int().notNull().references(() => participantTable.id, { onDelete: "cascade" }),
-		lorebook_id: int().notNull().references(() => lorebookTable.id, { onDelete: "cascade" }),
+		participant_id: int()
+			.notNull()
+			.references(() => participantTable.id, { onDelete: "cascade" }),
+		lorebook_id: int()
+			.notNull()
+			.references(() => lorebookTable.id, { onDelete: "cascade" }),
 		scope: text().$type<Exclude<LoreAttachmentScope, "chat">>().notNull().default("cast"),
 		enabled: int({ mode: "boolean" }).notNull().default(true),
 	},
@@ -245,15 +256,21 @@ export const conversationLorebookAttachmentTable = sqliteTable(
 	"conversation_lorebook_attachment",
 	{
 		id: int().primaryKey({ autoIncrement: true }),
-		conversation_id: int().notNull().references(() => conversationTable.id, { onDelete: "cascade" }),
-		lorebook_id: int().notNull().references(() => lorebookTable.id, { onDelete: "cascade" }),
+		conversation_id: int()
+			.notNull()
+			.references(() => conversationTable.id, { onDelete: "cascade" }),
+		lorebook_id: int()
+			.notNull()
+			.references(() => lorebookTable.id, { onDelete: "cascade" }),
 		enabled: int({ mode: "boolean" }).notNull().default(true),
 	},
 	(table) => [uniqueIndex("conversation_lorebook_attachment_unique").on(table.conversation_id, table.lorebook_id)],
 );
 
 export const conversationLoreSettingsTable = sqliteTable("conversation_lore_settings", {
-	conversation_id: int().primaryKey().references(() => conversationTable.id, { onDelete: "cascade" }),
+	conversation_id: int()
+		.primaryKey()
+		.references(() => conversationTable.id, { onDelete: "cascade" }),
 	scan_depth: int().notNull().default(4),
 	allowance: int().notNull().default(2048),
 });
@@ -270,12 +287,16 @@ export const semanticTriggerSettingsTable = sqliteTable("semantic_trigger_settin
 // @approved
 //  Library-scoped Box data, written through host commands. The revision
 // guards each value under ADR-0023.
-export const libraryDataTable = sqliteTable("library_data", {
-	namespace: text().notNull(),
-	key: text().notNull(),
-	value: text().notNull(),
-	revision: int().notNull().default(0),
-}, (table) => [primaryKey({ columns: [table.namespace, table.key] })]);
+export const libraryDataTable = sqliteTable(
+	"library_data",
+	{
+		namespace: text().notNull(),
+		key: text().notNull(),
+		value: text().notNull(),
+		revision: int().notNull().default(0),
+	},
+	(table) => [primaryKey({ columns: [table.namespace, table.key] })],
+);
 
 // @approved
 //  The fingerprint of the schemas each Box's stored values last fully matched.
@@ -290,21 +311,33 @@ export const boxSchemaTable = sqliteTable("box_schema", {
 //  The Images a sandboxed Box uploaded through its frame, which its frames may
 // display in any Chat. A grant owns nothing: the orphan sweep skips this
 // table, so an upload no stored value references is swept, its grant with it.
-export const boxImageGrantTable = sqliteTable("box_image_grant", {
-	box_id: text().notNull(),
-	hash: text().notNull().references(() => imageTable.hash, { onDelete: "cascade" }),
-}, (table) => [primaryKey({ columns: [table.box_id, table.hash] })]);
+export const boxImageGrantTable = sqliteTable(
+	"box_image_grant",
+	{
+		box_id: text().notNull(),
+		hash: text()
+			.notNull()
+			.references(() => imageTable.hash, { onDelete: "cascade" }),
+	},
+	(table) => [primaryKey({ columns: [table.box_id, table.hash] })],
+);
 
-export const conversationTable = sqliteTable("conversation", {
-	id: int().primaryKey({ autoIncrement: true }),
-	name: text().notNull(),
-	creation_time: text().notNull(),
-	last_message_time: text().notNull(),
-	revision: int().notNull().default(0),
-	background_hash: text(),
-	forked_from_conversation_id: int().references((): AnySQLiteColumn => conversationTable.id, { onDelete: "set null" }),
-	forked_from_message_id: int().references((): AnySQLiteColumn => messageTable.id, { onDelete: "set null" }),
-}, (table) => [check("conversation_fork_link_check", sql`${table.forked_from_conversation_id} IS NOT NULL OR ${table.forked_from_message_id} IS NULL`)]);
+export const conversationTable = sqliteTable(
+	"conversation",
+	{
+		id: int().primaryKey({ autoIncrement: true }),
+		name: text().notNull(),
+		creation_time: text().notNull(),
+		last_message_time: text().notNull(),
+		revision: int().notNull().default(0),
+		background_hash: text(),
+		forked_from_conversation_id: int().references((): AnySQLiteColumn => conversationTable.id, { onDelete: "set null" }),
+		forked_from_message_id: int().references((): AnySQLiteColumn => messageTable.id, { onDelete: "set null" }),
+	},
+	(table) => [
+		check("conversation_fork_link_check", sql`${table.forked_from_conversation_id} IS NOT NULL OR ${table.forked_from_message_id} IS NULL`),
+	],
+);
 
 // @approved
 //  Each Chat holds its story and Paint selections plus its Brief Messages
@@ -316,7 +349,9 @@ export const conversationPromptPresetTable = sqliteTable(
 		conversation_id: int()
 			.primaryKey()
 			.references(() => conversationTable.id, { onDelete: "cascade" }),
-		paint_preset_id: int().notNull().references(() => promptPresetTable.id),
+		paint_preset_id: int()
+			.notNull()
+			.references(() => promptPresetTable.id),
 		brief_message_count: int().default(DEFAULT_BRIEF_MESSAGE_COUNT),
 		prompt_preset_id: int()
 			.notNull()
@@ -325,9 +360,7 @@ export const conversationPromptPresetTable = sqliteTable(
 	(table) => [
 		check("brief_message_count_positive", sql`${table.brief_message_count} IS NULL OR ${table.brief_message_count} > 0`),
 		index("conversation_paint_preset_id_index").on(table.paint_preset_id),
-		index("conversation_prompt_preset_prompt_preset_id_index").on(
-			table.prompt_preset_id,
-		),
+		index("conversation_prompt_preset_prompt_preset_id_index").on(table.prompt_preset_id),
 	],
 );
 
@@ -354,14 +387,8 @@ export const messageTable = sqliteTable(
 		context_model_participant_id: int().references(() => participantTable.id),
 	},
 	(table) => [
-		uniqueIndex("messages_conversation_position_unique").on(
-			table.conversation_id,
-			table.position,
-		),
-		check(
-			"messages_context_pair_together",
-			sql`(context_human_participant_id IS NULL) = (context_model_participant_id IS NULL)`,
-		),
+		uniqueIndex("messages_conversation_position_unique").on(table.conversation_id, table.position),
+		check("messages_context_pair_together", sql`(context_human_participant_id IS NULL) = (context_model_participant_id IS NULL)`),
 	],
 );
 
@@ -378,16 +405,12 @@ export const messageVariantTable = sqliteTable(
 		selected: int({ mode: "boolean" }).notNull().default(false),
 	},
 	(table) => [
-		uniqueIndex("message_variant_message_position_unique").on(
-			table.message_id,
-			table.position,
-		),
+		uniqueIndex("message_variant_message_position_unique").on(table.message_id, table.position),
 		uniqueIndex("message_variant_one_selected_per_message")
 			.on(table.message_id)
 			.where(sql`${table.selected} = 1`),
 	],
 );
-
 
 // @approved
 //  Character lifecycle base record. Definition content lives in the
@@ -406,19 +429,23 @@ export const characterTable = sqliteTable("character", {
 // @approved
 //  One active Prompt row per Character with every typed Prompt field.
 // Fields are required but may be empty; text is stored exactly as authored.
-export const characterPromptTable = sqliteTable("character_prompt", {
-	character_id: int()
-		.primaryKey()
-		.references(() => characterTable.id, { onDelete: "cascade" }),
-	system_instruction: text().notNull(),
-	identity: text().notNull(),
-	appearance: text().notNull().default(""),
-	send_appearance_images: int({ mode: "boolean" }).notNull().default(true),
-	scenario: text().notNull(),
-	example_dialogue: text().notNull(),
-	post_history_instruction: text().notNull(),
-	...portraitColumns(),
-}, (table) => [portraitComplete("character_prompt_portrait_complete", table)]);
+export const characterPromptTable = sqliteTable(
+	"character_prompt",
+	{
+		character_id: int()
+			.primaryKey()
+			.references(() => characterTable.id, { onDelete: "cascade" }),
+		system_instruction: text().notNull(),
+		identity: text().notNull(),
+		appearance: text().notNull().default(""),
+		send_appearance_images: int({ mode: "boolean" }).notNull().default(true),
+		scenario: text().notNull(),
+		example_dialogue: text().notNull(),
+		post_history_instruction: text().notNull(),
+		...portraitColumns(),
+	},
+	(table) => [portraitComplete("character_prompt_portrait_complete", table)],
+);
 
 // @approved
 //  Ordered, exact, nonblank Opening rows. Empty lists and duplicate
@@ -433,12 +460,7 @@ export const characterOpeningTable = sqliteTable(
 		position: int().notNull(),
 		content: text().notNull(),
 	},
-	(table) => [
-		uniqueIndex("character_opening_character_position_unique").on(
-			table.character_id,
-			table.position,
-		),
-	],
+	(table) => [uniqueIndex("character_opening_character_position_unique").on(table.character_id, table.position)],
 );
 
 // @approved
@@ -457,13 +479,7 @@ export const characterDataTable = sqliteTable(
 		value: text().notNull(),
 		revision: int().notNull().default(0),
 	},
-	(table) => [
-		uniqueIndex("character_data_owner_key_unique").on(
-			table.character_id,
-			table.namespace,
-			table.key,
-		),
-	],
+	(table) => [uniqueIndex("character_data_owner_key_unique").on(table.character_id, table.namespace, table.key)],
 );
 
 // @approved
@@ -516,19 +532,23 @@ export const participantTable = sqliteTable(
 //  One active Prompt row per Participant with every typed Prompt field,
 // stored exactly as authored. Removed with the Participant when its copy is
 // deleted; never shared with the source Character.
-export const participantPromptTable = sqliteTable("participant_prompt", {
-	participant_id: int()
-		.primaryKey()
-		.references(() => participantTable.id, { onDelete: "cascade" }),
-	system_instruction: text().notNull(),
-	identity: text().notNull(),
-	appearance: text().notNull().default(""),
-	send_appearance_images: int({ mode: "boolean" }).notNull().default(true),
-	scenario: text().notNull(),
-	example_dialogue: text().notNull(),
-	post_history_instruction: text().notNull(),
-	...portraitColumns(),
-}, (table) => [portraitComplete("participant_prompt_portrait_complete", table)]);
+export const participantPromptTable = sqliteTable(
+	"participant_prompt",
+	{
+		participant_id: int()
+			.primaryKey()
+			.references(() => participantTable.id, { onDelete: "cascade" }),
+		system_instruction: text().notNull(),
+		identity: text().notNull(),
+		appearance: text().notNull().default(""),
+		send_appearance_images: int({ mode: "boolean" }).notNull().default(true),
+		scenario: text().notNull(),
+		example_dialogue: text().notNull(),
+		post_history_instruction: text().notNull(),
+		...portraitColumns(),
+	},
+	(table) => [portraitComplete("participant_prompt_portrait_complete", table)],
+);
 
 // @approved
 //  Database column row representation for prompt channels shared by
@@ -554,12 +574,7 @@ export const participantOpeningTable = sqliteTable(
 		position: int().notNull(),
 		content: text().notNull(),
 	},
-	(table) => [
-		uniqueIndex("participant_opening_participant_position_unique").on(
-			table.participant_id,
-			table.position,
-		),
-	],
+	(table) => [uniqueIndex("participant_opening_participant_position_unique").on(table.participant_id, table.position)],
 );
 
 // @approved
@@ -576,13 +591,7 @@ export const participantDataTable = sqliteTable(
 		key: text().notNull(),
 		value: text().notNull(),
 	},
-	(table) => [
-		uniqueIndex("participant_data_owner_key_unique").on(
-			table.participant_id,
-			table.namespace,
-			table.key,
-		),
-	],
+	(table) => [uniqueIndex("participant_data_owner_key_unique").on(table.participant_id, table.namespace, table.key)],
 );
 
 // @approved
@@ -603,13 +612,8 @@ export const conversationControlTable = sqliteTable(
 	},
 	(table) => [
 		primaryKey({ columns: [table.conversation_id, table.seat] }),
-		uniqueIndex("conversation_control_participant_unique").on(
-			table.participant_id,
-		),
-		check(
-			"conversation_control_seat_check",
-			sql`${table.seat} IN ('human', 'model')`,
-		),
+		uniqueIndex("conversation_control_participant_unique").on(table.participant_id),
+		check("conversation_control_seat_check", sql`${table.seat} IN ('human', 'model')`),
 	],
 );
 
@@ -628,13 +632,7 @@ export const conversationDataTable = sqliteTable(
 		// without a guard leave it at 0.
 		revision: int().notNull().default(0),
 	},
-	(table) => [
-		uniqueIndex("conversation_data_owner_key_unique").on(
-			table.conversation_id,
-			table.namespace,
-			table.key,
-		),
-	],
+	(table) => [uniqueIndex("conversation_data_owner_key_unique").on(table.conversation_id, table.namespace, table.key)],
 );
 
 export const messageDataTable = sqliteTable(
@@ -648,25 +646,21 @@ export const messageDataTable = sqliteTable(
 		key: text().notNull(),
 		value: text().notNull(),
 	},
-	(table) => [
-		uniqueIndex("messages_data_owner_key_unique").on(
-			table.message_id,
-			table.namespace,
-			table.key,
-		),
-	],
+	(table) => [uniqueIndex("messages_data_owner_key_unique").on(table.message_id, table.namespace, table.key)],
 );
 
 // @approved
 //  Vectors the Box `embed` service cached, keyed by the embedding model's
 // space and the text's hash. A cache: clearing it costs only requests.
-export const embeddingCacheTable = sqliteTable("embedding_cache", {
-	space_key: text().notNull(),
-	text_hash: text().notNull(),
-	vector: blob({ mode: "buffer" }).notNull(),
-}, (table) => [
-	primaryKey({ columns: [table.space_key, table.text_hash] }),
-]);
+export const embeddingCacheTable = sqliteTable(
+	"embedding_cache",
+	{
+		space_key: text().notNull(),
+		text_hash: text().notNull(),
+		vector: blob({ mode: "buffer" }).notNull(),
+	},
+	(table) => [primaryKey({ columns: [table.space_key, table.text_hash] })],
+);
 
 export const messageVariantDataTable = sqliteTable(
 	"message_variant_data",
@@ -679,13 +673,7 @@ export const messageVariantDataTable = sqliteTable(
 		key: text().notNull(),
 		value: text().notNull(),
 	},
-	(table) => [
-		uniqueIndex("message_variant_data_owner_key_unique").on(
-			table.message_variant_id,
-			table.namespace,
-			table.key,
-		),
-	],
+	(table) => [uniqueIndex("message_variant_data_owner_key_unique").on(table.message_variant_id, table.namespace, table.key)],
 );
 
 // @approved
@@ -716,13 +704,7 @@ export const artifactTable = sqliteTable(
 		byte_length: int().notNull(),
 		sha256: text().notNull(),
 	},
-	(table) => [
-		uniqueIndex("artifact_conversation_namespace_key_unique").on(
-			table.conversation_id,
-			table.namespace,
-			table.key,
-		),
-	],
+	(table) => [uniqueIndex("artifact_conversation_namespace_key_unique").on(table.conversation_id, table.namespace, table.key)],
 );
 
 // @approved
@@ -732,57 +714,53 @@ export const artifactTable = sqliteTable(
 // and target identity together so the provider can be contacted only after
 // the target has committed authoritatively.  JSON columns deliberately keep
 // the domain seam independent from provider-specific request types.
-export const activeGenerationTable = sqliteTable(
-	"active_generation",
-	{
-		id: int().primaryKey({ autoIncrement: true }),
-		conversation_id: int()
-			.notNull()
-			.references(() => conversationTable.id, { onDelete: "cascade" }),
-		human_message_id: int()
-			.references(() => messageTable.id, { onDelete: "cascade" }),
-		message_id: int()
-			.notNull()
-			.references(() => messageTable.id, { onDelete: "cascade" }),
-		variant_id: int()
-			.notNull()
-			.references(() => messageVariantTable.id, { onDelete: "cascade" }),
-		// @approved
-		//  A sibling records the Variant that was selected before its provisional
-		// target was created. Tail and Continuation rows leave this null.
-		prior_variant_id: int().references(() => messageVariantTable.id, { onDelete: "set null" }),
-		human_participant_id: int()
-			.notNull()
-			.references(() => participantTable.id),
-		model_participant_id: int()
-			.notNull()
-			.references(() => participantTable.id),
-		// @approved
-		//  Names are captured with the Control pair so an inspection remains
-		// stable when either Participant is renamed while the provider runs.
-		captured_human_name: text().notNull().default(""),
-		captured_model_name: text().notNull(),
-		started_at: text().notNull(),
-		// @approved
-		//  Captured lore evidence is copied to durable Variant data at terminal
-		// resolution; keeping it on the active row makes restart/recovery lossless.
-		lore_activation_json: text().notNull().default("null"),
-		// @approved
-		//  Each captured Box's trace and budget evidence, keyed by `box:<id>`.
-		box_traces_json: text().notNull().default("{}"),
-		generation_intent_json: text().notNull().default('{"type":"tail"}'),
-		provenance_namespace: text(),
-		provenance_key: text(),
-		provenance_value: text(),
-		// @approved
-		//  Pending macro writes are captured with the originating preset and
-		// survive a process restart until terminal Variant persistence can attach
-		// them to the target. An attempt never derives these from completion order.
-		macro_preset_id: int(),
-		macro_writes_json: text().notNull().default("[]"),
-		box_records_json: text().notNull().default("{}"),
-	},
-);
+export const activeGenerationTable = sqliteTable("active_generation", {
+	id: int().primaryKey({ autoIncrement: true }),
+	conversation_id: int()
+		.notNull()
+		.references(() => conversationTable.id, { onDelete: "cascade" }),
+	human_message_id: int().references(() => messageTable.id, { onDelete: "cascade" }),
+	message_id: int()
+		.notNull()
+		.references(() => messageTable.id, { onDelete: "cascade" }),
+	variant_id: int()
+		.notNull()
+		.references(() => messageVariantTable.id, { onDelete: "cascade" }),
+	// @approved
+	//  A sibling records the Variant that was selected before its provisional
+	// target was created. Tail and Continuation rows leave this null.
+	prior_variant_id: int().references(() => messageVariantTable.id, { onDelete: "set null" }),
+	human_participant_id: int()
+		.notNull()
+		.references(() => participantTable.id),
+	model_participant_id: int()
+		.notNull()
+		.references(() => participantTable.id),
+	// @approved
+	//  Names are captured with the Control pair so an inspection remains
+	// stable when either Participant is renamed while the provider runs.
+	captured_human_name: text().notNull().default(""),
+	captured_model_name: text().notNull(),
+	started_at: text().notNull(),
+	// @approved
+	//  Captured lore evidence is copied to durable Variant data at terminal
+	// resolution; keeping it on the active row makes restart/recovery lossless.
+	lore_activation_json: text().notNull().default("null"),
+	// @approved
+	//  Each captured Box's trace and budget evidence, keyed by `box:<id>`.
+	box_traces_json: text().notNull().default("{}"),
+	generation_intent_json: text().notNull().default('{"type":"tail"}'),
+	provenance_namespace: text(),
+	provenance_key: text(),
+	provenance_value: text(),
+	// @approved
+	//  Pending macro writes are captured with the originating preset and
+	// survive a process restart until terminal Variant persistence can attach
+	// them to the target. An attempt never derives these from completion order.
+	macro_preset_id: int(),
+	macro_writes_json: text().notNull().default("[]"),
+	box_records_json: text().notNull().default("{}"),
+});
 
 // @approved
 //  The Active Generation's streamed output, one row per checkpoint holding
@@ -835,53 +813,47 @@ export const generationCaptureTable = sqliteTable(
 // The durable Variant owns compact provenance; this row temporarily keeps the
 // complete provider-neutral capture so a reconnecting client can inspect the
 // Generation that produced the just-finished Variant.
-export const generationReplayTable = sqliteTable(
-	"generation_replay",
-	{
-		id: int().primaryKey(),
-		conversation_id: int()
-			.notNull()
-			.references(() => conversationTable.id, { onDelete: "cascade" }),
-		message_id: int()
-			.notNull()
-			.references(() => messageTable.id, { onDelete: "cascade" }),
-		variant_id: int()
-			.notNull()
-			.references(() => messageVariantTable.id, { onDelete: "cascade" }),
-		human_participant_id: int().notNull(),
-		model_participant_id: int().notNull(),
-		captured_human_name: text().notNull(),
-		captured_model_name: text().notNull(),
-		started_at: text().notNull(),
-		lore_activation_json: text().notNull().default("null"),
-		box_traces_json: text().notNull().default("{}"),
-		generation_intent_json: text().notNull(),
-		checkpoint_content: text().notNull(),
-		checkpoint_reasoning: text().notNull(),
-		checkpoint_event_id: int().notNull(),
-		checkpointed_at: text(),
-		terminal_status: text().$type<TerminalOutcome>().notNull(),
-		terminal_at: text().notNull(),
-		expires_at: text().notNull(),
-	},
-);
+export const generationReplayTable = sqliteTable("generation_replay", {
+	id: int().primaryKey(),
+	conversation_id: int()
+		.notNull()
+		.references(() => conversationTable.id, { onDelete: "cascade" }),
+	message_id: int()
+		.notNull()
+		.references(() => messageTable.id, { onDelete: "cascade" }),
+	variant_id: int()
+		.notNull()
+		.references(() => messageVariantTable.id, { onDelete: "cascade" }),
+	human_participant_id: int().notNull(),
+	model_participant_id: int().notNull(),
+	captured_human_name: text().notNull(),
+	captured_model_name: text().notNull(),
+	started_at: text().notNull(),
+	lore_activation_json: text().notNull().default("null"),
+	box_traces_json: text().notNull().default("{}"),
+	generation_intent_json: text().notNull(),
+	checkpoint_content: text().notNull(),
+	checkpoint_reasoning: text().notNull(),
+	checkpoint_event_id: int().notNull(),
+	checkpointed_at: text(),
+	terminal_status: text().$type<TerminalOutcome>().notNull(),
+	terminal_at: text().notNull(),
+	expires_at: text().notNull(),
+});
 
 // @approved
 //  Conversation-owned generation controls. A model selection is the
 // Connection Profile and provider model ID together, so changing one Chat
 // never redirects another Chat's later Generations.
-export const conversationGenerationSettingsTable = sqliteTable(
-	"conversation_generation_settings",
-	{
-		conversation_id: int()
-			.primaryKey()
-			.references(() => conversationTable.id, { onDelete: "cascade" }),
-		connection_profile_id: int().references(() => connectionProfileTable.id, {
-			onDelete: "set null",
-		}),
-		settings_json: text().notNull(),
-	},
-);
+export const conversationGenerationSettingsTable = sqliteTable("conversation_generation_settings", {
+	conversation_id: int()
+		.primaryKey()
+		.references(() => conversationTable.id, { onDelete: "cascade" }),
+	connection_profile_id: int().references(() => connectionProfileTable.id, {
+		onDelete: "set null",
+	}),
+	settings_json: text().notNull(),
+});
 
 // @approved
 //  Application-global catalog of model connections. Every saved Profile is
@@ -891,23 +863,20 @@ export const connectionProfileTable = sqliteTable(
 	{
 		id: int().primaryKey({ autoIncrement: true }),
 		display_name: text().notNull(),
-	api_format: text().$type<ConnectionProfileDraftPayload["apiFormat"]>().notNull(),
+		api_format: text().$type<ConnectionProfileDraftPayload["apiFormat"]>().notNull(),
 		request_url: text().notNull(),
 		models_url: text().notNull().default(""),
 		model_backend: text().notNull(),
 		adapter: text().notNull(),
 		output_token_representation: text().notNull().default("automatic"),
-		system_placement: text({ enum: ["strict", "none"] }).notNull().default("strict"),
+		system_placement: text({ enum: ["strict", "none"] })
+			.notNull()
+			.default("strict"),
 		timeout_ms: int().default(120000),
 	},
 	(table) => [
-		uniqueIndex("connection_profile_display_name_ci").on(
-			sql`lower(${table.display_name})`,
-		),
-		check(
-			"connection_profile_timeout_nonnegative",
-			sql`${table.timeout_ms} IS NULL OR ${table.timeout_ms} >= 0`,
-		),
+		uniqueIndex("connection_profile_display_name_ci").on(sql`lower(${table.display_name})`),
+		check("connection_profile_timeout_nonnegative", sql`${table.timeout_ms} IS NULL OR ${table.timeout_ms} >= 0`),
 	],
 );
 
@@ -941,10 +910,7 @@ export const connectionProfilePinnedModelTable = sqliteTable(
 	},
 	(table) => [
 		primaryKey({ columns: [table.profile_id, table.position] }),
-		uniqueIndex("connection_profile_pinned_model_id_unique").on(
-			table.profile_id,
-			table.model_id,
-		),
+		uniqueIndex("connection_profile_pinned_model_id_unique").on(table.profile_id, table.model_id),
 	],
 );
 
@@ -962,9 +928,7 @@ export const connectionProfileDiscoveryModelTable = sqliteTable(
 			.references(() => connectionProfileTable.id, { onDelete: "cascade" }),
 		model_id: text().notNull(),
 	},
-	(table) => [
-		primaryKey({ columns: [table.profile_id, table.model_id] }),
-	],
+	(table) => [primaryKey({ columns: [table.profile_id, table.model_id] })],
 );
 
 // @approved
@@ -978,7 +942,5 @@ export const connectionProfileTextOnlyModelTable = sqliteTable(
 			.references(() => connectionProfileTable.id, { onDelete: "cascade" }),
 		model_id: text().notNull(),
 	},
-	(table) => [
-		primaryKey({ columns: [table.profile_id, table.model_id] }),
-	],
+	(table) => [primaryKey({ columns: [table.profile_id, table.model_id] })],
 );

@@ -28,9 +28,7 @@ function parameterAnnotation(parameter: Parameter): ESTree.TSTypeAnnotation | nu
 }
 
 function parameterName(parameter: Parameter, sourceCode: SourceCode): string {
-	return parameter.type === "Identifier"
-		? parameter.name
-		: sourceCode.getText(parameter).replace(/\s*:\s*object\s*$/u, "");
+	return parameter.type === "Identifier" ? parameter.name : sourceCode.getText(parameter).replace(/\s*:\s*object\s*$/u, "");
 }
 
 /** Ban the broad object type on function inputs, including local aliases to object. */
@@ -38,8 +36,7 @@ export const noObjectParametersRule = defineRule({
 	meta: {
 		type: "problem",
 		docs: {
-			description:
-				"Disallow object function parameters; inputs must use an owner-provided type and be parsed at their boundary.",
+			description: "Disallow object function parameters; inputs must use an owner-provided type and be parsed at their boundary.",
 		},
 		messages: {
 			objectParameter:
@@ -49,25 +46,16 @@ export const noObjectParametersRule = defineRule({
 	createOnce(context) {
 		const aliases = new Map<string, ESTree.TSType>();
 
-		const resolvesToObject = (
-			type: ESTree.TSType,
-			shadowedAliases: ReadonlySet<string>,
-			visited = new Set<string>(),
-		): boolean => {
+		const resolvesToObject = (type: ESTree.TSType, shadowedAliases: ReadonlySet<string>, visited = new Set<string>()): boolean => {
 			if (type.type === "TSObjectKeyword") return true;
-			if (type.type === "TSParenthesizedType")
-				return resolvesToObject(type.typeAnnotation, shadowedAliases, visited);
+			if (type.type === "TSParenthesizedType") return resolvesToObject(type.typeAnnotation, shadowedAliases, visited);
 			if (type.type === "TSUnionType") {
-				return type.types.some((member) =>
-					resolvesToObject(member, shadowedAliases, visited),
-				);
+				return type.types.some((member) => resolvesToObject(member, shadowedAliases, visited));
 			}
 			if (
 				type.type !== "TSTypeReference" ||
 				type.typeName.type !== "Identifier" ||
-				(type.typeArguments !== null &&
-					type.typeArguments !== undefined &&
-					type.typeArguments.params.length > 0) ||
+				(type.typeArguments !== null && type.typeArguments !== undefined && type.typeArguments.params.length > 0) ||
 				visited.has(type.typeName.name) ||
 				shadowedAliases.has(type.typeName.name)
 			) {
@@ -81,10 +69,7 @@ export const noObjectParametersRule = defineRule({
 		};
 
 		const checkParameters = (node: ParameterOwner) => {
-			const shadowedAliases = lexicalTypeParameterNames(
-				node,
-				context.sourceCode.visitorKeys,
-			);
+			const shadowedAliases = lexicalTypeParameterNames(node, context.sourceCode.visitorKeys);
 			for (const parameter of node.params) {
 				const annotation = parameterAnnotation(parameter);
 				if (annotation === null || annotation === undefined) continue;
@@ -101,8 +86,7 @@ export const noObjectParametersRule = defineRule({
 			Program(node) {
 				aliases.clear();
 				for (const statement of node.body) {
-					const declaration =
-						statement.type === "ExportNamedDeclaration" ? statement.declaration : statement;
+					const declaration = statement.type === "ExportNamedDeclaration" ? statement.declaration : statement;
 					if (
 						declaration?.type === "TSTypeAliasDeclaration" &&
 						(declaration.typeParameters === null || declaration.typeParameters === undefined)

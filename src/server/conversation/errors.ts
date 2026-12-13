@@ -22,9 +22,7 @@ export class ParticipantNotFoundError extends Error {
 	readonly participantId: number;
 
 	constructor(conversationId: number, participantId: number) {
-		super(
-			`Participant ${participantId} was not found in Conversation ${conversationId}.`,
-		);
+		super(`Participant ${participantId} was not found in Conversation ${conversationId}.`);
 		this.name = "ParticipantNotFoundError";
 		this.conversationId = conversationId;
 		this.participantId = participantId;
@@ -63,9 +61,7 @@ export class SiblingVariantUnavailableError extends Error {
 
 	readonly reason: Exclude<MessageSwipeBlockReason, "conversation-not-playable">;
 
-	constructor(
-		reason: Exclude<MessageSwipeBlockReason, "conversation-not-playable">,
-	) {
+	constructor(reason: Exclude<MessageSwipeBlockReason, "conversation-not-playable">) {
 		super(
 			reason === "missing-historical-context"
 				? "A new sibling Variant cannot be generated: the target Message has no captured historical Control context."
@@ -109,17 +105,12 @@ export class ConversationNotPlayableError extends Error {
 	readonly details = { reason: this.message };
 
 	constructor(conversationId: number) {
-		super(
-			`Conversation ${conversationId} is not playable: two distinct Participants must occupy the human and model seats.`,
-		);
+		super(`Conversation ${conversationId} is not playable: two distinct Participants must occupy the human and model seats.`);
 		this.name = "ConversationNotPlayableError";
 	}
 }
 
-export type ContinuationUnavailableReason =
-	| "active-generation"
-	| "not-terminal-model-message"
-	| "assistant-prefill-requires-visible-text";
+export type ContinuationUnavailableReason = "active-generation" | "not-terminal-model-message" | "assistant-prefill-requires-visible-text";
 
 // @approved
 //  The composition contract, thrown instead of silently dropping a

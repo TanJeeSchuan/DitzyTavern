@@ -11,23 +11,10 @@ import {
 	connectionSecretTable,
 	connectionSettingsTable,
 } from "../database/schema";
-import {
-	ConnectionSecretDecryptionError,
-	decryptConnectionSecretSync,
-	encryptConnectionSecretSync,
-} from "../connection-secrets";
-import type {
-	ConnectionProfile,
-	ConnectionProfileDraft,
-	ConnectionProfileSecretSnapshot,
-} from "./types";
-import {
-	ConnectionProfileNameConflictError,
-	ConnectionProfileNotFoundError,
-} from "./errors";
-import {
-	normalizeDiscoveryCatalog,
-} from "./validation";
+import { ConnectionSecretDecryptionError, decryptConnectionSecretSync, encryptConnectionSecretSync } from "../connection-secrets";
+import type { ConnectionProfile, ConnectionProfileDraft, ConnectionProfileSecretSnapshot } from "./types";
+import { ConnectionProfileNameConflictError, ConnectionProfileNotFoundError } from "./errors";
+import { normalizeDiscoveryCatalog } from "./validation";
 
 const SETTINGS_ROW_ID = 1;
 export type ConnectionSettingsDb = ReturnType<typeof drizzle>;
@@ -40,24 +27,17 @@ export function connect(database: Database): ConnectionSettingsDb {
 
 /** @approved A Connection Profile's API format, or undefined once the profile is gone. */
 export const readProfileApiFormat = (db: ConnectionSettingsDb, id: number): ConnectionProfileRow["api_format"] | undefined =>
-	db.select({ apiFormat: connectionProfileTable.api_format }).from(connectionProfileTable).where(eq(connectionProfileTable.id, id)).get()?.apiFormat;
+	db.select({ apiFormat: connectionProfileTable.api_format }).from(connectionProfileTable).where(eq(connectionProfileTable.id, id)).get()
+		?.apiFormat;
 
 /** @approved The singleton row is seeded by migration, so a read never writes; a missing row is a corrupt database. */
 export function readSettingsRow(db: ConnectionSettingsDb): ConnectionSettingsRow {
-	const row = db
-		.select()
-		.from(connectionSettingsTable)
-		.where(eq(connectionSettingsTable.id, SETTINGS_ROW_ID))
-		.get();
+	const row = db.select().from(connectionSettingsTable).where(eq(connectionSettingsTable.id, SETTINGS_ROW_ID)).get();
 	if (row === undefined) throw new Error("The connection_settings row is missing.");
 	return row;
 }
 
-export function readProfile(
-	db: ConnectionSettingsDb,
-	row: ConnectionProfileRow,
-	masterKey: Uint8Array,
-): ConnectionProfile {
+export function readProfile(db: ConnectionSettingsDb, row: ConnectionProfileRow, masterKey: Uint8Array): ConnectionProfile {
 	const pins = db
 		.select({ modelId: connectionProfilePinnedModelTable.model_id })
 		.from(connectionProfilePinnedModelTable)
@@ -120,7 +100,15 @@ function readEncryptedSecret(
 	id: number,
 	masterKey: Uint8Array,
 ): ConnectionProfileSecretSnapshot | null {
-	if (row === undefined || row.format_version === null || row.key_id === null || row.nonce === null || row.ciphertext === null || row.tag === null) return null;
+	if (
+		row === undefined ||
+		row.format_version === null ||
+		row.key_id === null ||
+		row.nonce === null ||
+		row.ciphertext === null ||
+		row.tag === null
+	)
+		return null;
 	const payload = decryptConnectionSecretSync(masterKey, id, {
 		// @approved
 		//  SAFETY: the encryption module accepts the versioned value and rejects any
@@ -137,23 +125,21 @@ function readEncryptedSecret(
 	};
 }
 
-function writeEncryptedSecret(
-	payload: ConnectionProfileSecretSnapshot,
-	id: number,
-	masterKey: Uint8Array,
-): EncryptedSecretRow {
+function writeEncryptedSecret(payload: ConnectionProfileSecretSnapshot, id: number, masterKey: Uint8Array): EncryptedSecretRow {
 	const encrypted = encryptConnectionSecretSync(masterKey, id, {
 		credential: payload.credential,
 		headers: { ...payload.headers },
 	});
-	return { format_version: encrypted.formatVersion, key_id: encrypted.keyId, nonce: encrypted.nonce, ciphertext: encrypted.ciphertext, tag: encrypted.tag };
+	return {
+		format_version: encrypted.formatVersion,
+		key_id: encrypted.keyId,
+		nonce: encrypted.nonce,
+		ciphertext: encrypted.ciphertext,
+		tag: encrypted.tag,
+	};
 }
 
-export function readSecret(
-	db: ConnectionSettingsDb,
-	profileId: number,
-	masterKey: Uint8Array,
-): ConnectionProfileSecretSnapshot | null {
+export function readSecret(db: ConnectionSettingsDb, profileId: number, masterKey: Uint8Array): ConnectionProfileSecretSnapshot | null {
 	return readEncryptedSecret(
 		db.select().from(connectionSecretTable).where(eq(connectionSecretTable.profile_id, profileId)).get(),
 		profileId,
@@ -189,14 +175,8 @@ export function toProfileRow(profile: ConnectionProfileDraft) {
 	};
 }
 
-export function writePinnedModels(
-	db: ConnectionSettingsDb,
-	profileId: number,
-	models: readonly string[],
-): void {
-	db.delete(connectionProfilePinnedModelTable)
-		.where(eq(connectionProfilePinnedModelTable.profile_id, profileId))
-		.run();
+export function writePinnedModels(db: ConnectionSettingsDb, profileId: number, models: readonly string[]): void {
+	db.delete(connectionProfilePinnedModelTable).where(eq(connectionProfilePinnedModelTable.profile_id, profileId)).run();
 	if (models.length === 0) return;
 	db.insert(connectionProfilePinnedModelTable)
 		.values(
@@ -217,11 +197,15 @@ export function writeSecretState(
 ): void {
 	const current = readSecretState(db, profileId, masterKey);
 	const headerEntries = (headers: Record<string, string>) => JSON.stringify(Object.entries(headers).sort());
-	if (current !== null && current !== "unreadable" && current.credential === payload.credential && headerEntries(current.headers) === headerEntries(payload.headers)) return;
+	if (
+		current !== null &&
+		current !== "unreadable" &&
+		current.credential === payload.credential &&
+		headerEntries(current.headers) === headerEntries(payload.headers)
+	)
+		return;
 	if (payload.credential === null && Object.keys(payload.headers).length === 0) {
-		db.delete(connectionSecretTable)
-			.where(eq(connectionSecretTable.profile_id, profileId))
-			.run();
+		db.delete(connectionSecretTable).where(eq(connectionSecretTable.profile_id, profileId)).run();
 		return;
 	}
 	const encrypted = writeEncryptedSecret(payload, profileId, masterKey);
@@ -231,31 +215,18 @@ export function writeSecretState(
 		.run();
 }
 
-export function ensureProfileNameAvailable(
-	db: ConnectionSettingsDb,
-	displayName: string,
-	excludedProfileId?: number,
-): void {
+export function ensureProfileNameAvailable(db: ConnectionSettingsDb, displayName: string, excludedProfileId?: number): void {
 	const normalized = displayName.toLowerCase();
 	const conflict = db
 		.select({ id: connectionProfileTable.id, displayName: connectionProfileTable.display_name })
 		.from(connectionProfileTable)
 		.all()
-		.some((profile) =>
-			profile.id !== excludedProfileId && profile.displayName.toLowerCase() === normalized,
-		);
+		.some((profile) => profile.id !== excludedProfileId && profile.displayName.toLowerCase() === normalized);
 	if (conflict) throw new ConnectionProfileNameConflictError(displayName);
 }
 
-export function requireProfile(
-	db: ConnectionSettingsDb,
-	profileId: number,
-	): ConnectionProfileRow {
-	const profile = db
-		.select()
-		.from(connectionProfileTable)
-		.where(eq(connectionProfileTable.id, profileId))
-		.get();
+export function requireProfile(db: ConnectionSettingsDb, profileId: number): ConnectionProfileRow {
+	const profile = db.select().from(connectionProfileTable).where(eq(connectionProfileTable.id, profileId)).get();
 	if (profile === undefined) throw new ConnectionProfileNotFoundError(profileId);
 	return profile;
 }
@@ -265,10 +236,7 @@ export function requireProfile(
 // revision exactly once. The revisionedWrite seam is its sole caller, so "every
 // write bumps exactly once" is a property of the seam, not of caller
 // discipline.
-export function advanceRevision(
-	db: ConnectionSettingsDb,
-	revision: number,
-): void {
+export function advanceRevision(db: ConnectionSettingsDb, revision: number): void {
 	db.update(connectionSettingsTable)
 		.set({ revision: revision + 1 })
 		.where(eq(connectionSettingsTable.id, SETTINGS_ROW_ID))

@@ -7,7 +7,16 @@
 // window's save and discard requests.
 export type AppToFrame =
 	| { readonly type: "start"; readonly ui: string; readonly css: string }
-	| { readonly type: "read"; readonly read: unknown; readonly view: { readonly moves: readonly unknown[] | null; readonly disabled: boolean; readonly stale: boolean; readonly snapshot: number } }
+	| {
+			readonly type: "read";
+			readonly read: unknown;
+			readonly view: {
+				readonly moves: readonly unknown[] | null;
+				readonly disabled: boolean;
+				readonly stale: boolean;
+				readonly snapshot: number;
+			};
+	  }
 	| { readonly type: "reply"; readonly id: number; readonly result: unknown }
 	| { readonly type: "save"; readonly id: number }
 	| { readonly type: "discard" };

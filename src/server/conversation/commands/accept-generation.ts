@@ -13,9 +13,7 @@ import { SEED_KEY, SEED_NAMESPACE } from "../../box/seed";
 import { readMessageMoves, writeMessageMoves } from "../../box/moves";
 import { sameMoves } from "../../../shared/contract/box-generation";
 import { hasMoves } from "../../../shared/contract/box-generation";
-import {
-	InvalidConversationCommandError,
-} from "../errors";
+import { InvalidConversationCommandError } from "../errors";
 import {
 	appendSelectedVariant,
 	insertMessage,
@@ -27,10 +25,7 @@ import {
 	requireParticipant,
 	type ConversationDatabase,
 } from "../internal";
-import {
-	advanceConversationRevision,
-	runConversationTransaction,
-} from "./transaction";
+import { advanceConversationRevision, runConversationTransaction } from "./transaction";
 import { generationGate } from "../generation-gate";
 import type { AcceptedGeneration, GenerationAcceptanceTarget, GenerationAcceptanceCapture, ConversationJsonValue } from "../types";
 import { promptIntentOf, requireSiblingHistoricalControl, requireTerminalTarget } from "../generation-target";
@@ -40,18 +35,13 @@ import { Value } from "@sinclair/typebox/value";
 import { boxTraces } from "../../../shared/contract/box-generation";
 import type { ConversationWriteChange } from "../../../shared/contract/conversation-write-change";
 
-const jsonText = (
-	value: ConversationJsonValue,
-	label: string,
-): string => {
+const jsonText = (value: ConversationJsonValue, label: string): string => {
 	try {
 		const serialized = JSON.stringify(value);
 		if (serialized === undefined) throw new Error("undefined");
 		return serialized;
 	} catch {
-		throw new InvalidConversationCommandError(
-			`The captured ${label} could not be persisted as JSON.`,
-		);
+		throw new InvalidConversationCommandError(`The captured ${label} could not be persisted as JSON.`);
 	}
 };
 
@@ -64,16 +54,11 @@ interface PersistActiveGenerationInput extends GenerationAcceptanceCapture {
 }
 
 /** @approved Persist the common server-owned Generation record after target creation. */
-const persistActiveGeneration = (
-	db: ConversationDatabase,
-	input: PersistActiveGenerationInput,
-): number => {
+const persistActiveGeneration = (db: ConversationDatabase, input: PersistActiveGenerationInput): number => {
 	writeVariantSeed(db, input.variantId, input.seed);
 	const loreActivation = input.loreActivation ?? null;
 	if (loreActivation !== null && !isLoreActivationRecord(loreActivation)) {
-		throw new InvalidConversationCommandError(
-			"The Lore Activation Record does not match the canonical schema.",
-		);
+		throw new InvalidConversationCommandError("The Lore Activation Record does not match the canonical schema.");
 	}
 	const traces = input.boxTraces ?? {};
 	if (!Value.Check(boxTraces, traces)) throw new InvalidConversationCommandError("The Box traces do not match their schema.");
@@ -98,17 +83,12 @@ const persistActiveGeneration = (
 			provenance_value: input.provenance?.value ?? null,
 			macro_preset_id: input.macro?.presetId ?? null,
 			box_records_json: JSON.stringify(input.boxRecords ?? {}),
-			macro_writes_json: jsonText(
-				(input.macro?.writes ?? []).map(encodeMacroVariableWrite),
-				"Macro writes",
-			),
+			macro_writes_json: jsonText((input.macro?.writes ?? []).map(encodeMacroVariableWrite), "Macro writes"),
 		})
 		.returning({ id: activeGenerationTable.id })
 		.get();
 	if (active === undefined) {
-		throw new InvalidConversationCommandError(
-			"The Active Generation could not be persisted.",
-		);
+		throw new InvalidConversationCommandError("The Active Generation could not be persisted.");
 	}
 	const capture = `{"modelId":${JSON.stringify(input.modelId)},"promptPlan":${jsonText(input.promptPlan, "Prompt Plan")},"promptInspection":${jsonText(input.promptInspection, "Prompt inspection")}}`;
 	db.insert(generationCaptureTable)
@@ -140,10 +120,7 @@ interface ProvisionalSiblingVariant {
 }
 
 /** @approved Create the model Message and its selected empty Variant as one target. */
-const createProvisionalModelTarget = (
-	db: ConversationDatabase,
-	input: ProvisionalModelTargetInput,
-): ProvisionalModelTarget => {
+const createProvisionalModelTarget = (db: ConversationDatabase, input: ProvisionalModelTargetInput): ProvisionalModelTarget => {
 	const model = requireParticipant(db, input.conversationId, input.modelParticipantId);
 	const modelMessageId = insertMessage(db, {
 		conversationId: input.conversationId,
@@ -165,21 +142,13 @@ const createProvisionalModelTarget = (
 	return { modelMessageId, provisionalVariantId };
 };
 
-const createProvisionalSiblingVariant = (
-	db: ConversationDatabase,
-	messageId: number,
-	timestamp: string,
-): ProvisionalSiblingVariant => {
-	const priorVariantId = db
-		.select({ id: messageVariantTable.id })
-		.from(messageVariantTable)
-		.where(
-			and(
-				eq(messageVariantTable.message_id, messageId),
-				eq(messageVariantTable.selected, true),
-			),
-		)
-		.get()?.id ?? null;
+const createProvisionalSiblingVariant = (db: ConversationDatabase, messageId: number, timestamp: string): ProvisionalSiblingVariant => {
+	const priorVariantId =
+		db
+			.select({ id: messageVariantTable.id })
+			.from(messageVariantTable)
+			.where(and(eq(messageVariantTable.message_id, messageId), eq(messageVariantTable.selected, true)))
+			.get()?.id ?? null;
 	const provisionalVariantId = appendSelectedVariant(db, {
 		messageId,
 		content: "",
@@ -192,21 +161,12 @@ const createProvisionalSiblingVariant = (
 //  One Human Message's selected Variants as the Memory change record
 // for Tail acceptance; the replace-or-create Human Message is the only
 // accepted state Memory re-derives.
-const tailHumanChange = (
-	db: ConversationDatabase,
-	conversationId: number,
-	humanMessageId: number,
-): ConversationWriteChange => ({
+const tailHumanChange = (db: ConversationDatabase, conversationId: number, humanMessageId: number): ConversationWriteChange => ({
 	conversationId,
 	touchedVariantIds: db
 		.select({ id: messageVariantTable.id })
 		.from(messageVariantTable)
-		.where(
-			and(
-				eq(messageVariantTable.message_id, humanMessageId),
-				eq(messageVariantTable.selected, true),
-			),
-		)
+		.where(and(eq(messageVariantTable.message_id, humanMessageId), eq(messageVariantTable.selected, true)))
 		.all()
 		.map(({ id }) => id),
 	removedVariantIds: [],
@@ -227,9 +187,11 @@ export function acceptGeneration(
 			throw new InvalidConversationCommandError("Send requires composer content or Moves.");
 		}
 		if (input.humanParticipantId === input.modelParticipantId) {
-			throw new InvalidConversationCommandError(target.kind === "sibling"
-				? "A Sibling Generation requires distinct historical Participants."
-				: `A ${target.kind === "send" ? "Tail" : "Continuation"} Generation requires distinct human and model Participants.`);
+			throw new InvalidConversationCommandError(
+				target.kind === "sibling"
+					? "A Sibling Generation requires distinct historical Participants."
+					: `A ${target.kind === "send" ? "Tail" : "Continuation"} Generation requires distinct human and model Participants.`,
+			);
 		}
 		if (target.kind !== "sibling") {
 			const control = readControlAssignment(db, input.conversationId);
@@ -252,9 +214,8 @@ export function acceptGeneration(
 			case "send": {
 				generationGate(db, input.conversationId, { type: "accept-tail" });
 				let position: number;
-				const reused = target.reuseHumanMessageId === undefined
-					? undefined
-					: requireMessage(db, input.conversationId, target.reuseHumanMessageId);
+				const reused =
+					target.reuseHumanMessageId === undefined ? undefined : requireMessage(db, input.conversationId, target.reuseHumanMessageId);
 				const latestPosition = db
 					.select({ value: max(messageTable.position) })
 					.from(messageTable)
@@ -264,12 +225,7 @@ export function acceptGeneration(
 					const selected = db
 						.select({ content: messageVariantTable.content })
 						.from(messageVariantTable)
-						.where(
-							and(
-								eq(messageVariantTable.message_id, reused.id),
-								eq(messageVariantTable.selected, true),
-							),
-						)
+						.where(and(eq(messageVariantTable.message_id, reused.id), eq(messageVariantTable.selected, true)))
 						.get();
 					if (
 						reused.position !== latestPosition ||
@@ -278,9 +234,7 @@ export function acceptGeneration(
 						selected?.content !== target.content ||
 						!sameMoves(readMessageMoves(db, input.conversationId, [reused.id]).get(reused.id), target.moves)
 					) {
-						throw new InvalidConversationCommandError(
-							"The unanswered human Message cannot be reused for this Send.",
-						);
+						throw new InvalidConversationCommandError("The unanswered human Message cannot be reused for this Send.");
 					}
 					humanMessageId = reused.id;
 					position = (latestPosition ?? 0) + 1;
@@ -317,7 +271,10 @@ export function acceptGeneration(
 			}
 			case "sibling": {
 				const historicalContext = requireSiblingHistoricalControl(db, input.conversationId, target.messageId);
-				if (historicalContext.humanParticipantId !== input.humanParticipantId || historicalContext.modelParticipantId !== input.modelParticipantId) {
+				if (
+					historicalContext.humanParticipantId !== input.humanParticipantId ||
+					historicalContext.modelParticipantId !== input.modelParticipantId
+				) {
 					throw new InvalidConversationCommandError("The captured historical Control pair does not match the target Message.");
 				}
 				generationGate(db, input.conversationId, { type: "accept-sibling", messageId: target.messageId });
@@ -327,7 +284,11 @@ export function acceptGeneration(
 			}
 		}
 		const generationId = persistActiveGeneration(db, {
-			...input, humanMessageId, messageId, variantId: provisionalVariantId, priorVariantId,
+			...input,
+			humanMessageId,
+			messageId,
+			variantId: provisionalVariantId,
+			priorVariantId,
 			generationIntent: promptIntentOf(target) ?? { type: "tail" },
 		});
 		const conversation = advanceConversationRevision(db, input.conversationId, input.timestamp);

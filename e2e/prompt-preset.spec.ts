@@ -56,11 +56,15 @@ test("text typed during a Prompt Preset save survives its refresh", async ({ pag
 	await editor.getByRole("button", { name: "Done" }).click();
 	const refreshing = Promise.withResolvers<void>();
 	const release = Promise.withResolvers<void>();
-	await page.route("**/api/conversations/*/prompt-preset", async (route) => {
-		refreshing.resolve();
-		await release.promise;
-		await route.continue();
-	}, { times: 1 });
+	await page.route(
+		"**/api/conversations/*/prompt-preset",
+		async (route) => {
+			refreshing.resolve();
+			await release.promise;
+			await route.continue();
+		},
+		{ times: 1 },
+	);
 
 	try {
 		await save.click();
@@ -91,15 +95,21 @@ test("Save and leave keeps a draft overwritten by another Prompt Preset editor",
 	await instructions.fill("My draft.");
 	await editor.getByRole("button", { name: "Done" }).click();
 
-	await page.route("**/api/prompt-presets/*/blocks/patches", async (route) => {
-		const saved = await route.fetch();
-		await expect(saved).toBeOK();
-		const { patches: [patch] } = Value.Parse(promptPresetBlockPatchesBody, route.request().postDataJSON());
-		if (patch?.type !== "content") throw new Error("Expected an Author Note content patch.");
-		const overwrite = await request.post(route.request().url(), { data: { patches: [{ ...patch, content: "Their draft." }] } });
-		await expect(overwrite).toBeOK();
-		await route.fulfill({ response: saved });
-	}, { times: 1 });
+	await page.route(
+		"**/api/prompt-presets/*/blocks/patches",
+		async (route) => {
+			const saved = await route.fetch();
+			await expect(saved).toBeOK();
+			const {
+				patches: [patch],
+			} = Value.Parse(promptPresetBlockPatchesBody, route.request().postDataJSON());
+			if (patch?.type !== "content") throw new Error("Expected an Author Note content patch.");
+			const overwrite = await request.post(route.request().url(), { data: { patches: [{ ...patch, content: "Their draft." }] } });
+			await expect(overwrite).toBeOK();
+			await route.fulfill({ response: saved });
+		},
+		{ times: 1 },
+	);
 
 	await page.getByRole("button", { name: "Close Prompt Presets" }).click();
 	const guard = page.getByRole("dialog", { name: "Unsaved changes" });
@@ -137,7 +147,9 @@ test.describe("failed Prompt Preset reads", () => {
 		const chat = `/api/conversations/${activeChatId}`;
 		const renameChat = async (name: string) => {
 			const { revision } = await (await request.get(chat)).json();
-			const renamed = await request.post(`${chat}/commands`, { data: { expectedRevision: revision, action: { type: "rename-conversation", name } } });
+			const renamed = await request.post(`${chat}/commands`, {
+				data: { expectedRevision: revision, action: { type: "rename-conversation", name } },
+			});
 			await expect(renamed).toBeOK();
 			await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
 		};

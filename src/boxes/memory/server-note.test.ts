@@ -8,19 +8,33 @@ import { memoryRoutes } from "./server-routes";
 import { readMemoryChatSettings } from "./server-chat";
 import { conversationMemoryAllowance, conversationMemoryAllowanceApplied, conversationMemoryAllowanceConflict } from "./contract";
 
-const guidance = "\"Trainer\" in narration means Tanjs. Track injuries and promises closely.";
+const guidance = '"Trainer" in narration means Tanjs. Track injuries and promises closely.';
 
 const saveNote = (database: Database, conversationId: number, expectedRevision: string, note: string) =>
-	memoryRoutes(database).handle(new Request(`http://localhost/conversations/${conversationId}/note`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ expectedRevision, note }) }));
+	memoryRoutes(database).handle(
+		new Request(`http://localhost/conversations/${conversationId}/note`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ expectedRevision, note }),
+		}),
+	);
 
 const saveAllowance = (database: Database, conversationId: number, expectedRevision: string, allowance: number) =>
-	memoryRoutes(database).handle(new Request(`http://localhost/conversations/${conversationId}/allowance`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ expectedRevision, allowance }) }));
+	memoryRoutes(database).handle(
+		new Request(`http://localhost/conversations/${conversationId}/allowance`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ expectedRevision, allowance }),
+		}),
+	);
 
 const settingsOf = (database: Database, conversationId: number) => readMemoryChatSettings(database, conversationId);
 
 describe("Conversation Memory note", () => {
 	let database: Database;
-	beforeEach(() => { database = openInitializedDatabase({ path: ":memory:" }); });
+	beforeEach(() => {
+		database = openInitializedDatabase({ path: ":memory:" });
+	});
 	afterEach(() => database.close());
 
 	test("rejects a note for a Chat without Memory and keeps no value for it", async () => {
@@ -30,7 +44,9 @@ describe("Conversation Memory note", () => {
 		setBoxState(observed, chat.id, "memory", "absent");
 		const rejected = await saveNote(observed, chat.id, stale, guidance);
 		expect(rejected.status).toBe(422);
-		expect(observed.query("SELECT key FROM conversation_data WHERE conversation_id = ? AND namespace = 'box:memory'").all(chat.id)).toEqual([]);
+		expect(observed.query("SELECT key FROM conversation_data WHERE conversation_id = ? AND namespace = 'box:memory'").all(chat.id)).toEqual(
+			[],
+		);
 		observed.close();
 	});
 
@@ -50,7 +66,10 @@ describe("Conversation Memory note", () => {
 		const stale = await saveNote(database, chat.id, initial.revision, "The second writer's note.");
 		expect(stale.status).toBe(409);
 		expect(Value.Parse(conversationMemoryAllowanceConflict, await stale.json())).toMatchObject({
-			outcome: "conflict", expectedRevision: initial.revision, actualRevision: noted.settings.revision, currentSettings: { revision: noted.settings.revision, note: guidance },
+			outcome: "conflict",
+			expectedRevision: initial.revision,
+			actualRevision: noted.settings.revision,
+			currentSettings: { revision: noted.settings.revision, note: guidance },
 		});
 
 		const oversized = await saveNote(database, chat.id, noted.settings.revision, "x".repeat(2_001));
@@ -64,7 +83,10 @@ describe("Conversation Memory note", () => {
 
 		const cleared = await saveNote(database, chat.id, allowed.settings.revision, "   ");
 		expect(cleared.status).toBe(200);
-		expect(Value.Parse(conversationMemoryAllowanceApplied, await cleared.json())).toMatchObject({ outcome: "applied", settings: { note: "" } });
+		expect(Value.Parse(conversationMemoryAllowanceApplied, await cleared.json())).toMatchObject({
+			outcome: "applied",
+			settings: { note: "" },
+		});
 	});
 
 	test("a draft read before the Box was removed cannot overwrite the reinserted Box's value at the same row revision", async () => {
@@ -90,6 +112,8 @@ describe("Conversation Memory note", () => {
 			const replayed = await saveNote(observed, chat.id, staleDraft, "The stale note.");
 			expect(replayed.status).toBe(409);
 			expect(settingsOf(observed, chat.id).note).toBe("The reinserted note.");
-		} finally { observed.close(); }
+		} finally {
+			observed.close();
+		}
 	});
 });

@@ -13,16 +13,14 @@ import { ArtifactStoreError } from "./errors";
 // @approved
 //  The deployment-wide managed artifact directory, mirroring the default
 // SQLite path convention under the working directory.
-export const defaultArtifactDirectory = (): string =>
-	join(process.cwd(), "data", "artifacts");
+export const defaultArtifactDirectory = (): string => join(process.cwd(), "data", "artifacts");
 
 // @approved
 //  A unique managed relative path for one independent copy, keeping the leaf
 // extension of the original filename for debuggability. The identity is a
 // fresh UUID per copy, so two imports with identical bytes still occupy
 // distinct paths (no content addressing or sharing).
-export const uniqueManagedRelativePath = (originalFilename: string): string =>
-	`${randomUUID()}${allowedLeafExtension(originalFilename)}`;
+export const uniqueManagedRelativePath = (originalFilename: string): string => `${randomUUID()}${allowedLeafExtension(originalFilename)}`;
 
 const allowedLeafExtension = (filename: string): string => {
 	const extension = extname(basename(filename)).toLowerCase();
@@ -59,9 +57,7 @@ const resolveManagedPath = (root: string, relativePath: string): string => {
 	const base = resolve(root);
 	const candidate = resolve(base, relativePath);
 	if (candidate !== base && !candidate.startsWith(base + sep)) {
-		throw new ArtifactStoreError(
-			`Artifact relative path escapes the managed directory: ${relativePath}`,
-		);
+		throw new ArtifactStoreError(`Artifact relative path escapes the managed directory: ${relativePath}`);
 	}
 	return candidate;
 };
@@ -70,12 +66,9 @@ const resolveManagedPath = (root: string, relativePath: string): string => {
 //  The raw-byte SHA-256 authority shared by every managed copy: the exact
 // stored bytes must reproduce this digest, preserving BOM, line endings,
 // whitespace, escape spelling, blank lines, and trailing newline.
-export const sha256Hex = (bytes: Buffer): string =>
-	createHash("sha256").update(bytes).digest("hex");
+export const sha256Hex = (bytes: Buffer): string => createHash("sha256").update(bytes).digest("hex");
 
-export type StoredArtifactVerification =
-	| { status: "available" }
-	| { status: "cleaned-up"; reason: "missing" | "corrupt" };
+export type StoredArtifactVerification = { status: "available" } | { status: "cleaned-up"; reason: "missing" | "corrupt" };
 
 // @approved
 //  Verifies that the physical copy satisfies the committed metadata: the raw
@@ -88,25 +81,16 @@ export const verifyStoredArtifact = (
 	sha256: string,
 ): StoredArtifactVerification => {
 	const stored = readStoredArtifact(root, relativePath, byteLength, sha256);
-	return stored.status === "available"
-		? { status: "available" }
-		: { status: "cleaned-up", reason: stored.reason };
+	return stored.status === "available" ? { status: "available" } : { status: "cleaned-up", reason: stored.reason };
 };
 
-export type StoredArtifactRead =
-	| { status: "available"; bytes: Buffer }
-	| { status: "cleaned-up"; reason: "missing" | "corrupt" };
+export type StoredArtifactRead = { status: "available"; bytes: Buffer } | { status: "cleaned-up"; reason: "missing" | "corrupt" };
 
 // @approved
 //  Reads and verifies the exact stored bytes. Reading the whole file keeps
 // the SHA-256 authority honest at module level; transport-level streaming
 // belongs to the route layer that consumes this seam.
-export const readStoredArtifact = (
-	root: string,
-	relativePath: string,
-	byteLength: number,
-	sha256: string,
-): StoredArtifactRead => {
+export const readStoredArtifact = (root: string, relativePath: string, byteLength: number, sha256: string): StoredArtifactRead => {
 	let bytes: Buffer;
 	try {
 		bytes = readFileSync(resolveManagedPath(root, relativePath));
@@ -116,17 +100,12 @@ export const readStoredArtifact = (
 		// cleaned-up outcome; every other caught shape is an infrastructure
 		// failure. The `in` check reads the `code` property only when the
 		// caught value structurally carries it.
-		const missing =
-			error instanceof Error &&
-			"code" in error &&
-			(error.code === "ENOENT" || error.code === "ENOTDIR");
+		const missing = error instanceof Error && "code" in error && (error.code === "ENOENT" || error.code === "ENOTDIR");
 		if (missing) {
 			return { status: "cleaned-up", reason: "missing" };
 		}
 		const detail = error instanceof Error ? error.message : String(error);
-		throw new ArtifactStoreError(
-			`Could not read the managed artifact at ${relativePath}: ${detail}`,
-		);
+		throw new ArtifactStoreError(`Could not read the managed artifact at ${relativePath}: ${detail}`);
 	}
 	if (bytes.length !== byteLength || sha256Hex(bytes) !== sha256) {
 		return { status: "cleaned-up", reason: "corrupt" };
@@ -141,16 +120,9 @@ export const readStoredArtifact = (
 // modified.
 const sanitizeCharacter = (character: string): string => {
 	const code = character.charCodeAt(0);
-	return code < 0x20 || code === 0x7f || character === '"' || character === "\\" || character === "/"
-		? "_"
-		: character;
+	return code < 0x20 || code === 0x7f || character === '"' || character === "\\" || character === "/" ? "_" : character;
 };
 
-const sanitizeArtifactFilename = (filename: string): string =>
-	basename(filename)
-		.split("")
-		.map(sanitizeCharacter)
-		.join("");
+const sanitizeArtifactFilename = (filename: string): string => basename(filename).split("").map(sanitizeCharacter).join("");
 
-export const attachmentDisposition = (filename: string): string =>
-	`attachment; filename="${sanitizeArtifactFilename(filename)}"`;
+export const attachmentDisposition = (filename: string): string => `attachment; filename="${sanitizeArtifactFilename(filename)}"`;

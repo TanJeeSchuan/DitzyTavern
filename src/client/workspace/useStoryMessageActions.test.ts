@@ -1,6 +1,13 @@
 import { withDeadline } from "../../shared/test-fixtures/deadline";
 import { queueConversationCommand } from "../conversation-command-runner";
-import { historyVariant, historyMessage, historyPage, conversationSummary, installFetch, type FetchHandler } from "../test-fixtures/conversation";
+import {
+	historyVariant,
+	historyMessage,
+	historyPage,
+	conversationSummary,
+	installFetch,
+	type FetchHandler,
+} from "../test-fixtures/conversation";
 import { afterEach, describe, expect, test } from "bun:test";
 import type { ChatHistoryPage } from "../chat-history";
 import type { StoryAction } from "../story";
@@ -9,61 +16,76 @@ import type { ConversationSummary } from "../../shared/contract/conversation-sch
 const originalFetch = globalThis.fetch;
 const { useStoryMessageActions } = await import("./useStoryMessageActions");
 const { usePreviewController } = await import("./usePreviewController");
-const { createStoryOverlays, displayedVariantId, readStory, reduceStoryOverlays, retireStoryOverlays, toStoryMessage } = await import("../story");
+const { createStoryOverlays, displayedVariantId, readStory, reduceStoryOverlays, retireStoryOverlays, toStoryMessage } =
+	await import("../story");
 
 afterEach(() => {
 	globalThis.fetch = originalFetch;
 });
 
-const summary = (revision: number): ConversationSummary => conversationSummary({
-	revision,
-	control: { humanParticipantId: 10, modelParticipantId: 20 },
-	controlValidity: { valid: true, reason: null },
-	playable: true,
-	capabilities: {
-		compose: { available: true, reason: null },
-		generate: { available: true, reason: null },
-		swipe: { available: true, reason: null },
-	},
-});
+const summary = (revision: number): ConversationSummary =>
+	conversationSummary({
+		revision,
+		control: { humanParticipantId: 10, modelParticipantId: 20 },
+		controlValidity: { valid: true, reason: null },
+		playable: true,
+		capabilities: {
+			compose: { available: true, reason: null },
+			generate: { available: true, reason: null },
+			swipe: { available: true, reason: null },
+		},
+	});
 
-const firstPage = (withLaterMessage = false, withMoves = false): ChatHistoryPage => historyPage({
-	conversationId: 1,
-	name: "Seaside Letters",
-	revision: 5,
-	cast: [
-		{ id: 10, position: 1, name: "Writer" },
-		{ id: 20, position: 2, name: "Model" },
-	],
-	page: { pageSize: 10, totalMessages: 1 + Number(withLaterMessage) + Number(withMoves), totalPages: 1, hasOlder: false },
-	messages: [...(withMoves ? [historyMessage({
-		id: 9,
-		position: 1,
-		authorRole: "human",
-		author: { participantId: 10, capturedName: "Writer", inCast: true },
-		moves: { phone: [{ to: "Model", text: "Wait." }] },
-		variants: [historyVariant({ id: 90 }), historyVariant({ id: 91, position: 2, selected: false })],
-	})] : []), historyMessage({
-		position: withMoves ? 2 : 1,
-		author: { participantId: 20, capturedName: "Author", inCast: true },
-		variants: [
-			historyVariant({ content: "First" }),
-			historyVariant({ id: 101, position: 2, content: "Second", timestamp: "2026-01-01T00:00:01.000Z", selected: false }),
-			historyVariant({ id: 102, position: 3, content: "Third", timestamp: "2026-01-01T00:00:02.000Z", selected: false }),
-			historyVariant({ id: 103, position: 4, content: "Fourth", timestamp: "2026-01-01T00:00:03.000Z", selected: false }),
+const firstPage = (withLaterMessage = false, withMoves = false): ChatHistoryPage =>
+	historyPage({
+		conversationId: 1,
+		name: "Seaside Letters",
+		revision: 5,
+		cast: [
+			{ id: 10, position: 1, name: "Writer" },
+			{ id: 20, position: 2, name: "Model" },
 		],
-	}), ...(withLaterMessage ? [historyMessage({
-		id: 11,
-		position: withMoves ? 3 : 2,
-		timestamp: "2026-01-01T00:00:03.000Z",
-		authorRole: "human",
-		author: { participantId: 10, capturedName: "Writer", inCast: true },
-		variants: [
-			historyVariant({ id: 110, content: "Later", timestamp: "2026-01-01T00:00:03.000Z" }),
-			historyVariant({ id: 111, position: 2, selected: false }),
+		page: { pageSize: 10, totalMessages: 1 + Number(withLaterMessage) + Number(withMoves), totalPages: 1, hasOlder: false },
+		messages: [
+			...(withMoves
+				? [
+						historyMessage({
+							id: 9,
+							position: 1,
+							authorRole: "human",
+							author: { participantId: 10, capturedName: "Writer", inCast: true },
+							moves: { phone: [{ to: "Model", text: "Wait." }] },
+							variants: [historyVariant({ id: 90 }), historyVariant({ id: 91, position: 2, selected: false })],
+						}),
+					]
+				: []),
+			historyMessage({
+				position: withMoves ? 2 : 1,
+				author: { participantId: 20, capturedName: "Author", inCast: true },
+				variants: [
+					historyVariant({ content: "First" }),
+					historyVariant({ id: 101, position: 2, content: "Second", timestamp: "2026-01-01T00:00:01.000Z", selected: false }),
+					historyVariant({ id: 102, position: 3, content: "Third", timestamp: "2026-01-01T00:00:02.000Z", selected: false }),
+					historyVariant({ id: 103, position: 4, content: "Fourth", timestamp: "2026-01-01T00:00:03.000Z", selected: false }),
+				],
+			}),
+			...(withLaterMessage
+				? [
+						historyMessage({
+							id: 11,
+							position: withMoves ? 3 : 2,
+							timestamp: "2026-01-01T00:00:03.000Z",
+							authorRole: "human",
+							author: { participantId: 10, capturedName: "Writer", inCast: true },
+							variants: [
+								historyVariant({ id: 110, content: "Later", timestamp: "2026-01-01T00:00:03.000Z" }),
+								historyVariant({ id: 111, position: 2, selected: false }),
+							],
+						}),
+					]
+				: []),
 		],
-	})] : [])],
-});
+	});
 
 // The concrete wire failure payloads the command route serves for a
 // select-variant that does not apply; the fake transport serves them verbatim.
@@ -74,10 +96,7 @@ type FailureOutcomePayload =
 	| { outcome: "not-removable"; reason: string };
 
 type CommandMode =
-	| { kind: "applied" }
-	| { kind: "conflict" }
-	| { kind: "network" }
-	| { kind: "outcome"; status: number; payload: FailureOutcomePayload };
+	{ kind: "applied" } | { kind: "conflict" } | { kind: "network" } | { kind: "outcome"; status: number; payload: FailureOutcomePayload };
 
 type RecordedCommand = {
 	expectedRevision: number;
@@ -113,7 +132,13 @@ function createHarness(mode: CommandMode, withLaterMessage = false, withMoves = 
 			if (mode.kind === "conflict") revision += 1;
 			if (body.expectedRevision !== revision) {
 				return Response.json(
-					{ outcome: "conflict", reason: "stale-revision", expectedRevision: body.expectedRevision, actualRevision: revision, current: summary(revision) },
+					{
+						outcome: "conflict",
+						reason: "stale-revision",
+						expectedRevision: body.expectedRevision,
+						actualRevision: revision,
+						current: summary(revision),
+					},
 					{ status: 409 },
 				);
 			}
@@ -139,9 +164,16 @@ function createHarness(mode: CommandMode, withLaterMessage = false, withMoves = 
 	};
 	const publishHistory = (variantId: number) => {
 		const messages = firstPage(laterMessage, withMoves).messages;
-		const page = (latestOnly ? messages.slice(-1) : messages).map((message) => message.id === 10 ? {
-			...message, variants: message.variants.filter((variant) => variant.id !== removedVariant).map((variant) => ({ ...variant, selected: variant.id === variantId })),
-		} : message);
+		const page = (latestOnly ? messages.slice(-1) : messages).map((message) =>
+			message.id === 10
+				? {
+						...message,
+						variants: message.variants
+							.filter((variant) => variant.id !== removedVariant)
+							.map((variant) => ({ ...variant, selected: variant.id === variantId })),
+					}
+				: message,
+		);
 		window = { ...window, revision, page: firstPage(laterMessage, withMoves).page, messages: page.map(toStoryMessage) };
 		overlays = retireStoryOverlays(overlays, window, conversation);
 	};
@@ -152,17 +184,22 @@ function createHarness(mode: CommandMode, withLaterMessage = false, withMoves = 
 		story: story(),
 		dispatchStory,
 		setConversation,
-		waitForHistory: async () => { await beforeHistory(); publishHistory(appliedVariant); return story(); },
-	});
-	const actions = () => useStoryMessageActions({
-		...surface(),
-		queueSwipeScroll() {},
-		canEnterPreview: true,
-		onEnterPreview: (enter) => {
-			previewEntries++;
-			enter();
+		waitForHistory: async () => {
+			await beforeHistory();
+			publishHistory(appliedVariant);
+			return story();
 		},
 	});
+	const actions = () =>
+		useStoryMessageActions({
+			...surface(),
+			queueSwipeScroll() {},
+			canEnterPreview: true,
+			onEnterPreview: (enter) => {
+				previewEntries++;
+				enter();
+			},
+		});
 	const swipe = (messageId: number, direction: -1 | 1) => actions().changeSwipe(messageId, direction);
 	const edit = (messageId: number, content: string) => actions().editStoryMessage(messageId, 100, content, false, window.revision);
 
@@ -196,9 +233,16 @@ function createHarness(mode: CommandMode, withLaterMessage = false, withMoves = 
 		hold,
 		story,
 		publishHistory,
-		jumpToLatest: () => { latestOnly = true; publishHistory(appliedVariant); },
-		waitForRefresh: (wait: () => Promise<void>) => { beforeHistory = wait; },
-		removeVariant: (id: number) => { removedVariant = id; },
+		jumpToLatest: () => {
+			latestOnly = true;
+			publishHistory(appliedVariant);
+		},
+		waitForRefresh: (wait: () => Promise<void>) => {
+			beforeHistory = wait;
+		},
+		removeVariant: (id: number) => {
+			removedVariant = id;
+		},
 		appendMessage: () => {
 			laterMessage = true;
 			revision++;
@@ -220,9 +264,7 @@ describe("Requested selection", () => {
 		expect(harness.activeVariantId()).toBe(100);
 		release();
 		await swiping;
-		expect(harness.commands).toEqual([
-			{ expectedRevision: 5, action: { type: "select-variant", messageId: 10, variantId: 101 } },
-		]);
+		expect(harness.commands).toEqual([{ expectedRevision: 5, action: { type: "select-variant", messageId: 10, variantId: 101 } }]);
 		expect(harness.activeVariantId()).toBe(100);
 		expect(harness.shownVariantId()).toBe(101);
 		harness.publishHistory(101);
@@ -236,7 +278,10 @@ describe("Requested selection", () => {
 		const release = harness.hold();
 		const refreshing = Promise.withResolvers<void>();
 		const refreshed = Promise.withResolvers<void>();
-		harness.waitForRefresh(async () => { refreshing.resolve(); await withDeadline(refreshed.promise, "release of the refreshed history", 1_000); });
+		harness.waitForRefresh(async () => {
+			refreshing.resolve();
+			await withDeadline(refreshed.promise, "release of the refreshed history", 1_000);
+		});
 
 		const first = harness.swipe(10, 1);
 		await Bun.sleep(0);
@@ -408,7 +453,9 @@ describe("Requested selection", () => {
 		const confirming = harness.confirm();
 		release();
 		await Promise.all([moves, confirming]);
-		expect(harness.commands.map(({ expectedRevision, action }) => [expectedRevision, action.type, action.messageId, action.variantId])).toEqual([
+		expect(
+			harness.commands.map(({ expectedRevision, action }) => [expectedRevision, action.type, action.messageId, action.variantId]),
+		).toEqual([
 			[5, "set-message-moves", 9, undefined],
 			[6, "select-variant", 10, 101],
 		]);
@@ -426,7 +473,8 @@ describe("Requested selection", () => {
 		await Promise.all([moves, confirming]);
 
 		expect(harness.commands.at(-1)).toEqual({
-			expectedRevision: 6, action: { type: "select-variant", messageId: 10, variantId: 101 },
+			expectedRevision: 6,
+			action: { type: "select-variant", messageId: 10, variantId: 101 },
 		});
 		expect(harness.story().messages.map(({ id }) => id)).toEqual([11]);
 	});
@@ -460,7 +508,8 @@ describe("Requested selection", () => {
 		await Promise.all([moves, confirming]);
 
 		expect(harness.commands.at(-1)).toEqual({
-			expectedRevision: 6, action: { type: "select-variant", messageId: 10, variantId: 101 },
+			expectedRevision: 6,
+			action: { type: "select-variant", messageId: 10, variantId: 101 },
 		});
 		expect(harness.story().preview?.variantId).toBe(91);
 	});
@@ -486,9 +535,7 @@ describe("Requested selection", () => {
 		expect(harness.story().preview?.variantId).toBe(102);
 
 		await harness.confirm();
-		expect(harness.commands).toEqual([
-			{ expectedRevision: 5, action: { type: "select-variant", messageId: 10, variantId: 102 } },
-		]);
+		expect(harness.commands).toEqual([{ expectedRevision: 5, action: { type: "select-variant", messageId: 10, variantId: 102 } }]);
 		expect(harness.story().preview).toBeNull();
 		expect(harness.shownVariantId()).toBe(102);
 		harness.publishHistory(101);
@@ -496,20 +543,20 @@ describe("Requested selection", () => {
 	});
 });
 
-
 test("coalescing Swipes across Messages retires the displaced unsent selection", async () => {
 	const harness = createHarness({ kind: "applied" });
 	const gate = Promise.withResolvers<void>();
-	const blocker = queueConversationCommand(1, async () => { await withDeadline(gate.promise, "release of the command ahead of the Swipes", 1_000); return false; });
+	const blocker = queueConversationCommand(1, async () => {
+		await withDeadline(gate.promise, "release of the command ahead of the Swipes", 1_000);
+		return false;
+	});
 	const first = harness.select(10, 101);
 	expect(harness.shownVariantId()).toBe(101);
 	harness.appendMessage();
 	const second = harness.select(11, 111);
 	gate.resolve();
 	await Promise.all([blocker, first, second]);
-	expect(harness.commands).toEqual([
-		{ expectedRevision: 6, action: { type: "select-variant", messageId: 11, variantId: 111 } },
-	]);
+	expect(harness.commands).toEqual([{ expectedRevision: 6, action: { type: "select-variant", messageId: 11, variantId: 111 } }]);
 	harness.publishHistory(100);
 	expect(harness.shownVariantId()).toBe(100);
 	harness.publishHistory(102);

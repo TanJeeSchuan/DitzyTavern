@@ -1,7 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { type JsonData } from "json-edit-react";
-import { generationSettingsKey, publishGenerationSettings, useGenerationSettingsQuery, type SettingsRead } from "../generation-settings-query";
+import {
+	generationSettingsKey,
+	publishGenerationSettings,
+	useGenerationSettingsQuery,
+	type SettingsRead,
+} from "../generation-settings-query";
 import { useRevisionedDraft, type DraftSaveResult } from "../lib/revisioned-draft";
 import { useVisitSignal } from "../lib/visit";
 import type { ConnectionProfile } from "../connection-settings";
@@ -37,9 +42,7 @@ export type GenerationSettingsDraftStatus = "loading" | "load-error" | "saving" 
 
 /** @approved Whether the selected Connection Profile can carry Request Overrides, and under which namespace. */
 export type TransmittingNamespace =
-	| { status: "loading" }
-	| { status: "no-active-profile" }
-	| { status: "known"; namespace: OverridesNamespace };
+	{ status: "loading" } | { status: "no-active-profile" } | { status: "known"; namespace: OverridesNamespace };
 
 // @approved
 //  The Generation Settings save wording: each notice names what this surface
@@ -80,22 +83,26 @@ export interface SaveGenerationSettingsDraftOptions {
 // never restored stale, and every draft-owned field then overrides its base
 // value. Revision conflicts keep the ADR-0023 behavior: the complete local
 // draft is preserved for comparison or retry.
-export async function saveGenerationSettingsDraft(
-	options: SaveGenerationSettingsDraftOptions,
-): Promise<boolean> {
+export async function saveGenerationSettingsDraft(options: SaveGenerationSettingsDraftOptions): Promise<boolean> {
 	// The base is read in the save's own queue turn, so a model selection queued ahead of it is never restored.
 	let next: ConversationGenerationSettings | undefined;
-	return runConversationCommand(options.surface, async (expectedRevision) => {
-		options.signal?.throwIfAborted();
-		const base = await loadConversationGenerationSettings(options.conversation.id, options.signal);
-		options.signal?.throwIfAborted();
-		next = applyDraftsToGenerationSettings(base, options.drafts);
-		return applyConversationCommand(options.conversation.id, expectedRevision, { type: "update-generation-settings", settings: next });
-	}, {
-		notices: SAVE_NOTICES,
-		onApplied: (conversation) => { if (next !== undefined) options.onApplied(next, conversation); },
-		onConflict: options.onConflict,
-	});
+	return runConversationCommand(
+		options.surface,
+		async (expectedRevision) => {
+			options.signal?.throwIfAborted();
+			const base = await loadConversationGenerationSettings(options.conversation.id, options.signal);
+			options.signal?.throwIfAborted();
+			next = applyDraftsToGenerationSettings(base, options.drafts);
+			return applyConversationCommand(options.conversation.id, expectedRevision, { type: "update-generation-settings", settings: next });
+		},
+		{
+			notices: SAVE_NOTICES,
+			onApplied: (conversation) => {
+				if (next !== undefined) options.onApplied(next, conversation);
+			},
+			onConflict: options.onConflict,
+		},
+	);
 }
 
 // @approved
@@ -139,8 +146,13 @@ const fieldsFromSettings = (settings: ConversationGenerationSettings): Generatio
 });
 
 const EMPTY_FIELDS: GenerationSettingsFields = {
-	instruction: "", strategy: "instruction", prefillSuffix: "", imagePlacement: "last",
-	samplingDrafts: makeEmptySamplingDrafts(), budgetDrafts: makeEmptyBudgetDrafts(), overridesDrafts: makeEmptyOverridesDrafts(),
+	instruction: "",
+	strategy: "instruction",
+	prefillSuffix: "",
+	imagePlacement: "last",
+	samplingDrafts: makeEmptySamplingDrafts(),
+	budgetDrafts: makeEmptyBudgetDrafts(),
+	overridesDrafts: makeEmptyOverridesDrafts(),
 };
 const sameFields = (left: GenerationSettingsFields, right: GenerationSettingsFields) => JSON.stringify(left) === JSON.stringify(right);
 /** @approved The fields resolved for a save, or null while any of them is invalid. */
@@ -149,7 +161,15 @@ const draftValues = (fields: GenerationSettingsFields): GenerationSettingsDraftV
 	const budget = resolveBudgetValues(fields.budgetDrafts);
 	const overrides = resolveOverridesValues(fields.overridesDrafts);
 	if (sampling === null || budget === null || overrides === null || fields.instruction.trim() === "") return null;
-	return { sampling, budget, overrides, strategy: fields.strategy, instruction: fields.instruction, prefillSuffix: fields.prefillSuffix, imagePlacement: fields.imagePlacement };
+	return {
+		sampling,
+		budget,
+		overrides,
+		strategy: fields.strategy,
+		instruction: fields.instruction,
+		prefillSuffix: fields.prefillSuffix,
+		imagePlacement: fields.imagePlacement,
+	};
 };
 
 interface GenerationSettingsDraftOptions {
@@ -165,18 +185,16 @@ interface GenerationSettingsDraftOptions {
  * stays untouched). The panel renders the current draft state and wires the
  * returned updaters to its controls.
  */
-export function useGenerationSettingsDraft({
-	conversation,
-	onConversationChange,
-	connectionProfiles,
-}: GenerationSettingsDraftOptions) {
+export function useGenerationSettingsDraft({ conversation, onConversationChange, connectionProfiles }: GenerationSettingsDraftOptions) {
 	const client = useQueryClient();
 	const conversationId = conversation?.id ?? null;
 	const query = useGenerationSettingsQuery(conversation);
 	const settings = query.data ?? null;
 	const signal = useVisitSignal(conversationId);
 	const [problem, setProblem] = useState<string | null>(null);
-	useEffect(() => { setProblem(null); }, [conversationId]);
+	useEffect(() => {
+		setProblem(null);
+	}, [conversationId]);
 	// @approved
 	//  The settings belong to the Conversation revision they were read or
 	// written at; a save that lost only to a newer revision is sent again.
@@ -192,7 +210,9 @@ export function useGenerationSettingsDraft({
 			let lost: ConversationSummary | null = null;
 			try {
 				await saveGenerationSettingsDraft({
-					conversation, drafts, signal,
+					conversation,
+					drafts,
+					signal,
 					surface: {
 						conversationId: conversation.id,
 						revision: () => revision,
@@ -209,7 +229,9 @@ export function useGenerationSettingsDraft({
 						result = { outcome: "saved", saved: revisioned(next, current.revision) };
 						setProblem(null);
 					},
-					onConflict: (current) => { lost = current; },
+					onConflict: (current) => {
+						lost = current;
+					},
 				});
 			} catch {
 				if (!signal.aborted) setProblem(SAVE_NOTICES.unreachable);
@@ -219,33 +241,46 @@ export function useGenerationSettingsDraft({
 			// @approved
 			//  Only settings read after the conflict are as new as the revision it
 			// reported; without them the draft stays unsaved against its own base.
-			const read = await client.refetchQueries({ queryKey: generationSettingsKey(current.id) }, { throwOnError: true }).then(() => true, () => false);
+			const read = await client.refetchQueries({ queryKey: generationSettingsKey(current.id) }, { throwOnError: true }).then(
+				() => true,
+				() => false,
+			);
 			const theirs = client.getQueryData<SettingsRead>(generationSettingsKey(current.id));
-			return !read || theirs === undefined ? result : { outcome: "conflict", theirs: revisioned(theirs.settings, Math.max(theirs.revision, current.revision)) };
+			return !read || theirs === undefined
+				? result
+				: { outcome: "conflict", theirs: revisioned(theirs.settings, Math.max(theirs.revision, current.revision)) };
 		},
 	});
-	const { instruction, strategy, prefillSuffix, imagePlacement, samplingDrafts, budgetDrafts, overridesDrafts } = editor.value ?? EMPTY_FIELDS;
+	const { instruction, strategy, prefillSuffix, imagePlacement, samplingDrafts, budgetDrafts, overridesDrafts } =
+		editor.value ?? EMPTY_FIELDS;
 	const selectedProfile = connectionProfiles?.find((profile) => profile.id === settings?.connectionProfileId);
-	const transmittingNamespace: TransmittingNamespace = settings === null || connectionProfiles === undefined
-		? { status: "loading" }
-		: selectedProfile === undefined || selectedProfile.apiFormat === "images" || selectedProfile.apiFormat === "embeddings" || selectedProfile.apiFormat === "system-one"
-			? { status: "no-active-profile" }
-			: { status: "known", namespace: selectedProfile.apiFormat };
+	const transmittingNamespace: TransmittingNamespace =
+		settings === null || connectionProfiles === undefined
+			? { status: "loading" }
+			: selectedProfile === undefined ||
+				  selectedProfile.apiFormat === "images" ||
+				  selectedProfile.apiFormat === "embeddings" ||
+				  selectedProfile.apiFormat === "system-one"
+				? { status: "no-active-profile" }
+				: { status: "known", namespace: selectedProfile.apiFormat };
 
 	const validDraft = !query.isError && settings !== null && draftValues(editor.value ?? EMPTY_FIELDS) !== null;
 	const edit = (patch: (fields: GenerationSettingsFields) => Partial<GenerationSettingsFields>) => {
 		editor.update((fields) => ({ ...fields, ...patch(fields) }));
 		setProblem(null);
 	};
-	const updateSampling = (field: SamplingField, raw: string) => edit((fields) => ({ samplingDrafts: { ...fields.samplingDrafts, [field]: raw } }));
+	const updateSampling = (field: SamplingField, raw: string) =>
+		edit((fields) => ({ samplingDrafts: { ...fields.samplingDrafts, [field]: raw } }));
 	const updateBudget = (field: BudgetField, raw: string) => edit((fields) => ({ budgetDrafts: { ...fields.budgetDrafts, [field]: raw } }));
-	const updateOverrides = (namespace: OverridesNamespace, value: JsonData) => edit((fields) => ({ overridesDrafts: { ...fields.overridesDrafts, [namespace]: value } }));
+	const updateOverrides = (namespace: OverridesNamespace, value: JsonData) =>
+		edit((fields) => ({ overridesDrafts: { ...fields.overridesDrafts, [namespace]: value } }));
 	const updateInstruction = (value: string) => edit(() => ({ instruction: value }));
 	const updateStrategy = (value: GenerationSettingsFields["strategy"]) => edit(() => ({ strategy: value }));
 	const updatePrefillSuffix = (value: ContinuationPrefillSuffix) => edit(() => ({ prefillSuffix: value }));
 	const updateImagePlacement = (value: GenerationSettingsFields["imagePlacement"]) => edit(() => ({ imagePlacement: value }));
 
-	const status: GenerationSettingsDraftStatus = settings === null ? query.isError ? "load-error" : "loading" : editor.saving ? "saving" : "ready";
+	const status: GenerationSettingsDraftStatus =
+		settings === null ? (query.isError ? "load-error" : "loading") : editor.saving ? "saving" : "ready";
 	const canSave = status === "ready" && validDraft;
 	const save = async () => {
 		if (!canSave) return false;
@@ -255,7 +290,10 @@ export function useGenerationSettingsDraft({
 		editor.keepMine();
 		return editor.save();
 	};
-	const discard = () => { editor.discard(); setProblem(null); };
+	const discard = () => {
+		editor.discard();
+		setProblem(null);
+	};
 	const dirty = editor.dirty;
 
 	return {

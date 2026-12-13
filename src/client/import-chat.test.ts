@@ -7,12 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createChatImportRoutes } from "../server/contract/chat-import";
 import { createCharacterLibraryModule } from "../server/character-library";
-import {
-	headerFixture as header,
-	jsonl,
-	rulershipFixture,
-	writerFixture as writer,
-} from "../server/sillytavern/fixtures";
+import { headerFixture as header, jsonl, rulershipFixture, writerFixture as writer } from "../server/sillytavern/fixtures";
 import { openInitializedDatabase } from "../server/database/database";
 import type { ChatImportCommitInput } from "./import-chat";
 import type { WirePayload } from "./lib/wire-decode";
@@ -26,7 +21,6 @@ import type { WirePayload } from "./lib/wire-decode";
 
 const originalFetch = globalThis.fetch;
 const { commitImport, discardImport, previewImport, stageImport } = await import("./import-chat");
-
 
 const json = (status: number, payload: WirePayload): Response =>
 	new Response(JSON.stringify(payload), {
@@ -79,10 +73,7 @@ describe("Chat import client boundary", () => {
 				openings: [],
 			},
 		});
-		const stageOutcome = await stageImport(
-			file([header, writer]),
-			"lantern-house.jsonl",
-		);
+		const stageOutcome = await stageImport(file([header, writer]), "lantern-house.jsonl");
 		expect(stageOutcome.outcome).toBe("available");
 		if (stageOutcome.outcome !== "available") return;
 		const staged = stageOutcome.value;
@@ -91,10 +82,7 @@ describe("Chat import client boundary", () => {
 
 		// A recoverable refresh reuses the token and hash; the file is never
 		// re-uploaded.
-		const refreshed = await previewImport(
-			staged.token,
-			staged.preview.sha256,
-		);
+		const refreshed = await previewImport(staged.token, staged.preview.sha256);
 		expect(refreshed.outcome).toBe("available");
 		if (refreshed.outcome !== "available") return;
 		expect(refreshed.value.preview).toEqual(staged.preview);
@@ -105,9 +93,7 @@ describe("Chat import client boundary", () => {
 		const broken = await stageImport(
 			// SAFETY: the copy into a fresh Uint8Array carries the exact bytes
 			// while satisfying Blob's ArrayBuffer typing at the test boundary.
-			new Blob([
-				new Uint8Array(Buffer.from(`${JSON.stringify(header)}\n{"broken`, "utf8")),
-			]),
+			new Blob([new Uint8Array(Buffer.from(`${JSON.stringify(header)}\n{"broken`, "utf8"))]),
 			"broken.jsonl",
 		);
 		expect(broken.outcome).toBe("invalid");
@@ -126,18 +112,12 @@ describe("Chat import client boundary", () => {
 		await discardImport(staged.value.token);
 		await discardImport(staged.value.token);
 
-		const afterDiscard = await previewImport(
-			staged.value.token,
-			staged.value.preview.sha256,
-		);
+		const afterDiscard = await previewImport(staged.value.token, staged.value.preview.sha256);
 		expect(afterDiscard.outcome).toBe("expired");
 	});
 
 	test("commits the resolved plan, retries a lost response, and maps commit failures to typed outcomes", async () => {
-		const staged = await stageImport(
-			file([header, writer, rulershipFixture]),
-			"two.jsonl",
-		);
+		const staged = await stageImport(file([header, writer, rulershipFixture]), "two.jsonl");
 		expect(staged.outcome).toBe("available");
 		if (staged.outcome !== "available") return;
 
@@ -154,40 +134,24 @@ describe("Chat import client boundary", () => {
 		});
 
 		// A plan skipping a Message is a recoverable invalid outcome.
-		const invalidPlan = await commitImport(
-			staged.value.token,
-			staged.value.preview.sha256,
-			commitPlan([1]),
-		);
+		const invalidPlan = await commitImport(staged.value.token, staged.value.preview.sha256, commitPlan([1]));
 		expect(invalidPlan.outcome).toBe("invalid");
 
 		// The corrected plan commits, and a lost response retried with the
 		// same token and payload returns the same committed Chat instead of
 		// a second one.
-		const committed = await commitImport(
-			staged.value.token,
-			staged.value.preview.sha256,
-			commitPlan([1, 2]),
-		);
+		const committed = await commitImport(staged.value.token, staged.value.preview.sha256, commitPlan([1, 2]));
 		expect(committed.outcome).toBe("available");
 		if (committed.outcome !== "available") return;
 		expect(committed.value.conversation.id).toBe(committed.value.receipt.conversationId);
 
-		const retry = await commitImport(
-			staged.value.token,
-			staged.value.preview.sha256,
-			commitPlan([1, 2]),
-		);
+		const retry = await commitImport(staged.value.token, staged.value.preview.sha256, commitPlan([1, 2]));
 		expect(retry.outcome).toBe("available");
 		if (retry.outcome !== "available") return;
 		expect(retry.value.receipt.conversationId).toBe(committed.value.receipt.conversationId);
 		expect(retry.value.receipt).toEqual(committed.value.receipt);
 
-		const unknown = await commitImport(
-			"never-staged",
-			staged.value.preview.sha256,
-			commitPlan([1, 2]),
-		);
+		const unknown = await commitImport("never-staged", staged.value.preview.sha256, commitPlan([1, 2]));
 		expect(unknown.outcome).toBe("expired");
 	});
 

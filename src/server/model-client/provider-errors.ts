@@ -11,7 +11,8 @@ export function providerErrorFields(error: Error): ProviderErrorLike {
 		statusCode: "statusCode" in error && Value.Check(fields.statusCode, error.statusCode) ? error.statusCode : undefined,
 		status: "status" in error && Value.Check(fields.status, error.status) ? error.status : undefined,
 		responseBody: "responseBody" in error && Value.Check(fields.responseBody, error.responseBody) ? error.responseBody : undefined,
-		responseHeaders: "responseHeaders" in error && Value.Check(fields.responseHeaders, error.responseHeaders) ? error.responseHeaders : undefined,
+		responseHeaders:
+			"responseHeaders" in error && Value.Check(fields.responseHeaders, error.responseHeaders) ? error.responseHeaders : undefined,
 	};
 }
 
@@ -27,9 +28,7 @@ export interface ProviderErrorSnapshot {
  * body is never read or buffered; the reported size comes from Content-Length
  * when the provider declares one and is omitted otherwise.
  */
-export async function snapshotProviderResponse(
-	response: Response,
-): Promise<ProviderErrorSnapshot> {
+export async function snapshotProviderResponse(response: Response): Promise<ProviderErrorSnapshot> {
 	const contentType = response.headers.get("content-type") ?? undefined;
 	return {
 		status: response.status,
@@ -60,10 +59,7 @@ export function snapshotProviderError(error: ProviderErrorLike): ProviderErrorSn
  * are untrusted and can echo request URLs, credentials, headers, or arbitrary
  * secrets that the server cannot reliably discover and redact.
  */
-export function formatProviderError(
-	snapshot: ProviderErrorSnapshot,
-	subject: "provider" | "models" = "provider",
-): string {
+export function formatProviderError(snapshot: ProviderErrorSnapshot, subject: "provider" | "models" = "provider"): string {
 	const prefix = subject === "models" ? "The Models endpoint" : "The provider";
 	if (snapshot.contentType !== undefined && !isTextualContentType(snapshot.contentType)) {
 		const size = snapshot.bodyBytes > 0 ? ` (${snapshot.bodyBytes} bytes)` : "";
@@ -82,10 +78,7 @@ export function isTextualContentType(contentType: string): boolean {
 	return normalized.startsWith("text/") || normalized.includes("json") || normalized.includes("xml");
 }
 
-function readHeader(
-	headers: Readonly<Record<string, string>> | undefined,
-	name: string,
-): string | undefined {
+function readHeader(headers: Readonly<Record<string, string>> | undefined, name: string): string | undefined {
 	if (headers === undefined) return undefined;
 	for (const [key, value] of Object.entries(headers)) {
 		if (key.toLowerCase() === name) return value;

@@ -1,6 +1,9 @@
 import type { LoreEntryFields } from "../../shared/contract/lorebook";
 
-type EntryListKey = keyof Pick<LoreEntryFields, "keywords" | "semanticTriggers" | "requireAny" | "requireAll" | "excludeAny" | "excludeAll">;
+type EntryListKey = keyof Pick<
+	LoreEntryFields,
+	"keywords" | "semanticTriggers" | "requireAny" | "requireAll" | "excludeAny" | "excludeAll"
+>;
 
 const entryMatchFields = [
 	["keywords", "Keywords"],
@@ -14,7 +17,7 @@ const entryConditionFields = [
 	["excludeAll", "Exclude all"],
 ] as const satisfies readonly (readonly [EntryListKey, string])[];
 
-const parseOperator = (value: string): LoreEntryFields["matchOperator"] => value === "and" ? "and" : "or";
+const parseOperator = (value: string): LoreEntryFields["matchOperator"] => (value === "and" ? "and" : "or");
 
 // @approved
 //  Expressions are newline-delimited in the editor. Commas are valid expression
@@ -23,11 +26,5 @@ const parseOperator = (value: string): LoreEntryFields["matchOperator"] => value
 const splitList = (value: string): string[] => value.split(/\r?\n/).filter((part) => part.length > 0);
 const joinList = (value: string[]): string => value.join("\n");
 
-export {
-	entryConditionFields,
-	entryMatchFields,
-	joinList,
-	parseOperator,
-	splitList,
-};
+export { entryConditionFields, entryMatchFields, joinList, parseOperator, splitList };
 export type { EntryListKey };

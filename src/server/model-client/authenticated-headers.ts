@@ -5,9 +5,7 @@ export function authenticatedHeaders(
 ): Headers {
 	const result = new Headers(input);
 	for (const [name, value] of Object.entries(customHeaders)) result.set(name, value);
-	const authorization = Object.entries(customHeaders).find(
-		([name]) => name.toLowerCase() === "authorization",
-	)?.[1];
+	const authorization = Object.entries(customHeaders).find(([name]) => name.toLowerCase() === "authorization")?.[1];
 	if (authorization !== undefined) {
 		result.delete("authorization");
 		result.set("authorization", authorization);

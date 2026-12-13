@@ -4,9 +4,18 @@ import { test, expect, insertBox, openBoxes, send, story } from "./fixtures";
 import { firstCall, isAuthoringModelCall, isChatModelCall } from "./protocol";
 
 const descriptor = {
-	sdk: 2, label: "Inventory", summary: "Keeps what the writer packs.", role: "system", startsEnabled: false, instructions: "",
+	sdk: 2,
+	label: "Inventory",
+	summary: "Keeps what the writer packs.",
+	role: "system",
+	startsEnabled: false,
+	instructions: "",
 	record: { type: "object", properties: { added: { type: "array", items: { type: "string" } } }, required: ["added"] },
-	moves: { schema: { type: "object", properties: { item: { type: "string", minLength: 1, maxLength: 40 } }, required: ["item"] }, max: 4, label: "Pack {item}" },
+	moves: {
+		schema: { type: "object", properties: { item: { type: "string", minLength: 1, maxLength: 40 } }, required: ["item"] },
+		max: 4,
+		label: "Pack {item}",
+	},
 	window: { icon: "box", size: { width: 18, height: 14 } },
 };
 const logic = `export default {
@@ -26,19 +35,39 @@ host.onEvent(({ type, name }) => { if (type === "click" && name === "pack") host
 draw();`;
 const scenario = { cast: ["Night Desk", "Bard"], seed: "e2e", turns: [{ moves: [{ item: "rope" }] }, { moves: [{ item: "lantern" }] }] };
 
-test("a Box written and checked by the coding agent installs without a restart, and resolves its Move into the Prompt Plan", async ({ page, request, llm }) => {
+test("a Box written and checked by the coding agent installs without a restart, and resolves its Move into the Prompt Plan", async ({
+	page,
+	request,
+	llm,
+}) => {
 	const { revision } = await (await request.get("/api/connection-settings")).json();
-	await request.post("/api/connection-settings/commands", { data: { type: "create-profile", expectedRevision: revision, profile: {
-		displayName: "Coder", apiFormat: "chat-completions", requestUrl: `${llm.url}/__e2e/authoring/`, modelsUrl: `${llm.url}/__e2e/authoring/models`,
-		modelBackend: "automatic", adapter: "openai-compatible", outputTokenRepresentation: "automatic", systemPlacement: "strict", timeoutMs: 60_000, pinnedModels: ["e2e-coder"],
-	} } });
+	await request.post("/api/connection-settings/commands", {
+		data: {
+			type: "create-profile",
+			expectedRevision: revision,
+			profile: {
+				displayName: "Coder",
+				apiFormat: "chat-completions",
+				requestUrl: `${llm.url}/__e2e/authoring/`,
+				modelsUrl: `${llm.url}/__e2e/authoring/models`,
+				modelBackend: "automatic",
+				adapter: "openai-compatible",
+				outputTokenRepresentation: "automatic",
+				systemPlacement: "strict",
+				timeoutMs: 60_000,
+				pinnedModels: ["e2e-coder"],
+			},
+		},
+	});
 	await llm.authoring(
-		{ tools: [
-			{ name: "write_descriptor", arguments: { content: JSON.stringify(descriptor) } },
-			{ name: "write_logic", arguments: { content: logic } },
-			{ name: "write_ui", arguments: { content: ui } },
-			{ name: "run_scenario", arguments: scenario },
-		] },
+		{
+			tools: [
+				{ name: "write_descriptor", arguments: { content: JSON.stringify(descriptor) } },
+				{ name: "write_logic", arguments: { content: logic } },
+				{ name: "write_ui", arguments: { content: ui } },
+				{ name: "run_scenario", arguments: scenario },
+			],
+		},
 		{ text: "The Inventory Box keeps what you pack. The scenario passed, so you can install it." },
 	);
 	await llm.chat({ chunks: ["The bard eyes the lantern."] });
@@ -77,7 +106,15 @@ test("a Box written and checked by the coding agent installs without a restart, 
 	const { calls } = await llm.log();
 	const authored = calls.filter(isAuthoringModelCall);
 	expect(authored.map(({ body }) => body.model)).toEqual(["e2e-coder", "e2e-coder"]);
-	expect(authored[0]?.body.tools?.map(({ function: { name } }) => name)).toEqual(["read_contract", "read_file", "write_descriptor", "write_logic", "write_ui", "write_css", "run_scenario"]);
+	expect(authored[0]?.body.tools?.map(({ function: { name } }) => name)).toEqual([
+		"read_contract",
+		"read_file",
+		"write_descriptor",
+		"write_logic",
+		"write_ui",
+		"write_css",
+		"run_scenario",
+	]);
 	expect(authored[1]?.body.messages.filter(({ role }) => role === "tool").at(-1)?.content).toContain("The pack holds: rope, lantern.");
 	expect(calls.filter(isChatModelCall)).toEqual([]);
 
@@ -86,7 +123,13 @@ test("a Box written and checked by the coding agent installs without a restart, 
 	await page.keyboard.press("Escape");
 	await expect(panel).toBeHidden();
 	const authoring = join(await llm.directory(), "authoring");
-	await expect.poll(() => readdirSync(authoring).flatMap((session) => readdirSync(join(authoring, session))).sort()).toEqual(["checkpoint.bin", "log.ndjson", "meta.json", expect.stringMatching(/^authored-/)].sort());
+	await expect
+		.poll(() =>
+			readdirSync(authoring)
+				.flatMap((session) => readdirSync(join(authoring, session)))
+				.sort(),
+		)
+		.toEqual(["checkpoint.bin", "log.ndjson", "meta.json", expect.stringMatching(/^authored-/)].sort());
 
 	// Closing the panel kept the session: it opens again with its conversation and its last scenario, without a model call.
 	await boxes.getByRole("button", { name: "Create a Box" }).click();
@@ -95,7 +138,9 @@ test("a Box written and checked by the coding agent installs without a restart, 
 	await saved.click();
 	await panel.getByRole("button", { name: "Open" }).click();
 	await expect(panel.getByRole("list", { name: "Authoring conversation" })).toContainText("The scenario passed, so you can install it.");
-	await expect(panel.getByRole("region", { name: "Scenario" }).getByRole("list", { name: "Turn 2 prompt items" })).toHaveText("The pack holds: rope, lantern.0");
+	await expect(panel.getByRole("region", { name: "Scenario" }).getByRole("list", { name: "Turn 2 prompt items" })).toHaveText(
+		"The pack holds: rope, lantern.0",
+	);
 	// Reopening never assumes the last run is the installed one: a session may hold a checked but uninstalled revision, and installing the current version again is a no-op.
 	await expect(panel.getByRole("button", { name: "Install" })).toBeEnabled();
 	await page.keyboard.press("Escape");
@@ -106,11 +151,15 @@ test("a Box written and checked by the coding agent installs without a restart, 
 	await page.getByRole("button", { name: "Inventory", exact: true }).click();
 	const inventory = page.getByRole("dialog", { name: "Inventory" }).frameLocator("iframe");
 	await inventory.getByRole("button", { name: "Pack a lantern" }).click();
-	await expect(page.locator("form.composer").getByRole("list", { name: "Inventory Moves" }).getByRole("listitem")).toHaveText(["Pack lantern"]);
+	await expect(page.locator("form.composer").getByRole("list", { name: "Inventory Moves" }).getByRole("listitem")).toHaveText([
+		"Pack lantern",
+	]);
 	await send(page, "Into the night.");
 	await expect(story(page).getByText("The bard eyes the lantern.")).toBeVisible();
 	await expect(inventory.getByRole("list", { name: "Packed items" })).toHaveText("lantern");
-	const prompt = firstCall((await llm.log()).calls, isChatModelCall).body.messages.map(({ content }) => content).join("\n");
+	const prompt = firstCall((await llm.log()).calls, isChatModelCall)
+		.body.messages.map(({ content }) => content)
+		.join("\n");
 	expect(prompt).toContain("(Night Desk packs a lantern.)\nInto the night.");
 	expect(prompt).toContain("The pack holds: lantern.");
 	// The Race frame opened before Install is still the same element: installing a Box rebuilt no other Box's window.

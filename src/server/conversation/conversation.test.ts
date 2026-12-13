@@ -1,15 +1,20 @@
 import { emptyPromptChannels } from "../../shared/definition";
 import { readTestConversationSnapshot, createConversationWithHistory, participantSeed, pairChat } from "../test-fixtures/conversation";
-import { executeConversationCommand, readChatHistory, readVariantDetails, readConversationData, acceptGeneration, resolveConversationGeneration, readConversationRevision, readConversationSummary } from ".";
+import {
+	executeConversationCommand,
+	readChatHistory,
+	readVariantDetails,
+	readConversationData,
+	acceptGeneration,
+	resolveConversationGeneration,
+	readConversationRevision,
+	readConversationSummary,
+} from ".";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { eq } from "drizzle-orm";
-import {
-	messageTable,
-	messageVariantDataTable,
-	messageVariantTable,
-} from "../database/schema";
+import { messageTable, messageVariantDataTable, messageVariantTable } from "../database/schema";
 import {
 	ARCHIVE_KEY,
 	ARCHIVE_NAMESPACE,
@@ -41,10 +46,7 @@ describe("Conversation module", () => {
 		const module = database;
 		const snapshot = createConversationWithHistory(module, {
 			name: "Test Conversation",
-			participants: [
-				participantSeed("Writer"),
-				participantSeed("Maren", { openings: ["Greeting"] }),
-			],
+			participants: [participantSeed("Writer"), participantSeed("Maren", { openings: ["Greeting"] })],
 			control: { human: 0, model: 1 },
 		});
 		conversationId = snapshot.id;
@@ -52,7 +54,7 @@ describe("Conversation module", () => {
 		modelId = snapshot.cast[1]?.id ?? 0;
 	});
 
-		afterEach(() => {
+	afterEach(() => {
 		database.close();
 	});
 
@@ -125,12 +127,8 @@ describe("Conversation module", () => {
 		// The greeting from creation occupies position 1.
 		expect(second.messages.map((message) => message.position)).toEqual([1, 2, 3]);
 		expect(second.messages.at(-1)?.author?.capturedName).toBe("Writer");
-		expect(
-			second.messages.at(-1)?.variants.map((variant) => variant.position),
-		).toEqual([1]);
-		expect(
-			second.messages.at(-1)?.variants.filter((variant) => variant.selected),
-		).toHaveLength(1);
+		expect(second.messages.at(-1)?.variants.map((variant) => variant.position)).toEqual([1]);
+		expect(second.messages.at(-1)?.variants.filter((variant) => variant.selected)).toHaveLength(1);
 
 		// Editing content preserves the stamp.
 		if (message === undefined || message.variants[1] === undefined) {
@@ -146,9 +144,7 @@ describe("Conversation module", () => {
 				content: "Rewritten prose",
 			},
 		});
-		const editedMessage = edited.messages.find(
-			(candidate) => candidate.id === message.id,
-		);
+		const editedMessage = edited.messages.find((candidate) => candidate.id === message.id);
 		expect(editedMessage?.author).toEqual(message.author);
 	});
 
@@ -194,12 +190,8 @@ describe("Conversation module", () => {
 			inCast: false,
 		};
 		expect(message.author).toEqual(expectedAuthor);
-		expect(readChatHistory(module, conversationId)?.messages[0]?.author).toEqual(
-			expectedAuthor,
-		);
-		expect(
-			readVariantDetails(module, conversationId, message.id, variant.id)?.author,
-		).toEqual(expectedAuthor);
+		expect(readChatHistory(module, conversationId)?.messages[0]?.author).toEqual(expectedAuthor);
+		expect(readVariantDetails(module, conversationId, message.id, variant.id)?.author).toEqual(expectedAuthor);
 	});
 
 	test("keeps a captured author name without a Participant ID in public reads", () => {
@@ -238,19 +230,9 @@ describe("Conversation module", () => {
 			capturedName: "Ghost",
 			inCast: false,
 		};
-		expect(readTestConversationSnapshot(module, conversation.id)?.messages[0]?.author).toEqual(
-			expectedAuthor,
-		);
-		expect(readChatHistory(module, conversation.id)?.messages[0]?.author).toEqual(
-			expectedAuthor,
-		);
-		expect(
-			readVariantDetails(module,
-				conversation.id,
-				insertedMessage.id,
-				insertedVariant.id,
-			)?.author,
-		).toEqual(expectedAuthor);
+		expect(readTestConversationSnapshot(module, conversation.id)?.messages[0]?.author).toEqual(expectedAuthor);
+		expect(readChatHistory(module, conversation.id)?.messages[0]?.author).toEqual(expectedAuthor);
+		expect(readVariantDetails(module, conversation.id, insertedMessage.id, insertedVariant.id)?.author).toEqual(expectedAuthor);
 	});
 
 	test("does not fabricate historical Control from a partial persisted pair", () => {
@@ -309,11 +291,7 @@ describe("Conversation module", () => {
 		expect(history?.messages[0]?.author).toBeNull();
 		expect(history?.messages[0]?.swipe).toEqual(expectedSwipe);
 
-		const details = readVariantDetails(module,
-			conversation.id,
-			messageId,
-			variantId,
-		);
+		const details = readVariantDetails(module, conversation.id, messageId, variantId);
 		expect(details?.author).toBeNull();
 		expect(details?.historicalContext).toBeNull();
 	});
@@ -321,10 +299,7 @@ describe("Conversation module", () => {
 	test("rejects authorship referencing a Participant outside the Conversation", () => {
 		const other = createConversationWithHistory(database, {
 			name: "Other Conversation",
-			participants: [
-				participantSeed("A"),
-				participantSeed("B"),
-			],
+			participants: [participantSeed("A"), participantSeed("B")],
 			control: { human: 0, model: 1 },
 		});
 		const outsiderId = other.cast[0]?.id ?? 0;
@@ -371,9 +346,7 @@ describe("Conversation module", () => {
 				variantId: selected.id,
 			},
 		});
-		const variants =
-			deleted.messages.find((candidate) => candidate.id === message.id)?.variants ??
-			[];
+		const variants = deleted.messages.find((candidate) => candidate.id === message.id)?.variants ?? [];
 
 		expect(variants.map((variant) => variant.position)).toEqual([1, 2]);
 		expect(variants.map((variant) => variant.content)).toEqual(["One", "Three"]);
@@ -390,21 +363,17 @@ describe("Conversation module", () => {
 				content: "Four",
 			},
 		});
-		expect(
-			withSibling.messages.find((candidate) => candidate.id === message.id)
-				?.variants.map((variant) => variant.position),
-		).toEqual([1, 2, 3]);
-		expect(
-			withSibling.messages.find((candidate) => candidate.id === message.id)
-				?.variants[2]?.selected,
-		).toBe(true);
+		expect(withSibling.messages.find((candidate) => candidate.id === message.id)?.variants.map((variant) => variant.position)).toEqual([
+			1, 2, 3,
+		]);
+		expect(withSibling.messages.find((candidate) => candidate.id === message.id)?.variants[2]?.selected).toBe(true);
 	});
 
 	test("a new Variant copies its source's state but not its Illustrations or Generation evidence", () => {
 		const greeting = requireSnapshot(database, conversationId).messages[0]!;
 		const source = greeting.variants[0]!;
 		const state = [
-			{ namespace: "box:mood", key: "record:instance", value: "{\"automatic\":{\"mood\":\"wary\"}}" },
+			{ namespace: "box:mood", key: "record:instance", value: '{"automatic":{"mood":"wary"}}' },
 			{ namespace: "box", key: "seed", value: "seed" },
 			{ namespace: "prompt-macro", key: "write:1", value: "[]" },
 			{ namespace: "generation", key: "reasoning", value: "Thinking." },
@@ -416,7 +385,9 @@ describe("Conversation module", () => {
 			{ namespace: "generation-box", key: "traces", value: "{}" },
 		];
 		const db = drizzle(database);
-		db.insert(messageVariantDataTable).values([...state, ...evidence].map((row) => ({ ...row, message_variant_id: source.id }))).run();
+		db.insert(messageVariantDataTable)
+			.values([...state, ...evidence].map((row) => ({ ...row, message_variant_id: source.id })))
+			.run();
 
 		const copied = applyCommand(database, {
 			conversationId,
@@ -425,8 +396,11 @@ describe("Conversation module", () => {
 		}).messages[0]!.variants.at(-1)!;
 
 		expect(copied.selected).toBe(true);
-		const rows = db.select({ namespace: messageVariantDataTable.namespace, key: messageVariantDataTable.key, value: messageVariantDataTable.value })
-			.from(messageVariantDataTable).where(eq(messageVariantDataTable.message_variant_id, copied.id)).all();
+		const rows = db
+			.select({ namespace: messageVariantDataTable.namespace, key: messageVariantDataTable.key, value: messageVariantDataTable.value })
+			.from(messageVariantDataTable)
+			.where(eq(messageVariantDataTable.message_variant_id, copied.id))
+			.all();
 		expect(rows).toEqual(expect.arrayContaining(state));
 		expect(rows).toHaveLength(state.length);
 	});
@@ -434,11 +408,17 @@ describe("Conversation module", () => {
 	test.each(["put-data", "delete-data"] as const)("%s refuses painting data without advancing the Conversation Revision", (type) => {
 		const chat = requireSnapshot(database, conversationId);
 		const message = chat.messages[0]!;
-		for (const scope of [{ type: "conversation" }, { type: "variant", messageId: message.id, variantId: message.variants[0]!.id }] as const) {
-			expect(() => executeConversationCommand(database, {
-				conversationId, expectedRevision: chat.revision,
-				action: { type, scope, namespace: "painting", key: "forged", value: "{}" },
-			})).toThrow(InvalidConversationCommandError);
+		for (const scope of [
+			{ type: "conversation" },
+			{ type: "variant", messageId: message.id, variantId: message.variants[0]!.id },
+		] as const) {
+			expect(() =>
+				executeConversationCommand(database, {
+					conversationId,
+					expectedRevision: chat.revision,
+					action: { type, scope, namespace: "painting", key: "forged", value: "{}" },
+				}),
+			).toThrow(InvalidConversationCommandError);
 		}
 		expect(readConversationRevision(database, conversationId)).toBe(chat.revision);
 	});
@@ -452,8 +432,13 @@ describe("Conversation module", () => {
 			action: { type: "create-variant", messageId: greeting.id, sourceVariantId: source.id, content: "Greeting" },
 		}).messages[0]!.variants.at(-1)!;
 
-		expect(drizzle(database).select({ value: messageVariantDataTable.value }).from(messageVariantDataTable)
-			.where(eq(messageVariantDataTable.message_variant_id, copied.id)).all()).toEqual([{ value: `variant:${source.id}` }]);
+		expect(
+			drizzle(database)
+				.select({ value: messageVariantDataTable.value })
+				.from(messageVariantDataTable)
+				.where(eq(messageVariantDataTable.message_variant_id, copied.id))
+				.all(),
+		).toEqual([{ value: `variant:${source.id}` }]);
 	});
 
 	test("protects the final Variant without advancing the revision", () => {
@@ -495,9 +480,7 @@ describe("Conversation module", () => {
 			messages: [
 				{
 					timestamp: "2026-08-20T10:00:00Z",
-					variants: [
-						{ content: "Preserved", timestamp: "2026-08-20T10:00:00Z", selected: true },
-					],
+					variants: [{ content: "Preserved", timestamp: "2026-08-20T10:00:00Z", selected: true }],
 				},
 			],
 		});
@@ -539,7 +522,12 @@ describe("Conversation module", () => {
 		const copied = applyCommand(module, {
 			conversationId: incomplete.id,
 			expectedRevision: edited.revision,
-			action: { type: "create-variant", messageId: preservedMessage.id, sourceVariantId: preservedVariant.id, content: "Written alternative" },
+			action: {
+				type: "create-variant",
+				messageId: preservedMessage.id,
+				sourceVariantId: preservedVariant.id,
+				content: "Written alternative",
+			},
 		});
 		expect(copied.messages[0]?.variants.map((variant) => variant.content)).toEqual(["Edited preservation", "Written alternative"]);
 	});
@@ -573,21 +561,15 @@ describe("Conversation module", () => {
 				value: "complete",
 			},
 		});
-		const dataMessage = withData.messages.find(
-			(candidate) => candidate.id === message.id,
-		);
-		expect(dataMessage?.variants[0]?.data).toEqual([
-			{ namespace: "test", key: "outcome", value: "complete" },
-		]);
+		const dataMessage = withData.messages.find((candidate) => candidate.id === message.id);
+		expect(dataMessage?.variants[0]?.data).toEqual([{ namespace: "test", key: "outcome", value: "complete" }]);
 
 		const deleted = applyCommand(conversation, {
 			conversationId,
 			expectedRevision: withData.revision,
 			action: { type: "delete-message", messageId: message.id },
 		});
-		expect(deleted.messages.map((candidate) => candidate.id)).not.toContain(
-			message.id,
-		);
+		expect(deleted.messages.map((candidate) => candidate.id)).not.toContain(message.id);
 	});
 
 	// Import provenance is server-owned (ADR-0028): it is written through
@@ -603,10 +585,7 @@ describe("Conversation module", () => {
 		});
 		const imported = createConversationWithHistory(conversation, {
 			name: "Imported Conversation",
-			participants: [
-				participantSeed("Writer"),
-				participantSeed("Maren", { openings: ["Greeting"] }),
-			],
+			participants: [participantSeed("Writer"), participantSeed("Maren", { openings: ["Greeting"] })],
 			control: { human: 0, model: 1 },
 			data: [
 				{
@@ -790,9 +769,7 @@ describe("Conversation module", () => {
 				variantId: variant.id,
 			},
 		});
-		expect(
-			afterSelect.messages.find((candidate) => candidate.id === greeting.id)?.author,
-		).toEqual(originalAuthor);
+		expect(afterSelect.messages.find((candidate) => candidate.id === greeting.id)?.author).toEqual(originalAuthor);
 
 		const afterSibling = applyCommand(conversation, {
 			conversationId,
@@ -804,9 +781,7 @@ describe("Conversation module", () => {
 				content: "Another opening alternative",
 			},
 		});
-		expect(
-			afterSibling.messages.find((candidate) => candidate.id === greeting.id)?.author,
-		).toEqual(originalAuthor);
+		expect(afterSibling.messages.find((candidate) => candidate.id === greeting.id)?.author).toEqual(originalAuthor);
 	});
 
 	// Terminal Generation persistence is exercised through the production
@@ -816,7 +791,11 @@ describe("Conversation module", () => {
 		const accept = (
 			module: Database,
 			{ expectedRevision, ...overrides }: Partial<GenerationAcceptanceCapture> & { expectedRevision?: number } = {},
-			intent: Extract<CapturedGenerationTarget, { kind: "continuation" }>["intent"] = { type: "continuation", strategy: "instruction", instruction: "Continue." },
+			intent: Extract<CapturedGenerationTarget, { kind: "continuation" }>["intent"] = {
+				type: "continuation",
+				strategy: "instruction",
+				instruction: "Continue.",
+			},
 		) => {
 			const snapshot = readTestConversationSnapshot(module, conversationId);
 			if (snapshot === undefined) throw new Error("Snapshot missing.");
@@ -825,22 +804,36 @@ describe("Conversation module", () => {
 			if (greeting === undefined || greetingVariant === undefined) {
 				throw new Error("Greeting missing.");
 			}
-			return acceptGeneration(module, {
-				seed: "test-generation-seed",
-				conversationId,
-				timestamp: "2026-08-20T12:00:00Z",
-				humanParticipantId: humanId,
-				modelParticipantId: modelId,
-				capturedHumanName: "Writer",
-				capturedModelName: "Maren",
-				promptPlan: { blocks: [], warnings: [], images: [] },
-				modelId: "fixture-model",
-				promptInspection: { tokenEstimate: 0, responseBudget: 64, safetyAllowance: 0, contextLimit: 128, totalRequiredTokens: 64, omittedContext: [] },
-				...overrides,
-			}, {
-				kind: "continuation", expectedRevision: expectedRevision ?? snapshot.revision, intent,
-				precedingMessageId: greeting.id, precedingVariantId: greetingVariant.id,
-			});
+			return acceptGeneration(
+				module,
+				{
+					seed: "test-generation-seed",
+					conversationId,
+					timestamp: "2026-08-20T12:00:00Z",
+					humanParticipantId: humanId,
+					modelParticipantId: modelId,
+					capturedHumanName: "Writer",
+					capturedModelName: "Maren",
+					promptPlan: { blocks: [], warnings: [], images: [] },
+					modelId: "fixture-model",
+					promptInspection: {
+						tokenEstimate: 0,
+						responseBudget: 64,
+						safetyAllowance: 0,
+						contextLimit: 128,
+						totalRequiredTokens: 64,
+						omittedContext: [],
+					},
+					...overrides,
+				},
+				{
+					kind: "continuation",
+					expectedRevision: expectedRevision ?? snapshot.revision,
+					intent,
+					precedingMessageId: greeting.id,
+					precedingVariantId: greetingVariant.id,
+				},
+			);
 		};
 
 		const expectContinuationRefusal = (attempt: () => void, reason: ContinuationUnavailableReason) => {
@@ -854,10 +847,7 @@ describe("Conversation module", () => {
 			throw new Error("Expected Continue to be refused.");
 		};
 
-		const resolve = (
-			module: Database,
-			generationId: number,
-		) =>
+		const resolve = (module: Database, generationId: number) =>
 			resolveConversationGeneration(module, {
 				conversationId,
 				generationId,
@@ -872,15 +862,30 @@ describe("Conversation module", () => {
 				const greeting = snapshot.messages[0]!;
 				const variant = greeting.variants[0]!;
 				applyCommand(conversation, {
-					conversationId, expectedRevision: snapshot.revision,
+					conversationId,
+					expectedRevision: snapshot.revision,
 					action: { type: "edit-variant", messageId: greeting.id, variantId: variant.id, content: "" },
 				});
 				applyCommand(conversation, {
-					conversationId, expectedRevision: readConversationRevision(conversation, conversationId)!,
-					action: { type: "put-data", scope: { type: "variant", messageId: greeting.id, variantId: variant.id }, namespace: "generation", key: "reasoning", value: "Only reasoning." },
+					conversationId,
+					expectedRevision: readConversationRevision(conversation, conversationId)!,
+					action: {
+						type: "put-data",
+						scope: { type: "variant", messageId: greeting.id, variantId: variant.id },
+						namespace: "generation",
+						key: "reasoning",
+						value: "Only reasoning.",
+					},
 				});
 				const before = readConversationRevision(conversation, conversationId)!;
-				const attempt = () => accept(conversation, {}, strategy === "assistant-prefill" ? { type: "continuation", strategy, suffix: "" } : { type: "continuation", strategy, instruction: "Continue." });
+				const attempt = () =>
+					accept(
+						conversation,
+						{},
+						strategy === "assistant-prefill"
+							? { type: "continuation", strategy, suffix: "" }
+							: { type: "continuation", strategy, instruction: "Continue." },
+					);
 				if (strategy === "assistant-prefill") {
 					expectContinuationRefusal(attempt, "assistant-prefill-requires-visible-text");
 					expect(readConversationRevision(conversation, conversationId)).toBe(before);
@@ -901,7 +906,9 @@ describe("Conversation module", () => {
 
 		test("checks the model stamp before the active gate, and the active gate before terminal eligibility", () => {
 			accept(database);
-			expect(() => accept(database, { capturedModelName: "Stale name" })).toThrow("The captured model Author Stamp is no longer authoritative.");
+			expect(() => accept(database, { capturedModelName: "Stale name" })).toThrow(
+				"The captured model Author Stamp is no longer authoritative.",
+			);
 			expectContinuationRefusal(() => accept(database), "active-generation");
 			expect(readConversationSummary(database, conversationId)?.activeGenerations).toHaveLength(1);
 		});
@@ -921,59 +928,46 @@ describe("Conversation module", () => {
 				humanParticipantId: humanId,
 				modelParticipantId: modelId,
 			});
-			expect(message?.variants).toEqual([
-				expect.objectContaining({ content: "The lantern answers.", selected: true }),
-			]);
+			expect(message?.variants).toEqual([expect.objectContaining({ content: "The lantern answers.", selected: true })]);
 			// Acceptance and resolution each advance the revision exactly once.
 			expect(committed.revision).toBe(2);
 		});
 
 		test("requires distinct captured human and model Participants", () => {
 			const conversation = database;
-			expect(() =>
-				accept(conversation, { humanParticipantId: modelId }),
-			).toThrow(InvalidConversationCommandError);
+			expect(() => accept(conversation, { humanParticipantId: modelId })).toThrow(InvalidConversationCommandError);
 			expect(readTestConversationSnapshot(conversation, conversationId)?.revision).toBe(0);
 		});
 
 		test("rejects a captured pair that is no longer authoritative", () => {
 			const conversation = database;
-			expect(() =>
-				accept(conversation, { humanParticipantId: modelId, modelParticipantId: humanId }),
-			).toThrow("The captured Control pair is no longer authoritative.");
+			expect(() => accept(conversation, { humanParticipantId: modelId, modelParticipantId: humanId })).toThrow(
+				"The captured Control pair is no longer authoritative.",
+			);
 			expect(readTestConversationSnapshot(conversation, conversationId)?.revision).toBe(0);
 		});
 
 		test("rejects a captured model stamp that no longer matches the model Participant", () => {
 			const conversation = database;
-			expect(() =>
-				accept(conversation, { capturedModelName: "Renamed Elsewhere" }),
-			).toThrow(InvalidConversationCommandError);
+			expect(() => accept(conversation, { capturedModelName: "Renamed Elsewhere" })).toThrow(InvalidConversationCommandError);
 			expect(readTestConversationSnapshot(conversation, conversationId)?.revision).toBe(0);
 		});
 
 		test("rejects pairs referencing Participants outside the Conversation", () => {
 			const other = createConversationWithHistory(database, {
 				name: "Other Conversation",
-				participants: [
-					participantSeed("A"),
-					participantSeed("B"),
-				],
+				participants: [participantSeed("A"), participantSeed("B")],
 				control: { human: 0, model: 1 },
 			});
 			const outsiderId = other.cast[0]?.id ?? 0;
 			const conversation = database;
 
-			expect(() =>
-				accept(conversation, { humanParticipantId: outsiderId }),
-			).toThrow(InvalidConversationCommandError);
+			expect(() => accept(conversation, { humanParticipantId: outsiderId })).toThrow(InvalidConversationCommandError);
 		});
 
 		test("rejects a missing Conversation with the typed not-found result", () => {
 			const conversation = database;
-			expect(() =>
-				accept(conversation, { conversationId: 424242 }),
-			).toThrow(ConversationNotFoundError);
+			expect(() => accept(conversation, { conversationId: 424242 })).toThrow(ConversationNotFoundError);
 		});
 	});
 });

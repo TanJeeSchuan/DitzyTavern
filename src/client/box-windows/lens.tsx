@@ -30,7 +30,10 @@ export const createBoxLens = <Context, Kind extends string, Text>(
 			run = [];
 		};
 		for (const segment of segments) {
-			if (lifted(segment)) { run.push(segment.text); continue; }
+			if (lifted(segment)) {
+				run.push(segment.text);
+				continue;
+			}
 			if (segment.text.trim() === "") continue;
 			flush();
 			result.push(segment);
@@ -52,9 +55,14 @@ const REQUEST_LINE = 80;
 //  The lens the host gives every delegating Box for its tag: it lifts exactly
 // the requests the server runs, read by the one shared parser, and shows the
 // request itself as the mark's line, cut short.
-export const delegateLens = (tag: string): BoxLens => createBoxLens(tag, () => otherBoxTags(tag),
-	(text, others) => delegateSegments(text, tag, others).map((segment) => segment.kind === "request" ? { kind: tag, text: segment.text } : segment),
-	(run) => {
-		const line = run.join("; ");
-		return line.length > REQUEST_LINE ? `${line.slice(0, REQUEST_LINE - 1)}…` : line;
-	});
+export const delegateLens = (tag: string): BoxLens =>
+	createBoxLens(
+		tag,
+		() => otherBoxTags(tag),
+		(text, others) =>
+			delegateSegments(text, tag, others).map((segment) => (segment.kind === "request" ? { kind: tag, text: segment.text } : segment)),
+		(run) => {
+			const line = run.join("; ");
+			return line.length > REQUEST_LINE ? `${line.slice(0, REQUEST_LINE - 1)}…` : line;
+		},
+	);

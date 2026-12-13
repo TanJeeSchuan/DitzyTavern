@@ -6,30 +6,26 @@ import { ActiveWritingWorkspace } from "./workspace/ActiveWritingWorkspace";
 import { ConnectionSettingsPanelHost } from "./workspace/ConnectionSettingsPanel";
 import { NewChatSurface } from "./workspace/NewChatSurface";
 import { ImportChatSurface } from "./import-chat/ImportChatSurface";
-import {
-	WorkspaceError,
-	WorkspaceLoading,
-	WorkspaceWithoutChats,
-} from "./workspace/WorkspaceStatus";
+import { WorkspaceError, WorkspaceLoading, WorkspaceWithoutChats } from "./workspace/WorkspaceStatus";
 
-type WorkspaceState =
-	| { status: "loading" }
-	| { status: "ready"; activeChatId: string | null }
-	| { status: "error" };
+type WorkspaceState = { status: "loading" } | { status: "ready"; activeChatId: string | null } | { status: "error" };
 
 export function App() {
 	const client = useQueryClient();
 	const [state, setState] = useState<WorkspaceState>({ status: "loading" });
 
-	const loadWorkspace = useCallback(async (preferredChatId?: string) => {
-		setState({ status: "loading" });
-		try {
-			const activeChatId = await loadActiveChatId(client, preferredChatId);
-			setState({ status: "ready", activeChatId });
-		} catch {
-			setState({ status: "error" });
-		}
-	}, [client]);
+	const loadWorkspace = useCallback(
+		async (preferredChatId?: string) => {
+			setState({ status: "loading" });
+			try {
+				const activeChatId = await loadActiveChatId(client, preferredChatId);
+				setState({ status: "ready", activeChatId });
+			} catch {
+				setState({ status: "error" });
+			}
+		},
+		[client],
+	);
 
 	const handleImportLaunched = useCallback(
 		async (conversationId: number) => {
@@ -54,9 +50,7 @@ export function App() {
 		<WritingWorkspace
 			initialChatId={state.activeChatId}
 			onReload={loadWorkspace}
-			onImportLaunched={(conversationId) =>
-				void handleImportLaunched(conversationId)
-			}
+			onImportLaunched={(conversationId) => void handleImportLaunched(conversationId)}
 		/>
 	);
 }
@@ -105,24 +99,10 @@ function WritingWorkspace({
 						</section>
 					</div>
 				)}
-				{newChatOpen && (
-					createPortal(
-						<NewChatSurface
-							onCreated={() => void handleCreated()}
-							onClose={() => setNewChatOpen(false)}
-						/>,
-						document.body,
-					)
-				)}
-				{importChatOpen && (
-					createPortal(
-						<ImportChatSurface
-							onImportLaunched={onImportLaunched}
-							onClose={() => setImportChatOpen(false)}
-						/>,
-						document.body,
-					)
-				)}
+				{newChatOpen &&
+					createPortal(<NewChatSurface onCreated={() => void handleCreated()} onClose={() => setNewChatOpen(false)} />, document.body)}
+				{importChatOpen &&
+					createPortal(<ImportChatSurface onImportLaunched={onImportLaunched} onClose={() => setImportChatOpen(false)} />, document.body)}
 			</>
 		);
 	}

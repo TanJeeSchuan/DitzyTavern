@@ -12,16 +12,18 @@ export const repositoryPath = (filename: string): string => {
 	return path.replace(/^\.\//, "");
 };
 
-export const isTestFile = (filename: string): boolean =>
-	/\.(?:test|spec)\.[cm]?[jt]sx?$/.test(repositoryPath(filename));
+export const isTestFile = (filename: string): boolean => /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(repositoryPath(filename));
 
 /** The repository path an import names, without its extension, or undefined for a package. */
 export const importTarget = (filename: string, source: string): string | undefined => {
 	const path = normalized(source);
-	const local = path.startsWith("@/") ? `src/${path.slice(2)}`
-		: path.startsWith(".") ? posix.join(posix.dirname(repositoryPath(filename)), path)
-		: path.startsWith("/") || /^[A-Za-z]:\//.test(path) ? repositoryPath(path)
-		: undefined;
+	const local = path.startsWith("@/")
+		? `src/${path.slice(2)}`
+		: path.startsWith(".")
+			? posix.join(posix.dirname(repositoryPath(filename)), path)
+			: path.startsWith("/") || /^[A-Za-z]:\//.test(path)
+				? repositoryPath(path)
+				: undefined;
 	return local === undefined ? undefined : posix.normalize(local).replace(/\.[cm]?[jt]sx?$/, "");
 };
 

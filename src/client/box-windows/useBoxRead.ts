@@ -11,15 +11,18 @@ import { chatBoxDescriptor } from "./registry";
 
 /** @approved A delegating Box's notice read in a Chat, which follows the database, since its delegate's runs land without a Conversation revision. */
 export const delegateReadKey = (conversationId: number, box: BoxId) => ["box-delegate", conversationId, box] as const;
-export const useDelegateRead = (conversation: ConversationSummary, box: BoxId) => useQuery({
-	queryKey: delegateReadKey(conversation.id, box),
-	queryFn: ({ signal }) => loadBoxDelegate(conversation.id, box, signal),
-	meta: followsChanges,
-	enabled: chatBoxDescriptor(conversation, box)?.delegate !== undefined,
-});
+export const useDelegateRead = (conversation: ConversationSummary, box: BoxId) =>
+	useQuery({
+		queryKey: delegateReadKey(conversation.id, box),
+		queryFn: ({ signal }) => loadBoxDelegate(conversation.id, box, signal),
+		meta: followsChanges,
+		enabled: chatBoxDescriptor(conversation, box)?.delegate !== undefined,
+	});
 
 export async function loadBoxRead<Schema extends TSchema>(conversationId: number, box: BoxId, schema: Schema, signal?: AbortSignal) {
-	return foundOrNull(await requestOutcome(api.api.conversations({ id: conversationId }).boxes({ box }).get({ fetch: { signal } }), schema, notFoundOutcome));
+	return foundOrNull(
+		await requestOutcome(api.api.conversations({ id: conversationId }).boxes({ box }).get({ fetch: { signal } }), schema, notFoundOutcome),
+	);
 }
 
 // @approved

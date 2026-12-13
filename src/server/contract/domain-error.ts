@@ -15,9 +15,7 @@ const outcomeStatus = {
 type ErrorStatus = (typeof outcomeStatus)[keyof typeof outcomeStatus];
 export type ResponseSchemas = Partial<Record<number, TSchema>>;
 export type DomainErrorResponse<S extends ResponseSchemas> = {
-	[C in keyof S]: C extends ErrorStatus
-		? S[C] extends TSchema ? ElysiaCustomStatusResponse<C, Static<S[C]>> : never
-		: never;
+	[C in keyof S]: C extends ErrorStatus ? (S[C] extends TSchema ? ElysiaCustomStatusResponse<C, Static<S[C]>> : never) : never;
 }[keyof S];
 
 type DomainError = Error & {
@@ -26,14 +24,13 @@ type DomainError = Error & {
 };
 
 const isDomainError = (cause: unknown): cause is DomainError =>
-	cause instanceof Error && "outcome" in cause && typeof cause.outcome === "string" &&
+	cause instanceof Error &&
+	"outcome" in cause &&
+	typeof cause.outcome === "string" &&
 	Object.hasOwn(outcomeStatus, cause.outcome) &&
 	(!("details" in cause) || (cause.details !== null && typeof cause.details === "object"));
 
-export function presentDomainError<S extends ResponseSchemas>(
-	cause: unknown,
-	responses: S,
-): DomainErrorResponse<S> {
+export function presentDomainError<S extends ResponseSchemas>(cause: unknown, responses: S): DomainErrorResponse<S> {
 	if (!isDomainError(cause)) throw cause;
 	const code = outcomeStatus[cause.outcome];
 	const schema = responses[code];

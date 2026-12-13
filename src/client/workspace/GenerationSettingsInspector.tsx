@@ -25,19 +25,21 @@ export function GenerationSettingsInspector({
 }) {
 	return (
 		<aside className="details-panel split-inspector" data-open="true" aria-label="Request Overrides">
-			<PanelHeader
-				title="Request Overrides"
-				backLabel="Back to Generation Settings"
-				onClose={onClose}
-			/>
+			<PanelHeader title="Request Overrides" backLabel="Back to Generation Settings" onClose={onClose} />
 			<div className="panel-body settings-panel-body">
 				{conversation === null && <p className="panel-note">Open a Chat to edit its Generation settings.</p>}
 				{controller.status === "load-error" && (
-					<p className="import-problem" role="alert">Generation Settings could not be loaded.</p>
+					<p className="import-problem" role="alert">
+						Generation Settings could not be loaded.
+					</p>
 				)}
 				{controller.settings !== null && controller.status !== "load-error" && (
 					<div className="definition-form">
-						<RequestOverridesEditor drafts={controller.overridesDrafts} onChange={controller.updateOverrides} transmittingNamespace={controller.transmittingNamespace} />
+						<RequestOverridesEditor
+							drafts={controller.overridesDrafts}
+							onChange={controller.updateOverrides}
+							transmittingNamespace={controller.transmittingNamespace}
+						/>
 					</div>
 				)}
 			</div>

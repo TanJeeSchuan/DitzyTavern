@@ -9,7 +9,12 @@ import { useConnectionSettingsQuery } from "./connection-settings-query";
 import { ProfileModelPicker, type ProfileModelChoice } from "./ProfileModelPicker";
 import { useVisitSignal } from "./lib/visit";
 
-export function ModelSelector({ conversation, disabled = false, disabledReason, onConversationChange }: {
+export function ModelSelector({
+	conversation,
+	disabled = false,
+	disabledReason,
+	onConversationChange,
+}: {
 	conversation: ConversationSummary;
 	disabled?: boolean;
 	disabledReason?: string;
@@ -17,14 +22,19 @@ export function ModelSelector({ conversation, disabled = false, disabledReason, 
 }) {
 	const client = useQueryClient();
 	const generation = useGenerationSettingsQuery(conversation);
-	const selected: ProfileModelChoice | null = generation.data === undefined ? null : { connectionProfileId: generation.data.connectionProfileId, modelId: generation.data.modelId };
+	const selected: ProfileModelChoice | null =
+		generation.data === undefined ? null : { connectionProfileId: generation.data.connectionProfileId, modelId: generation.data.modelId };
 	const connections = useConnectionSettingsQuery();
 	const settings = connections.data ?? null;
 	const [pending, setPending] = useState(false);
 	const [notice, setNotice] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const signal = useVisitSignal(conversation.id);
-	useEffect(() => { setPending(false); setError(null); setNotice(null); }, [conversation.id]);
+	useEffect(() => {
+		setPending(false);
+		setError(null);
+		setNotice(null);
+	}, [conversation.id]);
 	const reasonId = useId();
 
 	const selectedProfile = settings?.profiles.find((profile) => profile.id === selected?.connectionProfileId);
@@ -44,8 +54,11 @@ export function ModelSelector({ conversation, disabled = false, disabledReason, 
 					onConversationChange,
 					setNotice: setError,
 				},
-				onConflict: () => { if (signal.aborted) return; void client.invalidateQueries({ queryKey: generationSettingsKey(conversation.id) }); },
-			onCommitted: (_modelId, current) => {
+				onConflict: () => {
+					if (signal.aborted) return;
+					void client.invalidateQueries({ queryKey: generationSettingsKey(conversation.id) });
+				},
+				onCommitted: (_modelId, current) => {
 					if (generation.data) publishGenerationSettings(client, current, { ...generation.data, connectionProfileId: profile.id, modelId });
 					void client.cancelQueries({ queryKey: generationSettingsKey(conversation.id) });
 					void client.invalidateQueries({ queryKey: generationSettingsKey(conversation.id) });
@@ -60,23 +73,41 @@ export function ModelSelector({ conversation, disabled = false, disabledReason, 
 	return (
 		<div className="model-selector">
 			<ProfileModelPicker
-			selected={selected}
-			onSelect={updateSelection}
-			disabled={disabled || pending}
-			side="top"
-			emptyLabel="Add a connection in Connections to choose a model."
-		>
-				<button className="model-selector-trigger" type="button" disabled={disabled || pending || selected === null}
+				selected={selected}
+				onSelect={updateSelection}
+				disabled={disabled || pending}
+				side="top"
+				emptyLabel="Add a connection in Connections to choose a model."
+			>
+				<button
+					className="model-selector-trigger"
+					type="button"
+					disabled={disabled || pending || selected === null}
 					aria-label={`Model: ${selected?.modelId || "Choose a model"}`}
 					aria-describedby={disabledReason ? reasonId : undefined}
-					title={disabledReason ?? (selectedProfile ? `${selectedProfile.displayName} / ${selected?.modelId}` : "Choose a model")}>
-					<span>{selected === null ? "Loading model…" : selectedProfile === undefined ? "Choose a model" : selected.modelId || "Choose a model"}</span>
+					title={disabledReason ?? (selectedProfile ? `${selectedProfile.displayName} / ${selected?.modelId}` : "Choose a model")}
+				>
+					<span>
+						{selected === null ? "Loading model…" : selectedProfile === undefined ? "Choose a model" : selected.modelId || "Choose a model"}
+					</span>
 					<ChevronDown aria-hidden="true" />
 				</button>
 			</ProfileModelPicker>
-			{disabledReason && <small id={reasonId} className="model-selector-note">{disabledReason}</small>}
-			{(error !== null || generation.isError || connections.isError) && <small className="model-selector-note is-error" role="alert">{error ?? "Model settings could not be loaded."}</small>}
-			{notice !== null && <span className="sr-only" role="status">{notice}</span>}
+			{disabledReason && (
+				<small id={reasonId} className="model-selector-note">
+					{disabledReason}
+				</small>
+			)}
+			{(error !== null || generation.isError || connections.isError) && (
+				<small className="model-selector-note is-error" role="alert">
+					{error ?? "Model settings could not be loaded."}
+				</small>
+			)}
+			{notice !== null && (
+				<span className="sr-only" role="status">
+					{notice}
+				</span>
+			)}
 		</div>
 	);
 }

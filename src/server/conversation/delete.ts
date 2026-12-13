@@ -25,8 +25,12 @@ export function deleteConversation(database: Database, conversationId: number) {
 			.where(eq(messageTable.conversation_id, conversationId))
 			.all()
 			.map(({ id }) => id);
-		const sourceCharacterIds = db.select({ id: participantTable.source_character_id }).from(participantTable)
-			.where(eq(participantTable.conversation_id, conversationId)).all().flatMap(({ id }) => id === null ? [] : [id]);
+		const sourceCharacterIds = db
+			.select({ id: participantTable.source_character_id })
+			.from(participantTable)
+			.where(eq(participantTable.conversation_id, conversationId))
+			.all()
+			.flatMap(({ id }) => (id === null ? [] : [id]));
 		const deleted = db
 			.delete(conversationTable)
 			.where(eq(conversationTable.id, conversationId))

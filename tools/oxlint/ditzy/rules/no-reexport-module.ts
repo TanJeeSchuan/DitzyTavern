@@ -25,8 +25,13 @@ export const noReexportModuleRule = defineRule({
 		if (path.startsWith("src/box-sdk/") || existingBarrels.has(path)) return {};
 		return {
 			Program(node) {
-				if (node.body.length > 0 && node.body.every((statement) => statement.type === "ExportAllDeclaration" ||
-					(statement.type === "ExportNamedDeclaration" && statement.source !== null))) {
+				if (
+					node.body.length > 0 &&
+					node.body.every(
+						(statement) =>
+							statement.type === "ExportAllDeclaration" || (statement.type === "ExportNamedDeclaration" && statement.source !== null),
+					)
+				) {
 					context.report({ node: node.body[0]!, messageId: "barrel" });
 				}
 			},

@@ -36,16 +36,50 @@ export function SettingsPanel({
 			<section>
 				<h3>Appearance</h3>
 				<p>Choose how the writing room responds to your display.</p>
-				<SegmentedControl value={theme} onValueChange={onThemeChange} label="Appearance" options={choices.map((choice) => ({ value: choice.value, label: <>{choice.icon}{choice.label}</> }))} />
+				<SegmentedControl
+					value={theme}
+					onValueChange={onThemeChange}
+					label="Appearance"
+					options={choices.map((choice) => ({
+						value: choice.value,
+						label: (
+							<>
+								{choice.icon}
+								{choice.label}
+							</>
+						),
+					}))}
+				/>
 				<AppIconPicker />
 			</section>
 			<section className="settings-section">
 				<h3>Swipes</h3>
 				<p>Choose how a Message's Swipes open from their counter.</p>
-				<SegmentedControl value={swipeBrowsing} onValueChange={onSwipeBrowsingChange} label="Swipes" options={[
-					{ value: "fan", label: <><GalleryHorizontal aria-hidden="true" />Fan</> },
-					{ value: "modal", label: <><List aria-hidden="true" />Modal</> },
-				]} />
+				<SegmentedControl
+					value={swipeBrowsing}
+					onValueChange={onSwipeBrowsingChange}
+					label="Swipes"
+					options={[
+						{
+							value: "fan",
+							label: (
+								<>
+									<GalleryHorizontal aria-hidden="true" />
+									Fan
+								</>
+							),
+						},
+						{
+							value: "modal",
+							label: (
+								<>
+									<List aria-hidden="true" />
+									Modal
+								</>
+							),
+						},
+					]}
+				/>
 			</section>
 			<section className="settings-section">
 				<h3>Generation workflow</h3>
@@ -63,7 +97,9 @@ export function SettingsPanel({
 					/>
 				</div>
 			</section>
-			<p className="text-xs text-muted-foreground" role="status">Saved</p>
+			<p className="text-xs text-muted-foreground" role="status">
+				Saved
+			</p>
 			<UpdateSettings />
 		</div>
 	);

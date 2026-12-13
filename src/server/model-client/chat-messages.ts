@@ -10,14 +10,11 @@ interface LoadedImage {
 
 export type ImageLoader = (hash: string) => LoadedImage | undefined;
 
-type UserPart =
-	| { type: "text"; text: string }
-	| { type: "file"; data: Uint8Array; mediaType: string };
+type UserPart = { type: "text"; text: string } | { type: "file"; data: Uint8Array; mediaType: string };
 
-type ChatMessage = (
-	| { role: "system" | "assistant"; content: string }
-	| { role: "user"; content: string | UserPart[] }
-) & { providerOptions?: typeof cacheBreakpoint };
+type ChatMessage = ({ role: "system" | "assistant"; content: string } | { role: "user"; content: string | UserPart[] }) & {
+	providerOptions?: typeof cacheBreakpoint;
+};
 
 // @approved
 //  Claude caches only up to a marked block. The end of history is the last
@@ -37,12 +34,7 @@ const providerRoleFor = {
 
 type Segment = { text: string } | { anchor: string; image: LoadedImage };
 
-const renderContent = (
-	block: number,
-	content: string,
-	images: ReadonlyMap<string, PromptImage>,
-	loadImage: ImageLoader,
-): Segment[] => {
+const renderContent = (block: number, content: string, images: ReadonlyMap<string, PromptImage>, loadImage: ImageLoader): Segment[] => {
 	const segments: Segment[] = [];
 	let pending = "";
 	let cursor = 0;
@@ -63,9 +55,7 @@ const renderContent = (
 const imagePart = ({ bytes, mediaType }: LoadedImage): UserPart => ({ type: "file", data: bytes, mediaType });
 
 const userParts = (segments: readonly Segment[]): UserPart[] =>
-	segments.map((segment): UserPart => "image" in segment
-		? imagePart(segment.image)
-		: { type: "text", text: segment.text });
+	segments.map((segment): UserPart => ("image" in segment ? imagePart(segment.image) : { type: "text", text: segment.text }));
 
 // @approved
 //  Images only travel in user messages. A system or assistant message keeps
@@ -73,13 +63,9 @@ const userParts = (segments: readonly Segment[]): UserPart[] =>
 // anchor. A system message's Images wait for the end of its run of system
 // messages, so a leading run stays leading.
 const followingImages = (segments: readonly Segment[]): UserPart[] =>
-	segments.flatMap((segment): UserPart[] =>
-		"image" in segment ? [{ type: "text", text: segment.anchor }, imagePart(segment.image)] : []);
+	segments.flatMap((segment): UserPart[] => ("image" in segment ? [{ type: "text", text: segment.anchor }, imagePart(segment.image)] : []));
 
-export function toMessages(
-	{ promptPlan }: Pick<ModelClientGenerationInput, "promptPlan">,
-	load: ImageLoader,
-): ChatMessage[] {
+export function toMessages({ promptPlan }: Pick<ModelClientGenerationInput, "promptPlan">, load: ImageLoader): ChatMessage[] {
 	const messages: ChatMessage[] = [];
 	const loaded = new Map<string, LoadedImage | undefined>();
 	const loadImage = (hash: string) => {
@@ -87,8 +73,7 @@ export function toMessages(
 		return loaded.get(hash);
 	};
 	const images = new Map(promptPlan.images.map((image) => [`${image.block}:${image.start}`, image]));
-	const renderBlock = (blockIndex: number, content: string) =>
-		renderContent(blockIndex, content, images, loadImage);
+	const renderBlock = (blockIndex: number, content: string) => renderContent(blockIndex, content, images, loadImage);
 	let systemImages: UserPart[] = [];
 	const flushSystemImages = () => {
 		if (systemImages.length > 0) messages.push({ role: "user", content: systemImages });
@@ -96,7 +81,7 @@ export function toMessages(
 	};
 	const push = (role: "system" | "user" | "assistant", segments: readonly Segment[]) => {
 		const sent = segments.some((segment) => "image" in segment);
-		const text = segments.map((segment) => "text" in segment ? segment.text : "").join("");
+		const text = segments.map((segment) => ("text" in segment ? segment.text : "")).join("");
 		if (role === "system") {
 			messages.push({ role, content: text });
 			systemImages.push(...followingImages(segments));
@@ -111,18 +96,13 @@ export function toMessages(
 		if (sent) messages.push({ role: "user", content: followingImages(segments) });
 	};
 
-	const continuationIntent = promptPlan.intent?.type === "continuation"
-		? promptPlan.intent
-		: undefined;
+	const continuationIntent = promptPlan.intent?.type === "continuation" ? promptPlan.intent : undefined;
 	const prefill = continuationIntent?.strategy === "assistant-prefill" ? continuationIntent : undefined;
 	if (prefill !== undefined && !isPrefillSuffix(prefill.suffix)) {
-		throw new ModelClientTransportError(
-			"The selected Assistant prefill suffix is unsupported by this adapter.",
-			"protocol",
-		);
+		throw new ModelClientTransportError("The selected Assistant prefill suffix is unsupported by this adapter.", "protocol");
 	}
-	const prefillIndex = prefill === undefined ? -1 : promptPlan.blocks.findLastIndex((block) =>
-		block.kind === "history" && block.role === "model");
+	const prefillIndex =
+		prefill === undefined ? -1 : promptPlan.blocks.findLastIndex((block) => block.kind === "history" && block.role === "model");
 	let lastHistoryMessage: ChatMessage | undefined;
 	for (const [blockIndex, block] of promptPlan.blocks.entries()) {
 		if (block.kind === "history") {
@@ -160,10 +140,7 @@ export function toMessages(
 	if (prefill !== undefined) {
 		const prefix = promptPlan.blocks[prefillIndex]?.content;
 		if (prefix === undefined || prefix.length === 0) {
-			throw new ModelClientTransportError(
-				"Assistant prefill requires a visible preceding model message.",
-				"protocol",
-			);
+			throw new ModelClientTransportError("Assistant prefill requires a visible preceding model message.", "protocol");
 		}
 		if (promptPlan.images.some((image) => image.block === prefillIndex && image.disposition === "send")) {
 			throw new ModelClientTransportError(

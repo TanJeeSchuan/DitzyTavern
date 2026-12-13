@@ -1,16 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import {
-	expandMacroText as expandMacroTextWithState,
-	validateMacroText,
-	type AttemptEnvironmentInput,
-} from "./prompt-macro-engine";
+import { expandMacroText as expandMacroTextWithState, validateMacroText, type AttemptEnvironmentInput } from "./prompt-macro-engine";
 import { testMacroAttempt } from "./test-fixtures/prompt-macros";
 
-const expandMacroText = (
-	source: string,
-	overrides: Partial<AttemptEnvironmentInput>,
-	blockLabel: string,
-) => {
+const expandMacroText = (source: string, overrides: Partial<AttemptEnvironmentInput>, blockLabel: string) => {
 	const { environment, state } = testMacroAttempt(overrides);
 	return expandMacroTextWithState(source, environment, state, blockLabel);
 };
@@ -42,30 +34,18 @@ describe("Prompt macro engine", () => {
 	});
 
 	test("does not execute comments and treats split braces as escaped text", () => {
-		const result = expandMacroText(
-			"before {{// {{setvar::hidden::value}} }}after \\{\\{self\\}\\} {{/if}}",
-			{},
-			"instruction",
-		);
+		const result = expandMacroText("before {{// {{setvar::hidden::value}} }}after \\{\\{self\\}\\} {{/if}}", {}, "instruction");
 		expect(result.text).toBe("before after {{self}} {{/if}}");
 		expect(result.writes).toEqual([]);
 	});
 
 	test("keeps escaped nested delimiters from closing their parent macro", () => {
-		const result = expandMacroText(
-			"{{if::\\{{self}}::yes}}",
-			{},
-			"instruction",
-		);
+		const result = expandMacroText("{{if::\\{{self}}::yes}}", {}, "instruction");
 		expect(result.text).toBe("yes");
 	});
 
 	test("does not pair an escaped scope opener with a later close", () => {
-		const result = expandMacroText(
-			"\\{{if::yes}}body{{/if}}",
-			{},
-			"instruction",
-		);
+		const result = expandMacroText("\\{{if::yes}}body{{/if}}", {}, "instruction");
 		expect(result.text).toBe("\\body{{/if}}");
 	});
 
@@ -89,14 +69,18 @@ describe("Prompt macro engine", () => {
 			{ variables },
 			"instruction",
 		);
-		expect(result.text).toBe("2//[\"one\",\"two\"]/3");
+		expect(result.text).toBe('2//["one","two"]/3');
 		expect(result.writes).toEqual([
 			{ name: "items", value: ["one", "two"], operation: "set" },
 			{ name: "Count", value: 3, operation: "set" },
 		]);
-		const coerced = expandMacroText("{{incvar::text}}/{{addvar::text::!}}", {
-			variables: new Map([["text", "raw"]]),
-		}, "instruction");
+		const coerced = expandMacroText(
+			"{{incvar::text}}/{{addvar::text::!}}",
+			{
+				variables: new Map([["text", "raw"]]),
+			},
+			"instruction",
+		);
 		expect(coerced.text).toBe("raw1/");
 		expect(coerced.writes).toEqual([
 			{ name: "text", value: "raw1", operation: "set" },
@@ -137,11 +121,7 @@ describe("Prompt macro engine", () => {
 	});
 
 	test("uses the captured clock and client formatting context", () => {
-		const result = expandMacroText(
-			"{{isodate}} {{isotime}} {{datetimeformat::YYYY/MM/DD HH:mm}} {{weekday}}",
-			{},
-			"instruction",
-		);
+		const result = expandMacroText("{{isodate}} {{isotime}} {{datetimeformat::YYYY/MM/DD HH:mm}} {{weekday}}", {}, "instruction");
 		expect(result.text).toBe("2026-01-02 15:04 2026/01/02 15:04 Friday");
 	});
 

@@ -13,8 +13,10 @@ const phoneBox = {
 	dependencies: ({ cast, human }) => phoneNames(cast, human),
 	read: readPhone,
 	advance: {
-		run: async ({ dependencies: { human, contacts } }) =>
-			({ items: contacts.length === 0 ? [] : [{ text: `${human} has a phone and can text ${contacts.join(", ")}.`, priority: 0, pinned: true }] }),
+		run: async ({ dependencies: { human, contacts } }) => ({
+			items:
+				contacts.length === 0 ? [] : [{ text: `${human} has a phone and can text ${contacts.join(", ")}.`, priority: 0, pinned: true }],
+		}),
 	},
 } satisfies Box<undefined, PhoneNames, never, never, undefined, PhoneMove>;
 export default phoneBox;
@@ -24,18 +26,29 @@ function readPhone({ db, conversationId, summary, history }: BoxWindowRead<undef
 	const human = summary.cast.find(({ id }) => id === summary.control.humanParticipantId);
 	if (human === undefined) return { conversationId, revision: summary.revision, human: null, threads: [] };
 	const names = phoneNames(summary.cast, human);
-	const moves = readMessageMoves(db, conversationId, history.messages.map(({ id }) => id));
+	const moves = readMessageMoves(
+		db,
+		conversationId,
+		history.messages.map(({ id }) => id),
+	);
 	// @approved
 	//  A sent text reads from the Phone's own Moves, rendered as the model
 	//  reads them while the Phone runs, so the window keeps them while it is
 	//  off and history shows only their chip labels. A Message with Moves
 	//  always has its author.
-	const sent = (id: number, author: string | null) => author === null ? [] : boxMovesOf(moves.get(id) ?? {}, "phone", phoneMove).map((move) => phoneBox.moves.render(move, author));
-	const texts = history.messages.flatMap(({ id, author, variant }) => variant === null ? [] : stripPhoneTexts([...sent(id, author?.capturedName ?? null), variant.content].join("\n"), names)
-		.flatMap((segment) => segment.kind === "sms" ? [segment.text] : [])
-		.map((text, index) => ({ key: `${variant.id}:${index}`, ...text })));
+	const sent = (id: number, author: string | null) =>
+		author === null ? [] : boxMovesOf(moves.get(id) ?? {}, "phone", phoneMove).map((move) => phoneBox.moves.render(move, author));
+	const texts = history.messages.flatMap(({ id, author, variant }) =>
+		variant === null
+			? []
+			: stripPhoneTexts([...sent(id, author?.capturedName ?? null), variant.content].join("\n"), names)
+					.flatMap((segment) => (segment.kind === "sms" ? [segment.text] : []))
+					.map((text, index) => ({ key: `${variant.id}:${index}`, ...text })),
+	);
 	return {
-		conversationId, revision: summary.revision, human: human.name,
+		conversationId,
+		revision: summary.revision,
+		human: human.name,
 		threads: names.contacts.map((contact) => ({ contact, texts: texts.filter(({ from, to }) => from === contact || to === contact) })),
 	};
 }

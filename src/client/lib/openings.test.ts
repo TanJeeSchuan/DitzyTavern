@@ -3,12 +3,7 @@ const { openingsFromText } = await import("../NewChatPanel");
 
 describe("openingsFromText", () => {
 	test("trims trailing whitespace and carriage returns", () => {
-		expect(openingsFromText("Dawn shift  \r\n  Night watch\t\r\n\nDusk")).toEqual([
-			"Dawn shift",
-			"  Night watch",
-			"",
-			"Dusk",
-		]);
+		expect(openingsFromText("Dawn shift  \r\n  Night watch\t\r\n\nDusk")).toEqual(["Dawn shift", "  Night watch", "", "Dusk"]);
 	});
 
 	test("keeps an empty textarea as no openings", () => {

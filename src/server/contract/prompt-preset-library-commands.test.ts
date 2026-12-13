@@ -59,12 +59,7 @@ describe("Prompt Preset library transport", () => {
 
 		// The blank preset is selectable and its recipe stays empty: no required
 		// history or character slot is silently acquired.
-		const selected = await selectPreset(
-			routes.conversations,
-			conversation.id,
-			conversation.revision,
-			blankId,
-		);
+		const selected = await selectPreset(routes.conversations, conversation.id, conversation.revision, blankId);
 		expect(selected.status).toBe(200);
 		const resolved = await readSelectedPreset(routes.conversations, conversation.id);
 		expect(resolved?.name).toBe("Blank");
@@ -372,12 +367,7 @@ describe("Prompt Preset library transport", () => {
 	test("rejects selecting a preset that is not in the library", async () => {
 		const routes = createRoutes(database);
 		const conversation = createChat(database);
-		const applied = await selectPreset(
-			routes.conversations,
-			conversation.id,
-			conversation.revision,
-			424242,
-		);
+		const applied = await selectPreset(routes.conversations, conversation.id, conversation.revision, 424242);
 		expect(applied.status).toBe(422);
 		// SAFETY: the invalid outcome carries a reason string.
 		expect(applied.body).toMatchObject({ outcome: "invalid" });

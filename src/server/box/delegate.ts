@@ -39,9 +39,19 @@ export type DelegateCall = {
 // with their reason. The job's signal cancels the turn and its fetches.
 // Nothing reaches the agent but the prompt and the schema: no read view, Box
 // values, Library, Characters or database.
-export const runDelegateAgent = async ({ options, label, summary, operations, passage, request, state, signal }: DelegateCall): Promise<readonly BoxValue[]> => {
+export const runDelegateAgent = async ({
+	options,
+	label,
+	summary,
+	operations,
+	passage,
+	request,
+	state,
+	signal,
+}: DelegateCall): Promise<readonly BoxValue[]> => {
 	const prompt = `Passage:\n${passage}\n\nRequest:\n${request}\n\nState before the passage, as JSON:\n${JSON.stringify(state ?? null)}`;
-	if (Buffer.byteLength(prompt) > DELEGATE_PROMPT_BYTES) throw new Error(`The delegate's prompt is over its ${DELEGATE_PROMPT_BYTES / 1024} KiB limit, and its state is not cut short to fit.`);
+	if (Buffer.byteLength(prompt) > DELEGATE_PROMPT_BYTES)
+		throw new Error(`The delegate's prompt is over its ${DELEGATE_PROMPT_BYTES / 1024} KiB limit, and its state is not cut short to fit.`);
 	const input = delegateApplyInput(operations);
 	const turn = new AbortController();
 	const aborted = AbortSignal.any([signal, turn.signal]);
@@ -63,39 +73,61 @@ export const runDelegateAgent = async ({ options, label, summary, operations, pa
 	};
 	const limit = `The delegate passed its ${DELEGATE_STEPS}-step limit.`;
 	const agent = createFxAgent({
-		backend: "wasm", durability: memory(), name: "delegate", instructions: instructions(label, summary),
-		tools: [{
-			name: "apply", description: "Applies one batch of the Box's operations. Call it once.", idempotent: true, writes: true,
-			inputSchema: JSON.parse(JSON.stringify(input)),
-			execute: (proposed: unknown) => {
-				if (batch !== undefined) fail("The delegate called apply a second time.");
-				// @approved
-				// libfx parsed the arguments from JSON, so a batch that passes the operations schema is JSON.
-				if (Value.Check(input, proposed)) {
-					batch = proposed.operations;
-					return "Applied. End your turn.";
-				}
-				const error = Value.Errors(input, proposed).First();
-				refusal = `The delegate's batch is invalid${error === undefined ? "" : ` at ${error.path || "/"}: ${error.message}`}.`;
-				return { type: "libfx.tool-result", text: refusal, images: [], isError: true };
+		backend: "wasm",
+		durability: memory(),
+		name: "delegate",
+		instructions: instructions(label, summary),
+		tools: [
+			{
+				name: "apply",
+				description: "Applies one batch of the Box's operations. Call it once.",
+				idempotent: true,
+				writes: true,
+				inputSchema: JSON.parse(JSON.stringify(input)),
+				execute: (proposed: unknown) => {
+					if (batch !== undefined) fail("The delegate called apply a second time.");
+					// @approved
+					// libfx parsed the arguments from JSON, so a batch that passes the operations schema is JSON.
+					if (Value.Check(input, proposed)) {
+						batch = proposed.operations;
+						return "Applied. End your turn.";
+					}
+					const error = Value.Errors(input, proposed).First();
+					refusal = `The delegate's batch is invalid${error === undefined ? "" : ` at ${error.path || "/"}: ${error.message}`}.`;
+					return { type: "libfx.tool-result", text: refusal, images: [], isError: true };
+				},
 			},
-		}],
+		],
 		// @approved
 		//  Every tool call the model makes is a step, a call to a tool the agent
 		// does not have included, which libfx refuses before any tool runs, so
 		// the steps are counted where libfx reports each call starting.
-		observe: { onEvent: (event) => { if (event.type === "tool.start" && !event.data.rerun && over()) stop(limit); } },
+		observe: {
+			onEvent: (event) => {
+				if (event.type === "tool.start" && !event.data.rerun && over()) stop(limit);
+			},
+		},
 		...options,
 		fetch: async (input: string, init: RequestInit) => {
 			if (over()) fail(limit);
-			return await options.fetch(input, { ...init, signal: init.signal === undefined || init.signal === null ? aborted : AbortSignal.any([init.signal, aborted]) });
+			return await options.fetch(input, {
+				...init,
+				signal: init.signal === undefined || init.signal === null ? aborted : AbortSignal.any([init.signal, aborted]),
+			});
 		},
 	});
 	try {
-		const result = await agent.session().prompt(prompt, { signal: aborted }).result.catch((error: unknown) => ({ stopReason: "error" as const, error: { message: error instanceof Error ? error.message : String(error) } }));
+		const result = await agent
+			.session()
+			.prompt(prompt, { signal: aborted })
+			.result.catch((error: unknown) => ({
+				stopReason: "error" as const,
+				error: { message: error instanceof Error ? error.message : String(error) },
+			}));
 		signal.throwIfAborted();
 		if (failure !== undefined) throw new Error(failure);
-		if (result.stopReason === "error") throw new Error(`The delegate's model request failed: ${result.error?.message ?? "no reason given"}`);
+		if (result.stopReason === "error")
+			throw new Error(`The delegate's model request failed: ${result.error?.message ?? "no reason given"}`);
 		if (result.stopReason !== "end_turn") throw new Error(`The delegate's turn ended without finishing (${result.stopReason}).`);
 		if (batch === undefined) throw new Error(refusal ?? "The delegate ended without calling apply.");
 		return batch;

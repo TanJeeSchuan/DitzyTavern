@@ -3,13 +3,17 @@ import { terminalOutcome } from "./generation-phase";
 import { Type, type Static } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
 import { characterConflict, characterSnapshot } from "./character-library";
-import {
-	canonicalGenerationSettings,
-	effectiveGenerationSettings,
-} from "./generation-settings";
+import { canonicalGenerationSettings, effectiveGenerationSettings } from "./generation-settings";
 import { genericDataNamespacePattern } from "../import-data";
 import { boxSetups, boxStates, promptBoxReference } from "./box";
-import { commitBoxAction, resetBoxRecordAction, setBoxRecordAction, setBoxSetupAction, setBoxStateAction, upgradeBoxAction } from "./box-actions";
+import {
+	commitBoxAction,
+	resetBoxRecordAction,
+	setBoxRecordAction,
+	setBoxSetupAction,
+	setBoxStateAction,
+	upgradeBoxAction,
+} from "./box-actions";
 import { boxMoves, boxTraces } from "./box-generation";
 import { imageHash, portrait } from "./image";
 import { promptChannels } from "./prompt-schema";
@@ -28,11 +32,7 @@ import { macroVariableWrite } from "./macro-variable-write";
 import { loreActivationRecord } from "./lore-activation";
 import { scopedLorebookAttachment } from "./lorebook";
 
-const promptHistoryRole = Type.Union([
-	Type.Literal("human"),
-	Type.Literal("model"),
-	Type.Null(),
-]);
+const promptHistoryRole = Type.Union([Type.Literal("human"), Type.Literal("model"), Type.Null()]);
 
 // @approved
 //  Definition-sourced plan blocks carry the provider-neutral presentation
@@ -40,11 +40,7 @@ const promptHistoryRole = Type.Union([
 // their own Messages. The Model Client owns the translation into provider
 // vocabulary. Authored blocks and appended literal messages share these fields, so the kind
 // is a label union rather than a discriminated set of identical shapes.
-const promptDefinitionRole = Type.Union([
-	Type.Literal("system"),
-	Type.Literal("human"),
-	Type.Literal("model"),
-]);
+const promptDefinitionRole = Type.Union([Type.Literal("system"), Type.Literal("human"), Type.Literal("model")]);
 
 const promptTextBlockKind = Type.Union([
 	Type.Literal("message"),
@@ -100,11 +96,13 @@ export const promptPlan = Type.Object({
 	// a macro whose text can change on the next request in a block before
 	// history, so the provider's prompt cache misses from that block onward.
 	// @approved An ungranted-image warning names the Box in block and the Image in macro.
-	warnings: Type.Array(Type.Object({
-		block: Type.String(),
-		macro: Type.String(),
-		reason: Type.Optional(Type.Union([Type.Literal("uncached"), Type.Literal("ungranted-image")])),
-	})),
+	warnings: Type.Array(
+		Type.Object({
+			block: Type.String(),
+			macro: Type.String(),
+			reason: Type.Optional(Type.Union([Type.Literal("uncached"), Type.Literal("ungranted-image")])),
+		}),
+	),
 	images: Type.Array(promptImage),
 	intent: Type.Optional(generationIntent),
 });
@@ -114,10 +112,7 @@ export type PromptBlock = PromptPlan["blocks"][number];
 export type PromptWarning = PromptPlan["warnings"][number];
 export type PromptImage = PromptPlan["images"][number];
 export type GenerationIntent = NonNullable<PromptPlan["intent"]>;
-export type PromptHistoryRole = Extract<
-	PromptBlock,
-	{ kind: "history" }
->["role"];
+export type PromptHistoryRole = Extract<PromptBlock, { kind: "history" }>["role"];
 
 const castParticipant = Type.Object({
 	id: Type.Integer(),
@@ -138,11 +133,7 @@ const castParticipant = Type.Object({
 		// deletion mode names hard delete versus tombstone, and the
 		// affected-generation count states how many Messages lose future
 		// sibling Variant generation.
-		deletionMode: Type.Union([
-			Type.Literal("hard-delete"),
-			Type.Literal("tombstone"),
-			Type.Null(),
-		]),
+		deletionMode: Type.Union([Type.Literal("hard-delete"), Type.Literal("tombstone"), Type.Null()]),
 		affectedGenerationCount: Type.Integer(),
 	}),
 });
@@ -154,20 +145,12 @@ const conversationControl = Type.Object({
 
 const conversationControlValidity = Type.Object({
 	valid: Type.Boolean(),
-	reason: Type.Union([
-		Type.Literal("missing-seat"),
-		Type.Literal("seats-not-distinct"),
-		Type.Literal("seat-not-in-cast"),
-		Type.Null(),
-	]),
+	reason: Type.Union([Type.Literal("missing-seat"), Type.Literal("seats-not-distinct"), Type.Literal("seat-not-in-cast"), Type.Null()]),
 });
 
 const capabilityAvailability = Type.Object({
 	available: Type.Boolean(),
-	reason: Type.Union([
-		Type.Literal("conversation-not-playable"),
-		Type.Null(),
-	]),
+	reason: Type.Union([Type.Literal("conversation-not-playable"), Type.Null()]),
 });
 
 const conversationCapabilities = Type.Object({
@@ -185,12 +168,14 @@ export type ConversationCapabilities = Static<typeof conversationCapabilities>;
 
 export type GenerationRequestOverrides = GenerationJsonObject;
 
-const activeGenerations = Type.Array(Type.Object({
-	generationId: Type.Integer(),
-	messageId: Type.Integer(),
-	variantId: Type.Integer(),
-	startedAt: Type.String(),
-}));
+const activeGenerations = Type.Array(
+	Type.Object({
+		generationId: Type.Integer(),
+		messageId: Type.Integer(),
+		variantId: Type.Integer(),
+		startedAt: Type.String(),
+	}),
+);
 
 // The conversational transport shape for every response that returns a
 // Conversation: the header, the full Cast, Control, and the derived
@@ -208,7 +193,10 @@ export const conversationSummary = Type.Object({
 	name: Type.String(),
 	revision: Type.Integer(),
 	background: Type.Union([imageHash, Type.Null()]),
-	forkedFrom: Type.Union([Type.Null(), Type.Object({ conversationId: Type.Integer(), messageId: Type.Union([Type.Integer(), Type.Null()]), name: Type.String() })]),
+	forkedFrom: Type.Union([
+		Type.Null(),
+		Type.Object({ conversationId: Type.Integer(), messageId: Type.Union([Type.Integer(), Type.Null()]), name: Type.String() }),
+	]),
 	cast: Type.Array(castParticipant),
 	control: conversationControl,
 	controlValidity: conversationControlValidity,
@@ -287,15 +275,21 @@ const variantDetails = Type.Object({
 	variantId: Type.Integer(),
 	content: Type.String(),
 	timestamp: Type.String(),
-	author: Type.Union([Type.Null(), Type.Object({
-		participantId: Type.Union([Type.Null(), Type.Integer()]),
-		capturedName: Type.Union([Type.Null(), Type.String()]),
-		inCast: Type.Boolean(),
-	})]),
-	historicalContext: Type.Union([Type.Null(), Type.Object({
-		humanParticipantId: Type.Integer(),
-		modelParticipantId: Type.Integer(),
-	})]),
+	author: Type.Union([
+		Type.Null(),
+		Type.Object({
+			participantId: Type.Union([Type.Null(), Type.Integer()]),
+			capturedName: Type.Union([Type.Null(), Type.String()]),
+			inCast: Type.Boolean(),
+		}),
+	]),
+	historicalContext: Type.Union([
+		Type.Null(),
+		Type.Object({
+			humanParticipantId: Type.Integer(),
+			modelParticipantId: Type.Integer(),
+		}),
+	]),
 	provenance: Type.Union([Type.Null(), generationProvenance]),
 	// Captured activation evidence is independent from compact Generation provenance
 	// during the active inspection lifecycle.
@@ -327,12 +321,14 @@ const chatHistoryVariant = Type.Object({
 	content: Type.Optional(Type.String()),
 	empty: Type.Boolean(),
 	hasReasoning: Type.Boolean(),
-	liveGeneration: Type.Optional(Type.Object({
-		generationId: Type.Integer(),
-		eventId: Type.Integer(),
-		content: Type.String(),
-		reasoning: Type.String(),
-	})),
+	liveGeneration: Type.Optional(
+		Type.Object({
+			generationId: Type.Integer(),
+			eventId: Type.Integer(),
+			content: Type.String(),
+			reasoning: Type.String(),
+		}),
+	),
 	timestamp: Type.String(),
 	selected: Type.Boolean(),
 });
@@ -373,11 +369,14 @@ const chatHistoryMessage = Type.Object({
 	// reconstructs them from optional hints.
 	continuable: Type.Boolean(),
 	swipe: messageSwipeEligibility,
-	author: Type.Union([Type.Null(), Type.Object({
-		participantId: Type.Union([Type.Null(), Type.Integer()]),
-		capturedName: Type.Union([Type.Null(), Type.String()]),
-		inCast: Type.Boolean(),
-	})]),
+	author: Type.Union([
+		Type.Null(),
+		Type.Object({
+			participantId: Type.Union([Type.Null(), Type.Integer()]),
+			capturedName: Type.Union([Type.Null(), Type.String()]),
+			inCast: Type.Boolean(),
+		}),
+	]),
 	variants: Type.Array(chatHistoryVariant),
 	moves: boxMoves,
 });
@@ -645,8 +644,12 @@ export type ConversationAction = Static<typeof conversationCommandAction>;
 // lives in the route path.
 export const forkConversationBody = Type.Object({
 	expectedRevision: Type.Integer(),
-	at: Type.Union([Type.Object({ through: Type.Integer(), variantId: Type.Optional(Type.Integer()) }, { additionalProperties: false }), Type.Object({ rewind: Type.Integer() }, { additionalProperties: false })]),
-	trimVariants: Type.Boolean(), name: Type.String(),
+	at: Type.Union([
+		Type.Object({ through: Type.Integer(), variantId: Type.Optional(Type.Integer()) }, { additionalProperties: false }),
+		Type.Object({ rewind: Type.Integer() }, { additionalProperties: false }),
+	]),
+	trimVariants: Type.Boolean(),
+	name: Type.String(),
 });
 export type ForkConversationBody = Static<typeof forkConversationBody>;
 
@@ -656,7 +659,9 @@ export const conversationCommandBody = Type.Object({
 });
 
 const forkConversationResponse = Type.Object({
-	outcome: Type.Literal("applied"), conversation: conversationSummary, omittedBoxes: Type.Array(Type.String()),
+	outcome: Type.Literal("applied"),
+	conversation: conversationSummary,
+	omittedBoxes: Type.Array(Type.String()),
 	rewind: Type.Optional(Type.Object({ content: Type.String(), moves: boxMoves })),
 });
 
@@ -796,21 +801,11 @@ const characterAppliedResponse = Type.Object({
 	character: characterSnapshot,
 });
 
-export const generationConflictResponse = Type.Union([
-	conflictReasonOutcome,
-	notPlayableOutcome,
-]);
+export const generationConflictResponse = Type.Union([conflictReasonOutcome, notPlayableOutcome]);
 
-const conversationCommandConflict = Type.Union([
-	conversationConflict,
-	notPlayableOutcome,
-	notRemovableOutcome,
-]);
+const conversationCommandConflict = Type.Union([conversationConflict, notPlayableOutcome, notRemovableOutcome]);
 
-const castCharacterConflict = Type.Union([
-	characterConflict,
-	conversationConflict,
-]);
+const castCharacterConflict = Type.Union([characterConflict, conversationConflict]);
 
 export const saveParticipantAsCharacterResponse = {
 	200: characterAppliedResponse,

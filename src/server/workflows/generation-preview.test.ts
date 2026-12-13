@@ -30,7 +30,9 @@ const unavailable = "The inspected Prompt Plan is unavailable. Refresh it after 
 const stale = "The Prompt Plan is stale. Refresh it before sending.";
 let database: Database;
 
-beforeEach(() => { database = openObservedDatabase(); });
+beforeEach(() => {
+	database = openObservedDatabase();
+});
 afterEach(() => {
 	setSystemTime();
 	processStateFor(database).dispose();
@@ -47,19 +49,25 @@ const start = (
 		connection = record.capture.preparation.connection,
 		editedPlan = record.capture.plan.promptPlan,
 		modelClient = createFakeModelClient(() => "Done."),
-	}: { target?: GenerationTarget; connection?: ModelClientConnectionSnapshot | null; editedPlan?: PromptPlan; modelClient?: ModelClient } = {},
-) => runGenerationLifecycle(database, {
-	conversationId: record.capture.preparation.conversationId,
-	connection,
-	connectionSettings,
-	target,
-	modelClient,
-	preview: { record, editedPlan },
-});
+	}: {
+		target?: GenerationTarget;
+		connection?: ModelClientConnectionSnapshot | null;
+		editedPlan?: PromptPlan;
+		modelClient?: ModelClient;
+	} = {},
+) =>
+	runGenerationLifecycle(database, {
+		conversationId: record.capture.preparation.conversationId,
+		connection,
+		connectionSettings,
+		target,
+		modelClient,
+		preview: { record, editedPlan },
+	});
 
 const editSystemInstruction = (record: GenerationPreviewRecord, content: string): PromptPlan => {
 	const plan = record.capture.plan.promptPlan;
-	return { ...plan, blocks: plan.blocks.map((block) => block.kind === "system-instruction" ? { ...block, content } : block) };
+	return { ...plan, blocks: plan.blocks.map((block) => (block.kind === "system-instruction" ? { ...block, content } : block)) };
 };
 
 const openingChat = () => {
@@ -86,10 +94,12 @@ test("sends the edited plan literally and preserves expansion-time writes", asyn
 	Math.random = () => 0.3;
 	try {
 		const chat = pairChat(database, "Preview Chat");
-		database.query("UPDATE participant_prompt SET system_instruction = ? WHERE participant_id = ?")
+		database
+			.query("UPDATE participant_prompt SET system_instruction = ? WHERE participant_id = ?")
 			.run("Rolled 7 {{setvar::rollResult::{{roll::1d20}}}}", chat.cast[1]!.id);
 		const record = await preview(chat.id);
-		const writes = () => database.query<{ value: string }, []>("SELECT value FROM message_variant_data WHERE namespace = 'prompt-macro'").all();
+		const writes = () =>
+			database.query<{ value: string }, []>("SELECT value FROM message_variant_data WHERE namespace = 'prompt-macro'").all();
 		expect(writes()).toEqual([]);
 		const content = "Rolled 18 {{roll::1d20}}";
 		const request = Promise.withResolvers<PromptPlan>();
@@ -109,8 +119,7 @@ test("sends the edited plan literally and preserves expansion-time writes", asyn
 
 test("retries a failed edited Send with its plan and a fresh preview token", async () => {
 	const chat = pairChat(database, "Preview Chat");
-	database.query("UPDATE participant_prompt SET system_instruction = ? WHERE participant_id = ?")
-		.run("Answer briefly.", chat.cast[1]!.id);
+	database.query("UPDATE participant_prompt SET system_instruction = ? WHERE participant_id = ?").run("Answer briefly.", chat.cast[1]!.id);
 	const target = { kind: "send", content: "The next scene begins." } as const;
 	const first = await preview(chat.id, target);
 	const editedPlan = editSystemInstruction(first, "Writer-edited instruction.");
@@ -127,7 +136,9 @@ test("retries a failed edited Send with its plan and a fresh preview token", asy
 	await start(retry, { editedPlan, modelClient });
 
 	expect(requests).toHaveLength(2);
-	expect(requests[1]?.blocks).toContainEqual(expect.objectContaining({ kind: "system-instruction", role: "system", content: "Writer-edited instruction." }));
+	expect(requests[1]?.blocks).toContainEqual(
+		expect.objectContaining({ kind: "system-instruction", role: "system", content: "Writer-edited instruction." }),
+	);
 });
 
 test("keeps a preview valid after an unrelated cast addition", async () => {
@@ -143,51 +154,66 @@ test("keeps a preview valid after an unrelated cast addition", async () => {
 
 test("rejects an edit over the captured context ceiling and accepts a fitting edit", async () => {
 	const chat = pairChat(database, "Preview Chat");
-	database.query("UPDATE participant_prompt SET system_instruction = ? WHERE participant_id = ?")
-		.run("Answer briefly.", chat.cast[1]!.id);
+	database.query("UPDATE participant_prompt SET system_instruction = ? WHERE participant_id = ?").run("Answer briefly.", chat.cast[1]!.id);
 	const record = await preview(chat.id);
-	await expect(start(record, { editedPlan: editSystemInstruction(record, "x".repeat(500_000)) })).rejects.toThrow(PromptBudgetExceededError);
+	await expect(start(record, { editedPlan: editSystemInstruction(record, "x".repeat(500_000)) })).rejects.toThrow(
+		PromptBudgetExceededError,
+	);
 
 	const content = "Answer in one sentence.";
 	const requests: PromptPlan[] = [];
-	const modelClient = createFakeModelClient(({ promptPlan }) => { requests.push(promptPlan); return "Done."; });
+	const modelClient = createFakeModelClient(({ promptPlan }) => {
+		requests.push(promptPlan);
+		return "Done.";
+	});
 	await start(record, { editedPlan: editSystemInstruction(record, content), modelClient });
 	expect(requests).toHaveLength(1);
 	expect(requests[0]?.blocks).toContainEqual(expect.objectContaining({ kind: "system-instruction", content }));
 });
 
-test.each(["plain", "missing", "stored"])("accepts an Image added to a %s text-only preview without charging image tokens", async (initial) => {
-	const chat = pairChat(database, "Preview Chat");
-	const connections = createConnectionSettingsModule(database, connectionSettings);
-	const profile = withProfile(database).profiles[0];
-	if (profile === undefined) throw new Error("Connection Profile missing.");
-	connections.setTextOnlyModel({ profileId: profile.id, modelId: "text-only", textOnly: true });
-	const settings = readConversationGenerationSettings(database, chat.id);
-	if (settings === undefined) throw new Error("Generation settings missing.");
-	executeConversationCommand(database, {
-		conversationId: chat.id,
-		expectedRevision: chat.revision,
-		action: { type: "update-generation-settings", settings: { ...settings, modelId: "text-only", contextLimit: 2_000, responseBudget: 100, safetyAllowance: 0 } },
-	});
-	const image = await uploadImage(database, pngFixture({ width: 1568, height: 1568 }));
-	const reference = formatImageReference("map", image.hash);
-	const content = initial === "plain" ? "Look" : `Look ${initial === "missing" ? formatImageReference("ghost", "f".repeat(64)) : reference}`;
-	const target = { kind: "send", content } as const;
-	const provider = captureModelFetch();
-	const { connection, modelClient } = createGenerationCoordinator(database, { ...connectionSettings, fetch: provider.fetch }).resolveTransport(database, profile.id);
-	const record = await preview(chat.id, target, connection);
-	const plan = record.capture.plan.promptPlan;
-	const editedPlan = {
-		...plan,
-		blocks: plan.blocks.map((block) => block.kind === "history" ? { ...block, content: `${block.content} ${reference}` } : block),
-	};
+test.each(["plain", "missing", "stored"])(
+	"accepts an Image added to a %s text-only preview without charging image tokens",
+	async (initial) => {
+		const chat = pairChat(database, "Preview Chat");
+		const connections = createConnectionSettingsModule(database, connectionSettings);
+		const profile = withProfile(database).profiles[0];
+		if (profile === undefined) throw new Error("Connection Profile missing.");
+		connections.setTextOnlyModel({ profileId: profile.id, modelId: "text-only", textOnly: true });
+		const settings = readConversationGenerationSettings(database, chat.id);
+		if (settings === undefined) throw new Error("Generation settings missing.");
+		executeConversationCommand(database, {
+			conversationId: chat.id,
+			expectedRevision: chat.revision,
+			action: {
+				type: "update-generation-settings",
+				settings: { ...settings, modelId: "text-only", contextLimit: 2_000, responseBudget: 100, safetyAllowance: 0 },
+			},
+		});
+		const image = await uploadImage(database, pngFixture({ width: 1568, height: 1568 }));
+		const reference = formatImageReference("map", image.hash);
+		const content =
+			initial === "plain" ? "Look" : `Look ${initial === "missing" ? formatImageReference("ghost", "f".repeat(64)) : reference}`;
+		const target = { kind: "send", content } as const;
+		const provider = captureModelFetch();
+		const { connection, modelClient } = createGenerationCoordinator(database, {
+			...connectionSettings,
+			fetch: provider.fetch,
+		}).resolveTransport(database, profile.id);
+		const record = await preview(chat.id, target, connection);
+		const plan = record.capture.plan.promptPlan;
+		const editedPlan = {
+			...plan,
+			blocks: plan.blocks.map((block) => (block.kind === "history" ? { ...block, content: `${block.content} ${reference}` } : block)),
+		};
 
-	await start(record, { editedPlan, modelClient });
+		await start(record, { editedPlan, modelClient });
 
-	const request = await provider.captured;
-	expect(request.messages.find((message) => message.role === "user")?.content)
-		.toBe(`${initial === "plain" ? "Look" : `Look [Image: ${initial === "missing" ? "ghost" : "map"}]`} [Image: map]`);
-});
+		const request = await provider.captured;
+		expect(request.messages.find((message) => message.role === "user")?.content).toBe(
+			`${initial === "plain" ? "Look" : `Look [Image: ${initial === "missing" ? "ghost" : "map"}]`} [Image: map]`,
+		);
+	},
+);
 
 test("expires an inspected plan after the preview session lifetime", async () => {
 	const chat = pairChat(database, "Preview Chat");
@@ -256,7 +282,9 @@ test("keeps a Sibling preview token retryable after acceptance fails", async () 
 test("rejects a Send submitted with a Continuation preview token", async () => {
 	const { chat } = openingChat();
 	const record = await preview(chat.id, { kind: "continuation" });
-	await expect(start(record, { target: send })).rejects.toThrow("The submitted Generation target changed. Refresh the Prompt Plan before sending.");
+	await expect(start(record, { target: send })).rejects.toThrow(
+		"The submitted Generation target changed. Refresh the Prompt Plan before sending.",
+	);
 });
 
 test("keeps only the newest inspected plan for a Conversation", async () => {
@@ -299,7 +327,12 @@ test("requires a refresh when selected history changes", async () => {
 	executeConversationCommand(database, {
 		conversationId: chat.id,
 		expectedRevision: chat.revision,
-		action: { type: "create-message", timestamp: "2026-09-13T00:00:00.000Z", variantContents: ["A changed direction."], authorParticipantId: chat.cast[0]!.id },
+		action: {
+			type: "create-message",
+			timestamp: "2026-09-13T00:00:00.000Z",
+			variantContents: ["A changed direction."],
+			authorParticipantId: chat.cast[0]!.id,
+		},
 	});
 	await expect(start(record)).rejects.toThrow(stale);
 });
@@ -313,7 +346,11 @@ test("requires a refresh after replacing or clearing the Decision Model credenti
 	const connection = () => connectionSnapshotOf(connections.get(), writingProfile);
 
 	const first = await preview(chat.id, send, connection());
-	connections.setCredential({ expectedRevision: connections.get().revision, profileId: decisionProfileId, credential: "replacement-secret" });
+	connections.setCredential({
+		expectedRevision: connections.get().revision,
+		profileId: decisionProfileId,
+		credential: "replacement-secret",
+	});
 	await expect(start(first, { connection: connection() })).rejects.toThrow(stale);
 
 	const second = await preview(chat.id, send, connection());

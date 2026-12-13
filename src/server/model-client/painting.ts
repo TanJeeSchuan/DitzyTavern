@@ -8,7 +8,12 @@ import { readProviderDiagnostic, redactProviderDiagnostic } from "./diagnostics"
 import { formatProviderError, isTextualContentType, providerErrorFields, snapshotProviderError } from "./provider-errors";
 import type { ModelFetch } from "./model-fetch";
 
-const imageExtensions = new Map([["image/png", "png"], ["image/jpeg", "jpg"], ["image/webp", "webp"], ["image/gif", "gif"]]);
+const imageExtensions = new Map([
+	["image/png", "png"],
+	["image/jpeg", "jpg"],
+	["image/webp", "webp"],
+	["image/gif", "gif"],
+]);
 const isUnnamedBlob = (value: FormDataEntryValue): value is File => typeof value !== "string" && !value.name;
 
 function nameMultipartImages(source: FormData): FormData {
@@ -34,7 +39,8 @@ export async function paintImage(input: {
 	signal?: AbortSignal;
 }) {
 	const { profile, secrets } = input;
-	if (profile.apiFormat !== "images" || profile.adapter === "deepseek") throw new Error("Choose an Images connection with the OpenRouter or OpenAI-compatible adapter.");
+	if (profile.apiFormat !== "images" || profile.adapter === "deepseek")
+		throw new Error("Choose an Images connection with the OpenRouter or OpenAI-compatible adapter.");
 	if (profile.timeoutMs === null || profile.timeoutMs <= 0) throw new Error("An Images connection needs a positive timeout.");
 	const references = new Map<string, string>();
 	for (const { hash, name } of parseImageReferences(input.brief)) if (!references.has(hash)) references.set(hash, name);
@@ -46,15 +52,34 @@ export async function paintImage(input: {
 	const requestUrl = resolveRequestUrl(profile.requestUrl, "images", { adapter: profile.adapter, references: images.length > 0 });
 	const credential = secrets?.credential ?? null;
 	const headers = secrets?.headers ?? {};
-	const querySecrets = new URL(requestUrl).search.slice(1).split("&").flatMap((pair) => {
-		const value = [...new URLSearchParams(pair).values()][0] ?? "";
-		return [pair.includes("=") ? pair.slice(pair.indexOf("=") + 1) : "", value, encodeURIComponent(value), new URLSearchParams({ "": value }).toString().slice(1)];
-	}).filter((secret) => secret.length >= 8);
+	const querySecrets = new URL(requestUrl).search
+		.slice(1)
+		.split("&")
+		.flatMap((pair) => {
+			const value = [...new URLSearchParams(pair).values()][0] ?? "";
+			return [
+				pair.includes("=") ? pair.slice(pair.indexOf("=") + 1) : "",
+				value,
+				encodeURIComponent(value),
+				new URLSearchParams({ "": value }).toString().slice(1),
+			];
+		})
+		.filter((secret) => secret.length >= 8);
 	const secretValues = [credential ?? "", ...Object.values(headers), requestUrl, ...querySecrets];
-	const model = createImageModelAdapter({ adapter: profile.adapter, modelId: input.modelId, requestUrl, credential: credential ?? "", headers,
+	const model = createImageModelAdapter({
+		adapter: profile.adapter,
+		modelId: input.modelId,
+		requestUrl,
+		credential: credential ?? "",
+		headers,
 		fetch: async (_url, init) => {
 			const body = init?.body instanceof FormData ? nameMultipartImages(init.body) : init?.body;
-			const response = await (input.fetch ?? fetch)(requestUrl, { ...init, body, headers: authenticatedHeaders(init?.headers, credential, headers), redirect: "error" });
+			const response = await (input.fetch ?? fetch)(requestUrl, {
+				...init,
+				body,
+				headers: authenticatedHeaders(init?.headers, credential, headers),
+				redirect: "error",
+			});
 			if (response.ok) return response;
 			const contentType = response.headers.get("content-type");
 			if (contentType !== null && !isTextualContentType(contentType)) {
@@ -66,7 +91,10 @@ export async function paintImage(input: {
 		},
 	});
 	const timeout = AbortSignal.timeout(profile.timeoutMs);
-	const aspectRatioOptions = profile.adapter === "openrouter" ? { aspectRatio: input.aspectRatio } : { providerOptions: { ditzytavernOpenaiCompatible: { aspect_ratio: input.aspectRatio } } };
+	const aspectRatioOptions =
+		profile.adapter === "openrouter"
+			? { aspectRatio: input.aspectRatio }
+			: { providerOptions: { ditzytavernOpenaiCompatible: { aspect_ratio: input.aspectRatio } } };
 	const prompt = images.length === 0 ? projectImageAnchors(input.brief) : { text: projectImageAnchors(input.brief), images };
 	const abortSignal = input.signal ? AbortSignal.any([input.signal, timeout]) : timeout;
 	try {
@@ -75,7 +103,9 @@ export async function paintImage(input: {
 		if (!(error instanceof Error)) throw error;
 		if (APICallError.isInstance(error) && !error.message.trim()) {
 			const body = error.responseBody?.trim();
-			const message = body ? redactProviderDiagnostic(body, secretValues) : formatProviderError(snapshotProviderError(providerErrorFields(error)));
+			const message = body
+				? redactProviderDiagnostic(body, secretValues)
+				: formatProviderError(snapshotProviderError(providerErrorFields(error)));
 			throw new Error(message);
 		}
 		throw new Error(redactProviderDiagnostic(error.message, secretValues));

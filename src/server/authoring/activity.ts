@@ -10,7 +10,13 @@ export const SHOWN_BYTES = 64 * 1024;
 export const shown = (text: string, truncated = false, cap = SHOWN_BYTES) => {
 	const bytes = Buffer.from(text);
 	if (bytes.byteLength <= cap) return { text, truncated };
-	return { text: bytes.subarray(0, cap).toString("utf8").replace(/\uFFFD+$/, ""), truncated: true };
+	return {
+		text: bytes
+			.subarray(0, cap)
+			.toString("utf8")
+			.replace(/\uFFFD+$/, ""),
+		truncated: true,
+	};
 };
 
 // @approved

@@ -10,10 +10,7 @@ export interface DeleteMessageInput {
 	messageId: number;
 }
 
-export function deleteMessage(
-	db: ConversationDatabase,
-	input: DeleteMessageInput,
-): ConversationWriteChange {
+export function deleteMessage(db: ConversationDatabase, input: DeleteMessageInput): ConversationWriteChange {
 	requireMessage(db, input.conversationId, input.messageId);
 	// @approved
 	//  The Message deletion cascades to its Variants; the ids are

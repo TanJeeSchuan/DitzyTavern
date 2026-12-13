@@ -7,10 +7,7 @@
 // streams, and requesting authoritative Conversation refreshes.
 // The React hook wires hosts onto this runner; it owns no session behavior.
 
-import type {
-	GenerationStreamAdapter,
-	GenerationStreamResult,
-} from "./conversation-stream";
+import type { GenerationStreamAdapter, GenerationStreamResult } from "./conversation-stream";
 import {
 	createGenerationSessions,
 	reduceGenerationSessions,
@@ -50,9 +47,14 @@ export function createGenerationSessionRunner(host: GenerationSessionRunnerHost)
 	const controllers = new Map<number, AbortController>();
 	const listeners = new Set<() => void>();
 	let disposed = false;
-	const retainStreams = () => host.streams.retain(new Set([...state.sessions.values()]
-		.filter((session) => session.conversationId === state.activeConversationId && session.terminal === null)
-		.map((session) => session.generationId)));
+	const retainStreams = () =>
+		host.streams.retain(
+			new Set(
+				[...state.sessions.values()]
+					.filter((session) => session.conversationId === state.activeConversationId && session.terminal === null)
+					.map((session) => session.generationId),
+			),
+		);
 	type Refresh = { controller: AbortController; timer: ReturnType<typeof setTimeout> | null; requested: boolean };
 	let refresh: Refresh | null = null;
 
@@ -134,36 +136,41 @@ export function createGenerationSessionRunner(host: GenerationSessionRunnerHost)
 				previous?.abort();
 				const controller = new AbortController();
 				controllers.set(effect.generationId, controller);
-				const open = () => void host.adapter.subscribe({
-					conversationId: effect.conversationId,
-					generationId: effect.generationId,
-					messageId: effect.messageId,
-					variantId: effect.variantId,
-					afterEventId: effect.afterEventId,
-					signal: controller.signal,
-					onEvent: (observation) => {
-						if (controller.signal.aborted) return;
-						dispatch({
-							type: "event-observed",
+				const open = () =>
+					void host.adapter
+						.subscribe({
+							conversationId: effect.conversationId,
 							generationId: effect.generationId,
-							eventId: observation.eventId,
-							event: observation.event,
+							messageId: effect.messageId,
+							variantId: effect.variantId,
+							afterEventId: effect.afterEventId,
+							signal: controller.signal,
+							onEvent: (observation) => {
+								if (controller.signal.aborted) return;
+								dispatch({
+									type: "event-observed",
+									generationId: effect.generationId,
+									eventId: observation.eventId,
+									event: observation.event,
+								});
+							},
+							onState: (payload) => {
+								if (controller.signal.aborted) return;
+								dispatch({
+									type: "state-observed",
+									generationId: effect.generationId,
+									state: payload,
+								});
+							},
+						})
+						.catch((error: Error): GenerationStreamResult => ({
+							outcome: "interrupted",
+							reason: `Generation subscription threw: ${String(error)}.`,
+						}))
+						.then((result: GenerationStreamResult) => {
+							if (controllers.get(effect.generationId) === controller) controllers.delete(effect.generationId);
+							if (!controller.signal.aborted) dispatch({ type: "subscription-settled", generationId: effect.generationId, result });
 						});
-					},
-					onState: (payload) => {
-						if (controller.signal.aborted) return;
-						dispatch({
-							type: "state-observed",
-							generationId: effect.generationId,
-							state: payload,
-						});
-					},
-				}).catch((error: Error): GenerationStreamResult => ({
-					outcome: "interrupted", reason: `Generation subscription threw: ${String(error)}.`,
-				})).then((result: GenerationStreamResult) => {
-					if (controllers.get(effect.generationId) === controller) controllers.delete(effect.generationId);
-					if (!controller.signal.aborted) dispatch({ type: "subscription-settled", generationId: effect.generationId, result });
-				});
 				if (effect.delayMs === 0) open();
 				else {
 					const timer = setTimeout(open, effect.delayMs);

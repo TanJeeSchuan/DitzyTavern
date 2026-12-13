@@ -5,10 +5,7 @@
 // Generation workflow consumes.
 
 import type { ChatApiFormat, SystemPlacement } from "../connection-settings/types";
-import type {
-	CanonicalGenerationSettings,
-	EffectiveGenerationSettings,
-} from "../../shared/contract/generation-settings";
+import type { CanonicalGenerationSettings, EffectiveGenerationSettings } from "../../shared/contract/generation-settings";
 import type { AttemptEnvironment } from "../../shared/prompt-macro-engine";
 import type { LoreActivationRecord } from "../../shared/contract/lore-activation";
 import type { BoxTraces } from "../../shared/contract/box-generation";

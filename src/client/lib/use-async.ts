@@ -26,10 +26,7 @@ const createAsyncEffectGuard = (): AsyncEffectGuard => {
  * with it; error handling stays inside the task so each caller keeps its own
  * failure semantics (reducer dispatches, notices, swallow-to-empty).
  */
-export function useAsyncEffect(
-	task: (isCancelled: () => boolean) => void | Promise<void>,
-	deps: DependencyList,
-): void {
+export function useAsyncEffect(task: (isCancelled: () => boolean) => void | Promise<void>, deps: DependencyList): void {
 	useEffect(() => {
 		const guard = createAsyncEffectGuard();
 		void task(guard.isCancelled);

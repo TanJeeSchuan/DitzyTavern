@@ -11,16 +11,32 @@ const prompt = emptyPromptChannels();
 
 describe("Image routes", () => {
 	let database: Database;
-	beforeEach(() => { database = openInitializedDatabase({ path: ":memory:" }); });
-	afterEach(() => { database.close(); });
+	beforeEach(() => {
+		database = openInitializedDatabase({ path: ":memory:" });
+	});
+	afterEach(() => {
+		database.close();
+	});
 
-	const upload = (bytes: Uint8Array) => createContract(database).handle(new Request("http://localhost/api/images", {
-		method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ data: Buffer.from(bytes).toString("base64") }),
-	}));
-	const createPortrait = (hash: string) => createContract(database).handle(new Request("http://localhost/api/characters/commands", {
-		method: "POST", headers: { "content-type": "application/json" },
-		body: JSON.stringify({ type: "create", definition: { name: "Maren", prompt, sendAppearanceImages: true, openings: [], portrait: { hash, focalX: 0.5, focalY: 0.5 } } }),
-	}));
+	const upload = (bytes: Uint8Array) =>
+		createContract(database).handle(
+			new Request("http://localhost/api/images", {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ data: Buffer.from(bytes).toString("base64") }),
+			}),
+		);
+	const createPortrait = (hash: string) =>
+		createContract(database).handle(
+			new Request("http://localhost/api/characters/commands", {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({
+					type: "create",
+					definition: { name: "Maren", prompt, sendAppearanceImages: true, openings: [], portrait: { hash, focalX: 0.5, focalY: 0.5 } },
+				}),
+			}),
+		);
 
 	test("uploads metadata-stripped bytes once and serves them by hash with permanent caching", async () => {
 		const original = pngFixture({ card: "chara-card" });
@@ -33,7 +49,9 @@ describe("Image routes", () => {
 		database.query("UPDATE image SET orphaned_at = 0 WHERE hash = ?").run(hash);
 		const reuploadedAt = Date.now();
 		expect((await upload(original)).status).toBe(200);
-		expect(database.query<{ orphaned_at: number }, []>("SELECT orphaned_at FROM image").get()?.orphaned_at).toBeGreaterThanOrEqual(reuploadedAt);
+		expect(database.query<{ orphaned_at: number }, []>("SELECT orphaned_at FROM image").get()?.orphaned_at).toBeGreaterThanOrEqual(
+			reuploadedAt,
+		);
 		const created = await createPortrait(hash);
 		expect(created.status).toBe(200);
 		sweepOrphanedImages(database);

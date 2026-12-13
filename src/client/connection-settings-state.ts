@@ -6,13 +6,9 @@ import type {
 	ConnectionSettings,
 	TestConnectionResult,
 } from "./connection-settings";
-import {
-	blankConnectionProfileDraft,
-	connectionProfileDraftOf,
-} from "../shared/contract/connection-settings";
+import { blankConnectionProfileDraft, connectionProfileDraftOf } from "../shared/contract/connection-settings";
 
-export const emptyConnectionProfileDraft: ConnectionProfileDraft =
-	connectionProfileDraftOf(blankConnectionProfileDraft);
+export const emptyConnectionProfileDraft: ConnectionProfileDraft = connectionProfileDraftOf(blankConnectionProfileDraft);
 
 export type HeaderEditorValue = {
 	configured: boolean;
@@ -33,9 +29,7 @@ export function copyDraft(profile: ConnectionProfile | ConnectionProfileDraft): 
 	return connectionProfileDraftOf(profile);
 }
 
-export const headerEditorDataFor = (
-	headers: ConnectionProfile["headers"],
-): HeaderEditorData => {
+export const headerEditorDataFor = (headers: ConnectionProfile["headers"]): HeaderEditorData => {
 	const data: HeaderEditorData = {};
 	for (const header of headers) {
 		data[header.name] = {
@@ -57,7 +51,11 @@ export interface ProfileEdit {
 const sameEdit = (left: ProfileEdit, right: ProfileEdit) => JSON.stringify(left) === JSON.stringify(right);
 /** @approved The edit a new Profile starts from, so a preset's fields are its unsaved changes. */
 export const blankEdit: ProfileEdit = { draft: emptyConnectionProfileDraft, credentialDraft: "", headerEditorData: {} };
-export const editOf = (profile: ConnectionProfile): ProfileEdit => ({ draft: copyDraft(profile), credentialDraft: "", headerEditorData: headerEditorDataFor(profile.headers) });
+export const editOf = (profile: ConnectionProfile): ProfileEdit => ({
+	draft: copyDraft(profile),
+	credentialDraft: "",
+	headerEditorData: headerEditorDataFor(profile.headers),
+});
 
 export type ConnectionSettingsControllerState = {
 	selectedProfileId: number | null;
@@ -91,17 +89,32 @@ export const editIn = (state: ConnectionSettingsControllerState): ProfileEdit =>
 // @approved
 //  What a test result describes: the selected Profile, the edit, and the model
 // tested. A result started for another key is dropped, and a change of key clears it.
-export const testedEditor = (state: ConnectionSettingsControllerState) => JSON.stringify([state.selectedProfileId, editIn(state), state.testModelId]);
+export const testedEditor = (state: ConnectionSettingsControllerState) =>
+	JSON.stringify([state.selectedProfileId, editIn(state), state.testModelId]);
 
-const openEditor = (state: ConnectionSettingsControllerState, selectedProfileId: number | null, session: DraftSession<ProfileEdit> | null, testModelId: string): ConnectionSettingsControllerState => ({
-	...state, selectedProfileId, session, testModelId, testResult: null, pendingDeletionProfileId: null, notice: null, error: null,
+const openEditor = (
+	state: ConnectionSettingsControllerState,
+	selectedProfileId: number | null,
+	session: DraftSession<ProfileEdit> | null,
+	testModelId: string,
+): ConnectionSettingsControllerState => ({
+	...state,
+	selectedProfileId,
+	session,
+	testModelId,
+	testResult: null,
+	pendingDeletionProfileId: null,
+	notice: null,
+	error: null,
 });
 const draftEvent = (state: ConnectionSettingsControllerState, event: DraftEvent<ProfileEdit>) => {
 	const session = reduceDraft(state.session, event, sameEdit);
 	return session === state.session ? state : { ...state, session };
 };
-const edit = (state: ConnectionSettingsControllerState, patch: Partial<ProfileEdit>) => draftEvent(state, { type: "edited", mine: { ...editIn(state), ...patch } });
-const savingClaims = (state: ConnectionSettingsControllerState, submitted: ProfileEdit) => state.session?.status === "saving" && state.session.submitted === submitted;
+const edit = (state: ConnectionSettingsControllerState, patch: Partial<ProfileEdit>) =>
+	draftEvent(state, { type: "edited", mine: { ...editIn(state), ...patch } });
+const savingClaims = (state: ConnectionSettingsControllerState, submitted: ProfileEdit) =>
+	state.session?.status === "saving" && state.session.submitted === submitted;
 
 export type ConnectionSettingsControllerAction =
 	| { type: "choose-preset"; preset: ConnectionPreset; revision: number }
@@ -150,7 +163,12 @@ function reduceEditor(
 			return openEditor(state, null, session, action.preset.profile.pinnedModels[0] ?? "");
 		}
 		case "choose-profile":
-			return openEditor(state, action.profile.id, { status: "clean", base: { value: editOf(action.profile), revision: action.revision } }, action.profile.pinnedModels[0] ?? "");
+			return openEditor(
+				state,
+				action.profile.id,
+				{ status: "clean", base: { value: editOf(action.profile), revision: action.revision } },
+				action.profile.pinnedModels[0] ?? "",
+			);
 		case "observed":
 			return draftEvent(state, { type: "observed", server: action.server });
 		case "set-draft":
@@ -199,14 +217,20 @@ function reduceEditor(
 			if (!savingClaims(state, action.submitted) || state.session?.status !== "saving") return state;
 			const { edited } = state.session;
 			const name = action.submitted.draft.displayName.trim().replace(/\s+/g, " ");
-			const saved = action.settings.profiles.find((profile) => state.selectedProfileId === null ? profile.displayName === name : profile.id === state.selectedProfileId);
+			const saved = action.settings.profiles.find((profile) =>
+				state.selectedProfileId === null ? profile.displayName === name : profile.id === state.selectedProfileId,
+			);
 			const notice = edited ? state.notice : "Changes saved. No provider request was made.";
 			if (saved === undefined) return { ...draftEvent(state, { type: "failed", submitted: action.submitted }), notice, error: null };
 			// @approved
 			//  A new Profile had no identity while it saved, so what arrived meanwhile
 			// was the blank edit; the created Profile follows newer copies once selected.
 			const settling = state.selectedProfileId === null ? { ...state, session: { ...state.session, seen: null } } : state;
-			const next = draftEvent(settling, { type: "saved", submitted: action.submitted, saved: { value: editOf(saved), revision: action.settings.revision } });
+			const next = draftEvent(settling, {
+				type: "saved",
+				submitted: action.submitted,
+				saved: { value: editOf(saved), revision: action.settings.revision },
+			});
 			return { ...next, selectedProfileId: saved.id, notice, error: null };
 		}
 		case "apply-conflicted": {

@@ -50,11 +50,13 @@ type GenerationStartSubmission = StartRequest & {
 const loadPreview = async (request: StartRequest, signal: AbortSignal): Promise<GenerationPreview> => {
 	const outcome = await previewConversationGeneration(request.conversationId, request.request, signal);
 	if (outcome.outcome === "available") return outcome.value;
-	throw new Error(outcome.outcome === "invalid" || outcome.outcome === "unusable" || outcome.outcome === "not-playable"
-		? outcome.reason
-		: outcome.outcome === "not-found"
-			? "The Conversation no longer exists."
-			: "The Prompt Plan could not be assembled.");
+	throw new Error(
+		outcome.outcome === "invalid" || outcome.outcome === "unusable" || outcome.outcome === "not-playable"
+			? outcome.reason
+			: outcome.outcome === "not-found"
+				? "The Conversation no longer exists."
+				: "The Prompt Plan could not be assembled.",
+	);
 };
 
 /** @approved
@@ -77,7 +79,10 @@ export function useAssemblyController({
 }: AssemblyControllerOptions) {
 	const client = useQueryClient();
 	const signal = useConversationVisit(selection, conversation?.id);
-	const start = generationStartAt(useSyncExternalStore(generations.subscribe, () => generations.getSnapshot().start), signal);
+	const start = generationStartAt(
+		useSyncExternalStore(generations.subscribe, () => generations.getSnapshot().start),
+		signal,
+	);
 	const transition = (event: GenerationStartEvent) => generations.dispatch({ type: "start-event", event });
 	const inspecting = start.phase === "inspecting" ? start : null;
 	const assemblyRequest = inspecting?.request ?? null;
@@ -97,12 +102,19 @@ export function useAssemblyController({
 		if (latest === null || Number(activeChatIdRef.current) !== submission.conversationId) throw new Error("The Chat changed.");
 		// @approved
 		//  A seat change queued ahead of this start applied first: its seat-bound Moves would be sent as the new seat's.
-		if (submission.request.target.kind === "send" && latest.control.humanParticipantId !== submission.seat && hasMoves(pickMoves(submission.request.target.moves ?? {}, (id) => seatBound(chatBoxDescriptor(latest, id))))) {
+		if (
+			submission.request.target.kind === "send" &&
+			latest.control.humanParticipantId !== submission.seat &&
+			hasMoves(pickMoves(submission.request.target.moves ?? {}, (id) => seatBound(chatBoxDescriptor(latest, id))))
+		) {
 			throw new Error("The writer changed before this Send went out, so it was not sent.");
 		}
 		// @approved
 		//  An upgrade applied first: Moves staged for the version the Chat left would be sent to the one it moved to.
-		if (submission.request.target.kind === "send" && hasMoves(pickMoves(submission.request.target.moves ?? {}, (id) => latest.boxVersions[id] !== submission.versions[id]))) {
+		if (
+			submission.request.target.kind === "send" &&
+			hasMoves(pickMoves(submission.request.target.moves ?? {}, (id) => latest.boxVersions[id] !== submission.versions[id]))
+		) {
 			throw new Error("A Box in this Chat was updated before this Send went out, so it was not sent.");
 		}
 		const revision = Math.max(latest.revision, previous ?? 0);
@@ -112,11 +124,13 @@ export function useAssemblyController({
 		const outcome = await startConversationGeneration(submission.conversationId, body, submission.signal);
 		submission.signal.throwIfAborted();
 		if (outcome.outcome === "available") return { target: outcome.value, sentRevision: revision };
-		throw new Error(outcome.outcome === "not-found"
-			? "The Conversation no longer exists."
-			: outcome.outcome === "network"
-				? "Generation could not be started."
-				: outcome.reason);
+		throw new Error(
+			outcome.outcome === "not-found"
+				? "The Conversation no longer exists."
+				: outcome.outcome === "network"
+					? "Generation could not be started."
+					: outcome.reason,
+		);
 	};
 	// A start waits its turn behind the Conversation commands already queued, so it builds on what they changed.
 	const issueGeneration = async (submission: GenerationStartSubmission): Promise<AcceptedStart> => {
@@ -140,29 +154,46 @@ export function useAssemblyController({
 		generations.dispatch({ type: "errors-acknowledged" });
 		dispatchStory({ type: "generation-requested", request: request.request.target });
 		const restoreComposer = request.request.target.kind === "send" ? takeComposer() : undefined;
-		issueGeneration({ ...request, signal, preview }).then(({ target, sentRevision }) => {
-			if (!transition({ type: "start-accepted", visit: signal, target })) return;
-			dispatchStory({ type: "generation-request-accepted", generationId: target.generationId, variantId: target.variantId, sentRevision });
-			void refreshStory(request.conversationId, signal).catch(() => null);
-		}, (error: Error) => {
-			if (!transition({ type: "failed", visit: signal, error: error.message })) return;
-			restoreComposer?.();
-			dispatchStory({ type: "generation-request-failed" });
-		});
+		issueGeneration({ ...request, signal, preview }).then(
+			({ target, sentRevision }) => {
+				if (!transition({ type: "start-accepted", visit: signal, target })) return;
+				dispatchStory({
+					type: "generation-request-accepted",
+					generationId: target.generationId,
+					variantId: target.variantId,
+					sentRevision,
+				});
+				void refreshStory(request.conversationId, signal).catch(() => null);
+			},
+			(error: Error) => {
+				if (!transition({ type: "failed", visit: signal, error: error.message })) return;
+				restoreComposer?.();
+				dispatchStory({ type: "generation-request-failed" });
+			},
+		);
 	};
 
-	const previewError = preview.isFetching ? null : preview.error?.message ?? null;
+	const previewError = preview.isFetching ? null : (preview.error?.message ?? null);
 	const acceptance = inspecting?.acceptance;
 	const acceptError = acceptance?.status === "failed" ? acceptance.error : null;
-	const phase: AssemblySessionPhase = acceptance?.status === "accepting" ? "accepting"
-		: preview.isFetching ? "assembling"
-			: previewError !== null || acceptError !== null ? "failed"
-				: preview.data === undefined ? "assembling" : "ready";
-	const assembly: AssemblySession | null = inspecting === null ? null : {
-		phase,
-		preview: preview.data ?? null,
-		error: previewError ?? acceptError,
-	};
+	const phase: AssemblySessionPhase =
+		acceptance?.status === "accepting"
+			? "accepting"
+			: preview.isFetching
+				? "assembling"
+				: previewError !== null || acceptError !== null
+					? "failed"
+					: preview.data === undefined
+						? "assembling"
+						: "ready";
+	const assembly: AssemblySession | null =
+		inspecting === null
+			? null
+			: {
+					phase,
+					preview: preview.data ?? null,
+					error: previewError ?? acceptError,
+				};
 
 	const refreshPromptPlanPreview = () => {
 		if (assembly === null || isAssemblyPending(assembly)) return;
@@ -177,7 +208,7 @@ export function useAssemblyController({
 
 	const editPromptPlanPreview = (promptPlan: PromptPlan) => {
 		if (assemblyRequest === null) return;
-		client.setQueryData<GenerationPreview>(previewKey, (current) => current === undefined ? current : { ...current, promptPlan });
+		client.setQueryData<GenerationPreview>(previewKey, (current) => (current === undefined ? current : { ...current, promptPlan }));
 	};
 
 	const sendPromptPlanPreview = () => {
@@ -190,18 +221,25 @@ export function useAssemblyController({
 	// @approved
 	//  A request keeps the seat and Box pins it was made under, so a Retry
 	// after an upgrade is refused by the version guard, not sent to v2.
-	const requestGeneration = (request: GenerationPreviewBody, seat = conversation?.control.humanParticipantId ?? null, versions = conversation?.boxVersions ?? {}) => {
+	const requestGeneration = (
+		request: GenerationPreviewBody,
+		seat = conversation?.control.humanParticipantId ?? null,
+		versions = conversation?.boxVersions ?? {},
+	) => {
 		if (conversation === null) return;
 		const requested = { conversationId: conversation.id, seat, versions, request };
 		const inspect = inspectPromptPlanBeforeGenerating;
 		const prepare = () => {
 			if (!transition({ type: "requested", visit: signal, request: requested, inspect })) return;
-			void ensureLatest().then(() => {
-				if (Number(activeChatIdRef.current) !== requested.conversationId) return void transition({ type: "cancelled", visit: signal });
-				if (!transition({ type: "prepared", visit: signal })) return;
-				if (inspect) client.removeQueries({ queryKey: ["assembly-preview"] });
-				else launch(requested);
-			}, () => transition({ type: "failed", visit: signal, error: "The latest Messages could not be loaded." }));
+			void ensureLatest().then(
+				() => {
+					if (Number(activeChatIdRef.current) !== requested.conversationId) return void transition({ type: "cancelled", visit: signal });
+					if (!transition({ type: "prepared", visit: signal })) return;
+					if (inspect) client.removeQueries({ queryKey: ["assembly-preview"] });
+					else launch(requested);
+				},
+				() => transition({ type: "failed", visit: signal, error: "The latest Messages could not be loaded." }),
+			);
 		};
 		if (inspect) beforeInspect(prepare);
 		else prepare();

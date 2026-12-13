@@ -6,8 +6,12 @@ export function ConflictBanner({ message, onKeepMine, onLoadSaved }: { message: 
 		<div className="conflict-banner" role="alert">
 			<p>{message}</p>
 			<div>
-				<Button type="button" size="sm" onClick={onKeepMine}>Keep my edits</Button>
-				<Button type="button" size="sm" variant="outline" onClick={onLoadSaved}>Load saved version</Button>
+				<Button type="button" size="sm" onClick={onKeepMine}>
+					Keep my edits
+				</Button>
+				<Button type="button" size="sm" variant="outline" onClick={onLoadSaved}>
+					Load saved version
+				</Button>
 			</div>
 		</div>
 	);

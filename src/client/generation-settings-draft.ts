@@ -4,10 +4,7 @@ import {
 	OUTPUT_LIMIT_CHAT_COMPLETIONS_WIRE_KEYS,
 	STRUCTURAL_CHAT_COMPLETIONS_WIRE_KEYS,
 } from "../shared/generation-overrides";
-import type {
-	ConversationGenerationSettings,
-	GenerationRequestOverrides,
-} from "./conversation";
+import type { ConversationGenerationSettings, GenerationRequestOverrides } from "./conversation";
 
 export const SAMPLING_FIELD_LABELS = {
 	temperature: "Temperature",
@@ -17,15 +14,17 @@ export const SAMPLING_FIELD_LABELS = {
 } as const;
 
 export type SamplingField = keyof typeof SAMPLING_FIELD_LABELS;
-export const SAMPLING_FIELDS = /* @approved SAFETY: these keys come from the closed field declaration above. */ Object.keys(SAMPLING_FIELD_LABELS) as SamplingField[];
+export const SAMPLING_FIELDS = /* @approved SAFETY: these keys come from the closed field declaration above. */ Object.keys(
+	SAMPLING_FIELD_LABELS,
+) as SamplingField[];
 export type SamplingDrafts = Record<SamplingField, string>;
 export type SamplingValues = Pick<ConversationGenerationSettings, SamplingField>;
-export const makeEmptySamplingDrafts = (): SamplingDrafts => /* @approved SAFETY: mapping every sampling key supplies a string for every field. */ Object.fromEntries(SAMPLING_FIELDS.map((key) => [key, ""])) as SamplingDrafts;
+export const makeEmptySamplingDrafts = (): SamplingDrafts =>
+	/* @approved SAFETY: mapping every sampling key supplies a string for every field. */ Object.fromEntries(
+		SAMPLING_FIELDS.map((key) => [key, ""]),
+	) as SamplingDrafts;
 
-export type SamplingDraftValue =
-	| { status: "empty" }
-	| { status: "valid"; value: number }
-	| { status: "invalid" };
+export type SamplingDraftValue = { status: "empty" } | { status: "valid"; value: number } | { status: "invalid" };
 
 export const SAMPLING_DRAFT_ERROR = "Enter a number between -2 and 2, or leave the field empty.";
 
@@ -37,9 +36,7 @@ export function parseSamplingDraft(raw: string): SamplingDraftValue {
 	return { status: "valid", value };
 }
 
-export function samplingDraftsFromSettings(
-	settings: Pick<ConversationGenerationSettings, SamplingField>,
-): SamplingDrafts {
+export function samplingDraftsFromSettings(settings: Pick<ConversationGenerationSettings, SamplingField>): SamplingDrafts {
 	// @approved
 	// SAFETY: mapping the complete field list supplies every key with a string value.
 	return Object.fromEntries(SAMPLING_FIELDS.map((key) => [key, settings[key] === null ? "" : String(settings[key])])) as SamplingDrafts;
@@ -70,14 +67,17 @@ const BUDGET_FIELD_MINIMUM = {
 } as const satisfies Record<BudgetField, number>;
 
 export type BudgetField = keyof typeof BUDGET_FIELD_LABELS;
-const BUDGET_FIELDS = /* @approved SAFETY: these keys come from the closed field declaration above. */ Object.keys(BUDGET_FIELD_LABELS) as BudgetField[];
+const BUDGET_FIELDS = /* @approved SAFETY: these keys come from the closed field declaration above. */ Object.keys(
+	BUDGET_FIELD_LABELS,
+) as BudgetField[];
 export type BudgetDrafts = Record<BudgetField, string>;
 export type BudgetValues = Pick<ConversationGenerationSettings, BudgetField>;
-export const makeEmptyBudgetDrafts = (): BudgetDrafts => /* @approved SAFETY: mapping every budget key supplies a string for every field. */ Object.fromEntries(BUDGET_FIELDS.map((key) => [key, ""])) as BudgetDrafts;
+export const makeEmptyBudgetDrafts = (): BudgetDrafts =>
+	/* @approved SAFETY: mapping every budget key supplies a string for every field. */ Object.fromEntries(
+		BUDGET_FIELDS.map((key) => [key, ""]),
+	) as BudgetDrafts;
 
-export type BudgetDraftValue =
-	| { status: "valid"; value: number }
-	| { status: "invalid" };
+export type BudgetDraftValue = { status: "valid"; value: number } | { status: "invalid" };
 
 // @approved
 //  Mirrors the server's whole-number rule by accepting only canonical digit
@@ -94,9 +94,7 @@ export function parseBudgetDraft(field: BudgetField, raw: string): BudgetDraftVa
 	return { status: "valid", value };
 }
 
-export function budgetDraftsFromSettings(
-	settings: Pick<ConversationGenerationSettings, BudgetField>,
-): BudgetDrafts {
+export function budgetDraftsFromSettings(settings: Pick<ConversationGenerationSettings, BudgetField>): BudgetDrafts {
 	// @approved
 	// SAFETY: mapping the complete field list supplies every key with a string value.
 	return Object.fromEntries(BUDGET_FIELDS.map((key) => [key, String(settings[key])])) as BudgetDrafts;
@@ -131,22 +129,20 @@ export const OVERRIDES_NAMESPACE_LABELS = {
 	"anthropic-messages": "Anthropic Messages",
 } as const;
 
-export const OVERRIDES_NAMESPACES = /* @approved SAFETY: these keys come from the closed field declaration above. */ Object.keys(OVERRIDES_NAMESPACE_LABELS) as OverridesNamespace[];
+export const OVERRIDES_NAMESPACES = /* @approved SAFETY: these keys come from the closed field declaration above. */ Object.keys(
+	OVERRIDES_NAMESPACE_LABELS,
+) as OverridesNamespace[];
 export type OverridesDrafts = Record<OverridesNamespace, JsonData>;
 
 export function makeEmptyOverridesDrafts() {
 	return { "chat-completions": {}, responses: {}, "anthropic-messages": {} };
 }
 
-export function overridesDraftsFromSettings(
-	settings: Pick<ConversationGenerationSettings, "requestOverrides">,
-) {
+export function overridesDraftsFromSettings(settings: Pick<ConversationGenerationSettings, "requestOverrides">) {
 	return { ...settings.requestOverrides };
 }
 
-export type OverridesDraftValue =
-	| { status: "valid"; value: GenerationRequestOverrides }
-	| { status: "invalid" };
+export type OverridesDraftValue = { status: "valid"; value: GenerationRequestOverrides } | { status: "invalid" };
 
 // @approved
 //  Matches the server command's JSON-value message so client feedback reads
@@ -182,9 +178,7 @@ export function parseOverridesDraft(value: JsonData): OverridesDraftValue {
 // @approved
 //  Returns null whenever any namespace draft is invalid so Apply cannot send
 // a partially resolved aggregate.
-export function resolveOverridesValues(
-	drafts: OverridesDrafts,
-): ConversationGenerationSettings["requestOverrides"] | null {
+export function resolveOverridesValues(drafts: OverridesDrafts): ConversationGenerationSettings["requestOverrides"] | null {
 	const chatCompletions = parseOverridesDraft(drafts["chat-completions"]);
 	if (chatCompletions.status === "invalid") return null;
 	const responses = parseOverridesDraft(drafts["responses"]);
@@ -198,10 +192,7 @@ export function resolveOverridesValues(
 	};
 }
 
-export function requestOverridesSummary(
-	drafts: OverridesDrafts,
-	transmittingNamespace: OverridesNamespace | null,
-): string {
+export function requestOverridesSummary(drafts: OverridesDrafts, transmittingNamespace: OverridesNamespace | null): string {
 	const overrides = resolveOverridesValues(drafts);
 	if (overrides === null) return "Fix invalid values";
 	if (transmittingNamespace === null) return "Nothing sent without a selected API Format";
@@ -214,16 +205,10 @@ export function requestOverridesSummary(
 //  The first-class Sampling wire keys and the two managed key families are
 // the shared closed sets from src/shared/generation-overrides.ts, so the
 // editor notices can never drift from the server merge.
-const FIRST_CLASS_SAMPLING_OVERRIDE_KEY_SET = new Set<string>(
-	FIRST_CLASS_SAMPLING_WIRE_KEYS,
-);
+const FIRST_CLASS_SAMPLING_OVERRIDE_KEY_SET = new Set<string>(FIRST_CLASS_SAMPLING_WIRE_KEYS);
 
-export function collidingSamplingOverrideKeys(
-	overrides: GenerationRequestOverrides,
-): string[] {
-	return Object.keys(overrides).filter((key) =>
-		FIRST_CLASS_SAMPLING_OVERRIDE_KEY_SET.has(key),
-	);
+export function collidingSamplingOverrideKeys(overrides: GenerationRequestOverrides): string[] {
+	return Object.keys(overrides).filter((key) => FIRST_CLASS_SAMPLING_OVERRIDE_KEY_SET.has(key));
 }
 
 // @approved
@@ -238,20 +223,14 @@ const MANAGED_OVERRIDE_KEY_SETS = {
 	},
 	responses: { structural: [], outputLimit: [] },
 	"anthropic-messages": { structural: [], outputLimit: [] },
-} as const satisfies Record<
-	OverridesNamespace,
-	{ structural: readonly string[]; outputLimit: readonly string[] }
->;
+} as const satisfies Record<OverridesNamespace, { structural: readonly string[]; outputLimit: readonly string[] }>;
 
 export interface ManagedOverrideKeys {
 	structural: string[];
 	outputLimit: string[];
 }
 
-export function managedOverrideKeys(
-	namespace: OverridesNamespace,
-	overrides: GenerationRequestOverrides,
-): ManagedOverrideKeys {
+export function managedOverrideKeys(namespace: OverridesNamespace, overrides: GenerationRequestOverrides): ManagedOverrideKeys {
 	const managed = MANAGED_OVERRIDE_KEY_SETS[namespace];
 	return {
 		structural: managed.structural.filter((key: string) => key in overrides),

@@ -12,11 +12,7 @@ export async function shutdownApplication(
 		process.exit(1);
 	}, 5_000);
 	try {
-		const [recovery] = await Promise.all([
-			gracefullyShutdownGenerations(database),
-			stopHttp(),
-			stopBackgroundWork(),
-		]);
+		const [recovery] = await Promise.all([gracefullyShutdownGenerations(database), stopHttp(), stopBackgroundWork()]);
 		if (recovery.failed > 0) console.error(`[generation-recovery] Shutdown recovery left ${recovery.failed} generation(s) unresolved.`);
 		// @approved
 		//  One dispose path drops every process-local store for this database:

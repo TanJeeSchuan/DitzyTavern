@@ -25,7 +25,9 @@ export const isRepeatedImagePlacement = (value: unknown): value is (typeof REPEA
 
 type LiteralSchemas<Values extends readonly string[]> = { -readonly [K in keyof Values]: TLiteral<Values[K]> };
 // SAFETY: mapping each tuple value to its literal schema preserves its position and value type.
-const repeatedImagePlacementSchemas = REPEATED_IMAGE_PLACEMENTS.map((placement) => Type.Literal(placement)) as LiteralSchemas<typeof REPEATED_IMAGE_PLACEMENTS>;
+const repeatedImagePlacementSchemas = REPEATED_IMAGE_PLACEMENTS.map((placement) => Type.Literal(placement)) as LiteralSchemas<
+	typeof REPEATED_IMAGE_PLACEMENTS
+>;
 
 export const canonicalGenerationSettings = Type.Object({
 	// A model ID must contain non-whitespace content; surrounding
@@ -40,31 +42,26 @@ export const canonicalGenerationSettings = Type.Object({
 	// The Safety allowance is the only budget field that accepts zero.
 	safetyAllowance: Type.Integer({ minimum: 0 }),
 	siblingGenerationLimit: Type.Integer({ minimum: 1 }),
-	continuationStrategy: Type.Union([
-		Type.Literal("instruction"),
-		Type.Literal("assistant-prefill"),
-	]),
+	continuationStrategy: Type.Union([Type.Literal("instruction"), Type.Literal("assistant-prefill")]),
 	// A Continuation instruction must contain non-whitespace content.
 	continuationInstruction: Type.String({ pattern: "\\S" }),
 	// Suffixes are intentionally a closed set. They are request-time
 	// formatting choices, not authored Conversation content.
-	continuationPrefillSuffix: Type.Union([
-		Type.Literal(""),
-		Type.Literal(" "),
-		Type.Literal("\n"),
-		Type.Literal("\n\n"),
-	]),
+	continuationPrefillSuffix: Type.Union([Type.Literal(""), Type.Literal(" "), Type.Literal("\n"), Type.Literal("\n\n")]),
 	// Which occurrences of an Image appearing more than once in a Generation
 	// send it; the others send only their Image Anchor.
 	repeatedImagePlacement: Type.Union(repeatedImagePlacementSchemas),
 	// Every API Format namespace is required so a switch between global
 	// Connection Profiles can never transmit settings authored for another
 	// wire format; each namespace keeps the open Generation JSON vocabulary.
-	requestOverrides: Type.Object({
-		"chat-completions": generationJsonObject,
-		responses: generationJsonObject,
-		"anthropic-messages": generationJsonObject,
-	}, { additionalProperties: false }),
+	requestOverrides: Type.Object(
+		{
+			"chat-completions": generationJsonObject,
+			responses: generationJsonObject,
+			"anthropic-messages": generationJsonObject,
+		},
+		{ additionalProperties: false },
+	),
 });
 
 // The settings an individual attempt actually uses. Continuation operands and
@@ -73,7 +70,13 @@ export const canonicalGenerationSettings = Type.Object({
 // API Format. Keep this beside the canonical declaration so the preview
 // response validates the same shape the Generation Plan produces.
 export const effectiveGenerationSettings = Type.Object({
-	...Type.Omit(canonicalGenerationSettings, ["siblingGenerationLimit", "continuationStrategy", "continuationInstruction", "continuationPrefillSuffix", "requestOverrides"]).properties,
+	...Type.Omit(canonicalGenerationSettings, [
+		"siblingGenerationLimit",
+		"continuationStrategy",
+		"continuationInstruction",
+		"continuationPrefillSuffix",
+		"requestOverrides",
+	]).properties,
 	siblingGenerationLimit: Type.Union([Type.Null(), canonicalGenerationSettings.properties.siblingGenerationLimit]),
 	continuationStrategy: Type.Union([Type.Null(), canonicalGenerationSettings.properties.continuationStrategy]),
 	continuationInstruction: Type.Union([Type.Null(), canonicalGenerationSettings.properties.continuationInstruction]),

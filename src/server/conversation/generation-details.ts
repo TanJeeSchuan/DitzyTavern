@@ -15,21 +15,11 @@ import {
 	messageTable,
 	messageVariantTable,
 } from "../database/schema";
-import {
-	connectConversationDatabase,
-	findConversation,
-	readActiveCast,
-} from "./internal";
+import { connectConversationDatabase, findConversation, readActiveCast } from "./internal";
 import { checkpointColumns, liveVariantContent, selectActiveGenerations } from "./generation-checkpoint";
 import { decodeGenerationCapture } from "./generation-capture";
-import {
-	toAuthorStamp,
-	toHistoricalContext,
-} from "./message-read-projection";
-import type {
-	ActiveGenerationDetails,
-	VariantDetails,
-} from "./types";
+import { toAuthorStamp, toHistoricalContext } from "./message-read-projection";
+import type { ActiveGenerationDetails, VariantDetails } from "./types";
 import { decodeStoredGenerationIntent } from "./generation-state";
 
 export function readActiveGenerationDetails(
@@ -38,27 +28,29 @@ export function readActiveGenerationDetails(
 	generationId: number,
 ): ActiveGenerationDetails | undefined {
 	const db = connectConversationDatabase(database);
-	const active = selectActiveGenerations(db).where(and(
-		eq(activeGenerationTable.id, generationId),
-		eq(activeGenerationTable.conversation_id, conversationId),
-	)).get();
-	const retained = active === undefined
-		? db.select().from(generationReplayTable).where(and(
-			eq(generationReplayTable.id, generationId),
-			eq(generationReplayTable.conversation_id, conversationId),
-		)).get()
-		: undefined;
+	const active = selectActiveGenerations(db)
+		.where(and(eq(activeGenerationTable.id, generationId), eq(activeGenerationTable.conversation_id, conversationId)))
+		.get();
+	const retained =
+		active === undefined
+			? db
+					.select()
+					.from(generationReplayTable)
+					.where(and(eq(generationReplayTable.id, generationId), eq(generationReplayTable.conversation_id, conversationId)))
+					.get()
+			: undefined;
 	if (retained !== undefined && retained.expires_at <= new Date().toISOString()) {
-		db.delete(generationReplayTable)
-			.where(eq(generationReplayTable.id, retained.id))
-			.run();
+		db.delete(generationReplayTable).where(eq(generationReplayTable.id, retained.id)).run();
 		return undefined;
 	}
 	const row = active ?? retained;
 	if (row === undefined) return undefined;
 	if (findConversation(db, conversationId) === undefined) return undefined;
-	const captured = db.select({ capture: generationCaptureTable.capture }).from(generationCaptureTable)
-		.where(eq(generationCaptureTable.generation_id, row.id)).get();
+	const captured = db
+		.select({ capture: generationCaptureTable.capture })
+		.from(generationCaptureTable)
+		.where(eq(generationCaptureTable.generation_id, row.id))
+		.get();
 	// @approved
 	//  Migration 0035 clears captures while retaining their active/replay rows.
 	if (captured === undefined) return undefined;
@@ -97,21 +89,24 @@ export function readVariantDetails(
 	variantId: number,
 ): VariantDetails | undefined {
 	const db = connectConversationDatabase(database);
-	const message = db.select().from(messageTable).where(and(
-		eq(messageTable.id, messageId),
-		eq(messageTable.conversation_id, conversationId),
-	)).get();
+	const message = db
+		.select()
+		.from(messageTable)
+		.where(and(eq(messageTable.id, messageId), eq(messageTable.conversation_id, conversationId)))
+		.get();
 	if (message === undefined) return undefined;
-	const variant = db.select({ ...getTableColumns(messageVariantTable), content: liveVariantContent }).from(messageVariantTable).where(and(
-		eq(messageVariantTable.id, variantId),
-		eq(messageVariantTable.message_id, messageId),
-	)).get();
+	const variant = db
+		.select({ ...getTableColumns(messageVariantTable), content: liveVariantContent })
+		.from(messageVariantTable)
+		.where(and(eq(messageVariantTable.id, variantId), eq(messageVariantTable.message_id, messageId)))
+		.get();
 	if (variant === undefined) return undefined;
 	const data = readVariantData(db, [variantId], ["provenance", "loreActivation", "boxTraces"]).get(variantId);
 	const loreActivation = data?.loreActivation ?? null;
-	const castIds = message.author_participant_id === null
-		? new Set<number>()
-		: new Set(readActiveCast(db, conversationId).map((participant) => participant.id));
+	const castIds =
+		message.author_participant_id === null
+			? new Set<number>()
+			: new Set(readActiveCast(db, conversationId).map((participant) => participant.id));
 	return {
 		conversationId,
 		messageId,
@@ -127,10 +122,13 @@ export function readVariantDetails(
 }
 
 export function readActiveGenerationsForRecovery(database: Database) {
- return connectConversationDatabase(database).select({
-  id: activeGenerationTable.id,
-  conversationId: activeGenerationTable.conversation_id,
-  checkpointContent: checkpointColumns.checkpoint_content,
-  checkpointReasoning: checkpointColumns.checkpoint_reasoning,
- }).from(activeGenerationTable).all();
+	return connectConversationDatabase(database)
+		.select({
+			id: activeGenerationTable.id,
+			conversationId: activeGenerationTable.conversation_id,
+			checkpointContent: checkpointColumns.checkpoint_content,
+			checkpointReasoning: checkpointColumns.checkpoint_reasoning,
+		})
+		.from(activeGenerationTable)
+		.all();
 }

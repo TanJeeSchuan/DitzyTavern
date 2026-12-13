@@ -40,7 +40,15 @@ import type { MacroValue } from "../../shared/contract/macro-variable-write";
 import { MACRO_DATA_NAMESPACE } from "../../shared/variant-data-codecs";
 import { boxServices } from "../box/services";
 import type { CaptureRead } from "../box/contract";
-import { withBoxOperations, advanceBoxes, captureBoxes, chatBoxes, participatingBoxes, type BoxResults, type BoxInputs } from "../box/registry";
+import {
+	withBoxOperations,
+	advanceBoxes,
+	captureBoxes,
+	chatBoxes,
+	participatingBoxes,
+	type BoxResults,
+	type BoxInputs,
+} from "../box/registry";
 import { readBoxFolds, readVariantSeeds } from "../box/records";
 import { newVariantSeed, variantSeedOf } from "../box/seed";
 import { humanMessageText, readMessageMoves } from "../box/moves";
@@ -127,49 +135,58 @@ function captureTarget(
 	settings: ConversationGenerationSettings,
 ): TargetCapture {
 	switch (target.kind) {
-		case "send": return {
-			resolve({ history, control, messageMoves, chat }) {
-				const reuseHumanMessageId = reusableHumanMessageId(history.messages, control.humanParticipantId, target, messageMoves);
-				const moves = target.moves ?? {};
-				const invalid = boxMovesError(moves, (id) => chat.get(id)?.descriptor);
-				if (invalid !== undefined) throw new InvalidConversationCommandError(invalid);
-				return {
-					captured: { ...target, reuseHumanMessageId },
-					boxIntent: "respond",
-					moves,
-					pendingHuman: reuseHumanMessageId === undefined ? target.content : undefined,
-				};
-			},
-		};
-		case "sibling": return {
-			historyBound: target.messageId,
-			gate: () => requireSiblingHistoricalControl(db, conversationId, target.messageId),
-			resolve({ history, control, messageMoves }) {
-				const preceding = history.messages.at(-1);
-				const responds = preceding === undefined || authorRoleOf(preceding, control) !== "model";
-				const variantId = history.target?.variant?.id;
-				const seedDefault = target.reroll || variantId === undefined
-					? undefined
-					: variantSeedOf(readVariantSeeds(db, [variantId]).get(variantId), variantId);
-				return {
-					captured: target,
-					boxIntent: responds ? "respond" : "continue",
-					moves: responds && preceding !== undefined ? messageMoves.get(preceding.id) ?? {} : {},
-					seedDefault,
-				};
-			},
-		};
-		case "continuation": return {
-			gate: () => generationGate(db, conversationId, { type: "accept-continuation" }),
-			resolve() {
-				const terminal = requireTerminalTarget(db, conversationId, settings.continuationStrategy);
-				return {
-					captured: { ...target, precedingMessageId: terminal.messageId, precedingVariantId: terminal.variantId, intent: continuationIntentFor(settings) },
-					boxIntent: "continue",
-					moves: {},
-				};
-			},
-		};
+		case "send":
+			return {
+				resolve({ history, control, messageMoves, chat }) {
+					const reuseHumanMessageId = reusableHumanMessageId(history.messages, control.humanParticipantId, target, messageMoves);
+					const moves = target.moves ?? {};
+					const invalid = boxMovesError(moves, (id) => chat.get(id)?.descriptor);
+					if (invalid !== undefined) throw new InvalidConversationCommandError(invalid);
+					return {
+						captured: { ...target, reuseHumanMessageId },
+						boxIntent: "respond",
+						moves,
+						pendingHuman: reuseHumanMessageId === undefined ? target.content : undefined,
+					};
+				},
+			};
+		case "sibling":
+			return {
+				historyBound: target.messageId,
+				gate: () => requireSiblingHistoricalControl(db, conversationId, target.messageId),
+				resolve({ history, control, messageMoves }) {
+					const preceding = history.messages.at(-1);
+					const responds = preceding === undefined || authorRoleOf(preceding, control) !== "model";
+					const variantId = history.target?.variant?.id;
+					const seedDefault =
+						target.reroll || variantId === undefined
+							? undefined
+							: variantSeedOf(readVariantSeeds(db, [variantId]).get(variantId), variantId);
+					return {
+						captured: target,
+						boxIntent: responds ? "respond" : "continue",
+						moves: responds && preceding !== undefined ? (messageMoves.get(preceding.id) ?? {}) : {},
+						seedDefault,
+					};
+				},
+			};
+		case "continuation":
+			return {
+				gate: () => generationGate(db, conversationId, { type: "accept-continuation" }),
+				resolve() {
+					const terminal = requireTerminalTarget(db, conversationId, settings.continuationStrategy);
+					return {
+						captured: {
+							...target,
+							precedingMessageId: terminal.messageId,
+							precedingVariantId: terminal.variantId,
+							intent: continuationIntentFor(settings),
+						},
+						boxIntent: "continue",
+						moves: {},
+					};
+				},
+			};
 	}
 }
 
@@ -199,10 +216,16 @@ export interface PrepareGenerationInputs extends GenerationCaptureOptions {
 // enabled in the Chat. A Box left out still runs correctly, each hook in a
 // fresh context of its own, so a selection that changes while runtimes are
 // created fails nothing.
-export const withGenerationBoxOperations = <T>({ database, conversationId }: Pick<PrepareGenerationInputs, "database" | "conversationId">, run: () => T): Promise<Awaited<T>> => {
+export const withGenerationBoxOperations = <T>(
+	{ database, conversationId }: Pick<PrepareGenerationInputs, "database" | "conversationId">,
+	run: () => T,
+): Promise<Awaited<T>> => {
 	const db = drizzle(database);
 	const lifecycles = readBoxLifecycles(db, conversationId);
-	return withBoxOperations([...chatBoxes(db, conversationId)].flatMap(([id, loaded]) => lifecycles[id]?.state === "enabled" ? [loaded] : []), run);
+	return withBoxOperations(
+		[...chatBoxes(db, conversationId)].flatMap(([id, loaded]) => (lifecycles[id]?.state === "enabled" ? [loaded] : [])),
+		run,
+	);
 };
 
 /** @approved
@@ -230,20 +253,26 @@ function snapshotGenerationInputs(db: ConversationDatabase, input: PrepareGenera
 		conversationDataKeyPrefix: macroInitialValuePrefix(recipe.id),
 	});
 	if (selected === undefined) throw new ConversationNotFoundError(input.conversationId);
-	const variantIds = selected.messages.flatMap((message) => message.variant === null ? [] : [message.variant.id]);
+	const variantIds = selected.messages.flatMap((message) => (message.variant === null ? [] : [message.variant.id]));
 	const boxWarnings: PromptWarning[] = [];
 	const chat = chatBoxes(db, input.conversationId);
 	const boxImages = captureBoxPromptImages(db, chat);
 	const boxes = participatingBoxes(chat, recipe.slots, readBoxLifecycles(db, input.conversationId));
 	const variantData = readVariantData(db, variantIds, ["macroWrites"]);
 	const folds = readBoxFolds(db, variantIds, summary.boxSetups, boxes);
-	const messageMoves = readMessageMoves(db, input.conversationId, selected.messages.map(({ id }) => id));
+	const messageMoves = readMessageMoves(
+		db,
+		input.conversationId,
+		selected.messages.map(({ id }) => id),
+	);
 	targetCapture.gate?.();
 	const historicalControl = selected.target?.historicalContext;
-	const human = summary.cast.find((participant) =>
-		participant.id === (historicalControl?.humanParticipantId ?? summary.control.humanParticipantId));
-	const model = summary.cast.find((participant) =>
-		participant.id === (historicalControl?.modelParticipantId ?? summary.control.modelParticipantId));
+	const human = summary.cast.find(
+		(participant) => participant.id === (historicalControl?.humanParticipantId ?? summary.control.humanParticipantId),
+	);
+	const model = summary.cast.find(
+		(participant) => participant.id === (historicalControl?.modelParticipantId ?? summary.control.modelParticipantId),
+	);
 	if (human === undefined || model === undefined || human.id === model.id) {
 		throw new ConversationNotPlayableError(input.conversationId);
 	}
@@ -252,56 +281,91 @@ function snapshotGenerationInputs(db: ConversationDatabase, input: PrepareGenera
 	// rendered before its prose: prompt history, Lore scanning and each
 	// Box's capture all read this one projection.
 	const control = { humanParticipantId: human.id, modelParticipantId: model.id };
-	const rendered = selected.messages.flatMap((message) => message.variant === null ? [] : [{
-		message,
-		variantId: message.variant.id,
-		prose: message.variant.content,
-		speakerName: message.author?.capturedName ?? null,
-		role: authorRoleOf(message, control),
-		content: humanMessageText(messageMoves.get(message.id) ?? {}, message.variant.content, message.author?.capturedName ?? null, chat, summary.boxes, boxImages, boxWarnings),
-	}]);
+	const rendered = selected.messages.flatMap((message) =>
+		message.variant === null
+			? []
+			: [
+					{
+						message,
+						variantId: message.variant.id,
+						prose: message.variant.content,
+						speakerName: message.author?.capturedName ?? null,
+						role: authorRoleOf(message, control),
+						content: humanMessageText(
+							messageMoves.get(message.id) ?? {},
+							message.variant.content,
+							message.author?.capturedName ?? null,
+							chat,
+							summary.boxes,
+							boxImages,
+							boxWarnings,
+						),
+					},
+				],
+	);
 	const derivation: GenerationDerivation = {
 		human,
 		model,
 		context: rendered.map(({ speakerName, content, role }) => ({ kind: "message", speakerName, content, role })),
 	};
-	const { captured, pendingHuman, moves, boxIntent, seedDefault } = targetCapture.resolve({ history: selected, control, messageMoves, chat });
+	const { captured, pendingHuman, moves, boxIntent, seedDefault } = targetCapture.resolve({
+		history: selected,
+		control,
+		messageMoves,
+		chat,
+	});
 	// @approved
 	// Only an enabled Box accepts newly staged Moves. A resent Message keeps its Moves.
 	const closed = pendingHuman === undefined ? undefined : Object.keys(moves).find((id) => summary.boxes[id] !== "enabled");
-	if (closed !== undefined) throw new InvalidConversationCommandError(`The ${closed} Box is not enabled in this Chat, so it takes no Moves.`);
-	const pendingHumanText = pendingHuman === undefined
-		? undefined
-		: humanMessageText(moves, pendingHuman, human.name, chat, summary.boxes, boxImages, boxWarnings);
+	if (closed !== undefined)
+		throw new InvalidConversationCommandError(`The ${closed} Box is not enabled in this Chat, so it takes no Moves.`);
+	const pendingHumanText =
+		pendingHuman === undefined ? undefined : humanMessageText(moves, pendingHuman, human.name, chat, summary.boxes, boxImages, boxWarnings);
 	const scanMessages = rendered.map(({ message, content }) => ({ id: message.id, content }));
 	const lore = hasEnabledLoreSlot(recipe.slots)
 		? evaluateScopedLore({
-			database: input.database,
-			conversationId: input.conversationId,
-			messages: scanMessages,
-			pendingHumanText,
-			connectionSettings: input.connectionSettings,
-		})
+				database: input.database,
+				conversationId: input.conversationId,
+				messages: scanMessages,
+				pendingHumanText,
+				connectionSettings: input.connectionSettings,
+			})
 		: noLoreEvaluation();
-	const macroState = new Map(deriveMacroState({
-		initialData: selected.initialData,
-		presetId: recipe.id,
-		selectedVariants: selected.messages.map((message) => ({
-			selected: message.variant !== null,
-			macroWrites: message.variant === null ? [] : variantData.get(message.variant.id)?.macroWrites ?? [],
-		})),
-	}));
+	const macroState = new Map(
+		deriveMacroState({
+			initialData: selected.initialData,
+			presetId: recipe.id,
+			selectedVariants: selected.messages.map((message) => ({
+				selected: message.variant !== null,
+				macroWrites: message.variant === null ? [] : (variantData.get(message.variant.id)?.macroWrites ?? []),
+			})),
+		}),
+	);
 	const seed = input.seed ?? seedDefault ?? newVariantSeed();
 	return {
 		target: captured,
 		pendingHumanText,
 		seed,
-		boxWarnings, boxImages,
+		boxWarnings,
+		boxImages,
 		conversationId: input.conversationId,
 		boxes: captureBoxes(boxes, summary.boxSetups, folds, moves, {
-			database: input.database, conversationId: input.conversationId, seed, intent: boxIntent, human, cast: summary.cast, pending: pendingHumanText,
+			database: input.database,
+			conversationId: input.conversationId,
+			seed,
+			intent: boxIntent,
+			human,
+			cast: summary.cast,
+			pending: pendingHumanText,
 			messages: rendered.map(({ message, variantId, prose, speakerName, role, content }) => ({
-				messageId: message.id, variantId, position: message.position, authorId: message.author?.participantId ?? null, speaker: speakerName, role, content, prose,
+				messageId: message.id,
+				variantId,
+				position: message.position,
+				authorId: message.author?.participantId ?? null,
+				speaker: speakerName,
+				role,
+				content,
+				prose,
 			})),
 		}),
 		semanticTriggerRevision: createSemanticTriggerSettingsModule(input.database).get().revision,
@@ -326,39 +390,41 @@ function snapshotGenerationInputs(db: ConversationDatabase, input: PrepareGenera
  */
 const prepareGenerationInputsAsync = (input: PrepareGenerationInputs): Promise<Preparation> =>
 	withGenerationBoxOperations(input, async () => {
-	const signal = generationRuntimeFor(input.database).shutdownSignal;
-	signal.throwIfAborted();
-	// @approved
-	//  The snapshot is captured before semantic work can suspend, so books,
-	// attachments, history, settings, and participant data remain the exact values observed at
-	// generation start.
-	const snapshot = prepareGenerationInputsSnapshot(input);
-	const fingerprint = generationPreparationFingerprint(snapshot);
-	const { boxes: boxInputs, ...preparation } = snapshot;
-	// @approved
-	//  The semantic pass reads the sources the synchronous pass captured: the
-	// rendered selected history and pending human text, never a second render.
-	const sources = preparation.lore.sources;
-	const needsSemantic = hasEnabledLoreSlot(preparation.recipe.slots) &&
-		preparation.lore.activation.mode === "keyword-fallback";
-	const lorePromise = needsSemantic && sources !== undefined
-		? evaluateScopedLoreAsync(sources, { fetch: input.preparationFetch, signal })
-		: Promise.resolve(preparation.lore);
-	const boxesPromise = advanceBoxes(boxInputs, boxServices(input.database, input.preparationFetch, signal));
-	const [lore, boxes] = await Promise.all([lorePromise, boxesPromise]);
-	signal.throwIfAborted();
-	const ready: Preparation = {
-		...preparation,
-		lore,
-		boxes,
-		boxRecords: Object.fromEntries(boxInputs.flatMap(({ id, instance, version, reference }) => {
-			const record = boxes[reference]?.record;
-			return record === undefined ? [] : [[id, { instance, ...version !== undefined && { version }, record }]];
-		})),
-		fingerprint,
-	};
-	return ready;
-});
+		const signal = generationRuntimeFor(input.database).shutdownSignal;
+		signal.throwIfAborted();
+		// @approved
+		//  The snapshot is captured before semantic work can suspend, so books,
+		// attachments, history, settings, and participant data remain the exact values observed at
+		// generation start.
+		const snapshot = prepareGenerationInputsSnapshot(input);
+		const fingerprint = generationPreparationFingerprint(snapshot);
+		const { boxes: boxInputs, ...preparation } = snapshot;
+		// @approved
+		//  The semantic pass reads the sources the synchronous pass captured: the
+		// rendered selected history and pending human text, never a second render.
+		const sources = preparation.lore.sources;
+		const needsSemantic = hasEnabledLoreSlot(preparation.recipe.slots) && preparation.lore.activation.mode === "keyword-fallback";
+		const lorePromise =
+			needsSemantic && sources !== undefined
+				? evaluateScopedLoreAsync(sources, { fetch: input.preparationFetch, signal })
+				: Promise.resolve(preparation.lore);
+		const boxesPromise = advanceBoxes(boxInputs, boxServices(input.database, input.preparationFetch, signal));
+		const [lore, boxes] = await Promise.all([lorePromise, boxesPromise]);
+		signal.throwIfAborted();
+		const ready: Preparation = {
+			...preparation,
+			lore,
+			boxes,
+			boxRecords: Object.fromEntries(
+				boxInputs.flatMap(({ id, instance, version, reference }) => {
+					const record = boxes[reference]?.record;
+					return record === undefined ? [] : [[id, { instance, ...(version !== undefined && { version }), record }]];
+				}),
+			),
+			fingerprint,
+		};
+		return ready;
+	});
 
 export interface CapturedGeneration {
 	readonly preparation: Preparation;
@@ -387,9 +453,10 @@ export async function captureGeneration(
 	const compiled = compileGenerationPlan({
 		human,
 		model,
-		context: preparation.pendingHumanText === undefined ? context : [
-			...context, { kind: "message", speakerName: human.name, content: preparation.pendingHumanText, role: "human" },
-		],
+		context:
+			preparation.pendingHumanText === undefined
+				? context
+				: [...context, { kind: "message", speakerName: human.name, content: preparation.pendingHumanText, role: "human" }],
 		boxes: preparation.boxes,
 		recipe: preparation.recipe.slots,
 		lore: preparation.lore.candidates,
@@ -406,11 +473,14 @@ export async function captureGeneration(
 	const automaticLoreText = compiled.promptPlan.blocks.find((block) => block.kind === "lore")?.content ?? "";
 	const plan = {
 		...compiled,
-		loreActivation: compiled.loreActivation === null ? null : {
-			...compiled.loreActivation,
-			automaticLoreText,
-			finalLoreText: automaticLoreText,
-		},
+		loreActivation:
+			compiled.loreActivation === null
+				? null
+				: {
+						...compiled.loreActivation,
+						automaticLoreText,
+						finalLoreText: automaticLoreText,
+					},
 	};
 	return { preparation, plan, macroWrites: [...attempt.state.writes] };
 }

@@ -37,33 +37,61 @@ const encoded = (line: string) => JSON.stringify(line).slice(1, -1);
 const replies: Reply[] = [];
 const bodies: Body[] = [];
 const activities: CodeAgentActivity[] = [];
-type ToolCall = { readonly index: number; readonly id: string; readonly type: "function"; readonly function: { readonly name: string; readonly arguments: string } };
+type ToolCall = {
+	readonly index: number;
+	readonly id: string;
+	readonly type: "function";
+	readonly function: { readonly name: string; readonly arguments: string };
+};
 type Delta = { readonly role?: "assistant"; readonly content?: string; readonly tool_calls?: readonly ToolCall[] };
 const chunk = (delta: Delta, finish: string | null) => {
-	const body = { id: "fake", object: "chat.completion.chunk", created: 0, model: "stage-1", choices: [{ index: 0, delta, finish_reason: finish }] };
+	const body = {
+		id: "fake",
+		object: "chat.completion.chunk",
+		created: 0,
+		model: "stage-1",
+		choices: [{ index: 0, delta, finish_reason: finish }],
+	};
 	return `data: ${JSON.stringify(body)}\n\n`;
 };
-const call = (name: string, arguments_: string): Delta =>
-	({ role: "assistant", tool_calls: [{ index: 0, id: `call_${bodies.length}`, type: "function", function: { name, arguments: arguments_ } }] });
+const call = (name: string, arguments_: string): Delta => ({
+	role: "assistant",
+	tool_calls: [{ index: 0, id: `call_${bodies.length}`, type: "function", function: { name, arguments: arguments_ } }],
+});
 const scripted = (calls: readonly Scripted[]): readonly ToolCall[] =>
-	calls.map((tool, index) => ({ index, id: `call_${bodies.length}_${index}`, type: "function", function: { name: tool.name, arguments: tool.arguments } }));
+	calls.map((tool, index) => ({
+		index,
+		id: `call_${bodies.length}_${index}`,
+		type: "function",
+		function: { name: tool.name, arguments: tool.arguments },
+	}));
 const answer = async (reply: Reply | undefined): Promise<Response> => {
 	if (reply === undefined) return new Response("No reply scripted.", { status: 500 });
 	if ("held" in reply) {
 		await reply.held;
 		return await answer(reply.next);
 	}
-	const chunks = "text" in reply ? [chunk({ role: "assistant", content: reply.text }, null), chunk({}, reply.finish ?? "stop")]
-		: "calls" in reply ? [chunk({ role: "assistant", tool_calls: scripted(reply.calls) }, null), chunk({}, "tool_calls")]
-		: "run" in reply ? [chunk(call("run", JSON.stringify({ code: reply.run })), null), chunk({}, "tool_calls")]
-		: [chunk(call("submit", JSON.stringify({ draft: reply.submit })), null), chunk({}, "tool_calls")];
+	const chunks =
+		"text" in reply
+			? [chunk({ role: "assistant", content: reply.text }, null), chunk({}, reply.finish ?? "stop")]
+			: "calls" in reply
+				? [chunk({ role: "assistant", tool_calls: scripted(reply.calls) }, null), chunk({}, "tool_calls")]
+				: "run" in reply
+					? [chunk(call("run", JSON.stringify({ code: reply.run })), null), chunk({}, "tool_calls")]
+					: [chunk(call("submit", JSON.stringify({ draft: reply.submit })), null), chunk({}, "tool_calls")];
 	return new Response(`${chunks.join("")}data: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } });
 };
-const server = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
-	bodies.push(await request.json());
-	return await answer(replies.shift());
-} });
-afterAll(async () => { await server.stop(true); });
+const server = Bun.serve({
+	hostname: "127.0.0.1",
+	port: 0,
+	async fetch(request) {
+		bodies.push(await request.json());
+		return await answer(replies.shift());
+	},
+});
+afterAll(async () => {
+	await server.stop(true);
+});
 
 const settled = async (condition: () => boolean) => {
 	for (let attempt = 0; attempt < 2000 && !condition(); attempt += 1) await Bun.sleep(2);
@@ -77,9 +105,16 @@ const globals = {
 	messages: {
 		description: "The story's messages.",
 		schema: Type.Array(Type.Object({ id: Type.Integer(), text: Type.String() }, { additionalProperties: false })),
-		value: [{ id: 0, text: "Maren waits." }, { id: 1, text: "The lantern is lit." }],
+		value: [
+			{ id: 0, text: "Maren waits." },
+			{ id: 1, text: "The lantern is lit." },
+		],
 	},
-	answers: { description: "Answers the host already holds.", schema: Type.Object({ open: Type.Boolean() }, { additionalProperties: false }), value: { open: true } },
+	answers: {
+		description: "Answers the host already holds.",
+		schema: Type.Object({ open: Type.Boolean() }, { additionalProperties: false }),
+		value: { open: true },
+	},
 	lookup: { description: "Doubles a number.", schema: lookupSchema, value: lookup },
 };
 
@@ -97,16 +132,32 @@ afterEach(() => database.close());
 const chooseModel = (requestUrl = `http://127.0.0.1:${server.port}/v1/`, box: string = DEFAULT_BOX_DELEGATE) => {
 	const connections = createConnectionSettingsModule(database, { masterKey: key });
 	const displayName = box === DEFAULT_BOX_DELEGATE ? "Stage" : `Stage for ${box}`;
-	const profileId = connections.createProfile({ expectedRevision: connections.get().revision, profile: { ...profile, displayName, requestUrl }, credential: "stage-secret" })
+	const profileId = connections
+		.createProfile({
+			expectedRevision: connections.get().revision,
+			profile: { ...profile, displayName, requestUrl },
+			credential: "stage-secret",
+		})
 		.profiles.find((created) => created.displayName === displayName)!.id; // @approved The profile was just created.
-	applyBoxDelegateSettings(database, box, { type: "apply", expectedRevision: readBoxDelegateSettings(database, box).revision, profileId, model: "stage-1" });
+	applyBoxDelegateSettings(database, box, {
+		type: "apply",
+		expectedRevision: readBoxDelegateSettings(database, box).revision,
+		profileId,
+		model: "stage-1",
+	});
 };
 
-const run = (over: Partial<CodeAgentCall<typeof submitSchema>> = {}) => runCodeAgent(database, {
-	boxId: "drafter", instructions: "Draft the person.", globals, submitSchema,
-	verify: (draft) => draft.name === "Maren" ? undefined : "Only Maren.",
-	signal: new AbortController().signal, onActivity: (activity) => activities.push(activity), ...over,
-});
+const run = (over: Partial<CodeAgentCall<typeof submitSchema>> = {}) =>
+	runCodeAgent(database, {
+		boxId: "drafter",
+		instructions: "Draft the person.",
+		globals,
+		submitSchema,
+		verify: (draft) => (draft.name === "Maren" ? undefined : "Only Maren."),
+		signal: new AbortController().signal,
+		onActivity: (activity) => activities.push(activity),
+		...over,
+	});
 
 test("one context lasts the run: a variable set in one call is there in the next, the globals are frozen and their names un-writable, and a call can reach a function global", async () => {
 	chooseModel();
@@ -115,7 +166,7 @@ test("one context lasts the run: a variable set in one call is there in the next
 		{ run: 'mark = 3; "set"' },
 		{ run: "mark + 1" },
 		{ run: "answers.open = false; answers.open" },
-		{ run: 'messages = 5; messages.length' },
+		{ run: "messages = 5; messages.length" },
 		{ run: "lookup(21).doubled" },
 		{ submit: { name: "Maren" } },
 	);
@@ -249,10 +300,12 @@ test(`model requests and tool calls past ${CODE_AGENT_STEPS} steps fail the run`
 
 test("a valid submit arriving as the step past the cap fails the run instead of ending it", async () => {
 	chooseModel();
-	replies.push(
-		...Array.from({ length: 11 }, (_, index) => ({ run: String(index) })),
-		{ calls: [{ name: "run", arguments: JSON.stringify({ code: "1" }) }, { name: "submit", arguments: JSON.stringify({ draft: { name: "Maren" } }) }] },
-	);
+	replies.push(...Array.from({ length: 11 }, (_, index) => ({ run: String(index) })), {
+		calls: [
+			{ name: "run", arguments: JSON.stringify({ code: "1" }) },
+			{ name: "submit", arguments: JSON.stringify({ draft: { name: "Maren" } }) },
+		],
+	});
 	await expect(run()).rejects.toThrow(`The agent passed its ${CODE_AGENT_STEPS}-step limit.`);
 	expect(bodies).toHaveLength(12);
 });
@@ -281,9 +334,13 @@ test("cancelling the signal disposes the run's QuickJS context and runtime", asy
 test("an onActivity that throws does not mask the failure that already stopped the run", async () => {
 	chooseModel();
 	replies.push({ run: "while (true) {}" });
-	await expect(run({ onActivity: () => {
-		throw new Error("The stream closed.");
-	} })).rejects.toThrow("The drafter Box's code ran past its 2000 ms limit.");
+	await expect(
+		run({
+			onActivity: () => {
+				throw new Error("The stream closed.");
+			},
+		}),
+	).rejects.toThrow("The drafter Box's code ran past its 2000 ms limit.");
 });
 
 test("a global function refuses an argument that is not JSON, before the host sees it", async () => {
@@ -293,10 +350,19 @@ test("a global function refuses an argument that is not JSON, before the host se
 		seen.push(input);
 		return { doubled: Number(input ?? 0) * 2 };
 	};
-	replies.push({ run: "lookup(10n).doubled" }, { run: "lookup({ n: 1, gone: undefined })" }, { run: "lookup(NaN)" }, { run: "lookup(3).doubled" }, { submit: { name: "Maren" } });
-	expect(await run({ globals: { ...globals, lookup: { description: "Doubles a number.", schema: lookupSchema, value: watching } } })).toEqual({ name: "Maren" });
+	replies.push(
+		{ run: "lookup(10n).doubled" },
+		{ run: "lookup({ n: 1, gone: undefined })" },
+		{ run: "lookup(NaN)" },
+		{ run: "lookup(3).doubled" },
+		{ submit: { name: "Maren" } },
+	);
+	expect(
+		await run({ globals: { ...globals, lookup: { description: "Doubles a number.", schema: lookupSchema, value: watching } } }),
+	).toEqual({ name: "Maren" });
 	expect(seen).toEqual([3]);
-	const dropped = "The drafter Box's code threw TypeError: a global function takes JSON, and this argument does not survive as JSON (dropped values, NaN or a non-plain object)";
+	const dropped =
+		"The drafter Box's code threw TypeError: a global function takes JSON, and this argument does not survive as JSON (dropped values, NaN or a non-plain object)";
 	expect(activities.map(({ output }) => output)).toEqual([
 		"The drafter Box's code threw TypeError: Do not know how to serialize a BigInt",
 		dropped,

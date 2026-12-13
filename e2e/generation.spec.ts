@@ -116,7 +116,10 @@ test("an edited Prompt Plan is sent exactly as edited", async ({ page, llm }) =>
 	expect(JSON.stringify(call.body.messages)).not.toContain("Original guidance.");
 });
 
-for (const layout of [{ name: "desktop", viewport: { width: 1440, height: 900 } }, { name: "narrow", viewport: { width: 390, height: 844 } }]) {
+for (const layout of [
+	{ name: "desktop", viewport: { width: 1440, height: 900 } },
+	{ name: "narrow", viewport: { width: 390, height: 844 } },
+]) {
 	test.describe(layout.name, () => {
 		test.use({ viewport: layout.viewport });
 
@@ -131,12 +134,17 @@ for (const layout of [{ name: "desktop", viewport: { width: 1440, height: 900 } 
 			await preview.getByText(/^History ·/).click();
 			await preview.getByRole("textbox").filter({ hasText: "Original guidance." }).fill("Rewritten guidance.");
 
-			if (layout.name === "desktop") await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Settings" }).click();
+			if (layout.name === "desktop")
+				await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Settings" }).click();
 			else await preview.getByRole("button", { name: "Open Settings" }).click();
 			const inspection = page.getByRole("switch", { name: "Inspect Prompt Plan before generating" });
 			await expect(inspection).toBeVisible();
 			// The click also proves Settings layers above the Prompt Plan on narrow screens.
-			await page.getByRole("complementary").filter({ has: inspection }).getByRole("button", { name: layout.name === "desktop" ? "Close Settings" : "Back to Chat" }).click();
+			await page
+				.getByRole("complementary")
+				.filter({ has: inspection })
+				.getByRole("button", { name: layout.name === "desktop" ? "Close Settings" : "Back to Chat" })
+				.click();
 			await expect(inspection).toBeHidden();
 
 			await preview.getByRole("button", { name: "Send exact plan" }).click();
