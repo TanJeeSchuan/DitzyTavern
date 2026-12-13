@@ -495,7 +495,7 @@
 
 .box-frame {
 	flex: 1;
-	min-height: 0;
+	min-height: 4rem;
 	width: 100%;
 	border: 0;
 }

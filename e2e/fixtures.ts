@@ -56,7 +56,6 @@ export const openBoxes = async (page: Page) => {
 	const navigation = page.getByRole("button", { name: "Open navigation", exact: true });
 	if (await navigation.isVisible()) await navigation.click();
 	await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Boxes", exact: true }).click();
-	await expect(boxes.getByRole("listitem").first()).toBeVisible();
 	return boxes;
 };
 
@@ -67,6 +66,7 @@ export const closeBoxes = async (page: Page) => {
 /** A new Chat holds only the Author Note and Memory; a spec inserts any other Box through the Box manager, which adds an absent Box and turns a disabled one back on. */
 export const insertBox = async (page: Page, title: string) => {
 	const boxes = await openBoxes(page);
+	await expect(boxes.getByRole("listitem").first()).toBeVisible();
 	const add = boxes.getByRole("button", { name: `Add ${title}`, exact: true });
 	if (await add.count() > 0) await add.click();
 	else await boxes.getByRole("switch", { name: `${title} in this Chat` }).click();

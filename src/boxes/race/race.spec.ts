@@ -104,7 +104,7 @@ test("New race replaces a running race whose Auto draft is invalid", async ({ pa
 		readStarted.resolve();
 		await releaseRead.promise;
 		await route.fulfill({ response });
-	});
+	}, { times: 1 });
 	try {
 		await ui.getByRole("button", { name: "Start race" }).click();
 		await readStarted.promise;
