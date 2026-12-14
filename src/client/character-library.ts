@@ -20,23 +20,14 @@ import {
 // schema's Static type, imported under the client's historical names so the
 // client can never drift from the server.
 
-export type {
-	CharacterCommand,
-	CharacterDeletionImpact,
-	CharacterDeletionMode,
-	CharacterSnapshot,
-	CharacterSummary,
-};
+export type { CharacterCommand, CharacterDeletionImpact, CharacterDeletionMode, CharacterSnapshot, CharacterSummary };
 
 export const charactersQuery = queryOptions({
 	queryKey: ["characters"],
-	queryFn: async ({ signal }) =>
-		(await requestData(api.api.characters.get({ fetch: { signal } }), characterListResponse[200])).characters,
+	queryFn: async ({ signal }) => (await requestData(api.api.characters.get({ fetch: { signal } }), characterListResponse[200])).characters,
 });
 
-export async function getCharacter(
-	characterId: number,
-): Promise<CharacterSnapshot | null> {
+export async function getCharacter(characterId: number): Promise<CharacterSnapshot | null> {
 	return foundOrNull(await requestOutcome(api.api.characters({ id: characterId }).get(), characterReadResponse));
 }
 

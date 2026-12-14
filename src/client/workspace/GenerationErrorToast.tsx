@@ -11,7 +11,12 @@ import type { GenerationImageModel } from "../../shared/contract/generation-even
 // Horizontally marks the image model after a Generation fails: it owns the
 // toast lifecycle and the mark-text-only flow, fed by the failure read from
 // the generation controller.
-export function GenerationErrorToast({ error, imageModel, retry, acknowledge }: {
+export function GenerationErrorToast({
+	error,
+	imageModel,
+	retry,
+	acknowledge,
+}: {
 	error: string | null;
 	imageModel: GenerationImageModel | null;
 	retry: (() => void) | null;
@@ -54,19 +59,34 @@ export function GenerationErrorToast({ error, imageModel, retry, acknowledge }: 
 			}}
 		>
 			<div className="workspace-toast-body">
-				<div className="workspace-toast-heading"><CircleAlert aria-hidden="true" /><Toast.Title>Generation failed</Toast.Title></div>
+				<div className="workspace-toast-heading">
+					<CircleAlert aria-hidden="true" />
+					<Toast.Title>Generation failed</Toast.Title>
+				</div>
 				<Toast.Description className="workspace-toast-description">{error}</Toast.Description>
-				{imageModel !== null && <>
-					<p className="workspace-toast-description">
-						This Generation sent Images to <span className="font-mono">{imageModel.modelId}</span>
-						. If it cannot read Images, mark it text-only to send their names instead.
-					</p>
-					{markError !== null && <p className="workspace-toast-description text-destructive" role="alert">{markError}</p>}
-					<div className="workspace-toast-actions">
-						<Button type="button" size="xs" variant="outline" disabled={marking} onClick={() => void markFailedModelTextOnly(false)}>Mark text-only</Button>
-						{retry !== null && <Button type="button" size="xs" disabled={marking} onClick={() => void markFailedModelTextOnly(true)}>Mark text-only and retry</Button>}
-					</div>
-				</>}
+				{imageModel !== null && (
+					<>
+						<p className="workspace-toast-description">
+							This Generation sent Images to <span className="font-mono">{imageModel.modelId}</span>. If it cannot read Images, mark it
+							text-only to send their names instead.
+						</p>
+						{markError !== null && (
+							<p className="workspace-toast-description text-destructive" role="alert">
+								{markError}
+							</p>
+						)}
+						<div className="workspace-toast-actions">
+							<Button type="button" size="xs" variant="outline" disabled={marking} onClick={() => void markFailedModelTextOnly(false)}>
+								Mark text-only
+							</Button>
+							{retry !== null && (
+								<Button type="button" size="xs" disabled={marking} onClick={() => void markFailedModelTextOnly(true)}>
+									Mark text-only and retry
+								</Button>
+							)}
+						</div>
+					</>
+				)}
 			</div>
 			<Toast.Close className="icon-button" aria-label="Dismiss generation error">
 				<X aria-hidden="true" />

@@ -14,10 +14,7 @@ import type { WirePayload } from "./wire-decode";
 // failure. Every member is outcome-tagged: the helper's error-schema
 // constraint keeps the modeled error union to the route's envelopes.
 export type RequestOutcome<Value, Error> =
-	| { outcome: "available"; value: Value }
-	| Error
-	| { outcome: "network" }
-	| { outcome: "unusable"; reason: string };
+	{ outcome: "available"; value: Value } | Error | { outcome: "network" } | { outcome: "unusable"; reason: string };
 
 // @approved
 //  Elysia's default request-validation body: the one error shape a route
@@ -35,9 +32,8 @@ type ValidationFailure = {
 // @approved
 //  The route's modeled wire error union, read straight off the Treaty request
 // and stripped of the undeclared validation envelope.
-type TransportErrorValue<Request> = Awaited<Request> extends { error: infer Error }
-	? Exclude<Error, null> extends { value: infer Value } ? Value : never
-	: never;
+type TransportErrorValue<Request> =
+	Awaited<Request> extends { error: infer Error } ? (Exclude<Error, null> extends { value: infer Value } ? Value : never) : never;
 
 export type WireOutcomeError<Request> = Exclude<TransportErrorValue<Request>, ValidationFailure>;
 
@@ -58,9 +54,7 @@ export type TransportRequest = Promise<{
 export const requestOutcome = <
 	Request extends TransportRequest,
 	Schema extends TSchema,
-	Errors extends TSchema
-		& { static: WireOutcomeError<Request> }
-		& ([WireOutcomeError<Request>] extends [Static<Errors>] ? unknown : never),
+	Errors extends TSchema & { static: WireOutcomeError<Request> } & ([WireOutcomeError<Request>] extends [Static<Errors>] ? unknown : never),
 >(
 	request: Request,
 	schema: Schema,
@@ -84,9 +78,7 @@ export const readRequestOutcome = async <Schema extends TSchema, Error>(
 	}
 	const { data, error } = result;
 	if (error) {
-		return result.response === undefined
-			? { outcome: "network" }
-			: decodeError(error.value) ?? unusableResponse;
+		return result.response === undefined ? { outcome: "network" } : (decodeError(error.value) ?? unusableResponse);
 	}
 	const decoded = decodeWirePayload(schema, data);
 	return decoded === null ? unusableResponse : { outcome: "available", value: decoded };

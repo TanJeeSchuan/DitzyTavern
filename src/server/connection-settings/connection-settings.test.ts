@@ -1,16 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { drizzle } from "drizzle-orm/bun-sqlite";
-import {
-	connectionProfileTable,
-	connectionSecretTable,
-} from "../database/schema";
+import { connectionProfileTable, connectionSecretTable } from "../database/schema";
 import { openInitializedDatabase } from "../database/database";
-import {
-	connectionSnapshotOf,
-	createConnectionSettingsModule,
-	InvalidConnectionProfileError,
-} from ".";
+import { connectionSnapshotOf, createConnectionSettingsModule, InvalidConnectionProfileError } from ".";
 import { StaleRevisionError } from "../revision";
 import { ConnectionSecretDecryptionError } from "../connection-secrets";
 import type { ConnectionProfileDraft } from "./types";
@@ -46,7 +39,12 @@ describe("Connection Settings", () => {
 	test("rejects corrupt persisted Profile vocabularies when reading settings", () => {
 		const settings = createConnectionSettingsModule(database, { masterKey: key });
 		settings.createProfile({ expectedRevision: 0, profile: deepSeekDraft() });
-		const columns: [string, string][] = [["model_backend", "automatic"], ["adapter", "deepseek"], ["output_token_representation", "automatic"], ["api_format", "chat-completions"]];
+		const columns: [string, string][] = [
+			["model_backend", "automatic"],
+			["adapter", "deepseek"],
+			["output_token_representation", "automatic"],
+			["api_format", "chat-completions"],
+		];
 		for (const [column, valid] of columns) {
 			database.query(`UPDATE connection_profile SET ${column} = 'invalid'`).run();
 			expect(() => settings.get()).toThrow("Connection Profile 1 is corrupt.");
@@ -60,7 +58,10 @@ describe("Connection Settings", () => {
 		const selected = () => readConversationGenerationSettings(database, chat.id)?.connectionProfileId;
 		let revision = 0;
 		for (const apiFormat of ["embeddings", "images", "system-one"] as const) {
-			revision = settings.createProfile({ expectedRevision: revision, profile: { ...deepSeekDraft(), displayName: apiFormat, apiFormat, adapter: "openai-compatible" } }).revision;
+			revision = settings.createProfile({
+				expectedRevision: revision,
+				profile: { ...deepSeekDraft(), displayName: apiFormat, apiFormat, adapter: "openai-compatible" },
+			}).revision;
 			expect(selected()).toBeNull();
 		}
 		const created = settings.createProfile({ expectedRevision: revision, profile: deepSeekDraft() });
@@ -78,7 +79,12 @@ describe("Connection Settings", () => {
 		const settings = createConnectionSettingsModule(database, { masterKey: key });
 		const created = settings.createProfile({ expectedRevision: 0, profile: deepSeekDraft(), credential: "first-secret" });
 		const profileId = created.profiles[0]?.id ?? 0;
-		const saved = settings.applyProfile({ expectedRevision: created.revision, profileId, profile: { ...deepSeekDraft(), displayName: "Revised" }, credential: "replacement-secret" });
+		const saved = settings.applyProfile({
+			expectedRevision: created.revision,
+			profileId,
+			profile: { ...deepSeekDraft(), displayName: "Revised" },
+			credential: "replacement-secret",
+		});
 		expect(saved.revision).toBe(created.revision + 1);
 		expect(saved.profiles[0]?.displayName).toBe("Revised");
 		expect(settings.getProfileSecrets(profileId)?.credential).toBe("replacement-secret");
@@ -201,20 +207,24 @@ describe("Connection Settings", () => {
 	test("rejects duplicate, malformed, and transport-owned custom header names", () => {
 		const settings = createConnectionSettingsModule(database, { masterKey: key });
 		for (const name of ["X One", "Host", "content-length", "Transfer-Encoding"]) {
-			expect(() => settings.createProfile({
+			expect(() =>
+				settings.createProfile({
+					expectedRevision: 0,
+					profile: { ...deepSeekDraft(), adapter: "openai-compatible" },
+					headers: [{ name, operation: "replace", value: "secret" }],
+				}),
+			).toThrow(InvalidConnectionProfileError);
+		}
+		expect(() =>
+			settings.createProfile({
 				expectedRevision: 0,
 				profile: { ...deepSeekDraft(), adapter: "openai-compatible" },
-				headers: [{ name, operation: "replace", value: "secret" }],
-		})).toThrow(InvalidConnectionProfileError);
-		}
-		expect(() => settings.createProfile({
-			expectedRevision: 0,
-			profile: { ...deepSeekDraft(), adapter: "openai-compatible" },
-			headers: [
-				{ name: "X-Route", operation: "replace", value: "one" },
-				{ name: "x-route", operation: "replace", value: "two" },
-			],
-		})).toThrow("unique case-insensitively");
+				headers: [
+					{ name: "X-Route", operation: "replace", value: "one" },
+					{ name: "x-route", operation: "replace", value: "two" },
+				],
+			}),
+		).toThrow("unique case-insensitively");
 	});
 
 	test("uses distinct credential update and confirmed reset actions", () => {
@@ -259,12 +269,20 @@ describe("Connection Settings", () => {
 			headers: [{ operation: "replace", name: "X-Team", value: "old-team" }],
 		});
 		const settings = createConnectionSettingsModule(database, { masterKey: key });
-		const created = settings.createProfile({ expectedRevision: 1, profile: { ...deepSeekDraft(), displayName: "Healthy" }, credential: "new-secret" });
+		const created = settings.createProfile({
+			expectedRevision: 1,
+			profile: { ...deepSeekDraft(), displayName: "Healthy" },
+			credential: "new-secret",
+		});
 		const [unreadable, healthy] = created.profiles;
 		expect([unreadable?.credentialState, unreadable?.headers, healthy?.credentialState]).toEqual(["unreadable", [], "saved"]);
 		expect(() => settings.getProfileSecrets(1)).toThrow(ConnectionSecretDecryptionError);
 
-		const renamed = settings.applyProfile({ expectedRevision: created.revision, profileId: 1, profile: { ...deepSeekDraft(), displayName: "Renamed" } });
+		const renamed = settings.applyProfile({
+			expectedRevision: created.revision,
+			profileId: 1,
+			profile: { ...deepSeekDraft(), displayName: "Renamed" },
+		});
 		expect(createConnectionSettingsModule(database, { masterKey: oldKey }).getProfileSecrets(1)?.credential).toBe("old-secret");
 
 		const replaced = settings.setCredential({ expectedRevision: renamed.revision, profileId: 1, credential: "typed-again" });
@@ -334,10 +352,7 @@ describe("Connection Settings", () => {
 		});
 
 		expect(second.revision).toBe(2);
-		expect(second.profiles.map((profile) => profile.displayName)).toEqual([
-			"Deep Seek",
-			"Local",
-		]);
+		expect(second.profiles.map((profile) => profile.displayName)).toEqual(["Deep Seek", "Local"]);
 	});
 
 	test("deleting the final Profile returns to the unconfigured state", () => {
@@ -356,10 +371,12 @@ describe("Connection Settings", () => {
 		const settings = createConnectionSettingsModule(database, { masterKey: key });
 		const created = settings.createProfile({ expectedRevision: 0, profile: deepSeekDraft() });
 
-		expect(() => settings.createProfile({
-			expectedRevision: created.revision,
-			profile: { ...deepSeekDraft(), displayName: " deep seek " },
-		})).toThrow("already exists");
+		expect(() =>
+			settings.createProfile({
+				expectedRevision: created.revision,
+				profile: { ...deepSeekDraft(), displayName: " deep seek " },
+			}),
+		).toThrow("already exists");
 		expect(settings.get().revision).toBe(created.revision);
 		expect(settings.get().profiles).toHaveLength(1);
 	});
@@ -386,5 +403,4 @@ describe("Connection Settings", () => {
 		});
 		expect(afterModelsUrl.profiles[0]?.discoveryCatalog).toEqual([]);
 	});
-
 });

@@ -63,14 +63,29 @@ export const webpFixture = (options: { xmp?: boolean; width?: number; height?: n
 export const gifFixture = (options: { comment?: string } = {}) => {
 	const frame = (delay: number, color: number) =>
 		concat(
-			Buffer.from([0x21, 0xf9, 4, 0]), u16le(delay), Buffer.from([0, 0]),
-			Buffer.from([0x2c]), u16le(0), u16le(0), u16le(2), u16le(2), Buffer.from([0]),
+			Buffer.from([0x21, 0xf9, 4, 0]),
+			u16le(delay),
+			Buffer.from([0, 0]),
+			Buffer.from([0x2c]),
+			u16le(0),
+			u16le(0),
+			u16le(2),
+			u16le(2),
+			Buffer.from([0]),
 			Buffer.from([2, 2, 0x44, color, 0]),
 		);
 	return concat(
-		ascii("GIF89a"), u16le(2), u16le(2), Buffer.from([0x80, 0, 0]), Buffer.from([0, 0, 0, 255, 255, 255]),
-		Buffer.from([0x21, 0xff, 11]), ascii("NETSCAPE2.0"), Buffer.from([3, 1, 0, 0, 0]),
-		options.comment === undefined ? Buffer.alloc(0) : concat(Buffer.from([0x21, 0xfe, options.comment.length]), ascii(options.comment), Buffer.from([0])),
+		ascii("GIF89a"),
+		u16le(2),
+		u16le(2),
+		Buffer.from([0x80, 0, 0]),
+		Buffer.from([0, 0, 0, 255, 255, 255]),
+		Buffer.from([0x21, 0xff, 11]),
+		ascii("NETSCAPE2.0"),
+		Buffer.from([3, 1, 0, 0, 0]),
+		options.comment === undefined
+			? Buffer.alloc(0)
+			: concat(Buffer.from([0x21, 0xfe, options.comment.length]), ascii(options.comment), Buffer.from([0])),
 		frame(10, 0x01),
 		frame(20, 0x02),
 		Buffer.from([0x3b]),

@@ -3,7 +3,15 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { promptPresetBlockTable } from "../database/schema";
 import { resequence } from "../database/resequence";
-import { boxBlockRefusal, boxIdOf, boxMetadata, boxReference, isBoxReference, type BoxDescriptor, type BoxId } from "../../shared/contract/box";
+import {
+	boxBlockRefusal,
+	boxIdOf,
+	boxMetadata,
+	boxReference,
+	isBoxReference,
+	type BoxDescriptor,
+	type BoxId,
+} from "../../shared/contract/box";
 import { chatBox, chatBoxes } from "../box/registry";
 import {
 	defaultOutgoingRole,
@@ -46,34 +54,31 @@ export class InvalidPromptPresetOperationError extends Error {
 }
 
 const assertNoSecondUniqueBlock = (reference: string, exists: boolean) => {
-	if (isSingleUseReference(reference) && exists) throw new InvalidPromptPresetOperationError(`A Prompt Preset may contain at most one ${singleUseReferenceLabel(reference)} block.`);
+	if (isSingleUseReference(reference) && exists)
+		throw new InvalidPromptPresetOperationError(`A Prompt Preset may contain at most one ${singleUseReferenceLabel(reference)} block.`);
 };
 
-const validateBlockPatches = (
-	recipe: PromptPresetRecipe,
-	patches: readonly PromptPresetBlockPatch[],
-): void => {
+const validateBlockPatches = (recipe: PromptPresetRecipe, patches: readonly PromptPresetBlockPatch[]): void => {
 	const occurrences = new Map(recipe.slots.map((slot) => [slot.id, slot]));
 	const seen = new Set<number>();
 	for (const patch of patches) {
 		if (seen.has(patch.occurrenceId)) {
-			throw new InvalidPromptPresetOperationError(
-				`Occurrence ${patch.occurrenceId} is patched more than once.`,
-			);
+			throw new InvalidPromptPresetOperationError(`Occurrence ${patch.occurrenceId} is patched more than once.`);
 		}
 		seen.add(patch.occurrenceId);
 		const occurrence = occurrences.get(patch.occurrenceId);
 		if (occurrence === undefined) {
-			throw new InvalidPromptPresetOperationError(
-				`Occurrence ${patch.occurrenceId} does not belong to this Prompt Preset.`,
-			);
+			throw new InvalidPromptPresetOperationError(`Occurrence ${patch.occurrenceId} does not belong to this Prompt Preset.`);
 		}
 		if (patch.type === "role" && occurrence.reference === "history") {
 			throw new InvalidPromptPresetOperationError(
 				"The history slot has no outgoing role of its own; its entries keep their Message roles.",
 			);
 		}
-		if (patch.type === "content" && !(occurrence.reference === "instruction" ? patch.name !== undefined : isAuthoredTextSlot(occurrence) && patch.name === undefined)) {
+		if (
+			patch.type === "content" &&
+			!(occurrence.reference === "instruction" ? patch.name !== undefined : isAuthoredTextSlot(occurrence) && patch.name === undefined)
+		) {
 			throw new InvalidPromptPresetOperationError(
 				"An authored instruction saves a name and text, a Brief instruction or Box block saves only its instructions, and other referenced blocks stay read-only here.",
 			);
@@ -81,15 +86,9 @@ const validateBlockPatches = (
 	}
 };
 
-const applyBlockPatch = (
-	db: Pick<RecipeDatabase, "update">,
-	patch: PromptPresetBlockPatch,
-): void => {
+const applyBlockPatch = (db: Pick<RecipeDatabase, "update">, patch: PromptPresetBlockPatch): void => {
 	if (patch.type === "enabled") {
-		db.update(promptPresetBlockTable)
-			.set({ enabled: patch.enabled })
-			.where(eq(promptPresetBlockTable.id, patch.occurrenceId))
-			.run();
+		db.update(promptPresetBlockTable).set({ enabled: patch.enabled }).where(eq(promptPresetBlockTable.id, patch.occurrenceId)).run();
 		return;
 	}
 	if (patch.type === "role") {
@@ -100,9 +99,11 @@ const applyBlockPatch = (
 		return;
 	}
 	db.update(promptPresetBlockTable)
-		.set(patch.enabled === undefined
-			? { name: patch.name, content: patch.content, role: patch.role }
-			: { name: patch.name, content: patch.content, role: patch.role, enabled: patch.enabled })
+		.set(
+			patch.enabled === undefined
+				? { name: patch.name, content: patch.content, role: patch.role }
+				: { name: patch.name, content: patch.content, role: patch.role, enabled: patch.enabled },
+		)
 		.where(eq(promptPresetBlockTable.id, patch.occurrenceId))
 		.run();
 };
@@ -130,9 +131,8 @@ const insertOccurrence = (
 	},
 ): number => {
 	const { reference } = occurrence;
-	const role = reference === "history"
-		? null
-		: occurrence.role ?? (reference === "instruction" ? "system" : defaultOutgoingRole(reference));
+	const role =
+		reference === "history" ? null : (occurrence.role ?? (reference === "instruction" ? "system" : defaultOutgoingRole(reference)));
 	return db
 		.insert(promptPresetBlockTable)
 		.values({
@@ -142,10 +142,14 @@ const insertOccurrence = (
 			enabled: occurrence.enabled,
 			role,
 			name: reference === "instruction" ? occurrence.name : null,
-			content: reference === "instruction" ? occurrence.content
-				: reference === "brief-instruction" ? occurrence.content ?? ""
-				: isBoxReference(reference) ? occurrence.content ?? boxMetadata(boxIdOf(reference)).instructions
-				: null,
+			content:
+				reference === "instruction"
+					? occurrence.content
+					: reference === "brief-instruction"
+						? (occurrence.content ?? "")
+						: isBoxReference(reference)
+							? (occurrence.content ?? boxMetadata(boxIdOf(reference)).instructions)
+							: null,
 		})
 		.returning({ id: promptPresetBlockTable.id })
 		.get()!.id;
@@ -157,11 +161,7 @@ const readRequiredRecipe = (database: Database, presetId: number): PromptPresetR
 	return recipe;
 };
 
-const requireOccurrence = (
-	recipe: PromptPresetRecipe,
-	presetId: number,
-	blockId: number,
-): PromptPresetBlockOccurrence => {
+const requireOccurrence = (recipe: PromptPresetRecipe, presetId: number, blockId: number): PromptPresetBlockOccurrence => {
 	const occurrence = recipe.slots.find((slot) => slot.id === blockId);
 	if (occurrence === undefined) throw new PromptPresetBlockNotFoundError(presetId, blockId);
 	return occurrence;
@@ -179,12 +179,14 @@ const withRecipe = (
 	mutate: (db: RecipeDatabase, recipe: PromptPresetRecipe) => readonly number[] | undefined,
 ): PromptPresetRecipe => {
 	const db = drizzle(database);
-	return database.transaction(() => {
-		const before = readRequiredRecipe(database, presetId);
-		const order = mutate(db, before);
-		if (order !== undefined) resequence(db, promptPresetBlockTable, promptPresetBlockTable.preset_id, presetId, order);
-		return readRequiredRecipe(database, presetId);
-	}).immediate();
+	return database
+		.transaction(() => {
+			const before = readRequiredRecipe(database, presetId);
+			const order = mutate(db, before);
+			if (order !== undefined) resequence(db, promptPresetBlockTable, promptPresetBlockTable.preset_id, presetId, order);
+			return readRequiredRecipe(database, presetId);
+		})
+		.immediate();
 };
 
 /** @approved
@@ -205,12 +207,20 @@ export const savePromptPresetBlockPatches = (
 const placeBlock = (db: RecipeDatabase, recipe: PromptPresetRecipe, reference: PromptBlockReference, box?: BoxDescriptor): number[] => {
 	const refusal = boxBlockRefusal(reference, box);
 	if (refusal !== undefined) throw new InvalidPromptPresetOperationError(refusal);
-	assertNoSecondUniqueBlock(reference, recipe.slots.some((slot) => slot.reference === reference));
+	assertNoSecondUniqueBlock(
+		reference,
+		recipe.slots.some((slot) => slot.reference === reference),
+	);
 	const ordered = recipe.slots.map((slot) => slot.id);
-	const identityReference = reference === "human-appearance" ? "human-identity" : reference === "model-appearance" ? "model-identity" : null;
+	const identityReference =
+		reference === "human-appearance" ? "human-identity" : reference === "model-appearance" ? "model-identity" : null;
 	const identity = recipe.slots.find((slot) => slot.reference === identityReference);
-	const role = identityReference === null ? undefined
-		: identity?.reference === "human-identity" || identity?.reference === "model-identity" ? identity.role : defaultOutgoingRole(identityReference);
+	const role =
+		identityReference === null
+			? undefined
+			: identity?.reference === "human-identity" || identity?.reference === "model-identity"
+				? identity.role
+				: defaultOutgoingRole(identityReference);
 	const occurrence = { reference, enabled: true, role: box?.role ?? role, content: box?.instructions };
 	const inserted = insertOccurrence(db, recipe.id, ordered.length + 1, occurrence);
 	if (!isBoxReference(reference)) return [...ordered, inserted];
@@ -259,10 +269,7 @@ export const installBoxBlocks = (db: PromptPresetDatabase, conversationId: numbe
  * outgoing role are authored through the block editor's Save boundary; the
  * defaults are a valid, empty-contributing starting state and never a
  * whole-recipe write. */
-export const addPromptPresetInstruction = (
-	database: Database,
-	presetId: number,
-): PromptPresetRecipe =>
+export const addPromptPresetInstruction = (database: Database, presetId: number): PromptPresetRecipe =>
 	withRecipe(database, presetId, (db, recipe) => {
 		insertOccurrence(db, presetId, recipe.slots.length + 1, {
 			reference: "instruction",
@@ -273,19 +280,12 @@ export const addPromptPresetInstruction = (
 	});
 
 /** @approved Moves one occurrence to a one-based position, shifting the rest. */
-export const movePromptPresetBlock = (
-	database: Database,
-	presetId: number,
-	blockId: number,
-	toPosition: number,
-): PromptPresetRecipe =>
+export const movePromptPresetBlock = (database: Database, presetId: number, blockId: number, toPosition: number): PromptPresetRecipe =>
 	withRecipe(database, presetId, (_db, recipe) => {
 		requireOccurrence(recipe, presetId, blockId);
 		const ordered = recipe.slots.map((slot) => slot.id);
 		if (toPosition < 1 || toPosition > ordered.length) {
-			throw new InvalidPromptPresetOperationError(
-				`Position ${toPosition} is outside the recipe's ${ordered.length} slots.`,
-			);
+			throw new InvalidPromptPresetOperationError(`Position ${toPosition} is outside the recipe's ${ordered.length} slots.`);
 		}
 		const without = ordered.filter((id) => id !== blockId);
 		without.splice(toPosition - 1, 0, blockId);
@@ -293,29 +293,17 @@ export const movePromptPresetBlock = (
 	});
 
 /** @approved Enables or disables one occurrence without moving it. */
-export const setPromptPresetBlockEnabled = (
-	database: Database,
-	presetId: number,
-	blockId: number,
-	enabled: boolean,
-): PromptPresetRecipe =>
+export const setPromptPresetBlockEnabled = (database: Database, presetId: number, blockId: number, enabled: boolean): PromptPresetRecipe =>
 	withRecipe(database, presetId, (db, recipe) => {
 		requireOccurrence(recipe, presetId, blockId);
-		db.update(promptPresetBlockTable)
-			.set({ enabled })
-			.where(eq(promptPresetBlockTable.id, blockId))
-			.run();
+		db.update(promptPresetBlockTable).set({ enabled }).where(eq(promptPresetBlockTable.id, blockId)).run();
 	});
 
 /** @approved Duplicates one occurrence directly after it, copying reference, role,
  * enablement, and — for an authored instruction — its name and text. The
  * copy is a separate occurrence, so its text and role can be edited
  * independently afterward. */
-export const duplicatePromptPresetBlock = (
-	database: Database,
-	presetId: number,
-	blockId: number,
-): PromptPresetRecipe =>
+export const duplicatePromptPresetBlock = (database: Database, presetId: number, blockId: number): PromptPresetRecipe =>
 	withRecipe(database, presetId, (db, recipe) => {
 		const original = requireOccurrence(recipe, presetId, blockId);
 		assertNoSecondUniqueBlock(original.reference, true);
@@ -326,15 +314,9 @@ export const duplicatePromptPresetBlock = (
 	});
 
 /** @approved Removes one occurrence; no slot is forced to remain. */
-export const removePromptPresetBlock = (
-	database: Database,
-	presetId: number,
-	blockId: number,
-): PromptPresetRecipe =>
+export const removePromptPresetBlock = (database: Database, presetId: number, blockId: number): PromptPresetRecipe =>
 	withRecipe(database, presetId, (db, recipe) => {
 		requireOccurrence(recipe, presetId, blockId);
-		db.delete(promptPresetBlockTable)
-			.where(eq(promptPresetBlockTable.id, blockId))
-			.run();
+		db.delete(promptPresetBlockTable).where(eq(promptPresetBlockTable.id, blockId)).run();
 		return recipe.slots.map((slot) => slot.id).filter((id) => id !== blockId);
 	});

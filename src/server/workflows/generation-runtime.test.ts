@@ -2,17 +2,16 @@ import { describe, expect, test } from "bun:test";
 import { openInitializedDatabase } from "../database/database";
 import { processStateFor } from "../application/process-state";
 import { gracefullyShutdownGenerations } from "./generation-recovery";
-import {
-	generationRuntimeFor,
-	GenerationRuntimeRegistry,
-	type CheckpointOutput,
-} from "./generation-runtime";
+import { generationRuntimeFor, GenerationRuntimeRegistry, type CheckpointOutput } from "./generation-runtime";
 
 describe("Generation runtime", () => {
 	test("retries a failed cadence checkpoint on forced flush", () => {
 		let attempts = 0;
 		const runtime = new GenerationRuntimeRegistry().start({
-			generationId: 1, conversationId: 1, messageId: 1, variantId: 1,
+			generationId: 1,
+			conversationId: 1,
+			messageId: 1,
+			variantId: 1,
 			startedAt: "2026-09-05T00:00:00Z",
 			checkpoint: { eventInterval: 1 },
 			onCheckpoint: () => {
@@ -31,7 +30,10 @@ describe("Generation runtime", () => {
 		let unavailable = true;
 		const effects: string[] = [];
 		const runtime = new GenerationRuntimeRegistry().start({
-			generationId: 1, conversationId: 1, messageId: 1, variantId: 1,
+			generationId: 1,
+			conversationId: 1,
+			messageId: 1,
+			variantId: 1,
 			startedAt: "2026-09-05T00:00:00Z",
 			onCheckpoint: (output) => {
 				if (unavailable) throw new Error("Checkpoint unavailable.");
@@ -58,9 +60,7 @@ describe("Generation runtime", () => {
 		};
 		registry.start(input);
 
-		expect(() => registry.start(input)).toThrow(
-			"Generation runtime id 7 is already active; duplicate start is an invariant violation.",
-		);
+		expect(() => registry.start(input)).toThrow("Generation runtime id 7 is already active; duplicate start is an invariant violation.");
 	});
 
 	test("fans one ordered provider stream out to multiple subscribers", () => {
@@ -103,7 +103,11 @@ describe("Generation runtime", () => {
 		}
 		const states: string[] = [];
 		const events: number[] = [];
-		const subscription = runtime.subscribe(1, (event) => events.push(event.eventId), (state) => states.push(state.content));
+		const subscription = runtime.subscribe(
+			1,
+			(event) => events.push(event.eventId),
+			(state) => states.push(state.content),
+		);
 		expect(subscription.replayAvailable).toBe(false);
 		expect(states).toEqual(["x".repeat(originalLimit + 3)]);
 		expect(events).toEqual([]);
@@ -118,7 +122,9 @@ describe("Generation runtime", () => {
 			messageId: 12,
 			variantId: 18,
 			startedAt: "2026-08-27T00:00:00.000Z",
-			onStop: () => { stopped = true; },
+			onStop: () => {
+				stopped = true;
+			},
 		});
 		const disconnected: number[] = [];
 		const subscription = runtime.subscribe(0, (event) => disconnected.push(event.eventId));
@@ -153,7 +159,10 @@ describe("Generation runtime", () => {
 	test("a cadence checkpoint waits for the other half of a surrogate pair", () => {
 		const checkpoints: CheckpointOutput[] = [];
 		const runtime = new GenerationRuntimeRegistry().start({
-			generationId: 15, conversationId: 3, messageId: 12, variantId: 18,
+			generationId: 15,
+			conversationId: 3,
+			messageId: 12,
+			variantId: 18,
 			startedAt: "2026-08-27T00:00:00.000Z",
 			checkpoint: { eventInterval: 1, intervalMs: 0 },
 			onCheckpoint: (checkpoint) => checkpoints.push(checkpoint),
@@ -162,7 +171,9 @@ describe("Generation runtime", () => {
 		runtime.publish({ type: "content", text: `a${emoji[0]}` });
 		expect(checkpoints).toEqual([]);
 		runtime.publish({ type: "content", text: `${emoji[1]}b` });
-		expect(checkpoints).toEqual([{ contentOffset: 0, contentDelta: `a${emoji}b`, reasoningOffset: 0, reasoningDelta: "", latestEventId: 2 }]);
+		expect(checkpoints).toEqual([
+			{ contentOffset: 0, contentDelta: `a${emoji}b`, reasoningOffset: 0, reasoningDelta: "", latestEventId: 2 },
+		]);
 	});
 
 	test("the default cadence checkpoints a long stream once per 64 deltas, not per delta", () => {
@@ -217,7 +228,9 @@ describe("Generation runtime", () => {
 			variantId: 18,
 			startedAt: "2026-08-27T00:00:00.000Z",
 			checkpoint: { now: () => now },
-			onRetentionExpired: () => { expired += 1; },
+			onRetentionExpired: () => {
+				expired += 1;
+			},
 		});
 		runtime.complete();
 
@@ -248,10 +261,12 @@ describe("Generation runtime", () => {
 			if (terminal === "complete") runtime.complete();
 			else runtime.fail({ reason: "provider disconnected" });
 
-			expect(checkpoints).toEqual([{
-				reasoning: "final thought",
-				latestEventId: terminal === "complete" ? 1 : 2,
-			}]);
+			expect(checkpoints).toEqual([
+				{
+					reasoning: "final thought",
+					latestEventId: terminal === "complete" ? 1 : 2,
+				},
+			]);
 		}
 	});
 
@@ -305,7 +320,9 @@ describe("Generation runtime", () => {
 				startedAt: "2026-08-27T00:00:00.000Z",
 				checkpoint: { eventInterval: 99, intervalMs: 0 },
 				onCheckpoint: ({ contentDelta }) => checkpoints.push(contentDelta),
-				onStop: () => { stopped = true; },
+				onStop: () => {
+					stopped = true;
+				},
 			});
 			runtime.publish({ type: "content", text: "production partial" });
 
@@ -316,7 +333,7 @@ describe("Generation runtime", () => {
 		} finally {
 			registry.remove(generationId);
 			processStateFor(database).dispose();
-		database.close();
+			database.close();
 		}
 	});
 
@@ -327,9 +344,19 @@ describe("Generation runtime", () => {
 		let released = false;
 		let shutdownFinished = false;
 		registry.track(work.promise);
-		registry.start({ generationId: 1, conversationId: 1, messageId: 1, variantId: 1,
-			startedAt: new Date().toISOString(), onRetentionExpired: () => { released = true; } });
-		const shutdown = gracefullyShutdownGenerations(database).then(() => { shutdownFinished = true; });
+		registry.start({
+			generationId: 1,
+			conversationId: 1,
+			messageId: 1,
+			variantId: 1,
+			startedAt: new Date().toISOString(),
+			onRetentionExpired: () => {
+				released = true;
+			},
+		});
+		const shutdown = gracefullyShutdownGenerations(database).then(() => {
+			shutdownFinished = true;
+		});
 		await Promise.resolve();
 		expect(shutdownFinished).toBe(false);
 		expect(released).toBe(false);
@@ -347,10 +374,17 @@ describe("Generation runtime", () => {
 		const work = Promise.withResolvers<void>();
 		registry.track(work.promise);
 		const runtime = registry.start({
-			generationId: 1, conversationId: 1, messageId: 1, variantId: 1,
+			generationId: 1,
+			conversationId: 1,
+			messageId: 1,
+			variantId: 1,
 			startedAt: new Date().toISOString(),
-			onStop: () => { cancelled = true; },
-			onRetentionExpired: () => { released = true; },
+			onStop: () => {
+				cancelled = true;
+			},
+			onRetentionExpired: () => {
+				released = true;
+			},
 		});
 		const draining = registry.drain();
 		expect(cancelled).toBe(true);
@@ -364,5 +398,4 @@ describe("Generation runtime", () => {
 		expect(runtime.state.content).toBe("");
 		expect(runtime.state.status).toBe("stopped");
 	});
-
 });

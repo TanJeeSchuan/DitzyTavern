@@ -107,7 +107,21 @@ describe("budget drafts", () => {
 
 	test("non-whole numbers, blanks, and non-numeric text are invalid", () => {
 		for (const field of ["contextLimit", "responseBudget", "safetyAllowance", "siblingGenerationLimit"] as const) {
-			for (const candidate of ["", "   ", "1.5", "2.0", "0.1", "NaN", "Infinity", "-Infinity", "many", "1e3", "0x10", "1_000", "+"] as const) {
+			for (const candidate of [
+				"",
+				"   ",
+				"1.5",
+				"2.0",
+				"0.1",
+				"NaN",
+				"Infinity",
+				"-Infinity",
+				"many",
+				"1e3",
+				"0x10",
+				"1_000",
+				"+",
+			] as const) {
 				expect(parseBudgetDraft(field, candidate)).toEqual({ status: "invalid" });
 			}
 		}
@@ -170,16 +184,7 @@ describe("request override drafts", () => {
 	});
 
 	test("non-object and non-JSON drafts are invalid", () => {
-		for (const candidate of [
-			null,
-			undefined,
-			[],
-			[1, 2],
-			"text",
-			42,
-			true,
-			() => undefined,
-		]) {
+		for (const candidate of [null, undefined, [], [1, 2], "text", 42, true, () => undefined]) {
 			expect(parseOverridesDraft(candidate)).toEqual({ status: "invalid" });
 		}
 	});
@@ -236,9 +241,7 @@ describe("request override drafts", () => {
 				custom_field: "kept",
 			}),
 		).toEqual(["temperature", "top_p", "frequency_penalty", "presence_penalty"]);
-		expect(
-			collidingSamplingOverrideKeys({ max_tokens: 10, custom_field: "kept" }),
-		).toEqual([]);
+		expect(collidingSamplingOverrideKeys({ max_tokens: 10, custom_field: "kept" })).toEqual([]);
 	});
 
 	test("managed keys are reported only in the Chat Completions namespace", () => {

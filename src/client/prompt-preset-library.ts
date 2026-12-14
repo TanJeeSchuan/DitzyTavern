@@ -40,20 +40,14 @@ export type {
 	PromptPresetSummary,
 };
 
-const sillyTavernImportRequest = (
-	source: SillyTavernJsonValue,
-	name?: string,
-	orderListId?: string,
-): SillyTavernImportRequest => {
+const sillyTavernImportRequest = (source: SillyTavernJsonValue, name?: string, orderListId?: string): SillyTavernImportRequest => {
 	const request: SillyTavernImportRequest = { source };
 	if (name !== undefined) request.name = name;
 	if (orderListId !== undefined) request.orderListId = orderListId;
 	return request;
 };
 
-export async function applyPromptPresetCommand(
-	command: PromptPresetCommand,
-) {
+export async function applyPromptPresetCommand(command: PromptPresetCommand) {
 	return requestOutcome(api.api["prompt-presets"].commands.post(command), promptPresetCommandResponse);
 }
 
@@ -73,34 +67,18 @@ export function parseNativePromptPreset(text: string): NativePromptPreset | null
 	}
 }
 
-export async function importNativePromptPreset(
-	native: NativePromptPreset,
-) {
+export async function importNativePromptPreset(native: NativePromptPreset) {
 	return requestOutcome(api.api["prompt-presets"].import.post(native), promptPresetImportResponse);
 }
 
-export async function reviewSillyTavernPromptPreset(
-	source: SillyTavernJsonValue,
-	name?: string,
-	orderListId?: string,
-) {
+export async function reviewSillyTavernPromptPreset(source: SillyTavernJsonValue, name?: string, orderListId?: string) {
 	const request = sillyTavernImportRequest(source, name, orderListId);
-	return requestOutcome(
-		api.api["prompt-presets"].import.sillytavern.review.post(request),
-		sillyTavernPresetReviewResponse,
-	);
+	return requestOutcome(api.api["prompt-presets"].import.sillytavern.review.post(request), sillyTavernPresetReviewResponse);
 }
 
-export async function commitSillyTavernPromptPreset(
-	source: SillyTavernJsonValue,
-	name?: string,
-	orderListId?: string,
-) {
+export async function commitSillyTavernPromptPreset(source: SillyTavernJsonValue, name?: string, orderListId?: string) {
 	const request = sillyTavernImportRequest(source, name, orderListId);
-	return requestOutcome(
-		api.api["prompt-presets"].import.sillytavern.post(request),
-		sillyTavernPresetImportResponse,
-	);
+	return requestOutcome(api.api["prompt-presets"].import.sillytavern.post(request), sillyTavernPresetImportResponse);
 }
 
 // @approved
@@ -115,69 +93,31 @@ export type PresetCommandOutcome = Awaited<ReturnType<typeof applyPromptPresetCo
 // seam.
 export type PromptPresetOperationOutcome = Awaited<ReturnType<typeof addPromptPresetReference>>;
 
-export function addPromptPresetReference(
-	presetId: number,
-	reference: PromptBlockReference,
-	conversationId?: number,
-) {
-	return requestOutcome(
-		api.api["prompt-presets"]({ presetId }).blocks.post({ reference, conversationId }),
-		promptPresetRecipeResponse,
-	);
+export function addPromptPresetReference(presetId: number, reference: PromptBlockReference, conversationId?: number) {
+	return requestOutcome(api.api["prompt-presets"]({ presetId }).blocks.post({ reference, conversationId }), promptPresetRecipeResponse);
 }
 
 // @approved
 //  Appends one blank authored instruction occurrence; its name, text, and
 // role are authored through the block editor's Save boundary.
-export function addPromptPresetInstruction(
-	presetId: number,
-): Promise<PromptPresetOperationOutcome> {
-	return requestOutcome(
-		api.api["prompt-presets"]({ presetId }).instructions.post(),
-		promptPresetRecipeResponse,
-	);
+export function addPromptPresetInstruction(presetId: number): Promise<PromptPresetOperationOutcome> {
+	return requestOutcome(api.api["prompt-presets"]({ presetId }).instructions.post(), promptPresetRecipeResponse);
 }
 
-export function movePromptPresetBlock(
-	presetId: number,
-	blockId: number,
-	toPosition: number,
-): Promise<PromptPresetOperationOutcome> {
-	return requestOutcome(
-		api.api["prompt-presets"]({ presetId }).blocks({ blockId }).move.post({ toPosition }),
-		promptPresetRecipeResponse,
-	);
+export function movePromptPresetBlock(presetId: number, blockId: number, toPosition: number): Promise<PromptPresetOperationOutcome> {
+	return requestOutcome(api.api["prompt-presets"]({ presetId }).blocks({ blockId }).move.post({ toPosition }), promptPresetRecipeResponse);
 }
 
-export function setPromptPresetBlockEnabled(
-	presetId: number,
-	blockId: number,
-	enabled: boolean,
-): Promise<PromptPresetOperationOutcome> {
-	return requestOutcome(
-		api.api["prompt-presets"]({ presetId }).blocks({ blockId }).toggle.post({ enabled }),
-		promptPresetRecipeResponse,
-	);
+export function setPromptPresetBlockEnabled(presetId: number, blockId: number, enabled: boolean): Promise<PromptPresetOperationOutcome> {
+	return requestOutcome(api.api["prompt-presets"]({ presetId }).blocks({ blockId }).toggle.post({ enabled }), promptPresetRecipeResponse);
 }
 
-export function duplicatePromptPresetBlock(
-	presetId: number,
-	blockId: number,
-): Promise<PromptPresetOperationOutcome> {
-	return requestOutcome(
-		api.api["prompt-presets"]({ presetId }).blocks({ blockId }).duplicate.post(),
-		promptPresetRecipeResponse,
-	);
+export function duplicatePromptPresetBlock(presetId: number, blockId: number): Promise<PromptPresetOperationOutcome> {
+	return requestOutcome(api.api["prompt-presets"]({ presetId }).blocks({ blockId }).duplicate.post(), promptPresetRecipeResponse);
 }
 
-export function removePromptPresetBlock(
-	presetId: number,
-	blockId: number,
-): Promise<PromptPresetOperationOutcome> {
-	return requestOutcome(
-		api.api["prompt-presets"]({ presetId }).blocks({ blockId }).delete(),
-		promptPresetRecipeResponse,
-	);
+export function removePromptPresetBlock(presetId: number, blockId: number): Promise<PromptPresetOperationOutcome> {
+	return requestOutcome(api.api["prompt-presets"]({ presetId }).blocks({ blockId }).delete(), promptPresetRecipeResponse);
 }
 
 // @approved
@@ -189,8 +129,5 @@ export function savePromptPresetBlockPatches(
 	presetId: number,
 	patches: readonly PromptPresetBlockPatch[],
 ): Promise<PromptPresetOperationOutcome> {
-	return requestOutcome(
-		api.api["prompt-presets"]({ presetId }).blocks.patches.post({ patches: [...patches] }),
-		promptPresetRecipeResponse,
-	);
+	return requestOutcome(api.api["prompt-presets"]({ presetId }).blocks.patches.post({ patches: [...patches] }), promptPresetRecipeResponse);
 }

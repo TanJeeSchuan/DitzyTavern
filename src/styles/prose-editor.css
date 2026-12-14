@@ -45,7 +45,9 @@
 	place-items: center;
 	border-radius: 0.5rem;
 	color: var(--text-muted);
-	transition: background-color 150ms ease, color 150ms ease;
+	transition:
+		background-color 150ms ease,
+		color 150ms ease;
 }
 
 .prose-editor-add:hover:not(:disabled),

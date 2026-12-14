@@ -3,13 +3,7 @@ import { invalidOutcome, notFoundOutcome, notRemovableOutcome, revisionConflict 
 import { numericWire } from "./wire";
 import { boxDescriptor, boxIdOf, boxMetadata, isBoxReference, promptBoxReference, type PromptBoxReference } from "./box";
 
-export type SillyTavernJsonValue =
-	| null
-	| boolean
-	| number
-	| string
-	| SillyTavernJsonValue[]
-	| { [key: string]: SillyTavernJsonValue };
+export type SillyTavernJsonValue = null | boolean | number | string | SillyTavernJsonValue[] | { [key: string]: SillyTavernJsonValue };
 
 // @approved
 //  A Referenced Prompt Block names Conversation or Participant Definition
@@ -40,14 +34,23 @@ type PromptCastAppearanceReference = Static<typeof promptCastAppearanceReference
 const promptLoreReference = Type.Literal("lore");
 export type PromptLoreReference = Static<typeof promptLoreReference>;
 
-export type PromptSingleUseReference = PromptLoreReference | PromptBoxReference | PromptBriefInstructionReference | PromptCastAppearanceReference;
+export type PromptSingleUseReference =
+	PromptLoreReference | PromptBoxReference | PromptBriefInstructionReference | PromptCastAppearanceReference;
 
 /** @approved Whether a preset may hold at most one block of `reference`: Lore, Brief instruction, Cast Appearance, and each Box's, loaded or not. */
 export const isSingleUseReference = (reference: string): reference is PromptSingleUseReference =>
 	reference === "cast-appearance" || reference === "brief-instruction" || reference === "lore" || boxIdOf(reference) !== undefined;
 /** @approved A single-use block's label; a block whose Box is not loaded shows its reference. */
 export const singleUseReferenceLabel = (reference: PromptSingleUseReference): string =>
-	reference === "cast-appearance" ? "Cast Appearance" : reference === "brief-instruction" ? "Brief instruction" : reference === "lore" ? "Lore" : isBoxReference(reference) ? boxMetadata(boxIdOf(reference)).label : reference;
+	reference === "cast-appearance"
+		? "Cast Appearance"
+		: reference === "brief-instruction"
+			? "Brief instruction"
+			: reference === "lore"
+				? "Lore"
+				: isBoxReference(reference)
+					? boxMetadata(boxIdOf(reference)).label
+					: reference;
 /** @approved The first single-use reference `references` repeats, which a preset refuses. */
 export const repeatedSingleUseReference = (references: readonly string[]) => {
 	const singleUse = references.filter(isSingleUseReference);
@@ -58,11 +61,7 @@ export const repeatedSingleUseReference = (references: readonly string[]) => {
 //  The outgoing presentation role a Definition slot's content is sent as.
 // It controls model-request presentation only: it never changes which
 // Participant supplies the text or how owner-relative macros expand.
-export const promptOutgoingRole = Type.Union([
-	Type.Literal("system"),
-	Type.Literal("user"),
-	Type.Literal("assistant"),
-]);
+export const promptOutgoingRole = Type.Union([Type.Literal("system"), Type.Literal("user"), Type.Literal("assistant")]);
 export type PromptOutgoingRole = Static<typeof promptOutgoingRole>;
 
 // @approved
@@ -108,14 +107,16 @@ type PromptInstructionReference = Static<typeof promptInstructionReference>;
 // @approved
 //  Every stored slot reference a recipe row can carry, for validation and
 // reads that must not silently drop a future slot kind.
-const promptPresetBlockReference = Type.Union([
-	promptBlockReference,
-	promptInstructionReference,
-]);
+const promptPresetBlockReference = Type.Union([promptBlockReference, promptInstructionReference]);
 export type PromptPresetBlockReference = Static<typeof promptPresetBlockReference>;
 
 // @approved A Brief instruction owns its text and role and is sent only when writing a Brief.
-const briefInstructionSlot = Type.Object({ reference: promptBriefInstructionReference, enabled: Type.Boolean(), role: promptOutgoingRole, content: Type.String() });
+const briefInstructionSlot = Type.Object({
+	reference: promptBriefInstructionReference,
+	enabled: Type.Boolean(),
+	role: promptOutgoingRole,
+	content: Type.String(),
+});
 
 // @approved
 //  One ordered recipe slot as the compiler consumes it. A referenced
@@ -159,10 +160,14 @@ const promptPresetSlot = Type.Union([
 export type PromptPresetSlot = Static<typeof promptPresetSlot>;
 
 /** @approved A Box's block, among any slot shape that carries a reference, whether or not its Box is loaded: a stored block outlives a plugin that is removed or refused, and renders nothing. */
-export const isBoxSlot = <Slot extends { readonly reference: string }>(slot: Slot): slot is Extract<Slot, { readonly reference: PromptBoxReference }> => boxIdOf(slot.reference) !== undefined;
+export const isBoxSlot = <Slot extends { readonly reference: string }>(
+	slot: Slot,
+): slot is Extract<Slot, { readonly reference: PromptBoxReference }> => boxIdOf(slot.reference) !== undefined;
 
 export type PromptAuthoredTextReference = PromptInstructionReference | PromptBriefInstructionReference | PromptBoxReference;
-export const isAuthoredTextSlot = <Slot extends { readonly reference: string }>(slot: Slot): slot is Extract<Slot, { readonly reference: PromptAuthoredTextReference }> =>
+export const isAuthoredTextSlot = <Slot extends { readonly reference: string }>(
+	slot: Slot,
+): slot is Extract<Slot, { readonly reference: PromptAuthoredTextReference }> =>
 	slot.reference === "instruction" || slot.reference === "brief-instruction" || isBoxSlot(slot);
 
 export const hasEnabledBriefInstruction = (slots: readonly Pick<PromptPresetSlot, "reference" | "enabled">[]): boolean =>
@@ -175,10 +180,7 @@ export const hasEnabledLoreSlot = (slots: readonly Pick<PromptPresetSlot, "refer
 //  A stored occurrence derives from the canonical slot and adds only local
 // database identity. Deliberate duplicates are separate occurrences, so
 // editor operations address one row by `id` instead of by reference.
-const promptPresetBlockOccurrence = Type.Intersect([
-	Type.Object({ id: Type.Integer() }),
-	promptPresetSlot,
-]);
+const promptPresetBlockOccurrence = Type.Intersect([Type.Object({ id: Type.Integer() }), promptPresetSlot]);
 export type PromptPresetBlockOccurrence = Static<typeof promptPresetBlockOccurrence>;
 
 /** A stored Prompt Preset: the ordered recipe Generation assembles through. */
@@ -246,8 +248,19 @@ export type SillyTavernImportPreview = Static<typeof sillyTavernImportPreview>;
 // Conversation has no Participant in that Control seat.
 const resolvedPromptPresetSlot = Type.Union([
 	Type.Composite([Type.Object({ id: Type.Integer() }), briefInstructionSlot]),
-	Type.Object({ id: Type.Integer(), reference: promptBoxReference, enabled: Type.Boolean(), role: promptOutgoingRole, content: Type.String() }),
-	Type.Object({ id: Type.Integer(), reference: Type.Union([promptLoreReference, promptCastAppearanceReference]), enabled: Type.Boolean(), role: promptOutgoingRole }),
+	Type.Object({
+		id: Type.Integer(),
+		reference: promptBoxReference,
+		enabled: Type.Boolean(),
+		role: promptOutgoingRole,
+		content: Type.String(),
+	}),
+	Type.Object({
+		id: Type.Integer(),
+		reference: Type.Union([promptLoreReference, promptCastAppearanceReference]),
+		enabled: Type.Boolean(),
+		role: promptOutgoingRole,
+	}),
 	Type.Object({
 		id: Type.Integer(),
 		reference: referencedDefinitionBlock,
@@ -315,7 +328,7 @@ const sillyTavernImportApplied = Type.Object({
 export type SillyTavernImportApplied = Static<typeof sillyTavernImportApplied>;
 
 export const promptPresetListResponse = { 200: Type.Object({ presets: Type.Array(promptPresetSummary) }) };
-export type PromptPresetListResponse = Static<typeof promptPresetListResponse[200]>;
+export type PromptPresetListResponse = Static<(typeof promptPresetListResponse)[200]>;
 
 // Creation names a blank recipe; the recipe stays empty until the editor
 // tickets add block operations.
@@ -434,19 +447,13 @@ const promptPresetDeletionImpactConflict = Type.Object({
 	reason: Type.Literal("deletion-impact"),
 	current: promptPresetSummary,
 });
-const promptPresetConflict = Type.Union([
-	promptPresetStaleRevisionConflict,
-	promptPresetDeletionImpactConflict,
-]);
+const promptPresetConflict = Type.Union([promptPresetStaleRevisionConflict, promptPresetDeletionImpactConflict]);
 export type PromptPresetConflict = Static<typeof promptPresetConflict>;
 
 // @approved
 //  The command route's typed 409 payload: a recoverable command conflict,
 // or the refusal of a Default deletion.
-const promptPresetCommandConflict = Type.Union([
-	promptPresetConflict,
-	notRemovableOutcome,
-]);
+const promptPresetCommandConflict = Type.Union([promptPresetConflict, notRemovableOutcome]);
 
 export const promptPresetCommandResponse = {
 	200: promptPresetCommandApplied,

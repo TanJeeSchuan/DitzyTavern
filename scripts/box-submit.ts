@@ -2,7 +2,15 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import type { AuthoringLogEntry, AuthoringMeta } from "../src/shared/contract/authoring";
 import { shown } from "../src/server/authoring/activity";
-import { AUTHORED_ID, createCandidate, defaultAuthoringFolder, newId, SESSION_LOG, SESSION_META, withId } from "../src/server/authoring/candidate";
+import {
+	AUTHORED_ID,
+	createCandidate,
+	defaultAuthoringFolder,
+	newId,
+	SESSION_LOG,
+	SESSION_META,
+	withId,
+} from "../src/server/authoring/candidate";
 import { checkScenario } from "../src/server/authoring/tools";
 import { pluginFolder } from "../src/server/box/registry";
 import { sandboxedFolder } from "../src/server/box/sandboxed-folder";
@@ -32,7 +40,8 @@ if (folder === undefined || files.length === 0 || (flag !== -1 && box === undefi
 const scenarios = await readScenarios(files);
 if (box !== undefined) {
 	const home = join(pluginFolder, box);
-	if (!AUTHORED_ID.test(box) || await installedLatest(home) === undefined) usageError(`--box ${box} is not a Box installed from Creator Mode in ${pluginFolder}.`);
+	if (!AUTHORED_ID.test(box) || (await installedLatest(home)) === undefined)
+		usageError(`--box ${box} is not a Box installed from Creator Mode in ${pluginFolder}.`);
 }
 const source = resolve(folder);
 const sources = await sandboxedFolder(source, basename(source)).catch((error: Error) => usageError(error.message));
@@ -40,7 +49,11 @@ const sources = await sandboxedFolder(source, basename(source)).catch((error: Er
 const id = box ?? newId();
 const copied = new Map(sources);
 const descriptor = sources.get("descriptor.json");
-try { if (descriptor !== undefined) copied.set("descriptor.json", withId(descriptor, id)); } catch (error) { usageError(error instanceof Error ? error.message : String(error)); }
+try {
+	if (descriptor !== undefined) copied.set("descriptor.json", withId(descriptor, id));
+} catch (error) {
+	usageError(error instanceof Error ? error.message : String(error));
+}
 
 const candidate = await createCandidate(defaultAuthoringFolder(), { session: crypto.randomUUID(), id });
 for (const [path, text] of copied) {
@@ -69,5 +82,7 @@ const meta: AuthoringMeta = { box: candidate.id, steps: 40, installed: false, up
 await writeFile(join(folderOf, SESSION_META), JSON.stringify(meta), { flag: "wx" });
 
 if (failed.length > 0) console.error(failed.join("\n"));
-console.log(`${candidate.session}\n${failed.length > 0 ? "A scenario failed. Open the session in Create a Box to ask its agent." : "Open it in Create a Box to install."}`);
+console.log(
+	`${candidate.session}\n${failed.length > 0 ? "A scenario failed. Open the session in Create a Box to ask its agent." : "Open it in Create a Box to install."}`,
+);
 process.exit(failed.length > 0 ? 1 : 0);

@@ -46,9 +46,7 @@ export interface AttemptEnvironment {
 	readonly state: MacroAttemptState;
 }
 
-export const createMacroAttemptState = (
-	variables: ReadonlyMap<string, MacroValue> = new Map(),
-): MacroAttemptState => ({
+export const createMacroAttemptState = (variables: ReadonlyMap<string, MacroValue> = new Map()): MacroAttemptState => ({
 	variables: new Map(variables),
 	writes: [],
 	expansionCache: new Map(),
@@ -100,10 +98,12 @@ const evaluateNodes = (nodes: readonly MacroDocumentNode[], context: MacroEvalua
 			trimNextLine = true;
 			continue;
 		}
-		append(dispatchMacro(node, {
-			...context,
-			evaluate: (nested) => evaluateNodes(nested, context),
-		}));
+		append(
+			dispatchMacro(node, {
+				...context,
+				evaluate: (nested) => evaluateNodes(nested, context),
+			}),
+		);
 	}
 	return output;
 };

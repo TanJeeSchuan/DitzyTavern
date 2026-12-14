@@ -3,21 +3,12 @@ import type { ChatImportReceipt } from "../import-chat";
 import { ImportWarningsList } from "./ImportNotices";
 import { sourceSize } from "./presentation";
 
-export function SuccessStep({
-	receipt,
-	onOpen,
-	onClose,
-}: {
-	receipt: ChatImportReceipt | null;
-	onOpen: () => void;
-	onClose: () => void;
-}) {
+export function SuccessStep({ receipt, onOpen, onClose }: { receipt: ChatImportReceipt | null; onOpen: () => void; onClose: () => void }) {
 	if (receipt === null) {
 		return (
 			<div className="import-success">
 				<p className="import-problem" role="alert">
-					The import finished, but its details are unavailable. You can find
-					the Chat in the Chats panel.
+					The import finished, but its details are unavailable. You can find the Chat in the Chats panel.
 				</p>
 				<button className="primary-button" type="button" onClick={onClose}>
 					Close
@@ -32,11 +23,9 @@ export function SuccessStep({
 			</div>
 			<h3>Chat imported</h3>
 			<p className="panel-intro">
-				<strong>{receipt.title}</strong> was imported with{" "}
-				{receipt.counts.messages} Message{receipt.counts.messages === 1 ? "" : "s"}{" "}
-				and {receipt.counts.variants} Variant
-				{receipt.counts.variants === 1 ? "" : "s"} from{" "}
-				{receipt.originalFilename}.
+				<strong>{receipt.title}</strong> was imported with {receipt.counts.messages} Message{receipt.counts.messages === 1 ? "" : "s"} and{" "}
+				{receipt.counts.variants} Variant
+				{receipt.counts.variants === 1 ? "" : "s"} from {receipt.originalFilename}.
 			</p>
 
 			<dl className="detail-list import-meta-list">
@@ -85,4 +74,3 @@ export function SuccessStep({
 		</div>
 	);
 }
-

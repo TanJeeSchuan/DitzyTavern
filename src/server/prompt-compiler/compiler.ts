@@ -30,14 +30,7 @@ import {
 	type PromptOutgoingRole,
 	type ReferencedDefinitionBlock,
 } from "../../shared/contract/prompt-preset";
-import type {
-	CompilePromptDefinition,
-	CompilePromptInput,
-	PromptBlock,
-	PromptPlan,
-	PromptWarning,
-	PromptLoreEntry,
-} from "./types";
+import type { CompilePromptDefinition, CompilePromptInput, PromptBlock, PromptPlan, PromptWarning, PromptLoreEntry } from "./types";
 import { projectImageAnchors } from "../../shared/image-reference";
 import { resolvePromptImages } from "./images";
 
@@ -115,16 +108,15 @@ const planRoleFor = {
 } as const satisfies Record<PromptOutgoingRole, "system" | "human" | "model">;
 
 const loreText = (entries: readonly PromptLoreEntry[]): string =>
-	entries.map((entry) => entry.content).filter((content) => content.length > 0).join("\n\n");
+	entries
+		.map((entry) => entry.content)
+		.filter((content) => content.length > 0)
+		.join("\n\n");
 
 // @approved
 //  Compiles one authored opening with the owner's macro context. The position
 // is the one-based ordered position used to label warnings.
-export function compileOpening(
-	content: string,
-	position: number,
-	{ environment, state }: AttemptEnvironment,
-): MacroExpansionResult {
+export function compileOpening(content: string, position: number, { environment, state }: AttemptEnvironment): MacroExpansionResult {
 	state.macroPositionBase = `opening:${position}`;
 	return expandMacroText(content, environment, state, `opening ${position}`);
 }
@@ -142,7 +134,8 @@ const expandInto = (request: {
 	cacheKey: string;
 	beforeHistory: boolean;
 }) => {
-	const { blocks, warnings, block, role, text, context, blockLabel, macroEnvironment, macroAttemptState, cacheKey, beforeHistory } = request;
+	const { blocks, warnings, block, role, text, context, blockLabel, macroEnvironment, macroAttemptState, cacheKey, beforeHistory } =
+		request;
 	// @approved
 	//  Emptiness is judged after expansion, so a channel holding nothing but a
 	// Prompt Comment is omitted exactly like an unauthored one.
@@ -151,18 +144,14 @@ const expandInto = (request: {
 	if (cached !== undefined) expanded = cached;
 	else {
 		macroAttemptState.macroPositionBase = cacheKey;
-		expanded = expandMacroText(
-			text,
-			{ ...macroEnvironment, ...context },
-			macroAttemptState,
-			blockLabel,
-		);
+		expanded = expandMacroText(text, { ...macroEnvironment, ...context }, macroAttemptState, blockLabel);
 		macroAttemptState.expansionCache.set(cacheKey, expanded);
 	}
 	if (expanded.text === "") return;
 	blocks.push({ ...block, role, content: expanded.text });
 	warnings.push(...expanded.warnings);
-	if (beforeHistory) warnings.push(...[...new Set(expanded.changing)].map((macro) => ({ block: blockLabel, macro, reason: "uncached" as const })));
+	if (beforeHistory)
+		warnings.push(...[...new Set(expanded.changing)].map((macro) => ({ block: blockLabel, macro, reason: "uncached" as const })));
 };
 
 // @approved
@@ -208,21 +197,28 @@ export function compilePrompt(input: CompilePromptInput): PromptPlan {
 			definition: input.model,
 			context: { self: input.model.name, other: input.human.name },
 		},
-	} satisfies Record<
-		"human" | "model",
-		{ definition: CompilePromptDefinition; context: MacroContext }
-	>;
+	} satisfies Record<"human" | "model", { definition: CompilePromptDefinition; context: MacroContext }>;
 
 	for (const [slotIndex, slot] of input.recipe.entries()) {
 		if (!slot.enabled || slot.reference === "brief-instruction") continue;
 		if (slot.reference === "cast-appearance") {
 			for (const [index, owner] of (input.castAppearance ?? []).entries()) {
 				const start = blocks.length;
-				expandInto({ blocks, warnings, block: { kind: "appearance" }, role: planRoleFor[slot.role],
-					text: owner.prompt.appearance, context: { self: owner.name, other: owner.otherName },
-					blockLabel: `Appearance (${owner.name})`, macroEnvironment, macroAttemptState,
-					cacheKey: `slot:${slotIndex}:cast:${index}`, beforeHistory: slotIndex < historySlot });
-				for (const block of blocks.slice(start)) block.content = `${owner.name}\n${owner.sendAppearanceImages ? block.content : projectImageAnchors(block.content)}`;
+				expandInto({
+					blocks,
+					warnings,
+					block: { kind: "appearance" },
+					role: planRoleFor[slot.role],
+					text: owner.prompt.appearance,
+					context: { self: owner.name, other: owner.otherName },
+					blockLabel: `Appearance (${owner.name})`,
+					macroEnvironment,
+					macroAttemptState,
+					cacheKey: `slot:${slotIndex}:cast:${index}`,
+					beforeHistory: slotIndex < historySlot,
+				});
+				for (const block of blocks.slice(start))
+					block.content = `${owner.name}\n${owner.sendAppearanceImages ? block.content : projectImageAnchors(block.content)}`;
 			}
 			continue;
 		}
@@ -262,15 +258,34 @@ export function compilePrompt(input: CompilePromptInput): PromptPlan {
 			const context = { self: input.human.name, other: input.model.name };
 			const blockWarnings: PromptWarning[] = [];
 			/** @approved Sandbox writes must not export reference fragments into a trusted block or a later Generation. */
-			const boxState = input.images.boxGrants?.has(kind) === true
-				? { ...createMacroAttemptState(macroAttemptState.variables), expansionCache: macroAttemptState.expansionCache, changingVariables: new Map(macroAttemptState.changingVariables) }
-				: macroAttemptState;
+			const boxState =
+				input.images.boxGrants?.has(kind) === true
+					? {
+							...createMacroAttemptState(macroAttemptState.variables),
+							expansionCache: macroAttemptState.expansionCache,
+							changingVariables: new Map(macroAttemptState.changingVariables),
+						}
+					: macroAttemptState;
 			const expand = (into: PromptBlock[], text: string, cacheKey: string) =>
-				expandInto({ blocks: into, warnings: blockWarnings, block: { kind }, role, text, context, blockLabel, macroEnvironment, macroAttemptState: boxState, cacheKey, beforeHistory: slotIndex < historySlot });
+				expandInto({
+					blocks: into,
+					warnings: blockWarnings,
+					block: { kind },
+					role,
+					text,
+					context,
+					blockLabel,
+					macroEnvironment,
+					macroAttemptState: boxState,
+					cacheKey,
+					beforeHistory: slotIndex < historySlot,
+				});
 			const instructions: PromptBlock[] = [];
 			expand(instructions, slot.content, `slot:${slotIndex}`);
 			const expanded: PromptBlock[] = [];
-			for (const item of items) if (item.literal === true) expanded.push({ kind, role, content: item.text }); else expand(expanded, item.text, boxItemExpansionKey(slotIndex, item.index));
+			for (const item of items)
+				if (item.literal === true) expanded.push({ kind, role, content: item.text });
+				else expand(expanded, item.text, boxItemExpansionKey(slotIndex, item.index));
 			const content = expanded.map((block) => block.content).join("\n\n");
 			if (content.trim() === "" && !alwaysRender) continue;
 			const rendered = [...instructions.map((block) => block.content), content].filter((part) => part.trim() !== "").join("\n");
@@ -324,5 +339,8 @@ export function compilePrompt(input: CompilePromptInput): PromptPlan {
 	}
 
 	const placed = input.systemPlacement === "strict" ? placeStrictly(blocks, historyStart ?? blocks.length) : blocks;
-	return resolvePromptImages({ blocks: [...placed, ...(input.trailingMessages ?? []).map((entry) => ({ ...entry, kind: "message" as const }))], warnings }, input.images);
+	return resolvePromptImages(
+		{ blocks: [...placed, ...(input.trailingMessages ?? []).map((entry) => ({ ...entry, kind: "message" as const }))], warnings },
+		input.images,
+	);
 }

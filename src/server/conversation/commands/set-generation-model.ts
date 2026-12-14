@@ -15,16 +15,15 @@ export interface SetGenerationModelInput {
 // command transaction. The merge happens server-side so a model selection is
 // structurally unable to rewrite any other editor's settings fields the way
 // a second client-side full-object writer could.
-export function setGenerationModel(
-	db: ConversationDatabase,
-	input: SetGenerationModelInput,
-) {
+export function setGenerationModel(db: ConversationDatabase, input: SetGenerationModelInput) {
 	const modelId = input.modelId.trim();
 	if (modelId.length === 0) throw new InvalidConversationCommandError("A model ID is required.");
 	const apiFormat = readProfileApiFormat(db, input.connectionProfileId);
 	if (apiFormat === undefined) throw new InvalidConversationCommandError("The selected Connection Profile is unavailable.");
 	if (apiFormat === "images") throw new InvalidConversationCommandError("An Images connection cannot write Messages. Choose a chat model.");
-	if (apiFormat === "embeddings") throw new InvalidConversationCommandError("An Embeddings connection cannot write Messages. Choose a chat model.");
-	if (apiFormat === "system-one") throw new InvalidConversationCommandError("A System One connection cannot write Messages. Choose a chat model.");
+	if (apiFormat === "embeddings")
+		throw new InvalidConversationCommandError("An Embeddings connection cannot write Messages. Choose a chat model.");
+	if (apiFormat === "system-one")
+		throw new InvalidConversationCommandError("A System One connection cannot write Messages. Choose a chat model.");
 	updateConversationModelSelection(db, input.conversationId, { connectionProfileId: input.connectionProfileId, modelId });
 }

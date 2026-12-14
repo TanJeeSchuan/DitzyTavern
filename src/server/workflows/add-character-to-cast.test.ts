@@ -4,15 +4,9 @@ import { executeConversationCommand } from "../conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { drizzle } from "drizzle-orm/bun-sqlite";
-import {
-	conversationTable,
-	participantTable,
-} from "../database/schema";
+import { conversationTable, participantTable } from "../database/schema";
 import { openInitializedDatabase } from "../database/database";
-import {
-	createCharacterLibraryModule,
-	CharacterNotFoundError,
-} from "../character-library";
+import { createCharacterLibraryModule, CharacterNotFoundError } from "../character-library";
 import { StaleRevisionError } from "../revision";
 import type { CharacterDefinition } from "../character-library";
 import { ConversationNotFoundError, type ConversationSummary } from "../conversation";
@@ -45,8 +39,7 @@ describe("Add Character to Cast workflow", () => {
 		database.close();
 	});
 
-	const countRows = (table: typeof conversationTable | typeof participantTable) =>
-		drizzle(database).select().from(table).all().length;
+	const countRows = (table: typeof conversationTable | typeof participantTable) => drizzle(database).select().from(table).all().length;
 
 	const playableConversation = () =>
 		createNativeConversation(database, {
@@ -85,9 +78,7 @@ describe("Add Character to Cast workflow", () => {
 		expect(added?.position).toBe(3);
 		expect(updated.revision).toBe(conversation.revision + 1);
 		// Adding a Character never inserts history or changes Control.
-		expect(
-			requireSnapshot(database, conversation.id).messages,
-		).toEqual(messagesBefore);
+		expect(requireSnapshot(database, conversation.id).messages).toEqual(messagesBefore);
 		expect(updated.control).toEqual(conversation.control);
 	});
 
@@ -108,9 +99,7 @@ describe("Add Character to Cast workflow", () => {
 			});
 		}
 
-		const forks = conversation.cast.filter(
-			(participant) => participant.sourceCharacterId === source.id,
-		);
+		const forks = conversation.cast.filter((participant) => participant.sourceCharacterId === source.id);
 		expect(forks).toHaveLength(2);
 		expect(forks[0]?.id).not.toBe(forks[1]?.id);
 	});
@@ -149,9 +138,7 @@ describe("Add Character to Cast workflow", () => {
 		expect((conflict?.current as { name: string } | undefined)?.name).toBe("Renamed Voss");
 		// Atomic: no Participant rows were appended.
 		expect(countRows(participantTable)).toBe(2);
-		expect(
-			readTestConversationSnapshot(database, conversation.id)?.revision,
-		).toBe(conversation.revision);
+		expect(readTestConversationSnapshot(database, conversation.id)?.revision).toBe(conversation.revision);
 	});
 
 	test("a stale destination Conversation revision fails atomically", () => {
@@ -186,9 +173,7 @@ describe("Add Character to Cast workflow", () => {
 		expect(conflict?.expectedRevision).toBe(conversation.revision - 1);
 		expect(conflict?.actualRevision).toBe(conversation.revision);
 		// No fork was appended and the revision did not advance again.
-		expect(
-			readTestConversationSnapshot(database, conversation.id)?.cast,
-		).toHaveLength(3);
+		expect(readTestConversationSnapshot(database, conversation.id)?.cast).toHaveLength(3);
 	});
 
 	test("a missing destination Conversation fails as not found without partial writes", () => {
@@ -209,9 +194,7 @@ describe("Add Character to Cast workflow", () => {
 		).toThrow(ConversationNotFoundError);
 		// The existing Conversation and its Cast are untouched.
 		expect(countRows(conversationTable)).toBe(1);
-		expect(
-			readTestConversationSnapshot(database, conversation.id)?.revision,
-		).toBe(conversation.revision);
+		expect(readTestConversationSnapshot(database, conversation.id)?.revision).toBe(conversation.revision);
 		expect(countRows(participantTable)).toBe(2);
 	});
 
@@ -249,9 +232,7 @@ describe("Add Character to Cast workflow", () => {
 			expectedRevision: source.revision,
 		});
 
-		const snapshot = readTestConversationSnapshot(database,
-			conversation.id,
-		);
+		const snapshot = readTestConversationSnapshot(database, conversation.id);
 		if (snapshot === undefined) {
 			throw new Error("Expected the host Conversation");
 		}
@@ -265,9 +246,7 @@ describe("Add Character to Cast workflow", () => {
 		).toThrow(CharacterNotFoundError);
 		// Atomically nothing changed: no additional Participant fork exists.
 		expect(countRows(participantTable)).toBe(3);
-		expect(
-			readTestConversationSnapshot(database, conversation.id)?.revision,
-		).toBe(snapshot.revision);
+		expect(readTestConversationSnapshot(database, conversation.id)?.revision).toBe(snapshot.revision);
 	});
 
 	test("later independent edits to Character and Participant never resync", () => {
@@ -305,10 +284,7 @@ describe("Add Character to Cast workflow", () => {
 		expect(rereadSource?.openings).toEqual(["Rewritten source opening"]);
 		expect(rereadSource?.name).toBe("Maren Voss");
 		expect(edited.cast.at(-1)?.name).toBe("Local Maren");
-		expect(edited.cast.at(-1)?.openings).toEqual([
-			"The lamp turns above you.",
-			"Rain writes on every window.",
-		]);
+		expect(edited.cast.at(-1)?.openings).toEqual(["The lamp turns above you.", "Rain writes on every window."]);
 		expect(edited.cast.at(-1)?.sourceCharacterId).toBe(source.id);
 	});
 });

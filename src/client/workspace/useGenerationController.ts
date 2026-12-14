@@ -3,15 +3,7 @@ import { store } from "../lib/store";
 import { useConversationVisit } from "../lib/visit";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { shownContent } from "../story/variant-text";
-import {
-	useEffect,
-	useRef,
-	useState,
-	useSyncExternalStore,
-	type Dispatch,
-	type FormEvent,
-	type RefObject,
-} from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type Dispatch, type FormEvent, type RefObject } from "react";
 import {
 	stopAllConversationGenerations,
 	stopConversationGeneration,
@@ -19,10 +11,7 @@ import {
 	type GenerationStopResult,
 } from "../conversation";
 import { generationStreamAdapter } from "../conversation-stream";
-import {
-	createGenerationSessionRunner,
-	type GenerationSessionRunner,
-} from "../generation-session-runner";
+import { createGenerationSessionRunner, type GenerationSessionRunner } from "../generation-session-runner";
 import {
 	firstActiveGenerationSessionFailure,
 	hasActiveGenerationSessions,
@@ -53,11 +42,13 @@ import { useAssemblyController } from "./useAssemblyController";
 // Every outcome that is not the typed not-found or the applied stop is the
 // machine's failed stop; the reason is owned here because the transport no
 // longer words per-route failures.
-const stopCommandOutcome = (
-	result: GenerationStopResult,
-): GenerationStopCommandOutcome => {
+const stopCommandOutcome = (result: GenerationStopResult): GenerationStopCommandOutcome => {
 	if (result.outcome === "not-found") return { outcome: "not-found" };
-	if (result.outcome === "available") return { outcome: "stopped", generationIds: "generationIds" in result.value ? result.value.generationIds : [result.value.generationId] };
+	if (result.outcome === "available")
+		return {
+			outcome: "stopped",
+			generationIds: "generationIds" in result.value ? result.value.generationIds : [result.value.generationId],
+		};
 	return { outcome: "failed", reason: "Generation could not be stopped." };
 };
 
@@ -81,7 +72,12 @@ type GenerationControllerOptions = {
 	beforeInspect: (inspect: () => void) => void;
 };
 
-type StagedMoves = { conversationId: number | undefined; humanParticipantId: number | null | undefined; versions: Readonly<Record<string, string>>; moves: BoxMoves };
+type StagedMoves = {
+	conversationId: number | undefined;
+	humanParticipantId: number | null | undefined;
+	versions: Readonly<Record<string, string>>;
+	moves: BoxMoves;
+};
 const UNSTAGED: StagedMoves = { conversationId: undefined, humanParticipantId: undefined, versions: {}, moves: {} };
 
 /** @approved
@@ -116,15 +112,36 @@ export function useGenerationController({
 	//  A Box that stops being enabled, a seat-bound Box after a seat change,
 	//  and a versioned Box whose pin moved since its Moves were staged, drop
 	//  their staged Moves for good.
-	const kept = pickMoves(staged.moves, (id) => conversation?.boxes[id] === "enabled" && staged.versions[id] === conversation.boxVersions[id] && (sameSeat || !seatBound(chatBoxDescriptor(conversation, id))));
-	if (conversation !== null && staged.conversationId === conversation.id && (!sameSeat || Object.keys(kept).length !== Object.keys(staged.moves).length)) {
+	const kept = pickMoves(
+		staged.moves,
+		(id) =>
+			conversation?.boxes[id] === "enabled" &&
+			staged.versions[id] === conversation.boxVersions[id] &&
+			(sameSeat || !seatBound(chatBoxDescriptor(conversation, id))),
+	);
+	if (
+		conversation !== null &&
+		staged.conversationId === conversation.id &&
+		(!sameSeat || Object.keys(kept).length !== Object.keys(staged.moves).length)
+	) {
 		setStaged({ ...staged, humanParticipantId: conversation.control.humanParticipantId, moves: kept });
 	}
 	const moves: BoxMoves = staged.conversationId !== conversation?.id ? {} : kept;
-	const setMoves = (next: BoxMoves) => setStaged({ conversationId: conversation?.id, humanParticipantId: conversation?.control.humanParticipantId, versions: conversation?.boxVersions ?? {}, moves: next });
+	const setMoves = (next: BoxMoves) =>
+		setStaged({
+			conversationId: conversation?.id,
+			humanParticipantId: conversation?.control.humanParticipantId,
+			versions: conversation?.boxVersions ?? {},
+			moves: next,
+		});
 	const restoreRewind = (target: ConversationSummary, rewind: { content: string; moves: BoxMoves }) => {
 		draft.set(rewind.content);
-		setStaged({ conversationId: target.id, humanParticipantId: target.control.humanParticipantId, versions: target.boxVersions, moves: rewind.moves });
+		setStaged({
+			conversationId: target.id,
+			humanParticipantId: target.control.humanParticipantId,
+			versions: target.boxVersions,
+			moves: rewind.moves,
+		});
 	};
 	const signal = useConversationVisit(selection, conversation?.id);
 
@@ -139,8 +156,8 @@ export function useGenerationController({
 		runnerRef.current = createGenerationSessionRunner({
 			adapter: generationStreamAdapter,
 			streams,
-			getVariant: (messageId, variantId) => latestStory.current.messages
-				.find((message) => message.id === messageId)?.swipes.find((variant) => variant.id === variantId),
+			getVariant: (messageId, variantId) =>
+				latestStory.current.messages.find((message) => message.id === messageId)?.swipes.find((variant) => variant.id === variantId),
 			refreshConversation: async (conversationId, signal) => {
 				const refreshed = await refreshStory(conversationId, signal);
 				return refreshed === null ? null : sessionTargets(refreshed, latestStory.current.messages);
@@ -161,7 +178,9 @@ export function useGenerationController({
 	// A phone resuming the page, or a network coming back, retries sessions that gave up reconnecting.
 	useEffect(() => {
 		const resume = () => runner.dispatch({ type: "connection-resumed" });
-		const shown = () => { if (document.visibilityState === "visible") resume(); };
+		const shown = () => {
+			if (document.visibilityState === "visible") resume();
+		};
 		window.addEventListener("visibilitychange", shown);
 		window.addEventListener("online", resume);
 		return () => {
@@ -183,21 +202,20 @@ export function useGenerationController({
 	// @approved
 	//  Each observed event moves a session's cursor; the workspace reads only what changes when a session starts,
 	// stops or fails, so streaming does not re-render it.
-	const useSessions = <Value,>(select: (sessions: GenerationSessionsState) => Value) =>
+	const useSessions = <Value>(select: (sessions: GenerationSessionsState) => Value) =>
 		useSyncExternalStore(runner.subscribe, () => select(runner.getSnapshot()));
 	const isGenerating = useSessions(hasActiveGenerationSessions);
 	const stopPending = useSessions(hasPendingGenerationStop);
 	const sessionError = useSessions((sessions) => firstActiveGenerationSessionFailure(sessions)?.reason ?? null);
 	const failedImageModel = useSessions((sessions) => firstActiveGenerationSessionFailure(sessions)?.imageModel ?? null);
 
-	const activeGenerationTargets = conversation === null
-		? []
-		: conversation.activeGenerations;
+	const activeGenerationTargets = conversation === null ? [] : conversation.activeGenerations;
 	const activeGenerationMessageIds = activeGenerationTargets.map((generation) => generation.messageId);
-	const selectedGenerationTarget = activeGenerationTargets.find((target) => {
-		const message = story.messages.find((entry) => entry.id === target.messageId);
-		return message?.swipes[message.activeSwipe]?.id === target.variantId;
-	}) ?? activeGenerationTargets[0];
+	const selectedGenerationTarget =
+		activeGenerationTargets.find((target) => {
+			const message = story.messages.find((entry) => entry.id === target.messageId);
+			return message?.swipes[message.activeSwipe]?.id === target.variantId;
+		}) ?? activeGenerationTargets[0];
 
 	const {
 		assembly,
@@ -229,7 +247,7 @@ export function useGenerationController({
 			setStaged(UNSTAGED);
 			return () => {
 				if (draft.get() === "") draft.set(taken.draft);
-				setStaged((current) => hasMoves(current.moves) ? current : taken.staged);
+				setStaged((current) => (hasMoves(current.moves) ? current : taken.staged));
 			};
 		},
 	});
@@ -244,15 +262,21 @@ export function useGenerationController({
 	};
 
 	// The answer carries the Chat without the stopped Generations, so the next Stop cannot pick one again.
-	const settleStop = (outcome: GenerationStopResult, signal: AbortSignal, settled: (outcome: GenerationStopCommandOutcome) => GenerationSessionsAction) => {
+	const settleStop = (
+		outcome: GenerationStopResult,
+		signal: AbortSignal,
+		settled: (outcome: GenerationStopCommandOutcome) => GenerationSessionsAction,
+	) => {
 		if (signal.aborted) return;
 		runner.dispatch(settled(stopCommandOutcome(outcome)));
 		if (outcome.outcome === "available") publishConversation(client, outcome.value.conversation);
 	};
 	const stop = useMutation({
 		mutationKey: ["conversation", conversation?.id, "stop-generation"],
-		mutationFn: ({ conversationId, generationId }: { conversationId: number; generationId: number; signal: AbortSignal }) => stopConversationGeneration(conversationId, generationId),
-		onSuccess: (outcome, { generationId, signal }) => settleStop(outcome, signal, (settled) => ({ type: "stop-settled", generationId, outcome: settled })),
+		mutationFn: ({ conversationId, generationId }: { conversationId: number; generationId: number; signal: AbortSignal }) =>
+			stopConversationGeneration(conversationId, generationId),
+		onSuccess: (outcome, { generationId, signal }) =>
+			settleStop(outcome, signal, (settled) => ({ type: "stop-settled", generationId, outcome: settled })),
 	});
 	const stopAll = useMutation({
 		mutationKey: ["conversation", conversation?.id, "stop-all-generations"],
@@ -288,11 +312,7 @@ export function useGenerationController({
 	const continueMessage = (messageId: number) => {
 		if (!assemblyAvailable || conversation === null) return;
 		const latest = !isStoryReady(story) || story.page.hasNewer ? undefined : story.messages.at(-1);
-		if (
-			latest?.id !== messageId ||
-			latest.continuable !== true ||
-			!isModelAuthoredMessage(latest)
-		) return;
+		if (latest?.id !== messageId || latest.continuable !== true || !isModelAuthoredMessage(latest)) return;
 		requestGeneration({ target: { kind: "continuation" }, ...clientFormattingContext() });
 	};
 
@@ -318,12 +338,15 @@ export function useGenerationController({
 				previewActive: story.preview !== null,
 				activeGenerationMessageIds,
 			})
-		) return;
+		)
+			return;
 		requestGeneration({ target: { kind: "sibling", messageId, reroll }, ...clientFormattingContext() });
 	};
 
 	const canOfferSiblingMessage = (message: StoryMessage) =>
-		assemblyAvailable && conversation !== null && canOfferSiblingGeneration({
+		assemblyAvailable &&
+		conversation !== null &&
+		canOfferSiblingGeneration({
 			message,
 			playable: conversation.playable,
 			previewActive: story.preview !== null,

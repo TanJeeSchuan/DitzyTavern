@@ -42,11 +42,12 @@ export function ChatInformationPanel({
 	});
 	const download = useMutation({ mutationFn: () => downloadExactSource(conversationId) });
 
-	const runDownload = () => download.mutate(undefined, {
-		onSuccess: (outcome) => {
-			if (outcome.outcome === "available") downloadFileInBrowser(outcome.filename, outcome.mediaType, outcome.bytes);
-		},
-	});
+	const runDownload = () =>
+		download.mutate(undefined, {
+			onSuccess: (outcome) => {
+				if (outcome.outcome === "available") downloadFileInBrowser(outcome.filename, outcome.mediaType, outcome.bytes);
+			},
+		});
 
 	return (
 		<aside className="details-panel" data-open="true">
@@ -63,13 +64,19 @@ export function ChatInformationPanel({
 					</div>
 				</dl>
 
-				{conversation?.forkedFrom && <div className="chat-fork-origin">
-					<button type="button" className="chat-fork-source" onClick={onOpenForkSource}>
-						<GitFork aria-hidden="true" />
-						<span>Forked from <strong>{conversation.forkedFrom.name}</strong></span>
-					</button>
-					<button type="button" className="icon-button" onClick={onUnlinkFork} aria-label="Remove Fork link" title="Remove Fork link"><Unlink aria-hidden="true" /></button>
-				</div>}
+				{conversation?.forkedFrom && (
+					<div className="chat-fork-origin">
+						<button type="button" className="chat-fork-source" onClick={onOpenForkSource}>
+							<GitFork aria-hidden="true" />
+							<span>
+								Forked from <strong>{conversation.forkedFrom.name}</strong>
+							</span>
+						</button>
+						<button type="button" className="icon-button" onClick={onUnlinkFork} aria-label="Remove Fork link" title="Remove Fork link">
+							<Unlink aria-hidden="true" />
+						</button>
+					</div>
+				)}
 
 				{conversation !== null && <ChatBackgroundSetting conversation={conversation} onConversationChange={onConversationChange} />}
 
@@ -81,23 +88,19 @@ export function ChatInformationPanel({
 
 				{details.data === null && (
 					<>
-						<p className="panel-note">
-							This Chat was created in DitzyTavern.
-						</p>
+						<p className="panel-note">This Chat was created in DitzyTavern.</p>
 					</>
 				)}
 
 				{details.data?.provenanceState === "unreadable" && (
 					<p className="import-problem" role="alert">
-						Import provenance could not be read. You can still read and edit
-						this Chat, but Import Details are unavailable.
+						Import provenance could not be read. You can still read and edit this Chat, but Import Details are unavailable.
 					</p>
 				)}
 
 				{details.isError && (
 					<p className="import-problem" role="alert">
-						Chat information could not be loaded. Close and reopen this panel
-						to try again.
+						Chat information could not be loaded. Close and reopen this panel to try again.
 					</p>
 				)}
 
@@ -178,8 +181,8 @@ function ImportDetailsSection({
 						{details.duplicates.exact.length > 0 && details.duplicates.related.length > 0 ? " " : ""}
 						{details.duplicates.related.length > 0
 							? `A related import with the same declared integrity was imported as ${details.duplicates.related.map((match) => `Chat ${match.id}`).join(", ")}.`
-							: ""}
-						{" "}This import remains a separate Chat.
+							: ""}{" "}
+						This import remains a separate Chat.
 					</span>
 				</div>
 			)}
@@ -198,38 +201,27 @@ function ImportDetailsSection({
 					<div className="import-details-cleaned" role="alert">
 						<TriangleAlert aria-hidden="true" />
 						<span>
-							The original file is missing or no longer matches its recorded
-							checksum. You can still read and edit this Chat, but you cannot
+							The original file is missing or no longer matches its recorded checksum. You can still read and edit this Chat, but you cannot
 							download the original file.
 						</span>
 					</div>
 				)}
-				<button
-					className="secondary-button"
-					type="button"
-					disabled={availability !== "available" || downloading}
-					onClick={onDownload}
-				>
+				<button className="secondary-button" type="button" disabled={availability !== "available" || downloading} onClick={onDownload}>
 					<Download aria-hidden="true" />
-					{downloading
-						? "Preparing download…"
-						: "Download original file"}
+					{downloading ? "Preparing download…" : "Download original file"}
 				</button>
 				{downloadOutcome?.outcome === "cleaned-up" && (
 					<p className="import-problem" role="alert">
-						The original file is missing or no longer matches its recorded
-						checksum. You can still read and edit this Chat, but you cannot
+						The original file is missing or no longer matches its recorded checksum. You can still read and edit this Chat, but you cannot
 						download the original file.
 					</p>
 				)}
 				{downloadOutcome?.outcome === "network" && (
 					<p className="import-problem" role="alert">
-						The download could not be prepared. Check the connection and
-						try again.
+						The download could not be prepared. Check the connection and try again.
 					</p>
 				)}
 			</div>
-
 		</section>
 	);
 }

@@ -52,10 +52,6 @@ export interface CharacterLibraryModule {
 	// tombstoned or hard-deleted Character no longer has a snapshot. The
 	// overloads keep every call site's return type precise.
 	execute(command: CharacterDeletionCommand): CharacterDeletionResult;
-	execute(
-		command: CharacterMutationCommand,
-	): CharacterSnapshot;
-	execute(
-		command: CharacterCommand,
-	): CharacterSnapshot | CharacterDeletionResult;
+	execute(command: CharacterMutationCommand): CharacterSnapshot;
+	execute(command: CharacterCommand): CharacterSnapshot | CharacterDeletionResult;
 }

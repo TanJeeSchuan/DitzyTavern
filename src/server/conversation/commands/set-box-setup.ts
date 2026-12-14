@@ -10,7 +10,10 @@ import { fitsBoxSchema, type BoxValue } from "../../../shared/contract/box-value
 // written. Setup belongs to the Box present now, enabled or disabled; an
 // absent Box takes none, so nothing outlives a removal into the next insert.
 export function setBoxSetup(db: ConversationDatabase, input: { conversationId: number; box: BoxId; setup: BoxValue }) {
-	const { descriptor: { label, setup }, box } = requireBox(db, input.conversationId, input.box);
+	const {
+		descriptor: { label, setup },
+		box,
+	} = requireBox(db, input.conversationId, input.box);
 	if (setup === undefined) throw new InvalidConversationCommandError(`The ${label} Box takes no setup.`);
 	if (!fitsBoxSchema(setup.schema, input.setup)) throw new InvalidConversationCommandError(`The ${label} setup does not match its schema.`);
 	requireBoxInstance(db, input.conversationId, input.box);
@@ -19,6 +22,9 @@ export function setBoxSetup(db: ConversationDatabase, input: { conversationId: n
 	const entry = boxSetupEntry(input.box, input.setup);
 	db.insert(conversationDataTable)
 		.values({ conversation_id: input.conversationId, ...entry })
-		.onConflictDoUpdate({ target: [conversationDataTable.conversation_id, conversationDataTable.namespace, conversationDataTable.key], set: { value: entry.value } })
+		.onConflictDoUpdate({
+			target: [conversationDataTable.conversation_id, conversationDataTable.namespace, conversationDataTable.key],
+			set: { value: entry.value },
+		})
 		.run();
 }

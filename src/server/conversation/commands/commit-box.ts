@@ -13,7 +13,11 @@ import { setBoxSetup } from "./set-box-setup";
 
 type Owner = BoxDataWrite["owner"];
 const parsedJson = (value: string): BoxValue | undefined => {
-	try { return JSON.parse(value); } catch { return undefined; }
+	try {
+		return JSON.parse(value);
+	} catch {
+		return undefined;
+	}
 };
 const sameOwner = (guard: BoxDataExpectation["owner"], owner: Owner) =>
 	guard.type === owner.type && (guard.type !== "character" || owner.type !== "character" || guard.characterId === owner.characterId);
@@ -30,30 +34,52 @@ const sameOwner = (guard: BoxDataExpectation["owner"], owner: Owner) =>
 // names the version its frame runs, and one that is not the version the Chat
 // pins is refused even at the current revision, so a window left open on an
 // earlier version writes nothing after an upgrade.
-export function commitBox(db: ConversationDatabase, input: { conversationId: number; box: BoxId; version?: string; setup?: BoxValue; writes?: readonly BoxDataWrite[]; expected?: readonly BoxDataExpectation[] }) {
+export function commitBox(
+	db: ConversationDatabase,
+	input: {
+		conversationId: number;
+		box: BoxId;
+		version?: string;
+		setup?: BoxValue;
+		writes?: readonly BoxDataWrite[];
+		expected?: readonly BoxDataExpectation[];
+	},
+) {
 	const { conversationId, box, setup, writes = [], expected = [] } = input;
 	requireBoxInstance(db, conversationId, box);
-	if (readBoxVersions(db, conversationId)[box] !== input.version) throw new InvalidConversationCommandError(`This ${box} window runs a version this Chat no longer uses. Close it and open it again.`);
+	if (readBoxVersions(db, conversationId)[box] !== input.version)
+		throw new InvalidConversationCommandError(`This ${box} window runs a version this Chat no longer uses. Close it and open it again.`);
 	const { descriptor } = requireBox(db, conversationId, box);
 	const sources = new Set(readActiveCast(db, conversationId).flatMap(({ sourceCharacterId }) => sourceCharacterId ?? []));
 	for (const { owner, key, revision } of expected) {
 		if (owner.type === "character") {
-			const live = db.select({ id: characterTable.id }).from(characterTable).where(and(eq(characterTable.id, owner.characterId), isActive(characterTable))).get();
-			if (live === undefined || !sources.has(owner.characterId)) throw new InvalidConversationCommandError(`Character ${owner.characterId} is not the source of anyone in this Chat's Cast.`);
+			const live = db
+				.select({ id: characterTable.id })
+				.from(characterTable)
+				.where(and(eq(characterTable.id, owner.characterId), isActive(characterTable)))
+				.get();
+			if (live === undefined || !sources.has(owner.characterId))
+				throw new InvalidConversationCommandError(`Character ${owner.characterId} is not the source of anyone in this Chat's Cast.`);
 		}
-		const current = owner.type === "library" ? readLibraryValues(db, box, key).find((row) => row.key === key) : readCharacterRevisions(db, box, key, [owner.characterId])[0];
-		if ((current?.revision ?? 0) !== revision) throw new InvalidConversationCommandError("Another Chat changed this value since it was read. Review it and try again.");
+		const current =
+			owner.type === "library"
+				? readLibraryValues(db, box, key).find((row) => row.key === key)
+				: readCharacterRevisions(db, box, key, [owner.characterId])[0];
+		if ((current?.revision ?? 0) !== revision)
+			throw new InvalidConversationCommandError("Another Chat changed this value since it was read. Review it and try again.");
 	}
 	if (setup !== undefined) setBoxSetup(db, { conversationId, box, setup });
 	for (const { owner, key, value } of writes) {
 		if (owner.type === "participant") {
 			requireParticipant(db, conversationId, owner.participantId);
 			const schema = descriptor.values?.participant?.[key];
-			if (schema !== undefined && !Value.Check(schema, parsedJson(value))) throw new InvalidConversationCommandError(`The ${box} Box's ${key} value does not match its schema.`);
+			if (schema !== undefined && !Value.Check(schema, parsedJson(value)))
+				throw new InvalidConversationCommandError(`The ${box} Box's ${key} value does not match its schema.`);
 			putParticipantValue(db, descriptor, owner.participantId, { key, value });
 			continue;
 		}
-		if (!expected.some((guard) => guard.key === key && sameOwner(guard.owner, owner))) throw new InvalidConversationCommandError(`A ${owner.type} write needs the revision it was read at in expected.`);
+		if (!expected.some((guard) => guard.key === key && sameOwner(guard.owner, owner)))
+			throw new InvalidConversationCommandError(`A ${owner.type} write needs the revision it was read at in expected.`);
 		if (owner.type === "library") putLibraryValue(db, box, { key, value }, () => undefined);
 		else putCharacterValue(db, box, owner.characterId, { key, value }, () => undefined);
 	}

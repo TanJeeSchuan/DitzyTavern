@@ -1,13 +1,7 @@
 import { requestVariantSelection, type SelectionHistory, type VariantSelectionSurface } from "../variant-selection";
 import type { BoxMoves } from "../../shared/contract/box-generation";
 import { runConversationCommand } from "../conversation-command-runner";
-import {
-	classifyVariantSelection,
-	canWriteMessage,
-	displayedVariantId,
-	previewOnMessage,
-	isStoryReady,
-} from "../story";
+import { classifyVariantSelection, canWriteMessage, displayedVariantId, previewOnMessage, isStoryReady } from "../story";
 
 // @approved
 //  The story stage has no command-notice surface: a failed command leaves the
@@ -51,7 +45,9 @@ export function useStoryMessageActions({
 	const messageForWrite = (messageId: number, revision: number) => {
 		if (!isStoryReady(story) || story.revision !== revision || !canWriteMessage(story, messageId)) return undefined;
 		const message = story.messages.find((entry) => entry.id === messageId);
-		return message === undefined ? undefined : { message, commandSurface: { ...surface, conversationId: story.conversationId, revision: () => revision } };
+		return message === undefined
+			? undefined
+			: { message, commandSurface: { ...surface, conversationId: story.conversationId, revision: () => revision } };
 	};
 
 	const changeSwipe = async (messageId: number, direction: -1 | 1) => {
@@ -88,7 +84,10 @@ export function useStoryMessageActions({
 		}
 
 		queueSwipeScroll(selection.messageId);
-		await requestVariantSelection({ signal, story, dispatchStory, setConversation }, selection.messageId, selection.variantId, { kind: "swipe", waitForHistory });
+		await requestVariantSelection({ signal, story, dispatchStory, setConversation }, selection.messageId, selection.variantId, {
+			kind: "swipe",
+			waitForHistory,
+		});
 	};
 
 	// @approved
@@ -101,12 +100,18 @@ export function useStoryMessageActions({
 		if (message.swipes[message.activeSwipe]?.id !== variantId) return false;
 
 		let applied = false;
-		await runConversationCommand(commandSurface, asNew
-			? { type: "create-variant", messageId, sourceVariantId: variantId, content }
-			: { type: "edit-variant", messageId, variantId, content }, {
-			notices: STORY_COMMAND_NOTICES,
-			onApplied: () => { applied = true; },
-		});
+		await runConversationCommand(
+			commandSurface,
+			asNew
+				? { type: "create-variant", messageId, sourceVariantId: variantId, content }
+				: { type: "edit-variant", messageId, variantId, content },
+			{
+				notices: STORY_COMMAND_NOTICES,
+				onApplied: () => {
+					applied = true;
+				},
+			},
+		);
 		return applied;
 	};
 
@@ -115,23 +120,31 @@ export function useStoryMessageActions({
 		if (write === undefined) return;
 		const request = { value: moves };
 		dispatchStory({ type: "moves-requested", messageId, request });
-		const applied = await runConversationCommand(write.commandSurface, { type: "set-message-moves", messageId, moves }, {
-			notices: STORY_COMMAND_NOTICES,
-			onApplied: (result) => dispatchStory({ type: "moves-settled", messageId, request, revision: result.revision }),
-		});
+		const applied = await runConversationCommand(
+			write.commandSurface,
+			{ type: "set-message-moves", messageId, moves },
+			{
+				notices: STORY_COMMAND_NOTICES,
+				onApplied: (result) => dispatchStory({ type: "moves-settled", messageId, request, revision: result.revision }),
+			},
+		);
 		if (!applied && !signal.aborted) dispatchStory({ type: "moves-settled", messageId, request, revision: null });
 	};
 
 	const deleteStoryMessage = async (messageId: number, baseRevision: number) => {
 		const write = messageForWrite(messageId, baseRevision);
 		if (write === undefined) return;
-		await runConversationCommand(write.commandSurface, {
-			type: "delete-message",
-			messageId,
-		}, {
-			notices: STORY_COMMAND_NOTICES,
-			onApplied: () => dispatchStory({ type: "inline-draft-changed", messageId, draft: undefined }),
-		});
+		await runConversationCommand(
+			write.commandSurface,
+			{
+				type: "delete-message",
+				messageId,
+			},
+			{
+				notices: STORY_COMMAND_NOTICES,
+				onApplied: () => dispatchStory({ type: "inline-draft-changed", messageId, draft: undefined }),
+			},
+		);
 	};
 
 	return { changeSwipe, selectSwipe, editStoryMessage, setMessageMoves, deleteStoryMessage };

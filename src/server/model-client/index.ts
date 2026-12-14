@@ -2,14 +2,9 @@
 //  Deep Model Client seam. Provider-neutral generation input and normalized
 // events are public; concrete transports remain private to this module.
 
-export {
-	collectModelClientGeneration,
-	ModelClientGenerationError,
-} from "./client";
+export { collectModelClientGeneration, ModelClientGenerationError } from "./client";
 export { shouldSendImages } from "./types";
-export {
-	projectModelClientGenerationSettings,
-} from "./generation-settings";
+export { projectModelClientGenerationSettings } from "./generation-settings";
 export type {
 	ModelClient,
 	ModelClientEvent,
@@ -19,17 +14,9 @@ export type {
 	ModelClientUsage,
 	ModelFetch,
 } from "./types";
-export {
-	createModelClient,
-	normalizeUsage,
-	ModelClientTransportError,
-} from "./chat-completions";
+export { createModelClient, normalizeUsage, ModelClientTransportError } from "./chat-completions";
 export { testConnection } from "./test-connection";
-export {
-	discoverModels,
-} from "./discovery";
-export type {
-	TestConnectionResult,
-} from "./test-connection";
+export { discoverModels } from "./discovery";
+export type { TestConnectionResult } from "./test-connection";
 
 export { paintImage } from "./painting";

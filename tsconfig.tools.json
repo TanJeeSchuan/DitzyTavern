@@ -5,8 +5,5 @@
 		"moduleResolution": "NodeNext",
 		"types": ["bun", "node"]
 	},
-	"include": [
-		"tools/oxlint/anti-slop/**/*.ts",
-		"tools/oxlint/ditzy/**/*.ts"
-	]
+	"include": ["tools/oxlint/anti-slop/**/*.ts", "tools/oxlint/ditzy/**/*.ts"]
 }

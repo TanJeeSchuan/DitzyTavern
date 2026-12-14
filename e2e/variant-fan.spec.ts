@@ -3,7 +3,11 @@ import { test, expect, send, story } from "./fixtures";
 import type { E2eServer } from "./harness";
 
 const threeTakes = async (page: Page, llm: E2eServer) => {
-	await llm.chat({ chunks: ["First take."] }, { chunks: ["Second take."] }, { chunks: ["Third take. See the [chart](https://example.com/chart)."] });
+	await llm.chat(
+		{ chunks: ["First take."] },
+		{ chunks: ["Second take."] },
+		{ chunks: ["Third take. See the [chart](https://example.com/chart)."] },
+	);
 	await page.goto("/");
 	await send(page, "Again.");
 	const reply = story(page).locator("article").last();
@@ -81,7 +85,10 @@ test("the Modal choice lists the Swipes, selects one, and stays chosen after a r
 test.describe("touch", () => {
 	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-	test("tapping the counter opens the fan, a flick browses it and a tap selects, while a long press leaves the text alone", async ({ page, llm }) => {
+	test("tapping the counter opens the fan, a flick browses it and a tap selects, while a long press leaves the text alone", async ({
+		page,
+		llm,
+	}) => {
 		const reply = await threeTakes(page, llm);
 		const cdp = await page.context().newCDPSession(page);
 		const touch = (type: "touchStart" | "touchMove" | "touchEnd", x = 0, y = 0) =>
@@ -92,7 +99,9 @@ test.describe("touch", () => {
 		await touch("touchStart", box.x + 10, box.y + box.height / 2);
 		await page.waitForTimeout(700);
 		// The browser's own long-press menu and text selection go through untouched.
-		const menuAllowed = await reply.evaluate((article) => article.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+		const menuAllowed = await reply.evaluate((article) =>
+			article.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })),
+		);
 		await touch("touchEnd");
 		expect(menuAllowed).toBe(true);
 		await expect(page.getByRole("dialog")).toHaveCount(0);

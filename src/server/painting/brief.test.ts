@@ -4,7 +4,16 @@ import { pngFixture } from "../image/image-fixtures";
 import { uploadImage } from "../image";
 import { expect, test, setSystemTime } from "bun:test";
 import { openObservedDatabase, requireSnapshot, createConversationWithHistory, participantSeed } from "../test-fixtures/conversation";
-import { humanPrompt, modelPrompt, createChat, conversationApp, withProfile, captureModelFetch, key, type CapturedRequest } from "../contract/prompt-preset-test-fixtures";
+import {
+	humanPrompt,
+	modelPrompt,
+	createChat,
+	conversationApp,
+	withProfile,
+	captureModelFetch,
+	key,
+	type CapturedRequest,
+} from "../contract/prompt-preset-test-fixtures";
 import { executeConversationCommand } from "../conversation";
 import { macroWritesToData } from "../prompt-macros";
 import { importNativePromptPreset } from "../prompt-preset";
@@ -18,21 +27,47 @@ test("a Brief uses its Paint Preset, the last N selected Messages ending at the 
 		const chat = createChat(database);
 		withProfile(database);
 		for (const [index, content] of ["Outside the window", "River lantern", null, "At the bridge", "Later scene"].entries()) {
-			const message = database.query<{ id: number }, [number, number, number, string]>("INSERT INTO messages (conversation_id, position, timestamp, author_participant_id, author_name) VALUES (?, ?, '', ?, ?) RETURNING id")
+			const message = database
+				.query<{ id: number }, [number, number, number, string]>(
+					"INSERT INTO messages (conversation_id, position, timestamp, author_participant_id, author_name) VALUES (?, ?, '', ?, ?) RETURNING id",
+				)
 				.get(chat.id, index + 1, chat.control.modelParticipantId!, "Maren")!;
-			if (content !== null) database.query("INSERT INTO message_variant (message_id, position, content, timestamp, selected) VALUES (?, 1, ?, '', 1)").run(message.id, content);
+			if (content !== null)
+				database
+					.query("INSERT INTO message_variant (message_id, position, content, timestamp, selected) VALUES (?, 1, ?, '', 1)")
+					.run(message.id, content);
 		}
 		const snapshot = requireSnapshot(database, chat.id);
-		const preset = importNativePromptPreset(database, { name: "Paint only", slots: [
-			{ reference: "lore", enabled: true, role: "system" },
-			{ reference: "history", enabled: true },
-			{ reference: "box:author-note", enabled: true, role: "system", content: "Box must not run." },
-			{ reference: "brief-instruction", enabled: true, role: "assistant", content: "Paint {{self}} in charcoal on {{date}}. {{setvar::temporary::changed}}" },
-			{ reference: "instruction", enabled: true, role: "system", name: "End", content: "Last preset block." },
-		] });
-		const configured = executeConversationCommand(database, { conversationId: chat.id, expectedRevision: chat.revision, action: { type: "set-box-setup", box: "author-note", setup: "This nonempty Box note must not reach the Brief." } });
-		const paint = executeConversationCommand(database, { conversationId: chat.id, expectedRevision: configured.revision, action: { type: "select-paint-preset", paintPresetId: preset.id } });
-		executeConversationCommand(database, { conversationId: chat.id, expectedRevision: paint.revision, action: { type: "set-brief-message-count", briefMessageCount: 2 } });
+		const preset = importNativePromptPreset(database, {
+			name: "Paint only",
+			slots: [
+				{ reference: "lore", enabled: true, role: "system" },
+				{ reference: "history", enabled: true },
+				{ reference: "box:author-note", enabled: true, role: "system", content: "Box must not run." },
+				{
+					reference: "brief-instruction",
+					enabled: true,
+					role: "assistant",
+					content: "Paint {{self}} in charcoal on {{date}}. {{setvar::temporary::changed}}",
+				},
+				{ reference: "instruction", enabled: true, role: "system", name: "End", content: "Last preset block." },
+			],
+		});
+		const configured = executeConversationCommand(database, {
+			conversationId: chat.id,
+			expectedRevision: chat.revision,
+			action: { type: "set-box-setup", box: "author-note", setup: "This nonempty Box note must not reach the Brief." },
+		});
+		const paint = executeConversationCommand(database, {
+			conversationId: chat.id,
+			expectedRevision: configured.revision,
+			action: { type: "select-paint-preset", paintPresetId: preset.id },
+		});
+		executeConversationCommand(database, {
+			conversationId: chat.id,
+			expectedRevision: paint.revision,
+			action: { type: "set-brief-message-count", briefMessageCount: 2 },
+		});
 		database.exec(`INSERT INTO lorebook (id, name) VALUES (1, 'River');
 			INSERT INTO lorebook_entry (lorebook_id, position, title, content, keywords_json) VALUES (1, 1, 'Lantern', 'The lantern is green.', '["lantern"]'), (1, 2, 'Future', 'Wrong future Lore.', '["Later"]');`);
 		database.query("INSERT INTO conversation_lorebook_attachment (conversation_id, lorebook_id) VALUES (?, 1)").run(chat.id);
@@ -40,8 +75,20 @@ test("a Brief uses its Paint Preset, the last N selected Messages ending at the 
 		const rows = database.query("SELECT * FROM conversation_data").all();
 		const variantRows = database.query("SELECT * FROM message_variant_data").all();
 		const requests: CapturedRequest[] = [];
-		const events = await Array.fromAsync(writeBrief(database, chat.id, { variantId: snapshot.messages[3]!.variants[0]!.id, ask: "Focus on {{self}} at the bridge.", locale: "fr-FR", timeZone: "Pacific/Honolulu" },
-			{ masterKey: key, fetch: captureModelFetch({ onCapture: (request) => requests.push(request) }).fetch }, new AbortController().signal));
+		const events = await Array.fromAsync(
+			writeBrief(
+				database,
+				chat.id,
+				{
+					variantId: snapshot.messages[3]!.variants[0]!.id,
+					ask: "Focus on {{self}} at the bridge.",
+					locale: "fr-FR",
+					timeZone: "Pacific/Honolulu",
+				},
+				{ masterKey: key, fetch: captureModelFetch({ onCapture: (request) => requests.push(request) }).fetch },
+				new AbortController().signal,
+			),
+		);
 		expect(requests).toHaveLength(1);
 		const messages = requests[0]!.messages;
 		expect(messages).toEqual([
@@ -56,30 +103,48 @@ test("a Brief uses its Paint Preset, the last N selected Messages ending at the 
 		expect(requireSnapshot(database, chat.id)).toEqual(before);
 		expect(database.query("SELECT * FROM conversation_data").all()).toEqual(rows);
 		expect(database.query("SELECT * FROM message_variant_data").all()).toEqual(variantRows);
-	} finally { setSystemTime(); database.close(); }
+	} finally {
+		setSystemTime();
+		database.close();
+	}
 });
 
 test("an empty Ask names the scene, and Image References in an Ask reach the model without expanding macros", async () => {
 	const database = openObservedDatabase();
 	try {
-		const chat = createConversationWithHistory(database, { name: "Scene", participants: [
-			participantSeed("Writer", { prompt: humanPrompt }),
-			participantSeed("Maren", { prompt: modelPrompt, openings: ["First scene"] }),
-		], control: { human: 0, model: 1 } });
+		const chat = createConversationWithHistory(database, {
+			name: "Scene",
+			participants: [
+				participantSeed("Writer", { prompt: humanPrompt }),
+				participantSeed("Maren", { prompt: modelPrompt, openings: ["First scene"] }),
+			],
+			control: { human: 0, model: 1 },
+		});
 		withProfile(database);
 		const requests: CapturedRequest[] = [];
-		const routes = createPaintingRoutes(database, { masterKey: key, fetch: captureModelFetch({ onCapture: (request) => requests.push(request) }).fetch });
+		const routes = createPaintingRoutes(database, {
+			masterKey: key,
+			fetch: captureModelFetch({ onCapture: (request) => requests.push(request) }).fetch,
+		});
 		const write = async (ask: string) => {
-			const response = await routes.handle(new Request(`http://localhost/api/conversations/${chat.id}/brief`, {
-				method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ variantId: chat.messages[0]!.variants[0]!.id, ask }),
-			}));
+			const response = await routes.handle(
+				new Request(`http://localhost/api/conversations/${chat.id}/brief`, {
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({ variantId: chat.messages[0]!.variants[0]!.id, ask }),
+				}),
+			);
 			expect(response.status).toBe(200);
 			const stream = await response.text();
 			expect(stream).toContain('"type":"content"');
 			expect(stream).toContain('"type":"finished"');
 		};
 		await write("");
-		expect(requests[0]!.messages).toContainEqual({ role: "user", content: "Write a short description of the scene for an image model. Describe the visible characters, setting, composition and lighting. Follow the writer's Ask. Return only the Brief." });
+		expect(requests[0]!.messages).toContainEqual({
+			role: "user",
+			content:
+				"Write a short description of the scene for an image model. Describe the visible characters, setting, composition and lighting. Follow the writer's Ask. Return only the Brief.",
+		});
 		expect(requests[0]!.messages.at(-1)).toEqual({ role: "user", content: "Describe the scene in the last Message above." });
 		const image = await uploadImage(database, pngFixture());
 		await write(`Paint {{self}} beside ${formatImageReference("Lantern", image.hash)}`);
@@ -87,7 +152,9 @@ test("an empty Ask names the scene, and Image References in an Ask reach the mod
 		expect(sent).toContain("Paint {{self}} beside [Image: Lantern]");
 		expect(sent).toContain("image_url");
 		expect(sent).not.toContain(image.hash);
-	} finally { database.close(); }
+	} finally {
+		database.close();
+	}
 });
 
 test("a Brief request rejects unavailable Chats and invalid targets before streaming", async () => {
@@ -95,25 +162,44 @@ test("a Brief request rejects unavailable Chats and invalid targets before strea
 	try {
 		const chat = createChat(database);
 		const routes = createPaintingRoutes(database);
-		const write = (id: number) => routes.handle(new Request(`http://localhost/api/conversations/${id}/brief`, {
-			method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ variantId: -1, ask: "Describe this." }),
-		}));
+		const write = (id: number) =>
+			routes.handle(
+				new Request(`http://localhost/api/conversations/${id}/brief`, {
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({ variantId: -1, ask: "Describe this." }),
+				}),
+			);
 		expect((await write(-1)).status).toBe(404);
 		const invalid = await write(chat.id);
 		expect(invalid.status).toBe(422);
 		expect(await invalid.json()).toEqual({ outcome: "invalid", reason: "This reply was deleted; reopen Paint" });
-		expect(() => createPaintingModule(database).command(chat.id, { type: "paint", ask: "", references: "", variantId: -1, brief: "A scene", aspectRatio: "1:1" })).toThrow("This reply was deleted; reopen Paint");
-	} finally { database.close(); }
+		expect(() =>
+			createPaintingModule(database).command(chat.id, {
+				type: "paint",
+				ask: "",
+				references: "",
+				variantId: -1,
+				brief: "A scene",
+				aspectRatio: "1:1",
+			}),
+		).toThrow("This reply was deleted; reopen Paint");
+	} finally {
+		database.close();
+	}
 });
 
 test("the ordinary preset editor reads a Paint Preset without changing the story selection", async () => {
 	const database = openObservedDatabase();
 	try {
 		const chat = createChat(database);
-		const preset = importNativePromptPreset(database, { name: "Charcoal", slots: [
-			{ reference: "brief-instruction", enabled: true, role: "user", content: "Use charcoal." },
-			{ reference: "model-identity", enabled: true, role: "assistant" },
-		] });
+		const preset = importNativePromptPreset(database, {
+			name: "Charcoal",
+			slots: [
+				{ reference: "brief-instruction", enabled: true, role: "user", content: "Use charcoal." },
+				{ reference: "model-identity", enabled: true, role: "assistant" },
+			],
+		});
 		const app = conversationApp(database);
 		const url = `http://localhost/api/conversations/${chat.id}/prompt-preset`;
 		const before = await (await app.handle(new Request(url))).json();
@@ -124,54 +210,101 @@ test("the ordinary preset editor reads a Paint Preset without changing the story
 		expect(read.slots).toContainEqual(expect.objectContaining({ reference: "model-identity", sourceName: "Maren" }));
 		expect(await (await app.handle(new Request(url))).json()).toEqual(before);
 		expect((await app.handle(new Request(`${url}?presetId=999999`))).status).toBe(404);
-	} finally { database.close(); }
+	} finally {
+		database.close();
+	}
 });
 
 test("a provider rejection before streaming returns its Brief error", async () => {
 	const database = openObservedDatabase();
 	try {
-		const chat = createConversationWithHistory(database, { name: "Scene", participants: [
-			participantSeed("Writer", { prompt: humanPrompt }),
-			participantSeed("Maren", { prompt: modelPrompt, openings: ["A scene"] }),
-		], control: { human: 0, model: 1 } });
+		const chat = createConversationWithHistory(database, {
+			name: "Scene",
+			participants: [
+				participantSeed("Writer", { prompt: humanPrompt }),
+				participantSeed("Maren", { prompt: modelPrompt, openings: ["A scene"] }),
+			],
+			control: { human: 0, model: 1 },
+		});
 		withProfile(database);
-		const routes = createPaintingRoutes(database, { masterKey: key, fetch: async () => Response.json({ error: { message: "Brief quota exceeded" } }, { status: 429 }) });
-		const response = await routes.handle(new Request(`http://localhost/api/conversations/${chat.id}/brief`, {
-			method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ variantId: chat.messages[0]!.variants[0]!.id, ask: "Describe this." }),
-		}));
+		const routes = createPaintingRoutes(database, {
+			masterKey: key,
+			fetch: async () => Response.json({ error: { message: "Brief quota exceeded" } }, { status: 429 }),
+		});
+		const response = await routes.handle(
+			new Request(`http://localhost/api/conversations/${chat.id}/brief`, {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ variantId: chat.messages[0]!.variants[0]!.id, ask: "Describe this." }),
+			}),
+		);
 		expect(response.status).toBe(422);
 		expect(await response.json()).toMatchObject({ outcome: "invalid", reason: "The provider request failed with HTTP 429." });
-	} finally { database.close(); }
+	} finally {
+		database.close();
+	}
 });
 
 test("a Brief pins its target Variant after a swipe and reads only its own preset's Macro State without writing it", async () => {
 	const database = openObservedDatabase();
 	try {
-		const chat = createConversationWithHistory(database, { name: "Scene", participants: [
-			participantSeed("Writer", { prompt: humanPrompt }),
-			participantSeed("Maren", { prompt: modelPrompt, openings: ["Original lantern", "Swiped lake"] }),
-		], control: { human: 0, model: 1 } });
+		const chat = createConversationWithHistory(database, {
+			name: "Scene",
+			participants: [
+				participantSeed("Writer", { prompt: humanPrompt }),
+				participantSeed("Maren", { prompt: modelPrompt, openings: ["Original lantern", "Swiped lake"] }),
+			],
+			control: { human: 0, model: 1 },
+		});
 		withProfile(database);
-		const preset = importNativePromptPreset(database, { name: "Both", slots: [
-			{ reference: "history", enabled: true },
-			{ reference: "brief-instruction", enabled: true, role: "user", content: "Tone: {{getvar::tone}}." },
-		] });
+		const preset = importNativePromptPreset(database, {
+			name: "Both",
+			slots: [
+				{ reference: "history", enabled: true },
+				{ reference: "brief-instruction", enabled: true, role: "user", content: "Tone: {{getvar::tone}}." },
+			],
+		});
 		const message = chat.messages[0]!;
 		const original = message.variants[0]!;
 		const swiped = message.variants[1]!;
-		const selected = executeConversationCommand(database, { conversationId: chat.id, expectedRevision: chat.revision, action: { type: "select-prompt-preset", promptPresetId: preset.id } });
-		for (const [variantId, tone] of [[original.id, "warm"], [swiped.id, "cold"]] as const) {
+		const selected = executeConversationCommand(database, {
+			conversationId: chat.id,
+			expectedRevision: chat.revision,
+			action: { type: "select-prompt-preset", promptPresetId: preset.id },
+		});
+		for (const [variantId, tone] of [
+			[original.id, "warm"],
+			[swiped.id, "cold"],
+		] as const) {
 			const entry = macroWritesToData(preset.id, [{ operation: "set", name: "tone", value: tone }]);
 			if (!entry) throw new Error("Macro fixture missing");
-			database.query("INSERT INTO message_variant_data (message_variant_id, namespace, key, value) VALUES (?, ?, ?, ?)").run(variantId, entry.namespace, entry.key, entry.value);
+			database
+				.query("INSERT INTO message_variant_data (message_variant_id, namespace, key, value) VALUES (?, ?, ?, ?)")
+				.run(variantId, entry.namespace, entry.key, entry.value);
 		}
-		const selection = executeConversationCommand(database, { conversationId: chat.id, expectedRevision: selected.revision, action: { type: "select-variant", messageId: message.id, variantId: swiped.id } });
-		executeConversationCommand(database, { conversationId: chat.id, expectedRevision: selection.revision, action: { type: "select-paint-preset", paintPresetId: preset.id } });
+		const selection = executeConversationCommand(database, {
+			conversationId: chat.id,
+			expectedRevision: selected.revision,
+			action: { type: "select-variant", messageId: message.id, variantId: swiped.id },
+		});
+		executeConversationCommand(database, {
+			conversationId: chat.id,
+			expectedRevision: selection.revision,
+			action: { type: "select-paint-preset", paintPresetId: preset.id },
+		});
 		const before = requireSnapshot(database, chat.id);
 		const rows = database.query("SELECT * FROM message_variant_data").all();
 		const requests: CapturedRequest[] = [];
-		const write = () => Array.fromAsync(writeBrief(database, chat.id, { variantId: original.id, ask: "Paint this." },
-			{ masterKey: key, fetch: captureModelFetch({ onCapture: (request) => requests.push(request) }).fetch }, new AbortController().signal));
+		const write = () =>
+			Array.fromAsync(
+				writeBrief(
+					database,
+					chat.id,
+					{ variantId: original.id, ask: "Paint this." },
+					{ masterKey: key, fetch: captureModelFetch({ onCapture: (request) => requests.push(request) }).fetch },
+					new AbortController().signal,
+				),
+			);
 		await write();
 		expect(requests[0]!.messages).toEqual([
 			{ role: "assistant", content: "Original lantern" },
@@ -179,60 +312,110 @@ test("a Brief pins its target Variant after a swipe and reads only its own prese
 			{ role: "user", content: "Paint this." },
 		]);
 		expect(requireSnapshot(database, chat.id)).toEqual(before);
-		const paintOnly = importNativePromptPreset(database, { name: "Paint only", slots: [
-			{ reference: "brief-instruction", enabled: true, role: "user", content: "Before: {{getvar::tone}}; local: {{setvar::local::ink}}{{getvar::local}}." },
-		] });
-		executeConversationCommand(database, { conversationId: chat.id, expectedRevision: before.revision, action: { type: "select-paint-preset", paintPresetId: paintOnly.id } });
+		const paintOnly = importNativePromptPreset(database, {
+			name: "Paint only",
+			slots: [
+				{
+					reference: "brief-instruction",
+					enabled: true,
+					role: "user",
+					content: "Before: {{getvar::tone}}; local: {{setvar::local::ink}}{{getvar::local}}.",
+				},
+			],
+		});
+		executeConversationCommand(database, {
+			conversationId: chat.id,
+			expectedRevision: before.revision,
+			action: { type: "select-paint-preset", paintPresetId: paintOnly.id },
+		});
 		const beforePaintOnly = requireSnapshot(database, chat.id);
 		await write();
 		expect(requests[1]!.messages[0]).toEqual({ role: "user", content: "Before: ; local: ink." });
 		expect(requireSnapshot(database, chat.id)).toEqual(beforePaintOnly);
 		expect(database.query("SELECT * FROM message_variant_data").all()).toEqual(rows);
-	} finally { database.close(); }
+	} finally {
+		database.close();
+	}
 });
-
 
 test("a Brief preserves a provider failure after content has started streaming", async () => {
 	const database = openObservedDatabase();
 	try {
-		const chat = createConversationWithHistory(database, { name: "Scene", participants: [
-			participantSeed("Writer", { prompt: humanPrompt }),
-			participantSeed("Maren", { prompt: modelPrompt, openings: ["A scene"] }),
-		], control: { human: 0, model: 1 } });
+		const chat = createConversationWithHistory(database, {
+			name: "Scene",
+			participants: [
+				participantSeed("Writer", { prompt: humanPrompt }),
+				participantSeed("Maren", { prompt: modelPrompt, openings: ["A scene"] }),
+			],
+			control: { human: 0, model: 1 },
+		});
 		withProfile(database);
 		const chunks = [
 			{ id: "brief", choices: [{ index: 0, delta: { content: "A lantern" }, finish_reason: null }] },
 			{ error: { message: "The provider stopped this Brief." } },
 		];
-		const routes = createPaintingRoutes(database, { masterKey: key, fetch: async () => new Response(
-			chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } },
-		) });
-		const response = await routes.handle(new Request(`http://localhost/api/conversations/${chat.id}/brief`, {
-			method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ variantId: chat.messages[0]!.variants[0]!.id, ask: "Describe this." }),
-		}));
+		const routes = createPaintingRoutes(database, {
+			masterKey: key,
+			fetch: async () =>
+				new Response(chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join(""), {
+					headers: { "content-type": "text/event-stream" },
+				}),
+		});
+		const response = await routes.handle(
+			new Request(`http://localhost/api/conversations/${chat.id}/brief`, {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ variantId: chat.messages[0]!.variants[0]!.id, ask: "Describe this." }),
+			}),
+		);
 		expect(response.status).toBe(200);
-		const frames = (await response.text()).split("\n").filter((line) => line.startsWith("data: ")).map((line) => JSON.parse(line.slice(6)));
+		const frames = (await response.text())
+			.split("\n")
+			.filter((line) => line.startsWith("data: "))
+			.map((line) => JSON.parse(line.slice(6)));
 		expect(frames).toContainEqual({ type: "content", text: "A lantern" });
-		expect(frames).toContainEqual({ type: "failed", kind: "provider", message: expect.stringContaining("The provider stopped this Brief.") });
-	} finally { database.close(); }
+		expect(frames).toContainEqual({
+			type: "failed",
+			kind: "provider",
+			message: expect.stringContaining("The provider stopped this Brief."),
+		});
+	} finally {
+		database.close();
+	}
 });
-
 
 test("a Brief reads unseated Cast Appearance by name or authorship and sends only anchors when its switch is off", async () => {
 	const database = openObservedDatabase();
 	try {
 		const image = await uploadImage(database, pngFixture());
-		const chat = createConversationWithHistory(database, { name: "Cast scene", participants: [
-			participantSeed("Writer", { prompt: humanPrompt }),
-			participantSeed("Maren", { prompt: { ...modelPrompt, appearance: "A red cloak beside {{other}}." }, openings: ["Iris waits on the bridge."] }),
-			participantSeed("Iris", { prompt: { ...modelPrompt, appearance: `{{self}} has silver hair. ${formatImageReference("Silver hair", image.hash)}` }, sendAppearanceImages: false }),
-			participantSeed("Nora", { prompt: { ...modelPrompt, appearance: "A blue scarf." } }),
-			participantSeed("Absent", { prompt: { ...modelPrompt, appearance: "Must not be sent." } }),
-		], control: { human: 0, model: 1 } });
+		const chat = createConversationWithHistory(database, {
+			name: "Cast scene",
+			participants: [
+				participantSeed("Writer", { prompt: humanPrompt }),
+				participantSeed("Maren", {
+					prompt: { ...modelPrompt, appearance: "A red cloak beside {{other}}." },
+					openings: ["Iris waits on the bridge."],
+				}),
+				participantSeed("Iris", {
+					prompt: { ...modelPrompt, appearance: `{{self}} has silver hair. ${formatImageReference("Silver hair", image.hash)}` },
+					sendAppearanceImages: false,
+				}),
+				participantSeed("Nora", { prompt: { ...modelPrompt, appearance: "A blue scarf." } }),
+				participantSeed("Absent", { prompt: { ...modelPrompt, appearance: "Must not be sent." } }),
+			],
+			control: { human: 0, model: 1 },
+		});
 		withProfile(database);
 		const requests: CapturedRequest[] = [];
-		await Array.fromAsync(writeBrief(database, chat.id, { variantId: chat.messages[0]!.variants[0]!.id, ask: "Paint Nora beside her." },
-			{ masterKey: key, fetch: captureModelFetch({ onCapture: (request) => requests.push(request) }).fetch }, new AbortController().signal));
+		await Array.fromAsync(
+			writeBrief(
+				database,
+				chat.id,
+				{ variantId: chat.messages[0]!.variants[0]!.id, ask: "Paint Nora beside her." },
+				{ masterKey: key, fetch: captureModelFetch({ onCapture: (request) => requests.push(request) }).fetch },
+				new AbortController().signal,
+			),
+		);
 		const sent = JSON.stringify(requests[0]!.messages);
 		expect(sent).toContain("Maren\\nA red cloak beside Writer.");
 		expect(sent).toContain("Iris\\nIris has silver hair. [Image: Silver hair]");
@@ -240,13 +423,33 @@ test("a Brief reads unseated Cast Appearance by name or authorship and sends onl
 		expect(sent).not.toContain("Must not be sent.");
 		expect(sent).not.toContain("image_url");
 		const nora = chat.cast.find((participant) => participant.name === "Nora")!;
-		database.query("UPDATE messages SET author_participant_id = ?, author_name = 'A witness' WHERE id = ?").run(nora.id, chat.messages[0]!.id);
-		await Array.fromAsync(writeBrief(database, chat.id, { variantId: chat.messages[0]!.variants[0]!.id, ask: "Paint the bridge." },
-			{ masterKey: key, fetch: captureModelFetch({ onCapture: (request) => requests.push(request) }).fetch }, new AbortController().signal));
+		database
+			.query("UPDATE messages SET author_participant_id = ?, author_name = 'A witness' WHERE id = ?")
+			.run(nora.id, chat.messages[0]!.id);
+		await Array.fromAsync(
+			writeBrief(
+				database,
+				chat.id,
+				{ variantId: chat.messages[0]!.variants[0]!.id, ask: "Paint the bridge." },
+				{ masterKey: key, fetch: captureModelFetch({ onCapture: (request) => requests.push(request) }).fetch },
+				new AbortController().signal,
+			),
+		);
 		expect(JSON.stringify(requests[1]!.messages)).toContain("Nora\\nA blue scarf.");
-		database.query("UPDATE participant_prompt SET send_appearance_images = 1 WHERE participant_id = ?").run(chat.cast.find((participant) => participant.name === "Iris")!.id);
-		await Array.fromAsync(writeBrief(database, chat.id, { variantId: chat.messages[0]!.variants[0]!.id, ask: "Paint the bridge." },
-			{ masterKey: key, fetch: captureModelFetch({ onCapture: (request) => requests.push(request) }).fetch }, new AbortController().signal));
+		database
+			.query("UPDATE participant_prompt SET send_appearance_images = 1 WHERE participant_id = ?")
+			.run(chat.cast.find((participant) => participant.name === "Iris")!.id);
+		await Array.fromAsync(
+			writeBrief(
+				database,
+				chat.id,
+				{ variantId: chat.messages[0]!.variants[0]!.id, ask: "Paint the bridge." },
+				{ masterKey: key, fetch: captureModelFetch({ onCapture: (request) => requests.push(request) }).fetch },
+				new AbortController().signal,
+			),
+		);
 		expect(JSON.stringify(requests[2]!.messages)).toContain(`data:image/png;base64,${pngFixture().toString("base64")}`);
-	} finally { database.close(); }
+	} finally {
+		database.close();
+	}
 });

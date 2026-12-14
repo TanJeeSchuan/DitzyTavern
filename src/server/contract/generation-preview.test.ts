@@ -9,23 +9,21 @@ import { key, profile } from "./prompt-preset-test-fixtures";
 
 type PreviewRequestTarget = GenerationTarget | { kind: "send" } | { kind: "sibling" };
 
-const previewResponse = (
-	app: ReturnType<typeof createConversationRoutes>,
-	conversationId: number,
-	target: PreviewRequestTarget,
-) => app.handle(new Request(
-	`http://localhost/api/conversations/${conversationId}/generations/preview`,
-	{
-		method: "POST",
-		headers: { "content-type": "application/json" },
-		body: JSON.stringify({ target }),
-	},
-));
+const previewResponse = (app: ReturnType<typeof createConversationRoutes>, conversationId: number, target: PreviewRequestTarget) =>
+	app.handle(
+		new Request(`http://localhost/api/conversations/${conversationId}/generations/preview`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ target }),
+		}),
+	);
 
 describe("Prompt Plan inspection transport", () => {
 	let database: Database;
 
-	beforeEach(() => { database = openObservedDatabase(); });
+	beforeEach(() => {
+		database = openObservedDatabase();
+	});
 	afterEach(() => {
 		processStateFor(database).dispose();
 		database.close();
@@ -40,7 +38,9 @@ describe("Prompt Plan inspection transport", () => {
 		});
 		const app = createConversationRoutes(database, {
 			masterKey: key,
-			fetch: async () => { throw new Error("Snapshot preview must not call a provider."); },
+			fetch: async () => {
+				throw new Error("Snapshot preview must not call a provider.");
+			},
 		});
 		const response = await previewResponse(app, conversation.id, { kind: "send", content: "hello" });
 		expect(response.status).toBe(200);
@@ -48,32 +48,44 @@ describe("Prompt Plan inspection transport", () => {
 			outcome: "available",
 			conversationId: conversation.id,
 			kind: "send",
-			promptPlan: { blocks: expect.arrayContaining([expect.objectContaining({ kind: "history", role: "human", speakerName: "Writer", content: "hello" })]) },
+			promptPlan: {
+				blocks: expect.arrayContaining([
+					expect.objectContaining({ kind: "history", role: "human", speakerName: "Writer", content: "hello" }),
+				]),
+			},
 		});
 	});
 
 	test("presents recoverable preview failures with their domain reason", async () => {
 		const incomplete = createConversationWithHistory(database, {
 			name: "Incomplete Preview Chat",
-			messages: [{
-				timestamp: "2026-09-13T00:00:00.000Z",
-				variants: [{
-					content: "Preserved",
+			messages: [
+				{
 					timestamp: "2026-09-13T00:00:00.000Z",
-					selected: true,
-				}],
-			}],
+					variants: [
+						{
+							content: "Preserved",
+							timestamp: "2026-09-13T00:00:00.000Z",
+							selected: true,
+						},
+					],
+				},
+			],
 		});
 		const playable = pairChat(database, "Preview Chat");
 		const siblingUnavailable = pairChat(database, "Imported Preview Chat", {
-			messages: [{
-				timestamp: "2026-09-13T00:00:00.000Z",
-				variants: [{
-					content: "Imported",
+			messages: [
+				{
 					timestamp: "2026-09-13T00:00:00.000Z",
-					selected: true,
-				}],
-			}],
+					variants: [
+						{
+							content: "Imported",
+							timestamp: "2026-09-13T00:00:00.000Z",
+							selected: true,
+						},
+					],
+				},
+			],
 		});
 		const importedMessage = siblingUnavailable.messages[0];
 		if (importedMessage === undefined) throw new Error("Imported Message missing.");

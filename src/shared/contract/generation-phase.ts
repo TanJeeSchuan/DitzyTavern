@@ -1,11 +1,7 @@
 import { Type, type Static } from "@sinclair/typebox";
 import type { GenerationFailure, GenerationFailureKind, GenerationFinishReason } from "./generation-events";
 
-export const terminalOutcome = Type.Union([
-	Type.Literal("complete"),
-	Type.Literal("length-limited"),
-	Type.Literal("interrupted"),
-]);
+export const terminalOutcome = Type.Union([Type.Literal("complete"), Type.Literal("length-limited"), Type.Literal("interrupted")]);
 
 export type TerminalOutcome = Static<typeof terminalOutcome>;
 
@@ -21,9 +17,11 @@ export type RuntimeOutcome =
 
 export function durableOutcome(outcome: RuntimeOutcome): TerminalOutcome {
 	switch (outcome.status) {
-		case "complete": return outcome.finishReason === "length" ? "length-limited" : "complete";
+		case "complete":
+			return outcome.finishReason === "length" ? "length-limited" : "complete";
 		case "failed":
-		case "stopped": return "interrupted";
+		case "stopped":
+			return "interrupted";
 	}
 }
 
@@ -43,12 +41,16 @@ export type GenerationPhaseEvent =
 export function step(phase: GenerationPhase, event: GenerationPhaseEvent & { readonly at: number }): GenerationPhase {
 	if (phase.kind === "terminal") return phase;
 	switch (event.type) {
-		case "request-stop": return phase.kind === "active" ? { kind: "stopping" } : phase;
+		case "request-stop":
+			return phase.kind === "active" ? { kind: "stopping" } : phase;
 		case "release-stop":
-			return phase.kind !== "stopping" ? phase : phase.parked === undefined
-				? { kind: "active" }
-				: { kind: "terminal", outcome: phase.parked, at: event.at };
-		case "commit-stop": return { kind: "terminal", outcome: { status: "stopped" }, at: event.at };
+			return phase.kind !== "stopping"
+				? phase
+				: phase.parked === undefined
+					? { kind: "active" }
+					: { kind: "terminal", outcome: phase.parked, at: event.at };
+		case "commit-stop":
+			return { kind: "terminal", outcome: { status: "stopped" }, at: event.at };
 		case "provider-terminal":
 			return phase.kind === "stopping"
 				? { kind: "stopping", parked: phase.parked ?? event.outcome }

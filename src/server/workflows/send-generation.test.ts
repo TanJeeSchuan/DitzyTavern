@@ -1,9 +1,5 @@
 import { checkpointFromStart, shortReplyPrompt, pairChat } from "../test-fixtures/conversation";
-import {
-	readVariantDetails,
-	executeConversationCommand,
-	readActiveGenerationDetails,
-} from "../conversation";
+import { readVariantDetails, executeConversationCommand, readActiveGenerationDetails } from "../conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { eq } from "drizzle-orm";
@@ -32,21 +28,19 @@ describe("Send through provisional Tail Generation", () => {
 
 	// Generation results carry the Conversation header; Message assertions
 	// re-read the full snapshot immediately after the attempt they follow.
-	const currentSnapshot = () =>
-		requireSnapshot(database, conversationId);
+	const currentSnapshot = () => requireSnapshot(database, conversationId);
 
 	test("accepts the human input and resolves the authoritative provisional target", async () => {
 		let contactedWithActiveTarget = false;
-		const result = await runGenerationLifecycle(database, {connection: null,
+		const result = await runGenerationLifecycle(database, {
+			connection: null,
 			conversationId,
 			expectedRevision: 0,
 			target: { kind: "send", content: "Please open the door." },
 			modelClient: createFakeModelClient(() => {
-				contactedWithActiveTarget = drizzle(database)
-					.select()
-					.from(activeGenerationTable)
-					.where(eq(activeGenerationTable.conversation_id, conversationId))
-					.all().length === 1;
+				contactedWithActiveTarget =
+					drizzle(database).select().from(activeGenerationTable).where(eq(activeGenerationTable.conversation_id, conversationId)).all()
+						.length === 1;
 				return "The door opens.";
 			}),
 		});
@@ -63,7 +57,8 @@ describe("Send through provisional Tail Generation", () => {
 	});
 
 	test("terminal details retain stop, other, and length finish reasons", async () => {
-		const completed = await runGenerationLifecycle(database, {connection: null,
+		const completed = await runGenerationLifecycle(database, {
+			connection: null,
 			conversationId,
 			expectedRevision: 0,
 			target: { kind: "send", content: "Complete this thought." },
@@ -77,17 +72,14 @@ describe("Send through provisional Tail Generation", () => {
 		if (completedMessage === undefined || completedVariant === undefined) {
 			throw new Error("Completed Variant missing.");
 		}
-		expect(readVariantDetails(database,
-			conversationId,
-			completedMessage.id,
-			completedVariant.id,
-		)?.provenance).toMatchObject({
+		expect(readVariantDetails(database, conversationId, completedMessage.id, completedVariant.id)?.provenance).toMatchObject({
 			status: "complete",
 			finishReason: "stop",
 			interruptionCause: null,
 		});
 
-		const other = await runGenerationLifecycle(database, {connection: null,
+		const other = await runGenerationLifecycle(database, {
+			connection: null,
 			conversationId,
 			expectedRevision: completed.conversation.revision,
 			target: { kind: "send", content: "Use another terminal reason." },
@@ -101,17 +93,14 @@ describe("Send through provisional Tail Generation", () => {
 		if (otherMessage === undefined || otherVariant === undefined) {
 			throw new Error("Other-finished Variant missing.");
 		}
-		expect(readVariantDetails(database,
-			conversationId,
-			otherMessage.id,
-			otherVariant.id,
-		)?.provenance).toMatchObject({
+		expect(readVariantDetails(database, conversationId, otherMessage.id, otherVariant.id)?.provenance).toMatchObject({
 			status: "complete",
 			finishReason: "other",
 			interruptionCause: null,
 		});
 
-		await runGenerationLifecycle(database, {connection: null,
+		await runGenerationLifecycle(database, {
+			connection: null,
 			conversationId,
 			expectedRevision: other.conversation.revision,
 			target: { kind: "send", content: "Reach the output limit." },
@@ -125,11 +114,7 @@ describe("Send through provisional Tail Generation", () => {
 		if (lengthMessage === undefined || lengthVariant === undefined) {
 			throw new Error("Length-limited Variant missing.");
 		}
-		expect(readVariantDetails(database,
-			conversationId,
-			lengthMessage.id,
-			lengthVariant.id,
-		)?.provenance).toMatchObject({
+		expect(readVariantDetails(database, conversationId, lengthMessage.id, lengthVariant.id)?.provenance).toMatchObject({
 			status: "length-limited",
 			finishReason: "length",
 			interruptionCause: null,
@@ -139,7 +124,8 @@ describe("Send through provisional Tail Generation", () => {
 	test("terminal details retain every normalized interruption cause", async () => {
 		let expectedRevision = 0;
 		for (const cause of ["provider", "inactivity", "cancelled", "transport", "protocol"] as const) {
-			const interrupted = await runGenerationLifecycle(database, {connection: null,
+			const interrupted = await runGenerationLifecycle(database, {
+				connection: null,
 				conversationId,
 				expectedRevision,
 				target: { kind: "send", content: `Exercise the ${cause} path.` },
@@ -154,11 +140,7 @@ describe("Send through provisional Tail Generation", () => {
 			if (message === undefined || variant === undefined) {
 				throw new Error(`Interrupted ${cause} Variant missing.`);
 			}
-			expect(readVariantDetails(database,
-				conversationId,
-				message.id,
-				variant.id,
-			)?.provenance).toMatchObject({
+			expect(readVariantDetails(database, conversationId, message.id, variant.id)?.provenance).toMatchObject({
 				status: "interrupted",
 				finishReason: null,
 				interruptionCause: cause,
@@ -170,43 +152,61 @@ describe("Send through provisional Tail Generation", () => {
 		test(`retains the final checkpoint when ${failure} cleanup sees no provider output`, async () => {
 			let generationId = 0;
 			const content = failure === "empty" ? "" : "Keep the checkpoint.";
-			await expect(runGenerationLifecycle(database, {
-				connection: null, conversationId, expectedRevision: 0,
-				target: { kind: "send", content: "Keep my input." },
-				modelClient: createFakeModelClient(() => failure === "empty" ? "" : [
-					{ type: "failed", kind: "inactivity", message: "Provider timed out." },
-				]),
-				onAccepted: (accepted) => { generationId = accepted.generationId; },
-				onBeforeTerminal: () => checkpointFromStart(database, {
-					conversationId, generationId, content, reasoning: "Keep the thought.",
+			await expect(
+				runGenerationLifecycle(database, {
+					connection: null,
+					conversationId,
+					expectedRevision: 0,
+					target: { kind: "send", content: "Keep my input." },
+					modelClient: createFakeModelClient(() =>
+						failure === "empty" ? "" : [{ type: "failed", kind: "inactivity", message: "Provider timed out." }],
+					),
+					onAccepted: (accepted) => {
+						generationId = accepted.generationId;
+					},
+					onBeforeTerminal: () =>
+						checkpointFromStart(database, {
+							conversationId,
+							generationId,
+							content,
+							reasoning: "Keep the thought.",
+						}),
 				}),
-			})).rejects.toThrow(failure === "empty" ? "Generation produced no usable output." : "Provider timed out.");
+			).rejects.toThrow(failure === "empty" ? "Generation produced no usable output." : "Provider timed out.");
 			const snapshot = currentSnapshot();
 			expect(snapshot.activeGenerations).toEqual([]);
 			expect(snapshot.messages.map((message) => message.variants[0]?.content)).toEqual(["Keep my input.", content]);
-			expect(snapshot.messages.at(-1)?.variants[0]?.data).toEqual(expect.arrayContaining([
-				{ namespace: "generation", key: "reasoning", value: "Keep the thought." },
-				{ namespace: "generation", key: "outcome", value: "interrupted" },
-				{ namespace: "generation", key: "interruption-cause", value: failure === "empty" ? "provider" : failure },
-			]));
+			expect(snapshot.messages.at(-1)?.variants[0]?.data).toEqual(
+				expect.arrayContaining([
+					{ namespace: "generation", key: "reasoning", value: "Keep the thought." },
+					{ namespace: "generation", key: "outcome", value: "interrupted" },
+					{ namespace: "generation", key: "interruption-cause", value: failure === "empty" ? "provider" : failure },
+				]),
+			);
 		});
 	}
 
 	test("reports the newly inserted and the reused accepted Human source to the digest queue", async () => {
 		const touched: number[] = [];
-		observeConversationWrites(database, (_database, change) => () => { touched.push(...change.touchedVariantIds); });
-		await expect(runGenerationLifecycle(database, {connection: null,
-			conversationId,
-			expectedRevision: 0,
-			target: { kind: "send", content: "Maren asked about the brass key." },
-			modelClient: createFakeModelClient(() => [{ type: "failed", kind: "provider", message: "No answer." }]),
-		})).rejects.toThrow("No answer.");
+		observeConversationWrites(database, (_database, change) => () => {
+			touched.push(...change.touchedVariantIds);
+		});
+		await expect(
+			runGenerationLifecycle(database, {
+				connection: null,
+				conversationId,
+				expectedRevision: 0,
+				target: { kind: "send", content: "Maren asked about the brass key." },
+				modelClient: createFakeModelClient(() => [{ type: "failed", kind: "provider", message: "No answer." }]),
+			}),
+		).rejects.toThrow("No answer.");
 		const insertedHuman = currentSnapshot().messages[0];
 		const humanVariant = insertedHuman?.variants[0]?.id;
 		if (insertedHuman === undefined || humanVariant === undefined) throw new Error("The accepted Human Message is missing.");
 		expect(touched).toContain(humanVariant);
 		touched.length = 0;
-		await runGenerationLifecycle(database, {connection: null,
+		await runGenerationLifecycle(database, {
+			connection: null,
 			conversationId,
 			expectedRevision: currentSnapshot().revision,
 			target: { kind: "send", content: "Maren asked about the brass key." },
@@ -255,7 +255,8 @@ describe("Send through provisional Tail Generation", () => {
 		const acceptedReady = new Promise<void>((resolve) => {
 			markAccepted = resolve;
 		});
-		const generation = runGenerationLifecycle(database, {connection: null,
+		const generation = runGenerationLifecycle(database, {
+			connection: null,
 			conversationId,
 			expectedRevision: 1,
 			target: { kind: "send", content: "Guide the scene." },
@@ -270,10 +271,7 @@ describe("Send through provisional Tail Generation", () => {
 		});
 		await acceptedReady;
 
-		const details = readActiveGenerationDetails(database,
-			conversationId,
-			generationId ?? -1,
-		);
+		const details = readActiveGenerationDetails(database, conversationId, generationId ?? -1);
 		expect(details?.budget.safetyAllowance).toBe(777);
 
 		release();

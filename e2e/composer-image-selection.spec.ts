@@ -22,11 +22,15 @@ for (const backwards of [false, true]) {
 			document.getSelection()!.setBaseAndExtent(label.firstChild!, backwards ? length : 0, label.firstChild!, backwards ? 0 : length);
 			document.dispatchEvent(new Event("selectionchange"));
 		}, backwards);
-		await editor.evaluate((element) => element.dispatchEvent(new ClipboardEvent("cut", {
-			bubbles: true,
-			cancelable: true,
-			clipboardData: new DataTransfer(),
-		})));
+		await editor.evaluate((element) =>
+			element.dispatchEvent(
+				new ClipboardEvent("cut", {
+					bubbles: true,
+					cancelable: true,
+					clipboardData: new DataTransfer(),
+				}),
+			),
+		);
 		await expect(editor).toHaveText("before  after");
 	});
 }

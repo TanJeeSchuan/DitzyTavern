@@ -12,22 +12,14 @@ import { drizzle } from "drizzle-orm/bun-sqlite";
 import { readConversationDataBatch } from "../conversation";
 import { conversationDataTable } from "../database/schema";
 import type { ChatImportDuplicateEvidence } from "../../shared/contract/chat-import";
-import {
-	decodeSillyTavernImportReport,
-	IMPORT_KEYS,
-	IMPORT_NAMESPACE,
-	type SillyTavernImportSource,
-} from "./adapter";
+import { decodeSillyTavernImportReport, IMPORT_KEYS, IMPORT_NAMESPACE, type SillyTavernImportSource } from "./adapter";
 
 // @approved
 //  One entry per matching prior Chat, classified into the kind of evidence
 // that matched. A prior Chat sharing both the SHA-256 and the declared
 // integrity is reported once as exact; the exact evidence wins because it
 // is authoritative over the advisory declared value.
-export function findPriorImportsBySource(
-	database: Database,
-	source: SillyTavernImportSource,
-): ChatImportDuplicateEvidence {
+export function findPriorImportsBySource(database: Database, source: SillyTavernImportSource): ChatImportDuplicateEvidence {
 	const conditions = [
 		and(
 			eq(conversationDataTable.namespace, IMPORT_NAMESPACE),

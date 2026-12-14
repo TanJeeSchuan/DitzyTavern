@@ -3,12 +3,7 @@ import { and, asc, count, eq, inArray, or } from "drizzle-orm";
 import { duplicateLabel } from "../../shared/cast";
 import { readBoxSetups, readBoxStates } from "../box/setup";
 import { readBoxVersions } from "../box/version-pin";
-import {
-	activeGenerationTable,
-	conversationTable,
-	messageTable,
-	participantOpeningTable,
-} from "../database/schema";
+import { activeGenerationTable, conversationTable, messageTable, participantOpeningTable } from "../database/schema";
 import {
 	connectConversationDatabase,
 	findConversation,
@@ -61,10 +56,7 @@ export function deriveControlValidity(
 		reason = "missing-seat";
 	} else if (control.humanParticipantId === control.modelParticipantId) {
 		reason = "seats-not-distinct";
-	} else if (
-		!castIds.includes(control.humanParticipantId) ||
-		!castIds.includes(control.modelParticipantId)
-	) {
+	} else if (!castIds.includes(control.humanParticipantId) || !castIds.includes(control.modelParticipantId)) {
 		reason = "seat-not-in-cast";
 	}
 	return { valid: reason === null, reason };
@@ -88,10 +80,7 @@ export function deriveMessageSwipeEligibility(
 	if (historicalContext === null) {
 		return { eligible: false, reason: "missing-historical-context" };
 	}
-	if (
-		!castIds.includes(historicalContext.humanParticipantId) ||
-		!castIds.includes(historicalContext.modelParticipantId)
-	) {
+	if (!castIds.includes(historicalContext.humanParticipantId) || !castIds.includes(historicalContext.modelParticipantId)) {
 		return { eligible: false, reason: "historical-participant-unavailable" };
 	}
 	return { eligible: true, reason: null };
@@ -107,9 +96,7 @@ const deriveParticipantRemovalFromDatabase = (
 		modelParticipantId: number | null;
 	},
 ): ParticipantRemovalEligibility => {
-	const seated =
-		participantId === control.humanParticipantId ||
-		participantId === control.modelParticipantId;
+	const seated = participantId === control.humanParticipantId || participantId === control.modelParticipantId;
 	if (seated) {
 		return {
 			eligible: false,
@@ -119,16 +106,12 @@ const deriveParticipantRemovalFromDatabase = (
 		};
 	}
 
-	const referenced = hasRetainedParticipantReference(
-		db,
-		conversationId,
-		participantId,
-	);
+	const referenced = hasRetainedParticipantReference(db, conversationId, participantId);
 
 	const affectedGenerationCount =
 		!playable || castIds.length === 0
 			? 0
-			: db
+			: (db
 					.select({ value: count(messageTable.id) })
 					.from(messageTable)
 					.where(
@@ -142,7 +125,7 @@ const deriveParticipantRemovalFromDatabase = (
 							inArray(messageTable.context_model_participant_id, castIds),
 						),
 					)
-					.get()?.value ?? 0;
+					.get()?.value ?? 0);
 
 	return {
 		eligible: true,
@@ -155,49 +138,24 @@ const deriveParticipantRemovalFromDatabase = (
 // @approved
 //  Cheap existence probe for callers that only need to know whether the
 // Conversation row is present.
-export function conversationExists(
-	database: Database,
-	conversationId: number,
-): boolean {
-	return findConversation(
-		connectConversationDatabase(database),
-		conversationId,
-	) !== undefined;
+export function conversationExists(database: Database, conversationId: number): boolean {
+	return findConversation(connectConversationDatabase(database), conversationId) !== undefined;
 }
 
 // @approved
 //  Narrow revision read for server-owned preview sends. The
 // preview capture already owns the exact Prompt Plan, so refreshing the
 // acceptance guard must not materialize the complete Conversation snapshot.
-export function readConversationRevision(
-	database: Database,
-	conversationId: number,
-): number | undefined {
-	return findConversation(
-		connectConversationDatabase(database),
-		conversationId,
-	)?.revision;
+export function readConversationRevision(database: Database, conversationId: number): number | undefined {
+	return findConversation(connectConversationDatabase(database), conversationId)?.revision;
 }
 
-export function readConversationSummary(
-	database: Database,
-	conversationId: number,
-): ConversationSummary | undefined {
-	return readConversationSummaryFromConnection(
-		connectConversationDatabase(database),
-		conversationId,
-	);
+export function readConversationSummary(database: Database, conversationId: number): ConversationSummary | undefined {
+	return readConversationSummaryFromConnection(connectConversationDatabase(database), conversationId);
 }
 
-export function readConversationSummaryFromConnection(
-	db: ConversationDatabase,
-	conversationId: number,
-): ConversationSummary | undefined {
-	const conversation = db
-		.select()
-		.from(conversationTable)
-		.where(eq(conversationTable.id, conversationId))
-		.get();
+export function readConversationSummaryFromConnection(db: ConversationDatabase, conversationId: number): ConversationSummary | undefined {
+	const conversation = db.select().from(conversationTable).where(eq(conversationTable.id, conversationId)).get();
 	if (conversation === undefined) return undefined;
 
 	// @approved
@@ -214,10 +172,7 @@ export function readConversationSummaryFromConnection(
 					.select()
 					.from(participantOpeningTable)
 					.where(inArray(participantOpeningTable.participant_id, castIds))
-					.orderBy(
-						asc(participantOpeningTable.participant_id),
-						asc(participantOpeningTable.position),
-					)
+					.orderBy(asc(participantOpeningTable.participant_id), asc(participantOpeningTable.position))
 					.all();
 
 	const openingsByParticipant = groupRowsByNumber(
@@ -230,25 +185,24 @@ export function readConversationSummaryFromConnection(
 	//  Intermediate Cast shape lacks the derived per-Participant fields; they
 	// are attached after Control is read so labels and removal eligibility
 	// derive from the final ordered roster.
-	const cast: Omit<CastParticipantSnapshot, "duplicateLabel" | "removal">[] =
-		castRows.map((participant) => ({
-			id: participant.id,
-			position: participant.position,
-			name: participant.name,
-			prompt: {
-				systemInstruction: participant.systemInstruction,
-				identity: participant.identity,
-				appearance: participant.appearance,
-				scenario: participant.scenario,
-				exampleDialogue: participant.exampleDialogue,
-				postHistoryInstruction: participant.postHistoryInstruction,
-			},
-			sendAppearanceImages: participant.sendAppearanceImages,
-			openings: openingsByParticipant.get(participant.id) ?? [],
-			portrait: participant.portrait,
-			sourceCharacterId: participant.sourceCharacterId ?? null,
-			sourceCharacterName: participant.sourceCharacterName ?? null,
-		}));
+	const cast: Omit<CastParticipantSnapshot, "duplicateLabel" | "removal">[] = castRows.map((participant) => ({
+		id: participant.id,
+		position: participant.position,
+		name: participant.name,
+		prompt: {
+			systemInstruction: participant.systemInstruction,
+			identity: participant.identity,
+			appearance: participant.appearance,
+			scenario: participant.scenario,
+			exampleDialogue: participant.exampleDialogue,
+			postHistoryInstruction: participant.postHistoryInstruction,
+		},
+		sendAppearanceImages: participant.sendAppearanceImages,
+		openings: openingsByParticipant.get(participant.id) ?? [],
+		portrait: participant.portrait,
+		sourceCharacterId: participant.sourceCharacterId ?? null,
+		sourceCharacterName: participant.sourceCharacterName ?? null,
+	}));
 
 	const controlState = readControlAssignment(db, conversationId);
 	const control: ConversationControlSnapshot = {
@@ -256,7 +210,10 @@ export function readConversationSummaryFromConnection(
 		modelParticipantId: controlState.modelParticipantId,
 	};
 
-	const controlValidity = deriveControlValidity(control, cast.map((p) => p.id));
+	const controlValidity = deriveControlValidity(
+		control,
+		cast.map((p) => p.id),
+	);
 	const playable = controlValidity.valid;
 
 	// @approved
@@ -294,21 +251,22 @@ export function readConversationSummaryFromConnection(
 		name: conversation.name,
 		revision: conversation.revision,
 		background: conversation.background_hash,
-		forkedFrom: conversation.forked_from_conversation_id === null ? null : {
-			conversationId: conversation.forked_from_conversation_id, messageId: conversation.forked_from_message_id,
-			name: db.select({ name: conversationTable.name }).from(conversationTable).where(eq(conversationTable.id, conversation.forked_from_conversation_id)).get()!.name,
-		},
+		forkedFrom:
+			conversation.forked_from_conversation_id === null
+				? null
+				: {
+						conversationId: conversation.forked_from_conversation_id,
+						messageId: conversation.forked_from_message_id,
+						name: db
+							.select({ name: conversationTable.name })
+							.from(conversationTable)
+							.where(eq(conversationTable.id, conversation.forked_from_conversation_id))
+							.get()!.name,
+					},
 		cast: cast.map((participant) => ({
 			...participant,
 			duplicateLabel: labelsById.get(participant.id) ?? participant.name,
-			removal: deriveParticipantRemovalFromDatabase(
-				db,
-				conversationId,
-				participant.id,
-				castIds,
-				playable,
-				control,
-			),
+			removal: deriveParticipantRemovalFromDatabase(db, conversationId, participant.id, castIds, playable, control),
 		})),
 		control,
 		controlValidity,

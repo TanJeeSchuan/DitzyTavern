@@ -5,16 +5,9 @@ import type { GenerationAcceptanceCapture, ConversationDataEntry } from "../conv
 import type { GenerationPlan } from "../generation-plan";
 import type { GenerationBudgetInspection } from "../../shared/contract/conversation-schema";
 import { projectModelClientGenerationSettings, type ModelClientConnectionSnapshot, type ModelClientGenerationInput } from "../model-client";
-import {
-	type GenerationProvenanceRecord,
-	type GenerationProvenanceSettings,
-} from "../../shared/contract/generation-provenance";
+import { type GenerationProvenanceRecord, type GenerationProvenanceSettings } from "../../shared/contract/generation-provenance";
 
-
-const generationProvenanceEntry = (
-	plan: GenerationPlan,
-	connection: ModelClientConnectionSnapshot | null,
-): ConversationDataEntry => {
+const generationProvenanceEntry = (plan: GenerationPlan, connection: ModelClientConnectionSnapshot | null): ConversationDataEntry => {
 	const generationSettings = {
 		temperature: plan.effectiveSettings.temperature,
 		topP: plan.effectiveSettings.topP,
@@ -43,7 +36,6 @@ const generationProvenanceEntry = (
 	};
 	return toVariantDataEntry(variantDataCodecs.provenance, variantDataCodecs.provenance.encode(provenanceRecord));
 };
-
 
 /** @approved Project the captured plan and participants into Conversation's acceptance input. */
 export function capturedAcceptanceFields(

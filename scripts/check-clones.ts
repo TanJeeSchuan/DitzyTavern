@@ -13,10 +13,13 @@ const baseline = ".jscpd-baseline.json";
 // A single-line space or a space within a line remains part of the rendered text.
 const jsxText = (text: string) => {
 	const lines = text.split(/\r\n|[\r\n\u2028\u2029]/);
-	return lines.map((line, index) => {
-		const start = index === 0 ? line : line.trimStart();
-		return index === lines.length - 1 ? start : start.trimEnd();
-	}).filter(Boolean).join(" ");
+	return lines
+		.map((line, index) => {
+			const start = index === 0 ? line : line.trimStart();
+			return index === lines.length - 1 ? start : start.trimEnd();
+		})
+		.filter(Boolean)
+		.join(" ");
 };
 
 // Parse whole files so strings and template text keep their original contents.
@@ -54,7 +57,7 @@ const cloneLocations = (report: Report) => {
 		for (const location of [firstFile, secondFile]) {
 			const name = location.name.replaceAll("\\", "/");
 			let locations = byFile.get(name);
-			if (locations === undefined) byFile.set(name, locations = []);
+			if (locations === undefined) byFile.set(name, (locations = []));
 			locations.push(location);
 		}
 	}
@@ -101,8 +104,9 @@ try {
 		const source = await readSource(name);
 		const spans = [];
 		let scannedThrough = 0;
-		const ordered = write ? mergedLocations(locations) : locations.sort((a, b) =>
-			a.startLoc.position - b.startLoc.position || b.endLoc.position - a.endLoc.position);
+		const ordered = write
+			? mergedLocations(locations)
+			: locations.sort((a, b) => a.startLoc.position - b.startLoc.position || b.endLoc.position - a.endLoc.position);
 		for (const { start, startLoc, endLoc } of ordered) {
 			const from = Math.max(scannedThrough, source.offset(startLoc));
 			const to = source.offset(endLoc);
@@ -132,7 +136,9 @@ try {
 	} else if (process.exitCode !== 1) {
 		console.log(`No new clones (${count} occurrences).`);
 	} else {
-		console.error("Remove the duplicated knowledge, or, if a refactor only removed duplication or renamed a file holding a recorded clone, rewrite the baseline with `bun scripts/check-clones.ts --write-baseline`. `bun run check:clones` prints the full report.");
+		console.error(
+			"Remove the duplicated knowledge, or, if a refactor only removed duplication or renamed a file holding a recorded clone, rewrite the baseline with `bun scripts/check-clones.ts --write-baseline`. `bun run check:clones` prints the full report.",
+		);
 	}
 } finally {
 	await rm(output, { recursive: true, force: true });

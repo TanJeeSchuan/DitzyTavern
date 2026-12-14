@@ -9,10 +9,17 @@ export type MemoryPathEntry = ConversationMemories["path"][number];
 /** @approved The read as the panel shows it: each claim's people under the Chat's identities and label merges, which stored claims never take. */
 export const labelledMemories = (memories: ConversationMemories): ConversationMemories => ({
 	...memories,
-	sources: memories.sources.map((source) => source.claims === null ? source : {
-		...source,
-		claims: source.claims.map((claim) => ({ ...claim, people: applyMemoryPeople(claim.people, memories.cast, memories.identities, memories.labelMerges) })),
-	}),
+	sources: memories.sources.map((source) =>
+		source.claims === null
+			? source
+			: {
+					...source,
+					claims: source.claims.map((claim) => ({
+						...claim,
+						people: applyMemoryPeople(claim.people, memories.cast, memories.identities, memories.labelMerges),
+					})),
+				},
+	),
 });
 
 /** @approved One claim as the Memories panel lists it, with its source and its index among that source's claims. */
@@ -31,10 +38,11 @@ export const memoryPositions = (path: readonly MemoryPathEntry[]): Map<number, n
 export const memoryCastMembers = (
 	cast: readonly { id: number; name: string; portrait?: PortraitImage }[],
 	memories: ConversationMemories | null,
-): MemoryCastMember[] => cast.map((participant) => ({
-	...participant,
-	names: memories?.cast.find(({ id }) => id === participant.id)?.names ?? [],
-}));
+): MemoryCastMember[] =>
+	cast.map((participant) => ({
+		...participant,
+		names: memories?.cast.find(({ id }) => id === participant.id)?.names ?? [],
+	}));
 
 /** @approved
  * The claims the panel lists for `sources`: those of the focused Message only,
@@ -51,11 +59,13 @@ export const memoryEntries = (
 	return sources
 		.filter((source) => focus === null || source.messageId === focus)
 		.sort((a, b) => (position.get(b.messageId) ?? -1) - (position.get(a.messageId) ?? -1))
-		.flatMap((source) => (source.claims ?? []).flatMap((claim, index) =>
-			needle === "" || [claim.claim, claim.attribution, ...claim.people].some((text) => text.toLowerCase().includes(needle))
-				? [{ claim, source, index }]
-				: []
-		));
+		.flatMap((source) =>
+			(source.claims ?? []).flatMap((claim, index) =>
+				needle === "" || [claim.claim, claim.attribution, ...claim.people].some((text) => text.toLowerCase().includes(needle))
+					? [{ claim, source, index }]
+					: [],
+			),
+		);
 };
 
 /** @approved
@@ -77,10 +87,8 @@ export const groupEntriesByPeople = (entries: readonly MemoryEntry[], cast: read
 		const first = people[0];
 		return first === undefined ? Infinity : rank(first);
 	};
-	return [...groups.values()].sort((a, b) =>
-		firstRank(a) - firstRank(b)
-		|| a.people.length - b.people.length
-		|| b.entries.length - a.entries.length
-		|| a.key.localeCompare(b.key)
+	return [...groups.values()].sort(
+		(a, b) =>
+			firstRank(a) - firstRank(b) || a.people.length - b.people.length || b.entries.length - a.entries.length || a.key.localeCompare(b.key),
 	);
 };

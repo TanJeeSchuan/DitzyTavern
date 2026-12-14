@@ -19,15 +19,8 @@ export interface CharacterFork {
  * refuses a stale one and otherwise projects the Definition to copy together
  * with the source Character it must record as provenance.
  */
-export function forkCharacter(
-	database: Database,
-	characterId: number,
-	expectedRevision: number,
-): CharacterFork {
-	const character = readCharacterSnapshot(
-		connectCharacterLibraryDatabase(database),
-		characterId,
-	);
+export function forkCharacter(database: Database, characterId: number, expectedRevision: number): CharacterFork {
+	const character = readCharacterSnapshot(connectCharacterLibraryDatabase(database), characterId);
 	if (character === undefined) throw new CharacterNotFoundError(characterId);
 	guardRevision("character", expectedRevision, character, () => character);
 	return {

@@ -16,7 +16,10 @@ export const cleanupRenderedHooks = async () => {
 	}
 };
 
-export const flushHook = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+export const flushHook = () =>
+	act(async () => {
+		await new Promise((resolve) => setTimeout(resolve, 0));
+	});
 
 /** @approved Renders a tree of components that render no host elements, such as one whose leaf reports what it was given and returns null. */
 export async function renderTree(tree: () => ReactNode, client: QueryClient) {
@@ -29,7 +32,10 @@ export async function renderHook<Value>(hook: () => Value, client: QueryClient, 
 		const previousWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
 		if (previousWindow === undefined) throw new Error("The window preload is required by renderHook.");
 		const actEnvironment = Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT");
-		Object.defineProperty(globalThis, "window", { configurable: true, value: { ...window, document: documentStub, HTMLIFrameElement: class {} } });
+		Object.defineProperty(globalThis, "window", {
+			configurable: true,
+			value: { ...window, document: documentStub, HTMLIFrameElement: class {} },
+		});
 		Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 		// @approved
 		// Query results notify observers on a timer, which can land between act scopes.
@@ -50,17 +56,31 @@ export async function renderHook<Value>(hook: () => Value, client: QueryClient, 
 	const root = createRoot(container as HTMLElement);
 	let value: Value;
 	let mounted = true;
-	const Probe = () => { value = hook(); return tree(); };
-	const rerender = () => act(async () => {
-		const probe = createElement(QueryClientProvider, { client }, createElement(Probe));
-		root.render(strict ? createElement(StrictMode, null, probe) : probe);
-	});
+	const Probe = () => {
+		value = hook();
+		return tree();
+	};
+	const rerender = () =>
+		act(async () => {
+			const probe = createElement(QueryClientProvider, { client }, createElement(Probe));
+			root.render(strict ? createElement(StrictMode, null, probe) : probe);
+		});
 	const unmount = async () => {
 		if (!mounted) return;
 		mounted = false;
 		await act(async () => root.unmount());
 	};
-	cleanups.push(async () => { await unmount(); client.clear(); });
+	cleanups.push(async () => {
+		await unmount();
+		client.clear();
+	});
 	await rerender();
-	return { get current() { return value; }, rerender, unmount, act };
+	return {
+		get current() {
+			return value;
+		},
+		rerender,
+		unmount,
+		act,
+	};
 }

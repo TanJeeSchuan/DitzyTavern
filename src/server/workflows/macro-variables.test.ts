@@ -1,5 +1,10 @@
 import { emptyPromptChannels } from "../../shared/definition";
-import { readTestConversationSnapshot, createConversationWithHistory, checkpointFromStart, participantSeed } from "../test-fixtures/conversation";
+import {
+	readTestConversationSnapshot,
+	createConversationWithHistory,
+	checkpointFromStart,
+	participantSeed,
+} from "../test-fixtures/conversation";
 import { openObservedDatabase } from "../test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
@@ -19,7 +24,8 @@ describe("Conversation-persistent prompt macro variables", () => {
 		if (preset === undefined) throw new Error("Conversation has no Prompt Preset.");
 		return preset.id;
 	};
-	const macroWritesOf = (variantId: number, presetId: number) => readMacroWrites(readVariantData(drizzle(database), [variantId], ["macroWrites"]).get(variantId)?.macroWrites ?? [], presetId);
+	const macroWritesOf = (variantId: number, presetId: number) =>
+		readMacroWrites(readVariantData(drizzle(database), [variantId], ["macroWrites"]).get(variantId)?.macroWrites ?? [], presetId);
 
 	beforeEach(() => {
 		database = openObservedDatabase();
@@ -30,25 +36,38 @@ describe("Conversation-persistent prompt macro variables", () => {
 		const initial = createConversationWithHistory(database, {
 			name: "Macro variables",
 			participants: [
-				participantSeed("Writer", { prompt: {
-							...emptyPromptChannels(),
-							systemInstruction: "{{setvar::turn::{{incvar::turn}}}}",
-							identity: "turn={{getvar::turn}}",
-						} }),
-				participantSeed("Model", { prompt: {
-							...emptyPromptChannels(),
-							systemInstruction: "{{setvar::turn::{{incvar::turn}}}}{{if::{{getvar::enabled}}}}yes{{else}}no{{/if}}",
-							identity: "turn={{getvar::turn}}",
-						} }),
+				participantSeed("Writer", {
+					prompt: {
+						...emptyPromptChannels(),
+						systemInstruction: "{{setvar::turn::{{incvar::turn}}}}",
+						identity: "turn={{getvar::turn}}",
+					},
+				}),
+				participantSeed("Model", {
+					prompt: {
+						...emptyPromptChannels(),
+						systemInstruction: "{{setvar::turn::{{incvar::turn}}}}{{if::{{getvar::enabled}}}}yes{{else}}no{{/if}}",
+						identity: "turn={{getvar::turn}}",
+					},
+				}),
 			],
 			control: { human: 0, model: 1 },
 		});
 		const promptPresetId = activePresetId(initial.id);
 		const scope = { conversationId: initial.id, promptPresetId, position: 0, operation: "set" } as const;
 		const turn = editMacroVariables(database, { ...scope, expectedRevision: initial.revision, name: "turn", value: 5 });
-		const { conversation } = editMacroVariables(database, { ...scope, expectedRevision: turn.conversation.revision, name: "enabled", value: true });
+		const { conversation } = editMacroVariables(database, {
+			...scope,
+			expectedRevision: turn.conversation.revision,
+			name: "enabled",
+			value: true,
+		});
 
-		const first = await captureGeneration(database, { kind: "send", content: "Hello" }, {connection: null, conversationId: conversation.id });
+		const first = await captureGeneration(
+			database,
+			{ kind: "send", content: "Hello" },
+			{ connection: null, conversationId: conversation.id },
+		);
 		expect(first.plan.promptPlan.blocks.map((block) => block.content)).toContain("turn=6");
 		expect(first.macroWrites).toEqual([
 			{ name: "turn", value: 6, operation: "set" },
@@ -68,11 +87,9 @@ describe("Conversation-persistent prompt macro variables", () => {
 		if (after === undefined) throw new Error("Conversation disappeared.");
 		const generated = after.messages.at(-1)?.variants.find((variant) => variant.selected);
 		if (generated === undefined) throw new Error("Generated Variant disappeared.");
-		expect(macroWritesOf(generated.id, promptPresetId)).toEqual([
-			{ name: "turn", value: "6", operation: "set" },
-		]);
+		expect(macroWritesOf(generated.id, promptPresetId)).toEqual([{ name: "turn", value: "6", operation: "set" }]);
 
-		const second = await captureGeneration(database, { kind: "send", content: "Again" }, {connection: null, conversationId: after.id });
+		const second = await captureGeneration(database, { kind: "send", content: "Again" }, { connection: null, conversationId: after.id });
 		expect(second.plan.promptPlan.blocks.map((block) => block.content)).toContain("turn=7");
 	});
 
@@ -81,7 +98,10 @@ describe("Conversation-persistent prompt macro variables", () => {
 			name: "Macro greeting",
 			participants: [
 				participantSeed("Writer"),
-				participantSeed("Model", { prompt: { ...emptyPromptChannels(), identity: "greeted={{getvar::greeted}}" }, openings: ["{{setvar::greeted::yes}}Hello"] }),
+				participantSeed("Model", {
+					prompt: { ...emptyPromptChannels(), identity: "greeted={{getvar::greeted}}" },
+					openings: ["{{setvar::greeted::yes}}Hello"],
+				}),
 			],
 			control: { human: 0, model: 1 },
 		});
@@ -93,7 +113,11 @@ describe("Conversation-persistent prompt macro variables", () => {
 		expect(macroWritesOf(greetingVariant.id, activePresetId(conversation.id))).toEqual([
 			{ name: "greeted", operation: "set", value: "yes" },
 		]);
-		const capture = await captureGeneration(database, { kind: "send", content: "Again" }, {connection: null, conversationId: snapshot.id });
+		const capture = await captureGeneration(
+			database,
+			{ kind: "send", content: "Again" },
+			{ connection: null, conversationId: snapshot.id },
+		);
 		expect(capture.plan.promptPlan.blocks.map((block) => block.content)).toContain("greeted=yes");
 	});
 
@@ -106,7 +130,11 @@ describe("Conversation-persistent prompt macro variables", () => {
 			],
 			control: { human: 0, model: 1 },
 		});
-		const capture = await captureGeneration(database, { kind: "send", content: "Hello" }, {connection: null, conversationId: conversation.id });
+		const capture = await captureGeneration(
+			database,
+			{ kind: "send", content: "Hello" },
+			{ connection: null, conversationId: conversation.id },
+		);
 		const fields = capturedAcceptanceFields(capture, "2026-09-12T00:00:00.000Z");
 		const accepted = acceptGeneration(database, fields, { kind: "send", expectedRevision: conversation.revision, content: "Hello" });
 		checkpointFromStart(database, {
@@ -121,8 +149,6 @@ describe("Conversation-persistent prompt macro variables", () => {
 		const variant = snapshot.messages.at(-1)?.variants.find((candidate) => candidate.selected);
 		if (variant === undefined) throw new Error("Recovered Variant disappeared.");
 		expect(variant.content).toBe("Partial");
-		expect(macroWritesOf(variant.id, activePresetId(conversation.id))).toEqual([
-			{ name: "recovered", operation: "set", value: "yes" },
-		]);
+		expect(macroWritesOf(variant.id, activePresetId(conversation.id))).toEqual([{ name: "recovered", operation: "set", value: "yes" }]);
 	});
 });

@@ -87,7 +87,8 @@ describe("DeepSeek production Model Client", () => {
 		for await (const event of client.generate({
 			promptPlan: {
 				blocks: [{ kind: "system-instruction", role: "system", content: "Stay concise." }],
-				warnings: [], images: [],
+				warnings: [],
+				images: [],
 			},
 			modelId: "custom-model",
 			generationSettings,
@@ -112,10 +113,16 @@ describe("DeepSeek production Model Client", () => {
 		const client = createModelClient({
 			profile,
 			secrets: { credential: "secret", headers: {} },
-			fetch: async () => new Response([
-				{ choices: [{ index: 0, delta: { content: "Hi." }, finish_reason: null }] },
-				{ choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage },
-			].map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join("") + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } }),
+			fetch: async () =>
+				new Response(
+					[
+						{ choices: [{ index: 0, delta: { content: "Hi." }, finish_reason: null }] },
+						{ choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage },
+					]
+						.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`)
+						.join("") + "data: [DONE]\n\n",
+					{ headers: { "content-type": "text/event-stream" } },
+				),
 		});
 		const events = [];
 		for await (const event of client.generate({
@@ -126,17 +133,17 @@ describe("DeepSeek production Model Client", () => {
 			events.push(event);
 		}
 
-		expect(events).toContainEqual({ type: "usage", usage: { inputTokens: 900, outputTokens: 2, totalTokens: 902, cachedInputTokens: 768 } });
+		expect(events).toContainEqual({
+			type: "usage",
+			usage: { inputTokens: 900, outputTokens: 2, totalTokens: 902, cachedInputTokens: 768 },
+		});
 	});
 
 	test("aborts an inactive stream without imposing a total-duration limit", async () => {
 		const client = createModelClient({
 			profile: { ...profile, timeoutMs: 20 },
 			secrets: { credential: "secret", headers: {} },
-			fetch: async () => new Response(
-				new ReadableStream<Uint8Array>({ start() {} }),
-				{ headers: { "content-type": "text/event-stream" } },
-			),
+			fetch: async () => new Response(new ReadableStream<Uint8Array>({ start() {} }), { headers: { "content-type": "text/event-stream" } }),
 		});
 
 		try {
@@ -194,23 +201,24 @@ describe("DeepSeek production Model Client", () => {
 		const client = createModelClient({
 			profile: { ...profile, timeoutMs: 60 },
 			secrets: { credential: "secret", headers: {} },
-			fetch: async () => new Response(
-				new ReadableStream<Uint8Array>({
-					async start(controller) {
-						// Four keep-alive comments span 120 ms, twice the 60 ms
-						// inactivity timeout, before any content frame exists.
-						for (let index = 0; index < 4; index += 1) {
-							controller.enqueue(encoder.encode(commentFrame));
-							await Bun.sleep(30);
-						}
-						controller.enqueue(encoder.encode(dataFrame({ content: "Late." }, null)));
-						controller.enqueue(encoder.encode(dataFrame({}, "stop")));
-						controller.enqueue(encoder.encode("data: [DONE]\n\n"));
-						controller.close();
-					},
-				}),
-				{ headers: { "content-type": "text/event-stream" } },
-			),
+			fetch: async () =>
+				new Response(
+					new ReadableStream<Uint8Array>({
+						async start(controller) {
+							// Four keep-alive comments span 120 ms, twice the 60 ms
+							// inactivity timeout, before any content frame exists.
+							for (let index = 0; index < 4; index += 1) {
+								controller.enqueue(encoder.encode(commentFrame));
+								await Bun.sleep(30);
+							}
+							controller.enqueue(encoder.encode(dataFrame({ content: "Late." }, null)));
+							controller.enqueue(encoder.encode(dataFrame({}, "stop")));
+							controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+							controller.close();
+						},
+					}),
+					{ headers: { "content-type": "text/event-stream" } },
+				),
 		});
 
 		const events = [];
@@ -239,13 +247,14 @@ describe("DeepSeek production Model Client", () => {
 		const client = createModelClient({
 			profile,
 			secrets: { credential, headers: { "x-routing": customHeaderValue } },
-			fetch: async () => new Response(errorBody, {
-				status: 401,
-				headers: {
-					"content-type": "application/json",
-					"content-length": String(new TextEncoder().encode(errorBody).byteLength),
-				},
-			}),
+			fetch: async () =>
+				new Response(errorBody, {
+					status: 401,
+					headers: {
+						"content-type": "application/json",
+						"content-length": String(new TextEncoder().encode(errorBody).byteLength),
+					},
+				}),
 		});
 
 		try {

@@ -2,13 +2,23 @@ import type { APIRequestContext, Page } from "@playwright/test";
 import { test, expect, send, story } from "./fixtures";
 
 declare global {
-	interface Window { interruptedReplyDuplicates?: string[] }
+	interface Window {
+		interruptedReplyDuplicates?: string[];
+	}
 }
 
 const setInactivityTimeout = async (request: APIRequestContext, timeoutMs: number) => {
 	const settings = await (await request.get("/api/connection-settings")).json();
-	const { id, discoveryCatalog: _catalog, credentialState: _credential, headers: _headers, ...draft } = settings.profiles.find((profile: { apiFormat: string }) => profile.apiFormat === "chat-completions");
-	await request.post("/api/connection-settings/commands", { data: { type: "apply-profile", expectedRevision: settings.revision, profileId: id, profile: { ...draft, timeoutMs } } });
+	const {
+		id,
+		discoveryCatalog: _catalog,
+		credentialState: _credential,
+		headers: _headers,
+		...draft
+	} = settings.profiles.find((profile: { apiFormat: string }) => profile.apiFormat === "chat-completions");
+	await request.post("/api/connection-settings/commands", {
+		data: { type: "apply-profile", expectedRevision: settings.revision, profileId: id, profile: { ...draft, timeoutMs } },
+	});
 };
 
 const expectInterrupted = async (page: Page, cause: string) => {
@@ -49,7 +59,10 @@ test("terminal history arriving before stream replay keeps the interrupted reply
 	});
 	await llm.chat({ chunks: ["The tide turns against the pier.\n\n", "Then the"], truncate: true });
 	await page.route("**/generations/*/events?*", async (route) => {
-		await expect(story(page).locator("article").last().locator(".prose-block")).toHaveText(["The tide turns against the pier.\n", "Then the\n"]);
+		await expect(story(page).locator("article").last().locator(".prose-block")).toHaveText([
+			"The tide turns against the pier.\n",
+			"Then the\n",
+		]);
 		await route.continue();
 	});
 	await page.goto("/");

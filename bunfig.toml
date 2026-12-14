@@ -1,3 +1,17 @@
 [install]
 # Refuse versions younger than 3 days: worm releases are pulled within hours.
 minimumReleaseAge = 259200
+
+[fmt]
+useTabs = true
+printWidth = 140
+endOfLine = "auto"
+ignorePatterns = [
+	"src/server/database/migrations/",
+	"e2e/fixtures/boxes/",
+	"docs/",
+	".claude/",
+	".jscpd-baseline.json",
+	"scripts/ablation/results/",
+	"**/*.md",
+]

@@ -44,8 +44,27 @@ export const installBoxes = (boxes: readonly InstalledBox[]): void => {
 	installed = new Map(boxes.map((box) => [box.metadata.id, box]));
 };
 /** @approved The metadata the server lists for a Box, projected from its descriptor or from the list itself. */
-export const boxMetadataFrom = ({ id, label, summary, instructions, prompt, block, decision, lens, delegate }: BoxMetadata): BoxMetadata =>
-	({ id, label, summary, instructions, prompt, block, decision, lens, delegate: delegate && { tag: delegate.tag, summary: delegate.summary, description: delegate.description, off: delegate.off } });
+export const boxMetadataFrom = ({
+	id,
+	label,
+	summary,
+	instructions,
+	prompt,
+	block,
+	decision,
+	lens,
+	delegate,
+}: BoxMetadata): BoxMetadata => ({
+	id,
+	label,
+	summary,
+	instructions,
+	prompt,
+	block,
+	decision,
+	lens,
+	delegate: delegate && { tag: delegate.tag, summary: delegate.summary, description: delegate.description, off: delegate.off },
+});
 
 const installedBox = (id: BoxId): InstalledBox => {
 	const box = installed.get(id);
@@ -62,7 +81,7 @@ export const boxDescriptor = (id: BoxId): BoxDescriptor => {
 };
 /** @approved The descriptor of each loaded Box that has one, by id, in registry order. */
 export const boxDescriptors = (): ReadonlyMap<BoxId, BoxDescriptor> =>
-	new Map([...installed].flatMap(([id, { descriptor }]) => descriptor === undefined ? [] : [[id, descriptor]]));
+	new Map([...installed].flatMap(([id, { descriptor }]) => (descriptor === undefined ? [] : [[id, descriptor]])));
 
 /** @approved A Box record as the host holds it: an object of the Box's own values. */
 export type BoxRecord = { readonly [key: string]: BoxValue };
@@ -89,11 +108,13 @@ export const boxBlockRefusal = (reference: string, descriptor?: BoxMetadata): st
 export const isDigestBox = (id: BoxId): boolean => installed.get(id)?.metadata.decision !== undefined;
 /** @approved Every tag a loaded Box's markup takes in prose but `tag`: each lens's and each delegate's, which a delegate request may not nest in or hold. */
 export const otherBoxTags = (tag: string): string[] =>
-	[...installed.values()].flatMap(({ metadata: { lens, delegate } }) => [lens, delegate?.tag].flatMap((other) => other === undefined || other === tag ? [] : [other]));
+	[...installed.values()].flatMap(({ metadata: { lens, delegate } }) =>
+		[lens, delegate?.tag].flatMap((other) => (other === undefined || other === tag ? [] : [other])),
+	);
 /** @approved Whether `id` is a registered delegating Box, the only kind with a delegate setting. */
 export const isDelegateBox = (id: BoxId): boolean => installed.get(id)?.metadata.delegate !== undefined;
 /** @approved A new Chat starts with these Boxes enabled and every other Box absent. */
-export const defaultBoxIds = (): BoxId[] => [...boxDescriptors()].flatMap(([id, { startsEnabled }]) => startsEnabled ? [id] : []);
+export const defaultBoxIds = (): BoxId[] => [...boxDescriptors()].flatMap(([id, { startsEnabled }]) => (startsEnabled ? [id] : []));
 
 // @approved
 //  A Box window's client-side layout, persisted per Chat: open state,
@@ -130,7 +151,10 @@ export const boxDecisionSettingsCommandResponse = {
 	409: revisionConflict(boxDecisionSettings),
 	422: invalidOutcome,
 };
-export const boxDecisionSettingsCommandBody = Type.Composite([decisionSelection, Type.Object({ type: Type.Literal("apply"), expectedRevision: Type.Integer() })]);
+export const boxDecisionSettingsCommandBody = Type.Composite([
+	decisionSelection,
+	Type.Object({ type: Type.Literal("apply"), expectedRevision: Type.Integer() }),
+]);
 export type BoxDecisionSettingsCommand = Static<typeof boxDecisionSettingsCommandBody>;
 
 /** @approved Reserved host key: Box ids contain only lowercase words joined by hyphens. */
@@ -150,5 +174,8 @@ export const boxDelegateSettingsCommandResponse = {
 	409: revisionConflict(boxDelegateSettings),
 	422: invalidOutcome,
 };
-export const boxDelegateSettingsCommandBody = Type.Composite([boxDelegateSelection, Type.Object({ type: Type.Literal("apply"), expectedRevision: Type.Integer() })]);
+export const boxDelegateSettingsCommandBody = Type.Composite([
+	boxDelegateSelection,
+	Type.Object({ type: Type.Literal("apply"), expectedRevision: Type.Integer() }),
+]);
 export type BoxDelegateSettingsCommand = Static<typeof boxDelegateSettingsCommandBody>;

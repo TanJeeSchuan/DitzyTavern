@@ -2,24 +2,9 @@ import { useRef, useState, type ReactNode } from "react";
 import { Download, Plus, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "@/components/ui/dialog";
-import {
-	presetDeletionConfirmationCopy,
-	presetDeletionResultNotice,
-} from "../../prompt-preset-presentation";
-import type {
-	PresetCommandOutcome,
-	PromptPresetCommand,
-	PromptPresetSummary,
-} from "../../prompt-preset-library";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { presetDeletionConfirmationCopy, presetDeletionResultNotice } from "../../prompt-preset-presentation";
+import type { PresetCommandOutcome, PromptPresetCommand, PromptPresetSummary } from "../../prompt-preset-library";
 
 type PresetInlineEdit = {
 	id: number;
@@ -27,8 +12,7 @@ type PresetInlineEdit = {
 	name: string;
 };
 
-const conversationUsageLabel = (count: number): string =>
-	count === 0 ? "None" : `${count} ${count === 1 ? "Chat" : "Chats"}`;
+const conversationUsageLabel = (count: number): string => (count === 0 ? "None" : `${count} ${count === 1 ? "Chat" : "Chats"}`);
 
 export function PromptPresetManagerDialog({
 	presets,
@@ -46,10 +30,7 @@ export function PromptPresetManagerDialog({
 	pending: boolean;
 	problem: string | null;
 	notice: string | null;
-	onCommand: (
-		command: PromptPresetCommand,
-		successNotice?: (outcome: PresetCommandOutcome) => string | null,
-	) => void;
+	onCommand: (command: PromptPresetCommand, successNotice?: (outcome: PresetCommandOutcome) => string | null) => void;
 	onImportFile: (file: File) => void;
 	onExport: (presetId: number, name: string) => void;
 	trigger: ReactNode;
@@ -84,8 +65,12 @@ export function PromptPresetManagerDialog({
 						<table className="w-full table-fixed text-left text-sm">
 							<thead className="bg-muted/50 text-xs text-muted-foreground">
 								<tr>
-									<th className="px-3 py-2 font-medium" scope="col">Preset</th>
-									<th className="w-24 px-3 py-2 font-medium sm:w-32" scope="col">Used by</th>
+									<th className="px-3 py-2 font-medium" scope="col">
+										Preset
+									</th>
+									<th className="w-24 px-3 py-2 font-medium sm:w-32" scope="col">
+										Used by
+									</th>
 								</tr>
 							</thead>
 							<tbody className="divide-y divide-border">
@@ -107,9 +92,7 @@ export function PromptPresetManagerDialog({
 													{preset.name}
 												</button>
 											</td>
-											<td className="px-3 py-2.5 text-muted-foreground">
-												{conversationUsageLabel(preset.conversationCount)}
-											</td>
+											<td className="px-3 py-2.5 text-muted-foreground">{conversationUsageLabel(preset.conversationCount)}</td>
 										</tr>
 									);
 								})}
@@ -164,26 +147,31 @@ export function PromptPresetManagerDialog({
 								activeEdit={activeEdit?.id === managed.id ? activeEdit : null}
 								busy={pending}
 								onExport={() => onExport(managed.id, managed.name)}
-								onEditStart={(kind) => setActiveEdit({
-									id: managed.id,
-									kind,
-									name: kind === "duplicate" ? `Copy of ${managed.name}` : managed.name,
-								})}
-								onEditDraft={(name) => setActiveEdit((current) =>
-									current?.id === managed.id ? { ...current, name } : current)}
+								onEditStart={(kind) =>
+									setActiveEdit({
+										id: managed.id,
+										kind,
+										name: kind === "duplicate" ? `Copy of ${managed.name}` : managed.name,
+									})
+								}
+								onEditDraft={(name) => setActiveEdit((current) => (current?.id === managed.id ? { ...current, name } : current))}
 								onEditSubmit={() => {
 									const edit = activeEdit;
 									setActiveEdit(null);
 									if (edit === null) return;
 									if (edit.kind === "delete") {
-										onCommand({
-											type: "delete",
-											presetId: managed.id,
-											expectedRevision: managed.revision,
-											expectedConversationCount: managed.conversationCount,
-										}, (outcome) => outcome.outcome === "available" && outcome.value.outcome === "deleted"
-											? presetDeletionResultNotice(managed.name, outcome.value.result)
-											: null);
+										onCommand(
+											{
+												type: "delete",
+												presetId: managed.id,
+												expectedRevision: managed.revision,
+												expectedConversationCount: managed.conversationCount,
+											},
+											(outcome) =>
+												outcome.outcome === "available" && outcome.value.outcome === "deleted"
+													? presetDeletionResultNotice(managed.name, outcome.value.result)
+													: null,
+										);
 										return;
 									}
 									onCommand({
@@ -198,10 +186,14 @@ export function PromptPresetManagerDialog({
 						</div>
 					)}
 					{problem !== null && (
-						<p className="text-sm text-destructive" role="alert">{problem}</p>
+						<p className="text-sm text-destructive" role="alert">
+							{problem}
+						</p>
 					)}
 					{problem === null && notice !== null && (
-						<p className="text-sm text-muted-foreground" role="status">{notice}</p>
+						<p className="text-sm text-muted-foreground" role="status">
+							{notice}
+						</p>
 					)}
 				</div>
 				<DialogFooter showCloseButton />
@@ -239,21 +231,31 @@ const PresetControls = ({
 			{activeEdit === null ? (
 				<div className="mt-3 flex flex-wrap items-center justify-between gap-2">
 					<div className="flex flex-wrap items-center gap-1">
-						<Button variant="ghost" size="xs" type="button" disabled={busy} onClick={() => onEditStart("rename")}>Rename</Button>
-						<Button variant="ghost" size="xs" type="button" disabled={busy} onClick={() => onEditStart("duplicate")}>Duplicate</Button>
+						<Button variant="ghost" size="xs" type="button" disabled={busy} onClick={() => onEditStart("rename")}>
+							Rename
+						</Button>
+						<Button variant="ghost" size="xs" type="button" disabled={busy} onClick={() => onEditStart("duplicate")}>
+							Duplicate
+						</Button>
 						<Button variant="ghost" size="xs" type="button" disabled={busy} onClick={onExport}>
 							<Download aria-hidden="true" />
 							Export
 						</Button>
 					</div>
-					<Button variant="destructive" size="xs" type="button" disabled={busy} onClick={() => onEditStart("delete")}>Delete</Button>
+					<Button variant="destructive" size="xs" type="button" disabled={busy} onClick={() => onEditStart("delete")}>
+						Delete
+					</Button>
 				</div>
 			) : activeEdit.kind === "delete" ? (
 				<div className="mt-3 flex flex-col gap-2">
 					<p className="text-sm text-muted-foreground">{deleteCopy.impact}</p>
 					<div className="flex flex-wrap items-center gap-2">
-						<Button variant="destructive" size="xs" type="button" disabled={busy} onClick={onEditSubmit}>{deleteCopy.confirmLabel}</Button>
-						<Button variant="ghost" size="xs" type="button" disabled={busy} onClick={onEditCancel}>Cancel</Button>
+						<Button variant="destructive" size="xs" type="button" disabled={busy} onClick={onEditSubmit}>
+							{deleteCopy.confirmLabel}
+						</Button>
+						<Button variant="ghost" size="xs" type="button" disabled={busy} onClick={onEditCancel}>
+							Cancel
+						</Button>
 					</div>
 				</div>
 			) : (
@@ -308,8 +310,12 @@ const InlineNameEdit = ({
 					if (event.key === "Escape") onCancel();
 				}}
 			/>
-			<Button size="xs" type="button" disabled={busy || !ready} onClick={onSubmit}>{submitLabel}</Button>
-			<Button variant="ghost" size="xs" type="button" disabled={busy} onClick={onCancel}>Cancel</Button>
+			<Button size="xs" type="button" disabled={busy || !ready} onClick={onSubmit}>
+				{submitLabel}
+			</Button>
+			<Button variant="ghost" size="xs" type="button" disabled={busy} onClick={onCancel}>
+				Cancel
+			</Button>
 		</div>
 	);
 };

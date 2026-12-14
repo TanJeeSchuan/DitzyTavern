@@ -7,22 +7,51 @@ test.use({ allowedBrowserErrors: /ERR_INCOMPLETE_CHUNKED_ENCODING/ });
 
 const createStagehand = async (request: APIRequestContext, url: string): Promise<number> => {
 	const { revision } = await (await request.get("/api/connection-settings")).json();
-	const created = await (await request.post("/api/connection-settings/commands", { data: { type: "create-profile", expectedRevision: revision, profile: {
-		displayName: "Stagehand", apiFormat: "chat-completions", requestUrl: `${url}/__e2e/authoring/`, modelsUrl: `${url}/__e2e/authoring/models`,
-		modelBackend: "automatic", adapter: "openai-compatible", outputTokenRepresentation: "automatic", systemPlacement: "strict", timeoutMs: 60_000, pinnedModels: ["e2e-stagehand"],
-	} } })).json();
+	const created = await (
+		await request.post("/api/connection-settings/commands", {
+			data: {
+				type: "create-profile",
+				expectedRevision: revision,
+				profile: {
+					displayName: "Stagehand",
+					apiFormat: "chat-completions",
+					requestUrl: `${url}/__e2e/authoring/`,
+					modelsUrl: `${url}/__e2e/authoring/models`,
+					modelBackend: "automatic",
+					adapter: "openai-compatible",
+					outputTokenRepresentation: "automatic",
+					systemPlacement: "strict",
+					timeoutMs: 60_000,
+					pinnedModels: ["e2e-stagehand"],
+				},
+			},
+		})
+	).json();
 	const profileId: number = created.settings.profiles.find(({ displayName }: { displayName: string }) => displayName === "Stagehand").id;
 	return profileId;
 };
 
-test("a request the story model writes in the Scene's tag runs its delegate; a failure shows in the window, and Retry lands the record there and in the next Prompt Plan", async ({ page, request, llm }) => {
+test("a request the story model writes in the Scene's tag runs its delegate; a failure shows in the window, and Retry lands the record there and in the next Prompt Plan", async ({
+	page,
+	request,
+	llm,
+}) => {
 	await llm.installBox("scene");
 	await llm.restart("graceful");
 	const profileId = await createStagehand(request, llm.url);
-	const applied = await request.post("/api/boxes/scene/delegate-settings/commands", { data: { type: "apply", expectedRevision: 0, profileId, model: "e2e-stagehand" } });
+	const applied = await request.post("/api/boxes/scene/delegate-settings/commands", {
+		data: { type: "apply", expectedRevision: 0, profileId, model: "e2e-stagehand" },
+	});
 	expect(applied.ok()).toBe(true);
-	await llm.authoring({ text: "I would rather not." }, { tools: [{ name: "apply", arguments: { operations: [{ kind: "place", prop: "lantern" }] } }] }, { text: "Done." });
-	await llm.chat({ chunks: ["Maren sets it down. <scene>put the lantern on the table</scene>"] }, { chunks: ["The lantern throws long shadows."] });
+	await llm.authoring(
+		{ text: "I would rather not." },
+		{ tools: [{ name: "apply", arguments: { operations: [{ kind: "place", prop: "lantern" }] } }] },
+		{ text: "Done." },
+	);
+	await llm.chat(
+		{ chunks: ["Maren sets it down. <scene>put the lantern on the table</scene>"] },
+		{ chunks: ["The lantern throws long shadows."] },
+	);
 
 	await page.goto("/");
 	await insertBox(page, "Scene");
@@ -34,7 +63,9 @@ test("a request the story model writes in the Scene's tag runs its delegate; a f
 	await expect(story(page).getByRole("button", { name: "put the lantern on the table" })).toBeVisible();
 	await expect(story(page)).not.toContainText("<scene>");
 	const window = page.getByRole("dialog", { name: "Scene" });
-	await expect(window.getByRole("alert")).toHaveText(/^The delegate failed on Message \d+: The delegate ended without calling apply\.Retry$/);
+	await expect(window.getByRole("alert")).toHaveText(
+		/^The delegate failed on Message \d+: The delegate ended without calling apply\.Retry$/,
+	);
 	await expect(frame.getByText("The stage is empty.")).toBeVisible();
 	// @approved
 	//  A retried run lands its record without a Conversation revision, so the
@@ -51,7 +82,11 @@ test("a request the story model writes in the Scene's tag runs its delegate; a f
 	expect(chats[1]!.body.messages.map(({ content }) => content).join("\n")).toContain("<scene>put the lantern on the table</scene>"); // @approved Two calls were just checked.
 });
 
-test("an off delegate explains how to configure it, and the default offers missed requests without running until asked", async ({ page, request, llm }) => {
+test("an off delegate explains how to configure it, and the default offers missed requests without running until asked", async ({
+	page,
+	request,
+	llm,
+}) => {
 	await llm.installBox("scene");
 	await llm.restart("graceful");
 	await createStagehand(request, llm.url);
@@ -64,7 +99,10 @@ test("an off delegate explains how to configure it, and the default offers misse
 	const frame = window.frameLocator("iframe");
 	await expect(window.getByText("Scene's delegate is off. Scene requests are left as written.")).toBeVisible();
 	await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Connections", exact: true }).click();
-	await page.locator(".primary-panel").getByRole("button", { name: /^Stagehand/ }).click();
+	await page
+		.locator(".primary-panel")
+		.getByRole("button", { name: /^Stagehand/ })
+		.click();
 	await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Stagehand");
 	await page.getByRole("button", { name: "Close Connections", exact: true }).click();
 	await send(page, "Light the hall.");

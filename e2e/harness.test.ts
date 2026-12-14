@@ -41,11 +41,23 @@ test("startup timeout kills and joins a child that never reports readiness", asy
 
 test("the intercepted call log keeps provider request fields the interceptor does not declare", async () => {
 	const server = await startE2eServer();
-	const call = async (path: string, body?: ConnectionSettingsCommandPayload | ConnectionTestDraftPayload | MemorySettingsCommand | BoxDecisionSettingsCommand | { profileId: number } | Record<string, never>) => (await fetch(`${server.url}/api/${path}`, {
-		method: body === undefined ? "GET" : "POST",
-		headers: { "content-type": "application/json" },
-		body: body === undefined ? undefined : JSON.stringify(body),
-	})).json();
+	const call = async (
+		path: string,
+		body?:
+			| ConnectionSettingsCommandPayload
+			| ConnectionTestDraftPayload
+			| MemorySettingsCommand
+			| BoxDecisionSettingsCommand
+			| { profileId: number }
+			| Record<string, never>,
+	) =>
+		(
+			await fetch(`${server.url}/api/${path}`, {
+				method: body === undefined ? "GET" : "POST",
+				headers: { "content-type": "application/json" },
+				body: body === undefined ? undefined : JSON.stringify(body),
+			})
+		).json();
 	try {
 		await server.reset();
 		const { profiles } = await call("connection-settings");
@@ -73,7 +85,12 @@ test("stop resolves when the server has already crashed", async (t) => {
 		const exited = once(child!, "exit");
 		child!.kill("SIGKILL");
 		await exited;
-		await Promise.race([server.stop(), delay(500).then(() => { throw new Error("stop waited for an exit event that already happened"); })]);
+		await Promise.race([
+			server.stop(),
+			delay(500).then(() => {
+				throw new Error("stop waited for an exit event that already happened");
+			}),
+		]);
 	} finally {
 		rmSync(directory, { recursive: true, force: true });
 		t.mock.restoreAll();
@@ -83,29 +100,62 @@ test("stop resolves when the server has already crashed", async (t) => {
 
 test("unscripted discovery, embeddings and extraction are recorded as failures", async () => {
 	const server = await startE2eServer();
-	const call = async (path: string, body?: ConnectionSettingsCommandPayload | ConnectionTestDraftPayload | MemorySettingsCommand | BoxDecisionSettingsCommand | { profileId: number } | Record<string, never>) => (await fetch(`${server.url}/api/${path}`, {
-		method: body === undefined ? "GET" : "POST",
-		headers: { "content-type": "application/json" },
-		body: body === undefined ? undefined : JSON.stringify(body),
-	})).json();
+	const call = async (
+		path: string,
+		body?:
+			| ConnectionSettingsCommandPayload
+			| ConnectionTestDraftPayload
+			| MemorySettingsCommand
+			| BoxDecisionSettingsCommand
+			| { profileId: number }
+			| Record<string, never>,
+	) =>
+		(
+			await fetch(`${server.url}/api/${path}`, {
+				method: body === undefined ? "GET" : "POST",
+				headers: { "content-type": "application/json" },
+				body: body === undefined ? undefined : JSON.stringify(body),
+			})
+		).json();
 	try {
 		await server.reset();
 		const { profiles, revision: connectionRevision } = await call("connection-settings");
 		const { presets } = await call("connection-settings/presets");
 		const decisionPreset = presets.find((preset: { id: string }) => preset.id === "openrouter-decisions").profile;
-		const created = await call("connection-settings/commands", { type: "create-profile", expectedRevision: connectionRevision, profile: decisionPreset });
+		const created = await call("connection-settings/commands", {
+			type: "create-profile",
+			expectedRevision: connectionRevision,
+			profile: decisionPreset,
+		});
 		const decision = created.settings.profiles.find((profile: { apiFormat: string }) => profile.apiFormat === "system-one");
 		const chat = profiles.find((profile: { apiFormat: string }) => profile.apiFormat === "chat-completions");
-		const { id, discoveryCatalog: _catalog, credentialState: _credential, headers: _headers, textOnlyModels: _textOnly, ...embedding } = profiles.find((profile: { apiFormat: string }) => profile.apiFormat === "embeddings");
+		const {
+			id,
+			discoveryCatalog: _catalog,
+			credentialState: _credential,
+			headers: _headers,
+			textOnlyModels: _textOnly,
+			...embedding
+		} = profiles.find((profile: { apiFormat: string }) => profile.apiFormat === "embeddings");
 		await call("connection-settings/discovery", { profileId: chat.id });
 		await call("connection-settings/test-connection", { profileId: id, profile: embedding, modelId: "e2e-embedding" });
 		const { revision, ...settings } = await call("boxes/memory/settings");
 		await call("boxes/memory/settings/commands", {
-			...settings, expectedRevision: revision,
-			extractionProfileId: chat.id, extractionModel: "e2e-model", embeddingProfileId: id, embeddingModel: "e2e-embedding",
+			...settings,
+			expectedRevision: revision,
+			extractionProfileId: chat.id,
+			extractionModel: "e2e-model",
+			embeddingProfileId: id,
+			embeddingModel: "e2e-embedding",
 		});
 		const { revision: decisionRevision } = await call("boxes/memory/decision-settings");
-		await call("boxes/memory/decision-settings/commands", { type: "apply", expectedRevision: decisionRevision, decisionProfileId: decision.id, decisionModel: "e2e-decision", decisionStateTokenLimit: 16000 });
+		await call("boxes/memory/decision-settings/commands", {
+			type: "apply",
+			expectedRevision: decisionRevision,
+			decisionProfileId: decision.id,
+			decisionModel: "e2e-decision",
+			decisionStateTokenLimit: 16000,
+		});
 		const { activeChatId } = await call("workspace");
 		await call(`conversations/${activeChatId}/boxes/memory/catch-up`, {});
 		let log = await server.log();
@@ -134,24 +184,35 @@ test("the image fake recognizes OpenRouter and compatible generation/edit reques
 	form.append("image[]", new Blob(["first"], { type: "image/png" }), "map.png");
 	form.append("image[]", new Blob(["second"], { type: "image/jpeg" }), "coat.jpg");
 	const request = new Request(url, { method: "POST", body: form });
-	assert.deepEqual(await readImageRequestBody(url, { method: "POST", headers: request.headers, body: await request.arrayBuffer() }), { ...body, input_references: [
-		{ type: "image_url", image_url: { url: "data:image/png;base64,Zmlyc3Q=" } },
-		{ type: "image_url", image_url: { url: "data:image/jpeg;base64,c2Vjb25k" } },
-	] });
+	assert.deepEqual(await readImageRequestBody(url, { method: "POST", headers: request.headers, body: await request.arrayBuffer() }), {
+		...body,
+		input_references: [
+			{ type: "image_url", image_url: { url: "data:image/png;base64,Zmlyc3Q=" } },
+			{ type: "image_url", image_url: { url: "data:image/jpeg;base64,c2Vjb25k" } },
+		],
+	});
 });
 
 test("the image fake rejects malformed image bodies at its boundary", async () => {
 	const url = "https://example.com/v1/images/generations";
-	await assert.rejects(readImageRequestBody(url, { method: "POST", body: JSON.stringify({ model: "painter", prompt: "A map", n: 2, aspect_ratio: "1:1" }) }));
+	await assert.rejects(
+		readImageRequestBody(url, { method: "POST", body: JSON.stringify({ model: "painter", prompt: "A map", n: 2, aspect_ratio: "1:1" }) }),
+	);
 	await assert.rejects(readImageRequestBody(url));
 });
 
 test("Describe consumes only describe replies and refuses unscripted descriptions", async () => {
 	const server = await startE2eServer();
-	const call = async (path: string, body?: { type: "apply"; expectedRevision: number; profileId: number; model: string } | { data: string } | { hashes: string[]; ask?: string }) => fetch(`${server.url}/api/${path}`, {
-		method: body === undefined ? "GET" : "POST", headers: { "content-type": "application/json" },
-		body: body === undefined ? undefined : JSON.stringify(body),
-	});
+	const call = async (
+		path: string,
+		body?:
+			{ type: "apply"; expectedRevision: number; profileId: number; model: string } | { data: string } | { hashes: string[]; ask?: string },
+	) =>
+		fetch(`${server.url}/api/${path}`, {
+			method: body === undefined ? "GET" : "POST",
+			headers: { "content-type": "application/json" },
+			body: body === undefined ? undefined : JSON.stringify(body),
+		});
 	try {
 		await server.reset();
 		const { profiles } = await (await call("connection-settings")).json();
@@ -165,7 +226,10 @@ test("Describe consumes only describe replies and refuses unscripted description
 		assert.deepEqual(await (await call("describe", { hashes: [hash], ask: "Clothing" })).json(), { text: "A red coat." });
 		assert.equal((await call("describe", { hashes: [hash] })).status, 422);
 		const log = await server.log();
-		assert.deepEqual(log.calls.map(({ kind }) => kind), ["describe", "describe"]);
+		assert.deepEqual(
+			log.calls.map(({ kind }) => kind),
+			["describe", "describe"],
+		);
 		assert.equal(log.unscripted.length, 1);
 		assert.match(log.unscripted[0]!, /^describe /);
 	} finally {

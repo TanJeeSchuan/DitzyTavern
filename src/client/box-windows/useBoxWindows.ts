@@ -34,13 +34,16 @@ export function useBoxWindows(conversationId: number | null): BoxWindowsControll
 	const [state, setState] = useState(() => ({ conversationId, layouts: readLayouts(conversationId) }));
 	if (state.conversationId !== conversationId) setState({ conversationId, layouts: readLayouts(conversationId) });
 
-	const update = useCallback((box: BoxId, patch: Partial<BoxWindowLayout>) => {
-		if (conversationId === null) return;
-		const layout: BoxWindowLayout = { ...DEFAULT_LAYOUT, ...state.layouts[box], ...patch };
-		const layouts: BoxWindowLayouts = { ...state.layouts, [box]: layout };
-		window.localStorage.setItem(storageKey(conversationId), JSON.stringify(layouts));
-		setState({ conversationId, layouts });
-	}, [conversationId, state]);
+	const update = useCallback(
+		(box: BoxId, patch: Partial<BoxWindowLayout>) => {
+			if (conversationId === null) return;
+			const layout: BoxWindowLayout = { ...DEFAULT_LAYOUT, ...state.layouts[box], ...patch };
+			const layouts: BoxWindowLayouts = { ...state.layouts, [box]: layout };
+			window.localStorage.setItem(storageKey(conversationId), JSON.stringify(layouts));
+			setState({ conversationId, layouts });
+		},
+		[conversationId, state],
+	);
 
 	return {
 		layouts: state.layouts,

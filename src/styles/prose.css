@@ -14,11 +14,17 @@
 }
 
 @keyframes variant-swipe-next {
-	from { opacity: 0.72; transform: translateX(0.4rem); }
+	from {
+		opacity: 0.72;
+		transform: translateX(0.4rem);
+	}
 }
 
 @keyframes variant-swipe-previous {
-	from { opacity: 0.72; transform: translateX(-0.4rem); }
+	from {
+		opacity: 0.72;
+		transform: translateX(-0.4rem);
+	}
 }
 
 .prose-block > * {
@@ -109,4 +115,3 @@
 	padding: 0;
 	background: none;
 }
-

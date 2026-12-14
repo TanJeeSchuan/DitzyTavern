@@ -1,23 +1,12 @@
 import { scheduler } from "node:timers/promises";
-import type {
-	ModelClient,
-	ModelClientEvent,
-	ModelClientFailureKind,
-	ModelClientGenerationInput,
-	ModelClientUsage,
-} from "./types";
+import type { ModelClient, ModelClientEvent, ModelClientFailureKind, ModelClientGenerationInput, ModelClientUsage } from "./types";
 
 export class ModelClientGenerationError extends Error {
 	readonly kind: ModelClientFailureKind;
 	readonly partial: Partial<CollectedModelClientGeneration>;
 	readonly responseBody?: string;
 
-	constructor(
-		kind: ModelClientFailureKind,
-		message: string,
-		partial: Partial<CollectedModelClientGeneration> = {},
-		responseBody?: string,
-	) {
+	constructor(kind: ModelClientFailureKind, message: string, partial: Partial<CollectedModelClientGeneration> = {}, responseBody?: string) {
 		super(sanitizeGenerationMessage(message));
 		this.name = "ModelClientGenerationError";
 		this.kind = kind;
@@ -32,7 +21,9 @@ function sanitizeGenerationMessage(message: string): string {
 	return Array.from(message, (character) => {
 		const code = character.codePointAt(0) ?? 32;
 		return code < 32 || code === 127 ? " " : character;
-	}).join("").slice(0, 16_384);
+	})
+		.join("")
+		.slice(0, 16_384);
 }
 
 export interface CollectedModelClientGeneration {
@@ -118,9 +109,7 @@ export async function collectModelClientGeneration(
 	};
 }
 
-function isModelClientFailure(
-	error: Error,
-): error is Error & { kind: ModelClientFailureKind; responseBody?: string } {
+function isModelClientFailure(error: Error): error is Error & { kind: ModelClientFailureKind; responseBody?: string } {
 	// @approved
 	//  SAFETY: Model Client transport errors extend Error and carry one of the
 	// closed failure kinds before this predicate is called.
@@ -128,11 +117,7 @@ function isModelClientFailure(
 	const kind = candidate.kind;
 	return (
 		kind !== undefined &&
-		(kind === "cancelled" ||
-			kind === "inactivity" ||
-			kind === "transport" ||
-			kind === "provider" ||
-			kind === "protocol")
+		(kind === "cancelled" || kind === "inactivity" || kind === "transport" || kind === "provider" || kind === "protocol")
 	);
 }
 

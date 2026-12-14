@@ -118,7 +118,10 @@ test("reading a Phone thread updates the already-mounted Box status", async ({ p
 	await page.getByRole("button", { name: "Send exact plan" }).click();
 	await expect(story(page).getByRole("button", { name: "Theodora Kline texted Night Desk" })).toBeVisible();
 	await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Boxes", exact: true }).click();
-	const row = page.getByRole("group", { name: "Boxes", exact: true }).getByRole("listitem").filter({ has: page.getByRole("button", { name: "Phone", exact: true }) });
+	const row = page
+		.getByRole("group", { name: "Boxes", exact: true })
+		.getByRole("listitem")
+		.filter({ has: page.getByRole("button", { name: "Phone", exact: true }) });
 	await expect(row).toContainText("1 unread");
 	await row.getByRole("button", { name: "Phone", exact: true }).click();
 	await expect(page.getByRole("dialog", { name: "Phone" }).getByRole("listitem")).toHaveText(["still here?"]);

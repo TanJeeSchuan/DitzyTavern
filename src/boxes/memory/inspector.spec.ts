@@ -24,7 +24,10 @@ test("Memory inspector, settings and participant identity stay available while M
 	await page.getByRole("button", { name: "Close Memory", exact: true }).click();
 
 	await page.getByRole("button", { name: "Cast", exact: true }).click();
-	await page.getByRole("region", { name: "In this chat" }).getByRole("button", { name: /^Theodora Kline/ }).click();
+	await page
+		.getByRole("region", { name: "In this chat" })
+		.getByRole("button", { name: /^Theodora Kline/ })
+		.click();
 	await page.getByRole("region", { name: "Memory", exact: true }).getByRole("button", { name: "Change…" }).click();
 	const identity = page.getByRole("dialog", { name: "Theodora Kline in the story" });
 	await identity.getByRole("radio", { name: "Not in the story", exact: true }).click();

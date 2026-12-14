@@ -6,7 +6,7 @@
 export const headerFixture = {
 	chat_metadata: {
 		integrity: "9543f21f-8aab-42c8-92a4-1f6453d4b63c",
-		note_prompt: '  *Keep the story quiet.* {{user}} guides {{char}}; {{user}} listens to {{char}}.\n',
+		note_prompt: "  *Keep the story quiet.* {{user}} guides {{char}}; {{user}} listens to {{char}}.\n",
 		note_position: 1,
 		note_depth: 0,
 		note_role: 0,
@@ -77,12 +77,7 @@ export const swipeRecordFixture = {
 		reasoning_type: "model",
 		time_to_first_token: 1,
 	},
-	swipes: [
-		"First alternative text",
-		"Second alternative, still saved",
-		"Second alternative, still saved",
-		"",
-	],
+	swipes: ["First alternative text", "Second alternative, still saved", "Second alternative, still saved", ""],
 	swipe_id: 1,
 	swipe_info: [
 		{
@@ -156,5 +151,4 @@ export const provenancedPayloadFixture = {
 	},
 };
 
-export const jsonl = (records: unknown[]) =>
-	records.map((record) => JSON.stringify(record)).join("\n");
+export const jsonl = (records: unknown[]) => records.map((record) => JSON.stringify(record)).join("\n");

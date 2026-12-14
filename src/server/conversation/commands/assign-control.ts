@@ -1,11 +1,6 @@
 import { resolveControlChange } from "../../../shared/cast";
 import { InvalidConversationCommandError } from "../errors";
-import {
-	type ConversationDatabase,
-	readControlAssignment,
-	requireParticipant,
-	writeControlAssignment,
-} from "../internal";
+import { type ConversationDatabase, readControlAssignment, requireParticipant, writeControlAssignment } from "../internal";
 
 export interface AssignControlInput {
 	conversationId: number;
@@ -20,18 +15,12 @@ export interface AssignControlInput {
 // only the chosen seat, leaving the displaced occupant active and eligible
 // for removal. Seats are never cleared.
 export function assignControl(db: ConversationDatabase, input: AssignControlInput) {
-	const participant = requireParticipant(
-		db,
-		input.conversationId,
-		input.participantId,
-	);
+	const participant = requireParticipant(db, input.conversationId, input.participantId);
 	const current = readControlAssignment(db, input.conversationId);
 	const change = resolveControlChange(current, input.seat, input.participantId);
 
 	if (change === "no-change") {
-		throw new InvalidConversationCommandError(
-			`Participant ${participant.id} already holds the ${input.seat} Control seat.`,
-		);
+		throw new InvalidConversationCommandError(`Participant ${participant.id} already holds the ${input.seat} Control seat.`);
 	}
 
 	const next = {

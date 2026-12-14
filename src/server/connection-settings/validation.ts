@@ -1,20 +1,12 @@
-import {
-	InvalidConnectionProfileError,
-} from "./errors";
+import { InvalidConnectionProfileError } from "./errors";
 import { compareModelIds } from "../../shared/model-identifier";
 import {
 	sharedConnectionHeaderNamesValidationError,
 	sharedConnectionProfileDraftValidationError,
 } from "../../shared/connection-profile-validation";
-import type {
-	ConnectionHeaderOperation,
-	ConnectionProfileDraft,
-	ConnectionProfileSecretSnapshot,
-} from "./types";
+import type { ConnectionHeaderOperation, ConnectionProfileDraft, ConnectionProfileSecretSnapshot } from "./types";
 
-export function validateConnectionProfileDraft(
-	input: ConnectionProfileDraft,
-): ConnectionProfileDraft {
+export function validateConnectionProfileDraft(input: ConnectionProfileDraft): ConnectionProfileDraft {
 	const displayName = normalizeDisplayName(input.displayName);
 	const sharedFailure = sharedConnectionProfileDraftValidationError(input);
 	if (sharedFailure !== null) {
@@ -47,12 +39,8 @@ export function applyConnectionHeaderOperations(
 	return { credential: current?.credential ?? null, headers };
 }
 
-export function validateHeaderOperations(
-	operations: readonly ConnectionHeaderOperation[],
-): readonly ConnectionHeaderOperation[] {
-	const failure = sharedConnectionHeaderNamesValidationError(
-		operations.map((operation) => operation.name),
-	);
+export function validateHeaderOperations(operations: readonly ConnectionHeaderOperation[]): readonly ConnectionHeaderOperation[] {
+	const failure = sharedConnectionHeaderNamesValidationError(operations.map((operation) => operation.name));
 	if (failure !== null) {
 		throw new InvalidConnectionProfileError(failure);
 	}
@@ -65,9 +53,7 @@ export function applyHeaderOperations(
 ): ConnectionProfileSecretSnapshot["headers"] {
 	const next = { ...current } satisfies ConnectionProfileSecretSnapshot["headers"];
 	for (const operation of operations) {
-		const existingName = Object.keys(next).find(
-			(name) => name.toLowerCase() === operation.name.toLowerCase(),
-		);
+		const existingName = Object.keys(next).find((name) => name.toLowerCase() === operation.name.toLowerCase());
 		if (operation.operation === "keep") continue;
 		if (operation.operation === "remove") {
 			if (existingName !== undefined) delete next[existingName];

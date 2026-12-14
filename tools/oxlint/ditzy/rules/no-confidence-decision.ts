@@ -17,10 +17,12 @@ export const noConfidenceDecisionRule = defineRule({
 				const parent = node.parent;
 				if (parent.type === "BinaryExpression" && comparisons.has(parent.operator)) {
 					const other = parent.left === node ? parent.right : parent.left;
-					const presence = (other.type === "Identifier" && other.name === "undefined") || (other.type === "Literal" && other.value === null);
+					const presence =
+						(other.type === "Identifier" && other.name === "undefined") || (other.type === "Literal" && other.value === null);
 					if (!presence) context.report({ node, messageId: "decision" });
 				}
-				if ((parent.type === "IfStatement" || parent.type === "ConditionalExpression") && parent.test === node) context.report({ node, messageId: "decision" });
+				if ((parent.type === "IfStatement" || parent.type === "ConditionalExpression") && parent.test === node)
+					context.report({ node, messageId: "decision" });
 			},
 		};
 	},

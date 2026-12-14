@@ -8,12 +8,21 @@ import type { RecallActivation } from "./server-recall";
 import { memoryItems } from "./server-prompt";
 
 const prompt = emptyPromptChannels();
-const compile = (overrides: Partial<Parameters<typeof compileGenerationPlan>[0]>) => compileGenerationPlan({
-	boxes: {}, human: { name: "Writer", prompt, sendAppearanceImages: true }, model: { name: "Maren", prompt, sendAppearanceImages: true }, recipe: [], context: [],
-	lore: [], loreAllowance: 2_048, attempt: testMacroAttempt(),
-	settings: DEFAULT_CONVERSATION_GENERATION_SETTINGS, connection: null,
-	images: { lookup: () => undefined, placement: "last", sendImages: true }, ...overrides,
-});
+const compile = (overrides: Partial<Parameters<typeof compileGenerationPlan>[0]>) =>
+	compileGenerationPlan({
+		boxes: {},
+		human: { name: "Writer", prompt, sendAppearanceImages: true },
+		model: { name: "Maren", prompt, sendAppearanceImages: true },
+		recipe: [],
+		context: [],
+		lore: [],
+		loreAllowance: 2_048,
+		attempt: testMacroAttempt(),
+		settings: DEFAULT_CONVERSATION_GENERATION_SETTINGS,
+		connection: null,
+		images: { lookup: () => undefined, placement: "last", sendImages: true },
+		...overrides,
+	});
 
 const memoryCandidate = (identity: string, claim: string, sourcePosition = 0): RecallCandidate => ({
 	identity,
@@ -40,7 +49,8 @@ const memoryActivation = (candidates: readonly RecallCandidate[], allowance = 2_
 	readyRecordCount: candidates.length,
 	embeddingModel: "test-embedding",
 	embeddingDeadlineMs: 1_000,
-	decisionProfileName: null, decisionModel: "jev-1.13.0",
+	decisionProfileName: null,
+	decisionModel: "jev-1.13.0",
 	decisionConfigured: true,
 	relevanceMinimum: 1.5,
 	pendingSourceCount: 0,
@@ -57,25 +67,27 @@ const memoryActivation = (candidates: readonly RecallCandidate[], allowance = 2_
 
 describe("Memory prompt admission", () => {
 	test("admits whole Memory claims against their allowance and records each omission", () => {
-		const candidates = [
-			memoryCandidate("large", "oversized claim"),
-			memoryCandidate("small", "fits"),
-		];
+		const candidates = [memoryCandidate("large", "oversized claim"), memoryCandidate("small", "fits")];
 		const plan = compile({
 			recipe: [{ reference: "box:memory", enabled: true, role: "system", content: "" }],
 			context: [],
 			boxes: { "box:memory": memoryItems(memoryActivation(candidates, 6)) },
-			estimator: (transcript) => transcript.includes("oversized claim") ? 20 : transcript.includes("fits") ? 4 : 0,
+			estimator: (transcript) => (transcript.includes("oversized claim") ? 20 : transcript.includes("fits") ? 4 : 0),
 		});
 
-		expect(plan.promptPlan.blocks).toEqual([{
-			kind: "box:memory",
-			role: "system",
-			content: "[Message 0] fits (attribution: Narrated event)",
-		}]);
+		expect(plan.promptPlan.blocks).toEqual([
+			{
+				kind: "box:memory",
+				role: "system",
+				content: "[Message 0] fits (attribution: Narrated event)",
+			},
+		]);
 		expect(plan.boxTraces["box:memory"]).toMatchObject({
 			allowance: 6,
-			items: [{ text: "[Message 0] oversized claim (attribution: Narrated event)", admission: "oversized" }, { text: "[Message 0] fits (attribution: Narrated event)", admission: "admitted" }],
+			items: [
+				{ text: "[Message 0] oversized claim (attribution: Narrated event)", admission: "oversized" },
+				{ text: "[Message 0] fits (attribution: Narrated event)", admission: "admitted" },
+			],
 			automaticText: "[Message 0] fits (attribution: Narrated event)",
 			finalText: "[Message 0] fits (attribution: Narrated event)",
 		});

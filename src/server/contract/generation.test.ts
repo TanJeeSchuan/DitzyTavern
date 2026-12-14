@@ -17,8 +17,6 @@ interface CapturedGenerationBody {
 	max_tokens?: number;
 }
 
-
-
 describe("Generation transport contract", () => {
 	let database: Database;
 
@@ -49,11 +47,9 @@ describe("Generation transport contract", () => {
 			},
 		});
 
-		const settings = await app.handle(
-			new Request(`http://localhost/api/conversations/${conversation.id}/generation-settings`),
-		);
+		const settings = await app.handle(new Request(`http://localhost/api/conversations/${conversation.id}/generation-settings`));
 		expect(settings.status).toBe(200);
-		expect((await settings.json())).toMatchObject({
+		expect(await settings.json()).toMatchObject({
 			modelId: "deepseek-chat",
 			safetyAllowance: 500,
 		});
@@ -77,8 +73,7 @@ describe("Generation transport contract", () => {
 							safetyAllowance: 321,
 							siblingGenerationLimit: 4,
 							continuationStrategy: "instruction",
-							continuationInstruction:
-								"Continue the narrative naturally without repeating the previous text.",
+							continuationInstruction: "Continue the narrative naturally without repeating the previous text.",
 							continuationPrefillSuffix: "",
 							repeatedImagePlacement: "first",
 							requestOverrides: {
@@ -93,39 +88,37 @@ describe("Generation transport contract", () => {
 		);
 		expect(updated.status).toBe(200);
 		// SAFETY: this contract test controls the typed command response.
-		const updatedPayload = await updated.json() as { conversation: { revision: number } };
+		const updatedPayload = (await updated.json()) as { conversation: { revision: number } };
 
 		const generated = await app.handle(
 			new Request(`http://localhost/api/conversations/${conversation.id}/generations`, {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ kind: "send",  expectedRevision: updatedPayload.conversation.revision, content: "Generate this." }),
-		}),
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ kind: "send", expectedRevision: updatedPayload.conversation.revision, content: "Generate this." }),
+			}),
 		);
 		expect(generated.status).toBe(200);
 		// SAFETY: this contract test controls the typed acceptance response.
-		const accepted = await generated.json() as { generationId: number };
-		const observed = await app.handle(new Request(
-			`http://localhost/api/conversations/${conversation.id}/generations/${accepted.generationId}/events`,
-		));
+		const accepted = (await generated.json()) as { generationId: number };
+		const observed = await app.handle(
+			new Request(`http://localhost/api/conversations/${conversation.id}/generations/${accepted.generationId}/events`),
+		);
 		const body = await observed.text();
 		const persisted = readTestConversationSnapshot(database, conversation.id);
 		const message = persisted?.messages.at(-1);
 		const variant = message?.variants.at(-1);
 		expect(variant?.content).toBe("Contract reply.");
-		expect(variant?.data).toEqual(expect.arrayContaining([
-			{
-				namespace: "generation",
-				key: "finish",
-				value: JSON.stringify({ reason: "stop" }),
-			},
-		]));
+		expect(variant?.data).toEqual(
+			expect.arrayContaining([
+				{
+					namespace: "generation",
+					key: "finish",
+					value: JSON.stringify({ reason: "stop" }),
+				},
+			]),
+		);
 		if (message === undefined || variant === undefined) throw new Error("Generated Variant missing.");
-		expect(readVariantDetails(database,
-			conversation.id,
-			message.id,
-			variant.id,
-		)?.provenance).toMatchObject({
+		expect(readVariantDetails(database, conversation.id, message.id, variant.id)?.provenance).toMatchObject({
 			status: "complete",
 			finishReason: "stop",
 			interruptionCause: null,
@@ -148,10 +141,10 @@ describe("Generation transport contract", () => {
 		});
 		const response = await app.handle(
 			new Request(`http://localhost/api/conversations/${conversation.id}/generations`, {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ kind: "send",  expectedRevision: conversation.revision, content: "Generate this." }),
-		}),
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ kind: "send", expectedRevision: conversation.revision, content: "Generate this." }),
+			}),
 		);
 		expect(response.status).toBe(422);
 		expect(await response.text()).toContain('"outcome":"invalid"');
@@ -178,7 +171,7 @@ describe("Generation transport contract", () => {
 			new Request(`http://localhost/api/conversations/${conversation.id}/generations`, {
 				method: "POST",
 				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ kind: "send",  expectedRevision: conversation.revision, content: "Generate this." }),
+				body: JSON.stringify({ kind: "send", expectedRevision: conversation.revision, content: "Generate this." }),
 			}),
 		);
 
@@ -209,7 +202,7 @@ describe("Generation transport contract", () => {
 			new Request(`http://localhost/api/conversations/${conversation.id}/generations`, {
 				method: "POST",
 				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ kind: "send",  expectedRevision: conversation.revision, content: "Generate this." }),
+				body: JSON.stringify({ kind: "send", expectedRevision: conversation.revision, content: "Generate this." }),
 			}),
 		);
 
@@ -233,14 +226,14 @@ describe("Generation transport contract", () => {
 			new Request(`http://localhost/api/conversations/${conversation.id}/generations`, {
 				method: "POST",
 				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ kind: "send",  expectedRevision: conversation.revision, content: "Generate this." }),
+				body: JSON.stringify({ kind: "send", expectedRevision: conversation.revision, content: "Generate this." }),
 			}),
 		);
 		// SAFETY: this contract test controls the typed acceptance response.
-		const accepted = await response.json() as { generationId: number };
-		const events = await app.handle(new Request(
-			`http://localhost/api/conversations/${conversation.id}/generations/${accepted.generationId}/events`,
-		));
+		const accepted = (await response.json()) as { generationId: number };
+		const events = await app.handle(
+			new Request(`http://localhost/api/conversations/${conversation.id}/generations/${accepted.generationId}/events`),
+		);
 		const body = await events.text();
 
 		expect(response.status).toBe(200);
@@ -280,15 +273,15 @@ describe("Generation transport contract", () => {
 			new Request(`http://localhost/api/conversations/${conversation.id}/generations`, {
 				method: "POST",
 				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ kind: "send",  expectedRevision: conversation.revision, content: "Generate this." }),
+				body: JSON.stringify({ kind: "send", expectedRevision: conversation.revision, content: "Generate this." }),
 			}),
 		);
 		expect(generated.status).toBe(200);
 		// SAFETY: this contract test controls the typed acceptance response.
-		const accepted = await generated.json() as { generationId: number };
-		const events = await app.handle(new Request(
-			`http://localhost/api/conversations/${conversation.id}/generations/${accepted.generationId}/events`,
-		));
+		const accepted = (await generated.json()) as { generationId: number };
+		const events = await app.handle(
+			new Request(`http://localhost/api/conversations/${conversation.id}/generations/${accepted.generationId}/events`),
+		);
 		const generatedBody = await events.text();
 		expect(readTestConversationSnapshot(database, conversation.id)?.messages.at(-1)?.variants.at(-1)?.content).toBe("Contract reply.");
 		expect(generatedBody).not.toContain("never returned");

@@ -22,22 +22,34 @@ test("the sweep reaps a container whose database has closed", () => {
 		const replacement = processStateFor(database);
 		expect(replacement).not.toBe(state);
 		replacement.dispose();
-	} finally { rmSync(directory, { recursive: true, force: true }); }
+	} finally {
+		rmSync(directory, { recursive: true, force: true });
+	}
 });
 
 test("shutdown starts worker cancellation while joining HTTP handlers and closes the database last", async () => {
 	const database = openInitializedDatabase({ path: ":memory:" });
 	const entered = Promise.withResolvers<void>();
 	const release = Promise.withResolvers<void>();
-	const app = new Elysia().get("/pending", async () => {
-		entered.resolve();
-		await release.promise;
-		return database.query("SELECT 1 AS value").get();
-	}).listen({ hostname: "127.0.0.1", port: 0 });
+	const app = new Elysia()
+		.get("/pending", async () => {
+			entered.resolve();
+			await release.promise;
+			return database.query("SELECT 1 AS value").get();
+		})
+		.listen({ hostname: "127.0.0.1", port: 0 });
 	const response = fetch(new URL("pending", app.server!.url));
 	await entered.promise;
 	let workerCancelled = false;
-	const shutdown = shutdownApplication(database, async () => { await app.stop(); }, async () => { workerCancelled = true; });
+	const shutdown = shutdownApplication(
+		database,
+		async () => {
+			await app.stop();
+		},
+		async () => {
+			workerCancelled = true;
+		},
+	);
 	try {
 		expect(workerCancelled).toBe(true);
 		expect(database.query("SELECT 1 AS value").get()).toEqual({ value: 1 });
@@ -54,7 +66,11 @@ test("shutdown starts worker cancellation while joining HTTP handlers and closes
 test("one process deadline bounds unfinished HTTP, worker, and generation work without closing their database", async () => {
 	// @approved
 	//  The child shortens the five-second shutdown deadline so the test waits for it in milliseconds.
-	const child = Bun.spawn([process.execPath, "--eval", `
+	const child = Bun.spawn(
+		[
+			process.execPath,
+			"--eval",
+			`
 		import { Elysia } from "elysia";
 		import { openInitializedDatabase } from ${JSON.stringify(new URL("../database/database.ts", import.meta.url).href)};
 		import { generationRuntimeFor } from ${JSON.stringify(new URL("../workflows/generation-runtime.ts", import.meta.url).href)};
@@ -77,7 +93,10 @@ test("one process deadline bounds unfinished HTTP, worker, and generation work w
 		await entered.promise;
 		await shutdownApplication(database, async () => { await app.stop(); }, () => { console.log("worker cancelled"); return pending; });
 		console.log("unexpected graceful completion");
-	`], { stdout: "pipe", stderr: "pipe" });
+	`,
+		],
+		{ stdout: "pipe", stderr: "pipe" },
+	);
 	try {
 		const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
 		expect(code).toBe(1);
@@ -103,7 +122,11 @@ test("graceful shutdown drops the staged import session store, keeping the resta
 		});
 		expect(processStateFor(database).stagedImports.sessions.has(token)).toBe(true);
 
-		await shutdownApplication(database, async () => {}, async () => {});
+		await shutdownApplication(
+			database,
+			async () => {},
+			async () => {},
+		);
 
 		// The staged handle is gone with the process-local store; a later access
 		// sees a fresh store (a real restart), so the flow requires reselection.

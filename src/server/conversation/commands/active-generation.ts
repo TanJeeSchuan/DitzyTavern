@@ -18,9 +18,7 @@ import {
 	messageVariantTable,
 } from "../../database/schema";
 import { selectActiveGenerations } from "../generation-checkpoint";
-import {
-	InvalidConversationCommandError,
-} from "../errors";
+import { InvalidConversationCommandError } from "../errors";
 import { requireConversation, type ConversationDatabase } from "../internal";
 import { advanceConversationRevision, runConversationTransaction } from "./transaction";
 import { withoutAnnouncing } from "../../database/changes";
@@ -42,28 +40,16 @@ import { macroWritesToData } from "../../prompt-macros";
 // accept-generation.ts; both halves share the transaction seam and the
 // terminal persistence helpers below.
 
-const readActiveGeneration = (
-	db: ConversationDatabase,
-	conversationId: number,
-	generationId: number,
-) => selectActiveGenerations(db)
-	.where(
-		and(
-			eq(activeGenerationTable.id, generationId),
-			eq(activeGenerationTable.conversation_id, conversationId),
-		),
-	)
-	.get();
+const readActiveGeneration = (db: ConversationDatabase, conversationId: number, generationId: number) =>
+	selectActiveGenerations(db)
+		.where(and(eq(activeGenerationTable.id, generationId), eq(activeGenerationTable.conversation_id, conversationId)))
+		.get();
 
 // @approved
 //  The one Active Generation read-or-throw prelude: every terminal
 // transaction resolves the same (conversation, generation) pair and rejects
 // a vanished record with the same typed error.
-const requireActiveGeneration = (
-	db: ConversationDatabase,
-	conversationId: number,
-	generationId: number,
-): ActiveGenerationRow => {
+const requireActiveGeneration = (db: ConversationDatabase, conversationId: number, generationId: number): ActiveGenerationRow => {
 	const active = readActiveGeneration(db, conversationId, generationId);
 	if (active === undefined) {
 		throw new InvalidConversationCommandError("The Active Generation is no longer available.");
@@ -75,29 +61,17 @@ const requireActiveGeneration = (
 //  The one provisional Variant existence read: terminal persistence and
 // the stop transition both validate the same (variant_id, message_id) pair,
 // and the stop transition additionally reads the selected mark.
-const provisionalVariantRow = (
-	db: ConversationDatabase,
-	active: ActiveGenerationRow,
-): { id: number; selected: boolean } | undefined =>
+const provisionalVariantRow = (db: ConversationDatabase, active: ActiveGenerationRow): { id: number; selected: boolean } | undefined =>
 	db
 		.select({ id: messageVariantTable.id, selected: messageVariantTable.selected })
 		.from(messageVariantTable)
-		.where(
-			and(
-				eq(messageVariantTable.id, active.variant_id),
-				eq(messageVariantTable.message_id, active.message_id),
-			),
-		)
+		.where(and(eq(messageVariantTable.id, active.variant_id), eq(messageVariantTable.message_id, active.message_id)))
 		.get();
 
 type ActiveGenerationRow = NonNullable<ReturnType<typeof readActiveGeneration>>;
 
-const terminalStatusFrom = (
-	data: readonly ConversationDataEntry[],
-): TerminalOutcome => {
-	const value = data.find(
-		(entry) => entry.namespace === GENERATION_DATA_NAMESPACE && entry.key === GENERATION_DATA_KEYS.outcome,
-	)?.value;
+const terminalStatusFrom = (data: readonly ConversationDataEntry[]): TerminalOutcome => {
+	const value = data.find((entry) => entry.namespace === GENERATION_DATA_NAMESPACE && entry.key === GENERATION_DATA_KEYS.outcome)?.value;
 	return value === undefined ? "complete" : Value.Parse(terminalOutcome, value);
 };
 
@@ -145,10 +119,7 @@ const retainTerminalInspection = (
 	db.insert(generationReplayTable).values(replay).run();
 };
 
-const terminalProvenance = (
-	active: ActiveGenerationRow,
-	data: readonly ConversationDataEntry[],
-): ConversationDataEntry | undefined => {
+const terminalProvenance = (active: ActiveGenerationRow, data: readonly ConversationDataEntry[]): ConversationDataEntry | undefined => {
 	if (active.provenance_namespace === null || active.provenance_key === null || active.provenance_value === null) return undefined;
 	const value = variantDataCodecs.provenance.terminal(active.provenance_value, data, `Active Generation ${active.id}`);
 	return { namespace: active.provenance_namespace, key: active.provenance_key, value };
@@ -160,7 +131,9 @@ const terminalMacroData = (active: ActiveGenerationRow): ConversationDataEntry[]
 	try {
 		writes = variantDataCodecs.macroWrites.decode(active.macro_writes_json);
 	} catch (error) {
-		throw new InvalidConversationCommandError(error instanceof Error ? error.message : "The Active Generation has invalid persisted macro writes.");
+		throw new InvalidConversationCommandError(
+			error instanceof Error ? error.message : "The Active Generation has invalid persisted macro writes.",
+		);
 	}
 	const data = macroWritesToData(active.macro_preset_id, writes);
 	return data === null ? [] : [data];
@@ -184,7 +157,9 @@ const terminalBoxTracesData = (active: ActiveGenerationRow): ConversationDataEnt
 	try {
 		value = variantDataCodecs.boxTraces.decode(active.box_traces_json);
 	} catch (error) {
-		throw new InvalidConversationCommandError(error instanceof Error ? error.message : "The Active Generation has invalid persisted Box traces.");
+		throw new InvalidConversationCommandError(
+			error instanceof Error ? error.message : "The Active Generation has invalid persisted Box traces.",
+		);
 	}
 	if (Object.keys(value).length === 0) return [];
 	return [toVariantDataEntry(variantDataCodecs.boxTraces, active.box_traces_json)];
@@ -207,8 +182,8 @@ const persistTerminalVariantData = (
 		boxTracesData?: readonly ConversationDataEntry[];
 	},
 ): void => {
-	const suppliedData = input.suppliedData.filter((entry) =>
-		entry.namespace !== variantDataCodecs.loreActivation.namespace && entry.namespace !== variantDataCodecs.boxTraces.namespace,
+	const suppliedData = input.suppliedData.filter(
+		(entry) => entry.namespace !== variantDataCodecs.loreActivation.namespace && entry.namespace !== variantDataCodecs.boxTraces.namespace,
 	);
 	const data = [
 		...(input.macroData ?? []),
@@ -222,12 +197,14 @@ const persistTerminalVariantData = (
 	];
 	if (data.length > 0) {
 		db.insert(messageVariantDataTable)
-			.values(data.map((entry) => ({
-				message_variant_id: variantId,
-				namespace: entry.namespace,
-				key: entry.key,
-				value: entry.value,
-			})))
+			.values(
+				data.map((entry) => ({
+					message_variant_id: variantId,
+					namespace: entry.namespace,
+					key: entry.key,
+					value: entry.value,
+				})),
+			)
 			.run();
 	}
 };
@@ -268,17 +245,22 @@ function commitDurableTerminalGenerationInTransaction(
 		// does, and settling never depends on the registry. A record captured
 		// under a version the Chat no longer pins is dropped, while the prose
 		// still lands.
-		suppliedData: [...input.suppliedData, ...Object.entries(Value.Parse(boxRecords, JSON.parse(active.box_records_json)))
-			.filter(([id, { version }]) => version === pins[id])
-			.map(([id, { instance, record }]) => ({ namespace: boxReference(id), key: recordKey(instance), value: JSON.stringify({ automatic: record }) }))],
+		suppliedData: [
+			...input.suppliedData,
+			...Object.entries(Value.Parse(boxRecords, JSON.parse(active.box_records_json)))
+				.filter(([id, { version }]) => version === pins[id])
+				.map(([id, { instance, record }]) => ({
+					namespace: boxReference(id),
+					key: recordKey(instance),
+					value: JSON.stringify({ automatic: record }),
+				})),
+		],
 		macroData: terminalMacroData(active),
 		loreActivationData: terminalLoreActivationData(active),
 		boxTracesData: terminalBoxTracesData(active),
 	});
 	retainTerminalInspection(db, active, input.suppliedData, input.content, input.reasoning);
-	db.delete(activeGenerationTable)
-		.where(eq(activeGenerationTable.id, active.id))
-		.run();
+	db.delete(activeGenerationTable).where(eq(activeGenerationTable.id, active.id)).run();
 }
 
 /** @approved
@@ -288,10 +270,7 @@ function commitDurableTerminalGenerationInTransaction(
  * seam by inspecting the target record directly. It advances the Conversation
  * revision exactly once as an authoritative lifecycle transition.
  */
-export function resolveConversationGeneration(
-	database: Database,
-	input: ResolveGenerationInput,
-): ConversationSummary {
+export function resolveConversationGeneration(database: Database, input: ResolveGenerationInput): ConversationSummary {
 	return runConversationTransaction(database, (db, reportChange) => {
 		const active = requireActiveGeneration(db, input.conversationId, input.generationId);
 		commitDurableTerminalGenerationInTransaction(db, active, {
@@ -322,18 +301,17 @@ export function resolveConversationGeneration(
  * start where the stored streams end would corrupt the assembled text, so it
  * is rejected.
  */
-export function checkpointConversationGeneration(
-	database: Database,
-	input: CheckpointGenerationInput,
-): void {
-	withoutAnnouncing(database, () => runConversationTransaction(database, (db) => {
-		const stored = storedCheckpointEnds(db, input);
-		if (stored === undefined) return;
-		if (stored.content !== input.contentOffset || stored.reasoning !== input.reasoningOffset) {
-			throw new InvalidConversationCommandError("The checkpoint does not continue the stored Generation output.");
-		}
-		appendCheckpoint(db, input);
-	}));
+export function checkpointConversationGeneration(database: Database, input: CheckpointGenerationInput): void {
+	withoutAnnouncing(database, () =>
+		runConversationTransaction(database, (db) => {
+			const stored = storedCheckpointEnds(db, input);
+			if (stored === undefined) return;
+			if (stored.content !== input.contentOffset || stored.reasoning !== input.reasoningOffset) {
+				throw new InvalidConversationCommandError("The checkpoint does not continue the stored Generation output.");
+			}
+			appendCheckpoint(db, input);
+		}),
+	);
 }
 
 /** @approved
@@ -350,45 +328,54 @@ export function checkpointUnstreamedOutcome(
 		const stored = storedCheckpointEnds(db, input);
 		if (stored === undefined || stored.content > 0 || stored.reasoning > 0) return;
 		appendCheckpoint(db, {
-			...input, contentOffset: 0, contentDelta: input.content, reasoningOffset: 0, reasoningDelta: input.reasoning, latestEventId: 0,
+			...input,
+			contentOffset: 0,
+			contentDelta: input.content,
+			reasoningOffset: 0,
+			reasoningDelta: input.reasoning,
+			latestEventId: 0,
 		});
 	});
 }
 
 /** @approved Where both stored streams end, or undefined once the Active Generation is gone. */
 const storedCheckpointEnds = (db: ConversationDatabase, input: { conversationId: number; generationId: number }) => {
-	const active = db.select({ id: activeGenerationTable.id }).from(activeGenerationTable)
+	const active = db
+		.select({ id: activeGenerationTable.id })
+		.from(activeGenerationTable)
 		.where(and(eq(activeGenerationTable.id, input.generationId), eq(activeGenerationTable.conversation_id, input.conversationId)))
 		.get();
 	if (active === undefined) return undefined;
-	return db.select({ content: generationCheckpointTable.content_end, reasoning: generationCheckpointTable.reasoning_end })
-		.from(generationCheckpointTable)
-		.where(eq(generationCheckpointTable.generation_id, active.id))
-		.orderBy(desc(generationCheckpointTable.event_id))
-		.limit(1)
-		.get() ?? { content: 0, reasoning: 0 };
+	return (
+		db
+			.select({ content: generationCheckpointTable.content_end, reasoning: generationCheckpointTable.reasoning_end })
+			.from(generationCheckpointTable)
+			.where(eq(generationCheckpointTable.generation_id, active.id))
+			.orderBy(desc(generationCheckpointTable.event_id))
+			.limit(1)
+			.get() ?? { content: 0, reasoning: 0 }
+	);
 };
 
 const appendCheckpoint = (db: ConversationDatabase, input: CheckpointGenerationInput): void => {
-	db.insert(generationCheckpointTable).values({
-		generation_id: input.generationId,
-		event_id: input.latestEventId,
-		content_end: input.contentOffset + input.contentDelta.length,
-		reasoning_end: input.reasoningOffset + input.reasoningDelta.length,
-		content: input.contentDelta,
-		reasoning: input.reasoningDelta,
-		checkpointed_at: input.timestamp ?? new Date().toISOString(),
-	}).run();
+	db.insert(generationCheckpointTable)
+		.values({
+			generation_id: input.generationId,
+			event_id: input.latestEventId,
+			content_end: input.contentOffset + input.contentDelta.length,
+			reasoning_end: input.reasoningOffset + input.reasoningDelta.length,
+			content: input.contentDelta,
+			reasoning: input.reasoningDelta,
+			checkpointed_at: input.timestamp ?? new Date().toISOString(),
+		})
+		.run();
 };
 
 /** @approved
  * Remove an empty provisional target and restore its displaced selection.
  * Later siblings inherit the removed target's prior selection before deletion.
  */
-function removeActiveGenerationTargetInTransaction(
-	db: ConversationDatabase,
-	active: ActiveGenerationRow,
-): void {
+function removeActiveGenerationTargetInTransaction(db: ConversationDatabase, active: ActiveGenerationRow): void {
 	if (decodeStoredGenerationIntent(active.generation_intent_json).type === "sibling") {
 		const variant = provisionalVariantRow(db, active);
 		if (variant === undefined) {
@@ -396,17 +383,10 @@ function removeActiveGenerationTargetInTransaction(
 		}
 		db.update(activeGenerationTable)
 			.set({ prior_variant_id: active.prior_variant_id })
-			.where(and(
-				eq(activeGenerationTable.message_id, active.message_id),
-				eq(activeGenerationTable.prior_variant_id, variant.id),
-			))
+			.where(and(eq(activeGenerationTable.message_id, active.message_id), eq(activeGenerationTable.prior_variant_id, variant.id)))
 			.run();
-		db.delete(activeGenerationTable)
-			.where(eq(activeGenerationTable.id, active.id))
-			.run();
-		db.delete(messageVariantTable)
-			.where(eq(messageVariantTable.id, variant.id))
-			.run();
+		db.delete(activeGenerationTable).where(eq(activeGenerationTable.id, active.id)).run();
+		db.delete(messageVariantTable).where(eq(messageVariantTable.id, variant.id)).run();
 		if (variant.selected && active.prior_variant_id !== null) {
 			db.update(messageVariantTable)
 				.set({ selected: true })
@@ -415,16 +395,9 @@ function removeActiveGenerationTargetInTransaction(
 		}
 		return;
 	}
-	db.delete(activeGenerationTable)
-		.where(eq(activeGenerationTable.id, active.id))
-		.run();
+	db.delete(activeGenerationTable).where(eq(activeGenerationTable.id, active.id)).run();
 	db.delete(messageTable)
-		.where(
-			and(
-				eq(messageTable.id, active.message_id),
-				eq(messageTable.conversation_id, active.conversation_id),
-			),
-		)
+		.where(and(eq(messageTable.id, active.message_id), eq(messageTable.conversation_id, active.conversation_id)))
 		.run();
 	// @approved
 	//  No tombstone is collected here: a Tail or Continuation target names only
@@ -469,10 +442,7 @@ function stopActiveGenerationInTransaction(
 // rules. The transaction keeps the transition atomic,
 // and a race with a provider terminal event simply reports that the target is
 // no longer available to the losing caller.
-export function stopConversationGeneration(
-	database: Database,
-	input: StopGenerationInput,
-): ConversationSummary {
+export function stopConversationGeneration(database: Database, input: StopGenerationInput): ConversationSummary {
 	const timestamp = input.timestamp ?? new Date().toISOString();
 	return runConversationTransaction(database, (db, reportChange) => {
 		const active = requireActiveGeneration(db, input.conversationId, input.generationId);
@@ -481,20 +451,20 @@ export function stopConversationGeneration(
 		//  A durable Stop commits the terminal Variant content; a
 		// zero-output Stop deletes the target whole, so its in-flight Memory
 		// work is abandoned through the removed record.
-		reportChange(durableOutput ? {
-			conversationId: input.conversationId,
-			touchedVariantIds: [active.variant_id],
-			removedVariantIds: [],
-		} : {
-			conversationId: input.conversationId,
-			touchedVariantIds: [],
-			removedVariantIds: [active.variant_id],
-		});
-		return advanceConversationRevision(
-			db,
-			input.conversationId,
-			durableOutput ? timestamp : undefined,
+		reportChange(
+			durableOutput
+				? {
+						conversationId: input.conversationId,
+						touchedVariantIds: [active.variant_id],
+						removedVariantIds: [],
+					}
+				: {
+						conversationId: input.conversationId,
+						touchedVariantIds: [],
+						removedVariantIds: [active.variant_id],
+					},
 		);
+		return advanceConversationRevision(db, input.conversationId, durableOutput ? timestamp : undefined);
 	});
 }
 
@@ -503,13 +473,12 @@ export function stopConversationGeneration(
  * The result is the durable target set; callers must use it to settle only
  * runtimes whose Conversation transition actually committed.
  */
-export function stopConversationGenerations(
-	database: Database,
-	input: StopGenerationsInput,
-): StoppedGenerations {
+export function stopConversationGenerations(database: Database, input: StopGenerationsInput): StoppedGenerations {
 	return runConversationTransaction(database, (db, reportChange) => {
 		requireConversation(db, input.conversationId);
-		const activeRows = db.select({ id: activeGenerationTable.id }).from(activeGenerationTable)
+		const activeRows = db
+			.select({ id: activeGenerationTable.id })
+			.from(activeGenerationTable)
 			.where(eq(activeGenerationTable.conversation_id, input.conversationId))
 			.orderBy(asc(activeGenerationTable.id))
 			.all();
@@ -532,11 +501,7 @@ export function stopConversationGenerations(
 			touchedVariantIds,
 			removedVariantIds,
 		});
-		const snapshot = advanceConversationRevision(
-			db,
-			input.conversationId,
-			durableOutput ? timestamp : undefined,
-		);
+		const snapshot = advanceConversationRevision(db, input.conversationId, durableOutput ? timestamp : undefined);
 		return {
 			generationIds: activeRows.map((active) => active.id),
 			conversation: snapshot,

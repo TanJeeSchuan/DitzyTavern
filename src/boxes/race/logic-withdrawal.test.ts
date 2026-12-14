@@ -7,9 +7,7 @@ const setup = {
 	...initialRaceSetup,
 	raceId: "race-a",
 	phase: "running" as const,
-	slots: fillRaceField([], [], "field").map((runner, index) =>
-		index < 2 ? { ...runner, participantId: 100 + index } : runner,
-	),
+	slots: fillRaceField([], [], "field").map((runner, index) => (index < 2 ? { ...runner, participantId: 100 + index } : runner)),
 };
 
 test("a withdrawn Cast Runner leaves the field, and the item says so once", async () => {
@@ -53,12 +51,29 @@ test("a Hold turn that loses a Runner persists the withdrawal, and the next Hold
 });
 
 test("a Runner withdrawn on a Hold forms no Hidden intent on the next Stretch", async () => {
-	const field = { ...setup, auto: "off" as const, slots: setup.slots.map((runner, index) =>
-		({ ...runner, style: index === 0 ? "End Closer" as const : "Front Runner" as const, wit: index === 0 ? 1500 : runner.wit })) };
+	const field = {
+		...setup,
+		auto: "off" as const,
+		slots: setup.slots.map((runner, index) => ({
+			...runner,
+			style: index === 0 ? ("End Closer" as const) : ("Front Runner" as const),
+			wit: index === 0 ? 1500 : runner.wit,
+		})),
+	};
 	const runner = field.slots[0]!.name;
 	const dependencies = { seed: "hold", intent: "respond" as const, withdrawn: [runner] };
-	const hold = await raceBox.advance.run({ setup: field, state: null, dependencies, moves: [{ kind: "hold", runner: field.slots[1]!.name }] });
-	const next = await raceBox.advance.run({ setup: field, state: foldRace(null, hold.record!, field), dependencies: { ...dependencies, seed: "next" }, moves: [] });
+	const hold = await raceBox.advance.run({
+		setup: field,
+		state: null,
+		dependencies,
+		moves: [{ kind: "hold", runner: field.slots[1]!.name }],
+	});
+	const next = await raceBox.advance.run({
+		setup: field,
+		state: foldRace(null, hold.record!, field),
+		dependencies: { ...dependencies, seed: "next" },
+		moves: [],
+	});
 	expect(next.record!.intents.some((planned) => planned.runner === runner)).toBe(false);
 	expect(next.items[0]!.text).not.toContain("is withdrawn.");
 });

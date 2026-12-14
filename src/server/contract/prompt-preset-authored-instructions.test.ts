@@ -59,13 +59,15 @@ describe("Prompt Preset authored instructions", () => {
 		});
 
 		// The one block-level save persists name, text, and role together.
-		await readOperation(saveInstructionContent(
-			database,
-			preset.id,
-			// SAFETY: the occurrence above exists in the authoritative stored recipe.
-			(instruction as { id: number }).id,
-			{ name: "Tone", content: "Write like {{self}}.", role: "assistant" },
-		));
+		await readOperation(
+			saveInstructionContent(
+				database,
+				preset.id,
+				// SAFETY: the occurrence above exists in the authoritative stored recipe.
+				(instruction as { id: number }).id,
+				{ name: "Tone", content: "Write like {{self}}.", role: "assistant" },
+			),
+		);
 		const saved = readStoredRecipe(database, preset.id);
 		const savedSlot = slotOf(saved, "instruction");
 		if (savedSlot === undefined) throw new Error("The saved instruction is missing.");
@@ -83,16 +85,12 @@ describe("Prompt Preset authored instructions", () => {
 		await readOperation(moveBlock(database, preset.id, savedSlot.id, 1));
 		const moved = readStoredRecipe(database, preset.id);
 		expect(moved.slots[0]?.reference).toBe("instruction");
-		await readOperation(
-			duplicateBlock(database, preset.id, savedSlot.id),
-		);
+		await readOperation(duplicateBlock(database, preset.id, savedSlot.id));
 		const duplicated = readStoredRecipe(database, preset.id);
 		expect(duplicated.slots.filter((slot) => slot.reference === "instruction")).toHaveLength(2);
 
 		// disabling one occurrence leaves the other enabled and in place.
-		await readOperation(
-			toggleBlock(database, preset.id, savedSlot.id, false),
-		);
+		await readOperation(toggleBlock(database, preset.id, savedSlot.id, false));
 		const toggled = readStoredRecipe(database, preset.id);
 		expect(slotOf(toggled, "instruction")?.enabled).toBe(false);
 
@@ -101,12 +99,7 @@ describe("Prompt Preset authored instructions", () => {
 		const copy = toggled.slots.filter((slot) => slot.reference === "instruction")[1];
 		if (copy === undefined) throw new Error("The duplicated instruction is missing.");
 		// SAFETY: the copy exists in the authoritative stored recipe.
-		await readOperation(saveInstructionContent(
-			database,
-			preset.id,
-			copy.id,
-			{ name: "Copy", content: "Independent text.", role: "user" },
-		));
+		await readOperation(saveInstructionContent(database, preset.id, copy.id, { name: "Copy", content: "Independent text.", role: "user" }));
 		const copySaved = readStoredRecipe(database, preset.id);
 		const copies = copySaved.slots.filter((slot) => slot.reference === "instruction");
 		expect(copies[0]).toEqual({
@@ -129,9 +122,7 @@ describe("Prompt Preset authored instructions", () => {
 		// Removing one occurrence leaves the other exactly where it was.
 		await readOperation(removeBlock(database, preset.id, copies[0]!.id));
 		const removed = readStoredRecipe(database, preset.id);
-		expect(removed.slots.filter((slot) => slot.reference === "instruction")).toEqual([
-			copies[1]!,
-		]);
+		expect(removed.slots.filter((slot) => slot.reference === "instruction")).toEqual([copies[1]!]);
 	});
 
 	test("refuses a text save on a referenced occurrence", async () => {
@@ -147,7 +138,7 @@ describe("Prompt Preset authored instructions", () => {
 		});
 		expect(response.status).toBe(422);
 		// SAFETY: the route's typed invalid outcome.
-		const outcome = await response.json() as { outcome: string; reason: string };
+		const outcome = (await response.json()) as { outcome: string; reason: string };
 		expect(outcome.outcome).toBe("invalid");
 		expect(outcome.reason).toContain("instruction");
 	});
@@ -164,7 +155,7 @@ describe("Prompt Preset authored instructions, shared and copied", () => {
 		const response = await libraryRoutes(database).handle(new Request("http://localhost/api/prompt-presets"));
 		expect(response.status).toBe(200);
 		// SAFETY: the route's response schema is the typed preset list.
-		const payload = await response.json() as { presets: { id: number; revision: number }[] };
+		const payload = (await response.json()) as { presets: { id: number; revision: number }[] };
 		const summary = payload.presets.find((preset) => preset.id === presetId);
 		if (summary === undefined) throw new Error("The preset is not listed.");
 		return summary.revision;
@@ -188,17 +179,13 @@ describe("Prompt Preset authored instructions, shared and copied", () => {
 		);
 		expect(response.status).toBe(200);
 		// SAFETY: this test controls the typed applied response.
-		return await response.json() as {
+		return (await response.json()) as {
 			outcome: "applied";
 			preset: { id: number; name: string; revision: number };
 		};
 	};
 
-	const selectPresetFor = async (
-		conversationId: number,
-		expectedRevision: number,
-		promptPresetId: number,
-	) => {
+	const selectPresetFor = async (conversationId: number, expectedRevision: number, promptPresetId: number) => {
 		const response = await conversationApp(database).handle(
 			new Request(`http://localhost/api/conversations/${conversationId}/commands`, {
 				method: "POST",
@@ -211,7 +198,7 @@ describe("Prompt Preset authored instructions, shared and copied", () => {
 		);
 		expect(response.status).toBe(200);
 		// SAFETY: the route's response schema is the conversation applied summary.
-		return await response.json() as { conversation: { revision: number } };
+		return (await response.json()) as { conversation: { revision: number } };
 	};
 
 	const captureMessages = async (conversationId: number, revision: number) => {
@@ -235,11 +222,7 @@ describe("Prompt Preset authored instructions, shared and copied", () => {
 
 		// The third Chat uses an independent copy of the shared preset.
 		const duplicated = await duplicatePreset(preset.id, "Copy");
-		const thirdRevision = await selectPresetFor(
-			third.id,
-			third.revision,
-			duplicated.preset.id,
-		);
+		const thirdRevision = await selectPresetFor(third.id, third.revision, duplicated.preset.id);
 
 		// A saved instruction on the shared preset reaches both selecting
 		// Chats and never reaches the copy.
@@ -247,12 +230,9 @@ describe("Prompt Preset authored instructions, shared and copied", () => {
 		const added = readStoredRecipe(database, preset.id);
 		const instruction = added.slots.at(-1);
 		if (instruction === undefined) throw new Error("The instruction was not added.");
-		await readOperation(saveInstructionContent(
-			database,
-			preset.id,
-			instruction.id,
-			{ name: "Tone", content: "Write like {{self}}.", role: "assistant" },
-		));
+		await readOperation(
+			saveInstructionContent(database, preset.id, instruction.id, { name: "Tone", content: "Write like {{self}}.", role: "assistant" }),
+		);
 
 		const firstRequest = await captureMessages(first.id, first.revision);
 		const secondRequest = await captureMessages(second.id, second.revision);
@@ -268,9 +248,7 @@ describe("Prompt Preset authored instructions, shared and copied", () => {
 			role: "assistant",
 			content: "Write like Writer.",
 		});
-		expect(
-			thirdRequest?.messages.some((message) => message.content.startsWith("Write like")),
-		).toBe(false);
+		expect(thirdRequest?.messages.some((message) => message.content.startsWith("Write like"))).toBe(false);
 	});
 
 	test("the copy's own saved instruction never reaches the shared preset or its Chats", async () => {
@@ -287,12 +265,13 @@ describe("Prompt Preset authored instructions, shared and copied", () => {
 		const added = readStoredRecipe(database, duplicated.preset.id);
 		const instruction = added.slots.at(-1);
 		if (instruction === undefined) throw new Error("The instruction was not added.");
-		await readOperation(saveInstructionContent(
-			database,
-			duplicated.preset.id,
-			instruction.id,
-			{ name: "CopyOnly", content: "Only the copy has this.", role: "system" },
-		));
+		await readOperation(
+			saveInstructionContent(database, duplicated.preset.id, instruction.id, {
+				name: "CopyOnly",
+				content: "Only the copy has this.",
+				role: "system",
+			}),
+		);
 
 		const copyRequest = await captureMessages(copy.id, copyRevision.conversation.revision);
 		const sharedRequest = await captureMessages(shared.id, shared.revision);
@@ -300,8 +279,6 @@ describe("Prompt Preset authored instructions, shared and copied", () => {
 			role: "system",
 			content: "Only the copy has this.",
 		});
-		expect(
-			sharedRequest?.messages.some((message) => message.content === "Only the copy has this."),
-		).toBe(false);
+		expect(sharedRequest?.messages.some((message) => message.content === "Only the copy has this.")).toBe(false);
 	});
 });

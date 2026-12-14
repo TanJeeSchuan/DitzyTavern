@@ -26,7 +26,11 @@ import {
 	type ProfileEdit,
 	copyDraft,
 } from "../../connection-settings-state";
-import { connectionSettingsKey as settingsKey, publishConnectionSettings, useConnectionSettingsQuery } from "../../connection-settings-query";
+import {
+	connectionSettingsKey as settingsKey,
+	publishConnectionSettings,
+	useConnectionSettingsQuery,
+} from "../../connection-settings-query";
 import { connectionDraftValidationError } from "../../connection-settings-draft";
 import { resolveRequestUrl } from "../../../shared/connection-url";
 
@@ -52,7 +56,6 @@ type ConnectionCommandSubmission =
 	| { type: "apply"; command: ConnectionSettingsCommand; submitted: ProfileEdit }
 	| { type: "delete"; command: ConnectionSettingsCommand; deletedProfileId: number; deletedDisplayName: string }
 	| { type: "reset-credential"; command: ConnectionSettingsCommand };
-
 
 export type ConnectionSettingsController = {
 	settings: ConnectionSettings | null;
@@ -108,11 +111,7 @@ export type ConnectionSettingsController = {
  */
 export function useConnectionSettingsController(): ConnectionSettingsController {
 	const client = useQueryClient();
-	const [state, dispatch] = useReducer(
-		reduceConnectionSettingsController,
-		undefined,
-		createConnectionSettingsControllerState,
-	);
+	const [state, dispatch] = useReducer(reduceConnectionSettingsController, undefined, createConnectionSettingsControllerState);
 	const latest = useRef(state);
 	latest.current = state;
 	// @approved
@@ -136,15 +135,7 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 		saved.current.set(action.submitted, action.type === "apply-succeeded" && !edited && latest.current.session?.status === "clean");
 		dispatch(action);
 	};
-	const {
-		selectedProfileId,
-		session,
-		testModelId,
-		testResult,
-		pendingDeletionProfileId,
-		notice,
-		error,
-	} = state;
+	const { selectedProfileId, session, testModelId, testResult, pendingDeletionProfileId, notice, error } = state;
 	const { draft, credentialDraft, headerEditorData } = editIn(state);
 	const editorOpen = session !== null;
 	const settingsQuery = useConnectionSettingsQuery();
@@ -190,12 +181,23 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 					const theirs = id === null ? blankEdit : current === undefined ? null : editOf(current);
 					const { submitted } = submission;
 					if (theirs === null) settleApply({ type: "apply-failed", submitted, message: PROFILE_NOT_FOUND_ERROR });
-					else settleApply({ type: "apply-conflicted", submitted, theirs: { value: theirs, revision: result.current.revision }, message: APPLY_CONFLICT_ERROR });
+					else
+						settleApply({
+							type: "apply-conflicted",
+							submitted,
+							theirs: { value: theirs, revision: result.current.revision },
+							message: APPLY_CONFLICT_ERROR,
+						});
 				} else if (!conflictIsStale(result.actualRevision)) dispatch({ type: "set-error", message: APPLY_CONFLICT_ERROR });
 				return;
 			}
 			if (result.outcome !== "available") {
-				const message = result.outcome === "invalid" || result.outcome === "unusable" ? result.reason : result.outcome === "network" ? "The connection could not be reached." : PROFILE_NOT_FOUND_ERROR;
+				const message =
+					result.outcome === "invalid" || result.outcome === "unusable"
+						? result.reason
+						: result.outcome === "network"
+							? "The connection could not be reached."
+							: PROFILE_NOT_FOUND_ERROR;
 				if (submission.type === "apply") settleApply({ type: "apply-failed", submitted: submission.submitted, message });
 				else dispatch({ type: "set-error", message });
 				return;
@@ -203,8 +205,14 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 			publishConnectionSettings(client, result.value.settings);
 			// @approved
 			//  The save settles with the copy it wrote; a newer one in the cache reaches the draft as an observation.
-			if (submission.type === "apply") settleApply({ type: "apply-succeeded", settings: result.value.settings, submitted: submission.submitted });
-			else if (submission.type === "delete") dispatch({ type: "delete-succeeded", deletedProfileId: submission.deletedProfileId, deletedDisplayName: submission.deletedDisplayName });
+			if (submission.type === "apply")
+				settleApply({ type: "apply-succeeded", settings: result.value.settings, submitted: submission.submitted });
+			else if (submission.type === "delete")
+				dispatch({
+					type: "delete-succeeded",
+					deletedProfileId: submission.deletedProfileId,
+					deletedDisplayName: submission.deletedDisplayName,
+				});
 			else dispatch({ type: "reset-credential-succeeded" });
 		},
 		onError: (_error, submission) => {
@@ -225,25 +233,38 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 		onSuccess: (result) => {
 			if (result.outcome === "conflict") {
 				publishConnectionSettings(client, result.current);
-				if (!conflictIsStale(result.actualRevision)) dispatch({ type: "set-error", message: "Connection Settings changed while models were refreshing. Your draft is preserved." });
+				if (!conflictIsStale(result.actualRevision))
+					dispatch({ type: "set-error", message: "Connection Settings changed while models were refreshing. Your draft is preserved." });
 				return;
 			}
 			if (result.outcome !== "available") {
 				dispatch({
-				type: "refresh-failed",
-				message: result.outcome === "invalid" || result.outcome === "unusable" ? result.reason
-					: result.outcome === "not-found" ? PROFILE_NOT_FOUND_ERROR : "Model catalog refresh could not be completed.",
-			});
+					type: "refresh-failed",
+					message:
+						result.outcome === "invalid" || result.outcome === "unusable"
+							? result.reason
+							: result.outcome === "not-found"
+								? PROFILE_NOT_FOUND_ERROR
+								: "Model catalog refresh could not be completed.",
+				});
 				return;
 			}
 			if (result.value.outcome === "success") {
 				const refreshed = result.value.profile;
 				const settingsRevision = result.value.settingsRevision;
 				void client.cancelQueries({ queryKey: settingsKey });
-				client.setQueryData<ConnectionSettings>(settingsKey, (current) => current === undefined || settingsRevision < current.revision
-					? current
-					: { revision: settingsRevision, profiles: current.profiles.map((profile) => profile.id === refreshed.id ? refreshed : profile) });
-				dispatch({ type: "refresh-succeeded", notice: `Model catalog refreshed. ${refreshed.discoveryCatalog.length} model IDs are available for autocomplete.` });
+				client.setQueryData<ConnectionSettings>(settingsKey, (current) =>
+					current === undefined || settingsRevision < current.revision
+						? current
+						: {
+								revision: settingsRevision,
+								profiles: current.profiles.map((profile) => (profile.id === refreshed.id ? refreshed : profile)),
+							},
+				);
+				dispatch({
+					type: "refresh-succeeded",
+					notice: `Model catalog refreshed. ${refreshed.discoveryCatalog.length} model IDs are available for autocomplete.`,
+				});
 				return;
 			}
 			dispatch({ type: "refresh-failed", message: result.value.outcome === "failure" ? result.value.message : PROFILE_NOT_FOUND_ERROR });
@@ -259,18 +280,19 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 
 	const selectedProfile = settings?.profiles.find((profile) => profile.id === selectedProfileId);
 	const pendingDeletionProfile = settings?.profiles.find((profile) => profile.id === pendingDeletionProfileId);
-	const unsavedEndpointUrl = selectedProfile?.modelsUrl.trim() !== draft.modelsUrl.trim()
-		|| selectedProfile?.requestUrl.trim() !== draft.requestUrl.trim();
+	const unsavedEndpointUrl =
+		selectedProfile?.modelsUrl.trim() !== draft.modelsUrl.trim() || selectedProfile?.requestUrl.trim() !== draft.requestUrl.trim();
 	const discoveryCatalog = unsavedEndpointUrl ? [] : (selectedProfile?.discoveryCatalog ?? []);
-	const refreshModelsDisabledReason = selectedProfileId === null
-		? "Save this connection before refreshing."
-		: draft.modelsUrl.trim().length === 0
-			? "Enter a Models URL before refreshing."
-			: unsavedEndpointUrl
-				? "Save URL changes before refreshing."
-				: refresh.isPending
-					? "A model refresh is already in progress."
-					: undefined;
+	const refreshModelsDisabledReason =
+		selectedProfileId === null
+			? "Save this connection before refreshing."
+			: draft.modelsUrl.trim().length === 0
+				? "Enter a Models URL before refreshing."
+				: unsavedEndpointUrl
+					? "Save URL changes before refreshing."
+					: refresh.isPending
+						? "A model refresh is already in progress."
+						: undefined;
 	const resolvedRequestUrl = useMemo(() => {
 		if (draft.requestUrl.trim().length === 0) return "";
 		try {
@@ -282,7 +304,8 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 	const validationError = connectionDraftValidationError(draft, headerEditorData);
 	const conflict = session?.status === "conflict";
 	const canSave = settings !== null && validationError === null && !conflict;
-	const dirty = session !== null && (session.status === "dirty" || session.status === "conflict" || (session.status === "saving" && session.edited));
+	const dirty =
+		session !== null && (session.status === "dirty" || session.status === "conflict" || (session.status === "saving" && session.edited));
 	const revision = settings?.revision ?? 0;
 
 	const choosePreset = (preset: ConnectionPreset) => {
@@ -293,11 +316,17 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 		dispatch({ type: "choose-profile", profile, revision });
 	};
 
-	const duplicateProfile = (profile: ConnectionProfile) => dispatch({
-		type: "choose-preset",
-		revision,
-		preset: { id: `profile-${profile.id}`, label: profile.displayName, description: "", profile: { ...copyDraft(profile), displayName: `${profile.displayName} copy` } },
-	});
+	const duplicateProfile = (profile: ConnectionProfile) =>
+		dispatch({
+			type: "choose-preset",
+			revision,
+			preset: {
+				id: `profile-${profile.id}`,
+				label: profile.displayName,
+				description: "",
+				profile: { ...copyDraft(profile), displayName: `${profile.displayName} copy` },
+			},
+		});
 
 	const closeEditor = () => dispatch({ type: "close-editor" });
 
@@ -321,9 +350,18 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 	};
 
 	const refreshModels = async () => {
-		if (selectedProfileId === null) { dispatch({ type: "set-error", message: "Save this connection before refreshing its Models URL." }); return; }
-		if (draft.modelsUrl.trim().length === 0) { dispatch({ type: "set-error", message: "Refresh requires an exact Models URL." }); return; }
-		if (unsavedEndpointUrl) { dispatch({ type: "set-error", message: "Save URL changes before refreshing the catalog." }); return; }
+		if (selectedProfileId === null) {
+			dispatch({ type: "set-error", message: "Save this connection before refreshing its Models URL." });
+			return;
+		}
+		if (draft.modelsUrl.trim().length === 0) {
+			dispatch({ type: "set-error", message: "Refresh requires an exact Models URL." });
+			return;
+		}
+		if (unsavedEndpointUrl) {
+			dispatch({ type: "set-error", message: "Save URL changes before refreshing the catalog." });
+			return;
+		}
 		dispatch({ type: "refresh-started" });
 		refresh.mutate(selectedProfileId);
 	};
@@ -338,14 +376,25 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 			return false;
 		}
 		let headers: ConnectionHeaderOperation[];
-		try { headers = headerOperationsFor(headerEditorData); }
-		catch { dispatch({ type: "set-error", message: "Custom header drafts are invalid." }); return false; }
+		try {
+			headers = headerOperationsFor(headerEditorData);
+		} catch {
+			dispatch({ type: "set-error", message: "Custom header drafts are invalid." });
+			return false;
+		}
 		const submitted = editIn(state);
 		const expectedRevision = session.base.revision;
 		dispatch({ type: "apply-started", submitted });
-		const commandPayload: ConnectionSettingsCommand = selectedProfileId === null
-			? { type: "create-profile", expectedRevision, profile: draft, credential: credentialDraft.length > 0 ? credentialDraft : null, headers }
-			: { type: "apply-profile", expectedRevision, profileId: selectedProfileId, profile: draft, headers };
+		const commandPayload: ConnectionSettingsCommand =
+			selectedProfileId === null
+				? {
+						type: "create-profile",
+						expectedRevision,
+						profile: draft,
+						credential: credentialDraft.length > 0 ? credentialDraft : null,
+						headers,
+					}
+				: { type: "apply-profile", expectedRevision, profileId: selectedProfileId, profile: draft, headers };
 		if (credentialDraft.length > 0) commandPayload.credential = credentialDraft;
 		await command.mutateAsync({ type: "apply", command: commandPayload, submitted }).catch(() => null);
 		return saved.current.get(submitted) === true;

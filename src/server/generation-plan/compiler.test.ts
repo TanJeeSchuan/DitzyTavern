@@ -1,16 +1,7 @@
 import { emptyPromptChannels } from "../../shared/definition";
 import { describe, expect, test } from "bun:test";
-import {
-	assertGenerationPlan,
-	compileGenerationPlan,
-	continuationIntentFor,
-	type GenerationPlan,
-} from ".";
-import {
-	PromptBudgetExceededError,
-	type CompilePromptDefinition,
-	type PromptContextEntry,
-} from "../prompt-compiler";
+import { assertGenerationPlan, compileGenerationPlan, continuationIntentFor, type GenerationPlan } from ".";
+import { PromptBudgetExceededError, type CompilePromptDefinition, type PromptContextEntry } from "../prompt-compiler";
 import type { CanonicalGenerationSettings } from "../../shared/contract/generation-settings";
 import { testMacroAttempt } from "../../shared/test-fixtures/prompt-macros";
 import { toMessages } from "../model-client/chat-messages";
@@ -36,9 +27,7 @@ const model: CompilePromptDefinition = {
 	sendAppearanceImages: true,
 };
 
-const configuredSettings = (
-	overrides: Partial<CanonicalGenerationSettings> = {},
-): CanonicalGenerationSettings => ({
+const configuredSettings = (overrides: Partial<CanonicalGenerationSettings> = {}): CanonicalGenerationSettings => ({
 	modelId: "deepseek-chat",
 	temperature: null,
 	topP: null,
@@ -60,11 +49,12 @@ const configuredSettings = (
 	...overrides,
 });
 
-const entry = (
-	speakerName: string,
-	content: string,
-	role: PromptContextEntry["role"],
-): PromptContextEntry => ({ kind: "message", speakerName, content, role });
+const entry = (speakerName: string, content: string, role: PromptContextEntry["role"]): PromptContextEntry => ({
+	kind: "message",
+	speakerName,
+	content,
+	role,
+});
 
 // The transcript length is a monotone stand-in for a tokenizer: a longer
 // Prompt Plan estimates higher, so budget outcomes stay deterministic.
@@ -82,29 +72,26 @@ const defaultRecipe: Parameters<typeof compileGenerationPlan>[0]["recipe"] = [
 	{ reference: "model-post-history-instruction", enabled: true, role: "system" },
 ];
 
-const compile = (
-	overrides: Partial<Parameters<typeof compileGenerationPlan>[0]> = {},
-): GenerationPlan => compileGenerationPlan({
-	boxes: {},
-	lore: [],
-	loreAllowance: 2_048,
-	attempt: testMacroAttempt(),
-	human,
-	model,
-	recipe: defaultRecipe,
-	context: [entry("Maren", "The lamp turns above you.", "model")],
-	settings: configuredSettings(),
-	connection: { apiFormat: "chat-completions", systemPlacement: "none" },
-	estimator: transcriptLengthEstimator,
-	images: { lookup: () => undefined, placement: "last", sendImages: true },
-	...overrides,
-});
+const compile = (overrides: Partial<Parameters<typeof compileGenerationPlan>[0]> = {}): GenerationPlan =>
+	compileGenerationPlan({
+		boxes: {},
+		lore: [],
+		loreAllowance: 2_048,
+		attempt: testMacroAttempt(),
+		human,
+		model,
+		recipe: defaultRecipe,
+		context: [entry("Maren", "The lamp turns above you.", "model")],
+		settings: configuredSettings(),
+		connection: { apiFormat: "chat-completions", systemPlacement: "none" },
+		estimator: transcriptLengthEstimator,
+		images: { lookup: () => undefined, placement: "last", sendImages: true },
+		...overrides,
+	});
 
 describe("Generation Plan Compiler", () => {
 	test("admits Lore by Always, priority, and stable source order", () => {
-		const recipe = [
-			{ reference: "lore", enabled: true, role: "system" },
-		] as const;
+		const recipe = [{ reference: "lore", enabled: true, role: "system" }] as const;
 		const entries = [
 			{ content: "priority", priority: 5, bookOrder: 2, entryOrder: 1 },
 			{ content: "always", always: true, priority: -10, bookOrder: 9, entryOrder: 9 },
@@ -118,11 +105,13 @@ describe("Generation Plan Compiler", () => {
 			loreAllowance: 2_048,
 		});
 
-		expect(plan.promptPlan.blocks).toEqual([{
-			kind: "lore",
-			role: "system",
-			content: "always\n\ntie-first\n\ntie-second\n\npriority",
-		}]);
+		expect(plan.promptPlan.blocks).toEqual([
+			{
+				kind: "lore",
+				role: "system",
+				content: "always\n\ntie-first\n\ntie-second\n\npriority",
+			},
+		]);
 	});
 
 	test("skips an oversized Lore entry and continues with later entries", () => {
@@ -130,10 +119,7 @@ describe("Generation Plan Compiler", () => {
 		const plan = compile({
 			recipe,
 			context: [],
-			lore: [
-				{ content: "too-large" },
-				{ content: "ok" },
-			],
+			lore: [{ content: "too-large" }, { content: "ok" }],
 			loreAllowance: 3,
 			estimator: (transcript) => {
 				const content = transcript.split("\u001eCONTENT\u001f")[1] ?? "";
@@ -141,11 +127,13 @@ describe("Generation Plan Compiler", () => {
 			},
 		});
 
-		expect(plan.promptPlan.blocks).toEqual([{
-			kind: "lore",
-			role: "system",
-			content: "ok",
-		}]);
+		expect(plan.promptPlan.blocks).toEqual([
+			{
+				kind: "lore",
+				role: "system",
+				content: "ok",
+			},
+		]);
 	});
 
 	test("retains Lore budget admissions and omissions in activation evidence", () => {
@@ -191,23 +179,31 @@ describe("Generation Plan Compiler", () => {
 			},
 		});
 
-		expect(plan.promptPlan.blocks).toEqual([{
-			kind: "lore",
-			role: "system",
-			content: "a",
-		}]);
+		expect(plan.promptPlan.blocks).toEqual([
+			{
+				kind: "lore",
+				role: "system",
+				content: "a",
+			},
+		]);
 	});
 
 	test("expands Box items before allowance admission and keeps pinned items outside it", () => {
 		const plan = compile({
 			recipe: [{ reference: "box:author-note", enabled: true, role: "system", content: "" }],
 			context: [],
-			boxes: { "box:author-note": { allowance: 6, items: [
-				{ text: "pinned", priority: 0, pinned: true },
-				{ text: "{{self}}", priority: 2 },
-				{ text: "extra", priority: 1 },
-			] } },
-			estimator: (transcript) => (transcript.includes("Writer") ? 6 : 0) + (transcript.includes("extra") ? 5 : 0) + (transcript.includes("pinned") ? 6 : 0),
+			boxes: {
+				"box:author-note": {
+					allowance: 6,
+					items: [
+						{ text: "pinned", priority: 0, pinned: true },
+						{ text: "{{self}}", priority: 2 },
+						{ text: "extra", priority: 1 },
+					],
+				},
+			},
+			estimator: (transcript) =>
+				(transcript.includes("Writer") ? 6 : 0) + (transcript.includes("extra") ? 5 : 0) + (transcript.includes("pinned") ? 6 : 0),
 		});
 		expect(plan.promptPlan.blocks).toEqual([{ kind: "box:author-note", role: "system", content: "pinned\n\nWriter" }]);
 	});
@@ -220,11 +216,15 @@ describe("Generation Plan Compiler", () => {
 				{ reference: "instruction", enabled: true, role: "system", name: "Counter", content: "{{getvar::count}}" },
 			],
 			context: [],
-			boxes: { "box:author-note": { items: [
-				{ text: "{{setvar::count::10}}", priority: 0, pinned: true },
-				{ text: "{{incvar::count}}", priority: 0 },
-				{ text: "{{incvar::count}}", priority: 0 },
-			] } },
+			boxes: {
+				"box:author-note": {
+					items: [
+						{ text: "{{setvar::count::10}}", priority: 0, pinned: true },
+						{ text: "{{incvar::count}}", priority: 0 },
+						{ text: "{{incvar::count}}", priority: 0 },
+					],
+				},
+			},
 			attempt,
 		});
 		expect(plan.promptPlan.blocks[0]?.content).toBe("11\n\n12");
@@ -233,8 +233,7 @@ describe("Generation Plan Compiler", () => {
 	});
 
 	test("lets Prompt Preset order decide which dynamic block wins shared context space", () => {
-		const estimate = (transcript: string) =>
-			(transcript.includes("lore fact") ? 60 : 0) + (transcript.includes("memory fact") ? 60 : 0);
+		const estimate = (transcript: string) => (transcript.includes("lore fact") ? 60 : 0) + (transcript.includes("memory fact") ? 60 : 0);
 		const loreFirst = compile({
 			recipe: [
 				{ reference: "lore", enabled: true, role: "system" },
@@ -248,17 +247,17 @@ describe("Generation Plan Compiler", () => {
 			estimator: estimate,
 		});
 		const memoryFirst = compile({
-				recipe: [
-					{ reference: "box:memory", enabled: true, role: "system", content: "" },
-					{ reference: "lore", enabled: true, role: "system" },
-				],
-				context: [],
-				lore: [{ content: "lore fact" }],
-				loreAllowance: 100,
-				boxes: { "box:memory": { allowance: 100, items: [{ text: "memory fact", priority: 0 }] } },
-				settings: configuredSettings({ contextLimit: 70, responseBudget: 1, safetyAllowance: 0 }),
-				estimator: estimate,
-			});
+			recipe: [
+				{ reference: "box:memory", enabled: true, role: "system", content: "" },
+				{ reference: "lore", enabled: true, role: "system" },
+			],
+			context: [],
+			lore: [{ content: "lore fact" }],
+			loreAllowance: 100,
+			boxes: { "box:memory": { allowance: 100, items: [{ text: "memory fact", priority: 0 }] } },
+			settings: configuredSettings({ contextLimit: 70, responseBudget: 1, safetyAllowance: 0 }),
+			estimator: estimate,
+		});
 
 		expect(loreFirst.promptPlan.blocks.map((block) => block.kind)).toEqual(["lore"]);
 		expect(loreFirst.boxTraces["box:memory"]?.items[0]?.admission).toBe("context-limit");
@@ -273,10 +272,7 @@ describe("Generation Plan Compiler", () => {
 		] as const;
 		const plan = compile({
 			recipe,
-			context: [
-				entry("Maren", "old", "model"),
-				entry("Writer", "latest", "human"),
-			],
+			context: [entry("Maren", "old", "model"), entry("Writer", "latest", "human")],
 			lore: [{ content: "fact" }],
 			loreAllowance: 2_048,
 			settings: configuredSettings({ contextLimit: 180, responseBudget: 1, safetyAllowance: 0 }),
@@ -294,12 +290,7 @@ describe("Generation Plan Compiler", () => {
 	test("compiles the ordinary Tail plan with no applicable Continuation operand", () => {
 		const plan = compile({ intent: undefined });
 
-		expect(plan.promptPlan.blocks.map((block) => block.kind)).toEqual([
-			"system-instruction",
-			"identity",
-			"identity",
-			"history",
-		]);
+		expect(plan.promptPlan.blocks.map((block) => block.kind)).toEqual(["system-instruction", "identity", "identity", "history"]);
 		expect(plan.promptPlan.intent).toBeUndefined();
 		// Effective settings describe the attempt: the Continuation group is
 		// not applicable to a Tail Generation and is absent, not copied.
@@ -343,10 +334,7 @@ describe("Generation Plan Compiler", () => {
 			repeatedImagePlacement: "last",
 		});
 		const intent = continuationIntentFor(settings);
-		const plan = compile({ intent, context: [
-			entry("Writer", "h".repeat(400), "human"),
-			entry("Maren", "m".repeat(400), "model"),
-		] });
+		const plan = compile({ intent, context: [entry("Writer", "h".repeat(400), "human"), entry("Maren", "m".repeat(400), "model")] });
 
 		expect(plan.promptPlan.intent).toEqual({
 			type: "continuation",
@@ -355,17 +343,17 @@ describe("Generation Plan Compiler", () => {
 		});
 		// The applicable operand is retained; the Prefill suffix is not.
 		expect(plan.effectiveSettings.continuationStrategy).toBe("instruction");
-		expect(plan.effectiveSettings.continuationInstruction).toBe(
-			"Carry the scene forward.",
-		);
+		expect(plan.effectiveSettings.continuationInstruction).toBe("Carry the scene forward.");
 		expect(plan.effectiveSettings.continuationPrefillSuffix).toBeNull();
 	});
 
 	test("sends a strictly placed instruction Continuation as the trailing user message", () => {
-		const intent = continuationIntentFor(configuredSettings({
-			continuationStrategy: "instruction",
-			continuationInstruction: "Carry the scene forward.",
-		}));
+		const intent = continuationIntentFor(
+			configuredSettings({
+				continuationStrategy: "instruction",
+				continuationInstruction: "Carry the scene forward.",
+			}),
+		);
 		const plan = compile({ intent, connection: { apiFormat: "chat-completions", systemPlacement: "strict" } });
 
 		expect(toMessages({ promptPlan: plan.promptPlan }, () => undefined).slice(-2)).toEqual([
@@ -382,10 +370,7 @@ describe("Generation Plan Compiler", () => {
 			repeatedImagePlacement: "last",
 		});
 		const intent = continuationIntentFor(settings);
-		const plan = compile({ intent, context: [
-			entry("Writer", "h".repeat(400), "human"),
-			entry("Maren", "p".repeat(400), "model"),
-		] });
+		const plan = compile({ intent, context: [entry("Writer", "h".repeat(400), "human"), entry("Maren", "p".repeat(400), "model")] });
 
 		expect(plan.promptPlan.intent).toEqual({
 			type: "continuation",
@@ -438,17 +423,14 @@ describe("Generation Plan Compiler", () => {
 				...human,
 				prompt: { ...human.prompt, identity: "{{random::a::b}}" },
 			},
-			context: [
-				entry("Maren", "old", "model"),
-				entry("Writer", "keep", "human"),
-			],
+			context: [entry("Maren", "old", "model"), entry("Writer", "keep", "human")],
 			recipe: [
 				{ reference: "human-identity", enabled: true, role: "user" },
 				{ reference: "history", enabled: true },
 			],
 			settings: configuredSettings({ contextLimit: 50, responseBudget: 1, safetyAllowance: 0 }),
 			attempt: testMacroAttempt({ random: () => randomValues[randomCalls++] ?? 0.999 }),
-			estimator: (transcript) => transcript.includes("old") ? 100 : 0,
+			estimator: (transcript) => (transcript.includes("old") ? 100 : 0),
 		});
 
 		expect(randomCalls).toBe(1);
@@ -534,12 +516,12 @@ describe("Generation Plan Compiler", () => {
 			continuationPrefillSuffix: " ",
 			repeatedImagePlacement: "last",
 		});
-		expect(() => compile({
-			intent: continuationIntentFor(settings),
-			context: [],
-		})).toThrow(
-			"An assistant-prefill Continuation requires preceding model history to prefill from.",
-		);
+		expect(() =>
+			compile({
+				intent: continuationIntentFor(settings),
+				context: [],
+			}),
+		).toThrow("An assistant-prefill Continuation requires preceding model history to prefill from.");
 	});
 
 	test("assertGenerationPlan enforces the budget decision for execution", () => {

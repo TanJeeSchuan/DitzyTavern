@@ -7,7 +7,8 @@ import { automaticStatus, type SlotStatus } from "@/box-sdk/shared";
 const elapsed = ["none", "~5m", "~15m", "~30m", "~1h", "~2h", "~4h", "~8h", "overnight", "~1 day", "several days"];
 const weather = ["not mentioned", "clear", "cloudy", "rain", "storm", "snow", "fog"];
 const choice = (selected: string, labels: string[]) => ({
-	type: "choice" as const, choice: selected,
+	type: "choice" as const,
+	choice: selected,
 	probabilities: Object.fromEntries(labels.map((label) => [label, label === selected ? 0.9 : 0.1 / (labels.length - 1)])),
 });
 const digest = (passage: string | undefined, bin: string, established: string, hold = false) => [
@@ -15,8 +16,15 @@ const digest = (passage: string | undefined, bin: string, established: string, h
 	{ passage, match: ["What weather does"], answer: choice(established, weather), hold },
 ];
 
-const digested = (llm: E2eServer, passage: string) => expect.poll(async () => (await llm.log()).calls
-	.some((call) => isDecisionModelCall(call) && hasDecisionPassage(call.body.state) && JSON.stringify(call.body.state.passage).includes(passage))).toBe(true);
+const digested = (llm: E2eServer, passage: string) =>
+	expect
+		.poll(async () =>
+			(await llm.log()).calls.some(
+				(call) =>
+					isDecisionModelCall(call) && hasDecisionPassage(call.body.state) && JSON.stringify(call.body.state.passage).includes(passage),
+			),
+		)
+		.toBe(true);
 
 const clockLine = async (page: Page) => {
 	const preview = page.getByRole("complementary", { name: "Prompt Plan preview" });
@@ -66,7 +74,9 @@ test("the World Clock digests passages in the background and follows the selecte
 	await expect(await sendWithClock(page, "Wait out the night.")).toHaveText("8:00 AM | 🗓️ Sunday, June 1, 2025 AD");
 	await send.click();
 	await expect(story(page).locator("article").getByText("The storm breaks")).toBeVisible();
-	const reply = story(page).locator("article").nth(await story(page).locator("article").count() - 1);
+	const reply = story(page)
+		.locator("article")
+		.nth((await story(page).locator("article").count()) - 1);
 	await digested(llm, "Wait out the night.");
 	await digested(llm, "The storm breaks");
 
@@ -91,12 +101,13 @@ test("the World Clock digests passages in the background and follows the selecte
 	await digested(llm, "She keeps watch.");
 });
 
-test("the dock tab and the top bar item follow a digest that lands while the window is minimized, and the item opens it", async ({ page, request, llm }) => {
+test("the dock tab and the top bar item follow a digest that lands while the window is minimized, and the item opens it", async ({
+	page,
+	request,
+	llm,
+}) => {
 	await selectBoxDecisionModel(request, "world-clock");
-	await llm.decisions(
-		...digest("Wait out the night.", "overnight", "clear"),
-		...digest("Dawn comes", "~1h", "clear"),
-	);
+	await llm.decisions(...digest("Wait out the night.", "overnight", "clear"), ...digest("Dawn comes", "~1h", "clear"));
 	await llm.chat({ chunks: ["Dawn comes over the water."] });
 	await page.goto("/");
 	await enableClock(page);
@@ -133,10 +144,7 @@ test("a clock that is off contributes no clock line and queues no digest", async
 
 test("a reinserted clock starts from its initial time while a re-enabled one keeps its digested time", async ({ page, request, llm }) => {
 	await selectBoxDecisionModel(request, "world-clock");
-	await llm.decisions(
-		...digest("Wait out the night.", "overnight", "clear"),
-		...digest("Dawn comes", "~1h", "clear"),
-	);
+	await llm.decisions(...digest("Wait out the night.", "overnight", "clear"), ...digest("Dawn comes", "~1h", "clear"));
 	await llm.chat({ chunks: ["Dawn comes over the water."] });
 	await page.goto("/");
 	await enableClock(page);
@@ -151,13 +159,16 @@ test("a reinserted clock starts from its initial time while a re-enabled one kee
 		await closeBoxes(page);
 	};
 	const clockSwitch = (boxes: Locator) => boxes.getByRole("switch", { name: "World Clock in this Chat" });
-	const cancelPreview = () => page.getByRole("complementary", { name: "Prompt Plan preview" }).getByRole("button", { name: "Cancel" }).click();
+	const cancelPreview = () =>
+		page.getByRole("complementary", { name: "Prompt Plan preview" }).getByRole("button", { name: "Cancel" }).click();
 
 	await toggle((boxes) => clockSwitch(boxes).click());
 	await expect(topBarItem(page)).toHaveText(/^World Clock: \d{1,2}:\d\d PM/);
 	await toggle((boxes) => clockSwitch(boxes).click());
 	await expect(topBarItem(page)).toHaveText(/^World Clock: \d{1,2}:\d\d PM/);
-	await expect(await sendWithClock(page, "Look outside.")).toHaveText(/^\d{1,2}:\d\d PM \| 🗓️ Sunday, June 1, 2025 AD \| .+ Clear, -?\d+°C$/);
+	await expect(await sendWithClock(page, "Look outside.")).toHaveText(
+		/^\d{1,2}:\d\d PM \| 🗓️ Sunday, June 1, 2025 AD \| .+ Clear, -?\d+°C$/,
+	);
 	await cancelPreview();
 
 	await toggle(async (boxes) => {
@@ -179,12 +190,13 @@ test("window layout and setup stay with their Chat", async ({ page }) => {
 	await expect(page.getByRole("button", { name: "World Clock", exact: true })).toHaveCount(0);
 });
 
-test("a Writer override survives a late digest, reset restores the automatic value, and catch-up digests an existing path", async ({ page, request, llm }) => {
+test("a Writer override survives a late digest, reset restores the automatic value, and catch-up digests an existing path", async ({
+	page,
+	request,
+	llm,
+}) => {
 	await selectBoxDecisionModel(request, "world-clock");
-	await llm.chat(
-		{ chunks: ["The storm breaks over the tower."] },
-		{ chunks: ["Snow drifts against the shutters."] },
-	);
+	await llm.chat({ chunks: ["The storm breaks over the tower."] }, { chunks: ["Snow drifts against the shutters."] });
 	await page.goto("/");
 	await send(page, "Wait out the night.");
 	await expect(story(page).locator("article").getByText("The storm breaks")).toBeVisible();
@@ -221,10 +233,17 @@ test("a Writer override survives a late digest, reset restores the automatic val
 	//  The catch-up run is done only when the read reports no run and its
 	//  stored automatic matches every passage's current text, so the late
 	//  digest has landed before the override is checked again.
-	await expect.poll(async () => {
-		const read = await (await request.get(`/api/conversations/${activeChatId}/boxes/world-clock`)).json();
-		return read.catchUp === null && read.passages.every(({ status }: { status: SlotStatus }) => automaticStatus(status).kind === "fresh");
-	}, { timeout: 15_000 }).toBe(true);
+	await expect
+		.poll(
+			async () => {
+				const read = await (await request.get(`/api/conversations/${activeChatId}/boxes/world-clock`)).json();
+				return (
+					read.catchUp === null && read.passages.every(({ status }: { status: SlotStatus }) => automaticStatus(status).kind === "fresh")
+				);
+			},
+			{ timeout: 15_000 },
+		)
+		.toBe(true);
 	await expect(passage("Wait out the night.")).toContainText("No time passes");
 	await expect(passage("The storm breaks")).toContainText("+5m · ☀️ Clear");
 	await expect(passage("The storm breaks")).toContainText("Overridden");
@@ -300,7 +319,9 @@ test("passage override drafts survive guarded close until saved or discarded", a
 	await unsaved.getByRole("button", { name: "Save and leave" }).click();
 	await expect(window).toHaveCount(0);
 	const read = await (await request.get(`/api/conversations/${activeChatId}/boxes/world-clock`)).json();
-	const override = read.passages.find((entry: { excerpt: string }) => entry.excerpt === "You arrive as she pins a third map over the first two.");
+	const override = read.passages.find(
+		(entry: { excerpt: string }) => entry.excerpt === "You arrive as she pins a third map over the first two.",
+	);
 	expect(override.record).toMatchObject({ minutes: 125, weather: "clear" });
 	expect(override.status.kind).toBe("overridden");
 });

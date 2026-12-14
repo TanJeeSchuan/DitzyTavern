@@ -1,7 +1,4 @@
-import {
-	PromptPresetNotFoundError,
-	selectConversationPromptPreset,
-} from "../../prompt-preset";
+import { PromptPresetNotFoundError, selectConversationPromptPreset } from "../../prompt-preset";
 import { InvalidConversationCommandError } from "../errors";
 import type { ConversationDatabase } from "../internal";
 
@@ -13,17 +10,12 @@ import type { ConversationDatabase } from "../internal";
 // authorship and Generation Settings stay untouched. The transaction's
 // connected handle joins the open transaction, so the selection commit is
 // atomic with the revision guard.
-export const selectPromptPreset = (
-	db: ConversationDatabase,
-	input: { conversationId: number; promptPresetId: number },
-): void => {
+export const selectPromptPreset = (db: ConversationDatabase, input: { conversationId: number; promptPresetId: number }): void => {
 	try {
 		selectConversationPromptPreset(db, input);
 	} catch (error) {
 		if (error instanceof PromptPresetNotFoundError) {
-			throw new InvalidConversationCommandError(
-				`Prompt Preset ${input.promptPresetId} does not exist.`,
-			);
+			throw new InvalidConversationCommandError(`Prompt Preset ${input.promptPresetId} does not exist.`);
 		}
 		throw error;
 	}

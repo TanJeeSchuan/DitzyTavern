@@ -8,11 +8,7 @@ import {
 	type AcceptedGeneration,
 	type ConversationSummary,
 } from "../conversation";
-import {
-	connectionSnapshotOf,
-	createConnectionSettingsModule,
-	type ConnectionSettingsModuleOptions,
-} from "../connection-settings";
+import { connectionSnapshotOf, createConnectionSettingsModule, type ConnectionSettingsModuleOptions } from "../connection-settings";
 import { imageLoader } from "../image";
 import {
 	createModelClient,
@@ -103,15 +99,13 @@ export interface CoordinatedGeneration {
 	readonly result: Promise<AcceptedGeneration>;
 }
 
-export type GenerationStartRequest = Omit<GenerationInput,
+export type GenerationStartRequest = Omit<
+	GenerationInput,
 	"modelClient" | "connection" | "connectionSettings" | "signal" | "onEvent" | "onBeforeTerminal" | "onAccepted"
 >;
 
 interface GenerationStartCallbacks {
-	onAccepted: (
-		accepted: AcceptedGeneration,
-		control: ServerOwnedGenerationControl,
-	) => void | Promise<void>;
+	onAccepted: (accepted: AcceptedGeneration, control: ServerOwnedGenerationControl) => void | Promise<void>;
 	onEvent: (event: ModelClientEvent) => void | Promise<void>;
 }
 
@@ -125,9 +119,7 @@ interface GenerationStartContext {
 
 interface ManagedGenerationInput {
 	conversationId: number;
-	start: (
-		context: GenerationStartContext,
-	) => ServerOwnedGeneration;
+	start: (context: GenerationStartContext) => ServerOwnedGeneration;
 }
 
 interface ResolvedGenerationTransport {
@@ -154,21 +146,23 @@ export class GenerationCoordinator {
 	 * input's own fields select the lifecycle: Send carries the submitted text,
 	 * Sibling the target Message, and Continue neither.
 	 */
-	startGeneration(
-		input: GenerationStartRequest,
-	): Promise<CoordinatedGeneration> {
+	startGeneration(input: GenerationStartRequest): Promise<CoordinatedGeneration> {
 		return this.coordinate({
 			conversationId: input.conversationId,
 			start: ({ database, modelClient, connection, onBeforeTerminal, callbacks }) =>
-				startServerOwnedGeneration(database, {
-					...input,
-					expectedRevision: input.preview === undefined && input.target.kind !== "sibling" ? input.expectedRevision : undefined,
-					modelClient,
-					connection,
-					preparationFetch: this.options.fetch,
-					connectionSettings: this.options,
-					onBeforeTerminal,
-				}, callbacks),
+				startServerOwnedGeneration(
+					database,
+					{
+						...input,
+						expectedRevision: input.preview === undefined && input.target.kind !== "sibling" ? input.expectedRevision : undefined,
+						modelClient,
+						connection,
+						preparationFetch: this.options.fetch,
+						connectionSettings: this.options,
+						onBeforeTerminal,
+					},
+					callbacks,
+				),
 		});
 	}
 
@@ -197,10 +191,7 @@ export class GenerationCoordinator {
 			return this.settleStoppedGeneration(generationId, runtime, snapshot);
 		} catch (error) {
 			runtime?.dispatch({ type: "release-stop" });
-			if (
-				error instanceof InvalidConversationCommandError ||
-				error instanceof ConversationNotFoundError
-			) {
+			if (error instanceof InvalidConversationCommandError || error instanceof ConversationNotFoundError) {
 				// @approved
 				//  Nothing durable was stopped: the Active Generation vanished
 				// while this Stop was in flight (the natural-completion race),
@@ -240,9 +231,7 @@ export class GenerationCoordinator {
 					runtime.dispatch({ type: "commit-stop" });
 				} catch (error) {
 					unsettled.push(generationId);
-					unsettledReason ??= error instanceof Error
-						? error.message
-						: "The Generation runtime could not be settled.";
+					unsettledReason ??= error instanceof Error ? error.message : "The Generation runtime could not be settled.";
 				}
 			}
 			return {
@@ -253,10 +242,7 @@ export class GenerationCoordinator {
 				unsettledReason,
 			} as const;
 		} catch (error) {
-			if (
-				error instanceof ConversationNotFoundError ||
-				error instanceof InvalidConversationCommandError
-			) {
+			if (error instanceof ConversationNotFoundError || error instanceof InvalidConversationCommandError) {
 				return { outcome: "not-stoppable" } as const;
 			}
 			throw error;
@@ -273,17 +259,13 @@ export class GenerationCoordinator {
 			try {
 				runtime.dispatch({ type: "commit-stop" });
 			} catch (error) {
-				unsettledReason = error instanceof Error
-					? error.message
-					: "The Generation runtime could not be settled.";
+				unsettledReason = error instanceof Error ? error.message : "The Generation runtime could not be settled.";
 			}
 		}
 		return { outcome: "stopped", generationId, conversation: snapshot, unsettledReason };
 	}
 
-	private async coordinate(
-		input: ManagedGenerationInput,
-	): Promise<CoordinatedGeneration> {
+	private async coordinate(input: ManagedGenerationInput): Promise<CoordinatedGeneration> {
 		const database = this.database;
 		const runtimeRegistry = generationRuntimeFor(database);
 		runtimeRegistry.assertAccepting();
@@ -294,10 +276,12 @@ export class GenerationCoordinator {
 		let capturedRequest: ModelClientGenerationInput | undefined;
 		const started = input.start({
 			database,
-			modelClient: { generate: (request) => {
-				capturedRequest = request;
-				return transport.modelClient.generate(request);
-			} },
+			modelClient: {
+				generate: (request) => {
+					capturedRequest = request;
+					return transport.modelClient.generate(request);
+				},
+			},
 			connection: transport.connection,
 			onBeforeTerminal: () => {
 				if (runtime?.isTerminal) throw new ModelClientGenerationError("cancelled", "Generation has already stopped.");
@@ -313,18 +297,18 @@ export class GenerationCoordinator {
 						startedAt: new Date().toISOString(),
 						checkpoint: this.options.checkpoint,
 						onStop: control.stop,
-						onRetentionExpired: retainedInspectionCleanup(
-							this.database,
-							accepted.generationId,
-						),
-						onCheckpoint: (output) => checkpointConversationGeneration(database, {
+						onRetentionExpired: retainedInspectionCleanup(this.database, accepted.generationId),
+						onCheckpoint: (output) =>
+							checkpointConversationGeneration(database, {
 								conversationId: input.conversationId,
 								generationId: accepted.generationId,
 								...output,
 							}),
 					});
 				},
-				onEvent: (event) => { runtime?.publish(event); },
+				onEvent: (event) => {
+					runtime?.publish(event);
+				},
 			},
 		});
 		const result = started.result
@@ -341,9 +325,12 @@ export class GenerationCoordinator {
 						responseBody: error instanceof ModelClientGenerationError ? error.responseBody : undefined,
 						// @approved
 						// Protocol failures are local refusals raised before any request reaches the provider.
-						imageModel: kind !== "cancelled" && kind !== "protocol" && capturedRequest?.promptPlan.images.some((image) => image.disposition === "send")
-							? { connectionProfileId: transport.connection.profileId, modelId: capturedRequest.modelId }
-							: undefined,
+						imageModel:
+							kind !== "cancelled" &&
+							kind !== "protocol" &&
+							capturedRequest?.promptPlan.images.some((image) => image.disposition === "send")
+								? { connectionProfileId: transport.connection.profileId, modelId: capturedRequest.modelId }
+								: undefined,
 					});
 				} catch {
 					// @approved
@@ -363,7 +350,11 @@ export class GenerationCoordinator {
 
 	resolveTransport(database: Database, profileId: number | null, preview: true): Pick<ResolvedGenerationTransport, "connection"> | null;
 	resolveTransport(database: Database, profileId: number | null, preview?: false): ResolvedGenerationTransport;
-	resolveTransport(database: Database, profileId: number | null, preview = false): Pick<ResolvedGenerationTransport, "connection"> | ResolvedGenerationTransport | null {
+	resolveTransport(
+		database: Database,
+		profileId: number | null,
+		preview = false,
+	): Pick<ResolvedGenerationTransport, "connection"> | ResolvedGenerationTransport | null {
 		const settingsModule = createConnectionSettingsModule(database, this.options);
 		const settings = settingsModule.get();
 		if (profileId === null) {
@@ -389,14 +380,9 @@ export class GenerationCoordinator {
 	}
 }
 
-export function createGenerationCoordinator(
-	database: Database,
-	options: GenerationCoordinatorOptions = {},
-): GenerationCoordinator {
+export function createGenerationCoordinator(database: Database, options: GenerationCoordinatorOptions = {}): GenerationCoordinator {
 	return new GenerationCoordinator(database, options);
 }
 
-const retainedInspectionCleanup = (
-	database: Database,
-	generationId: number,
-) => () => removeRetainedGenerationInspection(database, generationId);
+const retainedInspectionCleanup = (database: Database, generationId: number) => () =>
+	removeRetainedGenerationInspection(database, generationId);

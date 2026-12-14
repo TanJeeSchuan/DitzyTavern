@@ -4,13 +4,32 @@ import { createUpdateChecker } from "../updates";
 import { createUpdateRoutes } from "./updates";
 
 let database: ReturnType<typeof openInitializedDatabase>;
-beforeEach(() => { database = openInitializedDatabase({ path: ":memory:" }); });
-afterEach(() => { jest.useRealTimers(); database.close(); });
+beforeEach(() => {
+	database = openInitializedDatabase({ path: ":memory:" });
+});
+afterEach(() => {
+	jest.useRealTimers();
+	database.close();
+});
 
 test("HTTP commands and subscribers observe one server-wide update result", async () => {
 	let requests = 0;
 	const pending = Promise.withResolvers<Response>();
-	const checker = createUpdateChecker(database, { build: { distribution: "official", buildNumber: 9, revision: "a".repeat(40) }, registryFetch: async () => ++requests === 1 ? pending.promise : Response.json({ schemaVersion: 2, mediaType: "application/vnd.oci.image.index.v1+json", annotations: { "io.ditzytavern.distribution": "official", "io.ditzytavern.build-number": "10", "org.opencontainers.image.revision": "b".repeat(40) } }) });
+	const checker = createUpdateChecker(database, {
+		build: { distribution: "official", buildNumber: 9, revision: "a".repeat(40) },
+		registryFetch: async () =>
+			++requests === 1
+				? pending.promise
+				: Response.json({
+						schemaVersion: 2,
+						mediaType: "application/vnd.oci.image.index.v1+json",
+						annotations: {
+							"io.ditzytavern.distribution": "official",
+							"io.ditzytavern.build-number": "10",
+							"org.opencontainers.image.revision": "b".repeat(40),
+						},
+					}),
+	});
 	const app = createUpdateRoutes(checker);
 	const abort = new AbortController();
 	const subscription = await app.handle(new Request("http://localhost/api/updates/events", { signal: abort.signal }));
@@ -29,7 +48,9 @@ test("HTTP commands and subscribers observe one server-wide update result", asyn
 	expect(requests).toBe(2);
 	abort.abort();
 	expect((await reader.read()).done).toBe(true);
-	expect(await (await app.handle(new Request("http://localhost/api/updates"))).json()).toMatchObject({ result: { comparison: "update_available" } });
+	expect(await (await app.handle(new Request("http://localhost/api/updates"))).json()).toMatchObject({
+		result: { comparison: "update_available" },
+	});
 });
 
 test("automatic-check commands publish the installation preference to every client", async () => {
@@ -39,7 +60,13 @@ test("automatic-check commands publish the installation preference to every clie
 	const reader = subscription.body!.getReader();
 	const read = async () => new Response((await reader.read()).value).text();
 	expect(await read()).toContain('"automaticChecks":true');
-	const changed = await app.handle(new Request("http://localhost/api/updates/automatic", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled: false }) }));
+	const changed = await app.handle(
+		new Request("http://localhost/api/updates/automatic", {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ enabled: false }),
+		}),
+	);
 	expect(changed.status).toBe(200);
 	expect(await changed.json()).toMatchObject({ automaticChecks: false });
 	expect(await read()).toContain('"automaticChecks":false');
@@ -51,7 +78,13 @@ test("automatic-check commands publish the installation preference to every clie
 test("idle update subscriptions send SSE comments before the server timeout without checking the registry", async () => {
 	jest.useFakeTimers();
 	let requests = 0;
-	const checker = createUpdateChecker(database, { build: { distribution: "official", buildNumber: 9, revision: "a".repeat(40) }, registryFetch: async () => { requests++; return Response.json({}); } });
+	const checker = createUpdateChecker(database, {
+		build: { distribution: "official", buildNumber: 9, revision: "a".repeat(40) },
+		registryFetch: async () => {
+			requests++;
+			return Response.json({});
+		},
+	});
 	checker.setAutomaticChecks(false);
 	const subscription = await createUpdateRoutes(checker).handle(new Request("http://localhost/api/updates/events"));
 	const reader = subscription.body!.getReader();
@@ -64,26 +97,33 @@ test("idle update subscriptions send SSE comments before the server timeout with
 		await Promise.resolve();
 		expect(frames).toEqual([": keep-alive\n\n"]);
 		expect(requests).toBe(0);
-	} finally { await reader.cancel(); await next; await checker.stop(); }
+	} finally {
+		await reader.cancel();
+		await next;
+		await checker.stop();
+	}
 });
 
-for (const ending of ["abort", "cancel", "shutdown"] as const) test(`${ending} closes the update subscription and releases its heartbeat`, async () => {
-	jest.useFakeTimers();
-	const checker = createUpdateChecker(database);
-	const abort = new AbortController();
-	const subscription = await createUpdateRoutes(checker).handle(new Request("http://localhost/api/updates/events", { signal: abort.signal }));
-	const reader = subscription.body!.getReader();
-	await reader.read();
-	if (ending === "abort") abort.abort();
-	else if (ending === "cancel") await reader.cancel();
-	else await checker.stop();
-	expect((await reader.read()).done).toBe(true);
-	expect(jest.getTimerCount()).toBe(0);
-	checker.setAutomaticChecks(false);
-	jest.advanceTimersByTime(30_000);
-	expect((await reader.read()).done).toBe(true);
-	await checker.stop();
-});
+for (const ending of ["abort", "cancel", "shutdown"] as const)
+	test(`${ending} closes the update subscription and releases its heartbeat`, async () => {
+		jest.useFakeTimers();
+		const checker = createUpdateChecker(database);
+		const abort = new AbortController();
+		const subscription = await createUpdateRoutes(checker).handle(
+			new Request("http://localhost/api/updates/events", { signal: abort.signal }),
+		);
+		const reader = subscription.body!.getReader();
+		await reader.read();
+		if (ending === "abort") abort.abort();
+		else if (ending === "cancel") await reader.cancel();
+		else await checker.stop();
+		expect((await reader.read()).done).toBe(true);
+		expect(jest.getTimerCount()).toBe(0);
+		checker.setAutomaticChecks(false);
+		jest.advanceTimersByTime(30_000);
+		expect((await reader.read()).done).toBe(true);
+		await checker.stop();
+	});
 
 test("subscribing after checker shutdown closes immediately without a heartbeat", async () => {
 	jest.useFakeTimers();

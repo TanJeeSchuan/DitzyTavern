@@ -1,11 +1,34 @@
 import type { Database } from "bun:sqlite";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import {
-	conversationExists, effectiveRecord, readBoxCatchUp, readBoxDecision, readBoxLifecycles,
-	readChatVariants, readConversationRevision, readMessageAuthors, readParticipants, readRecordSlots, slotStatus,
+	conversationExists,
+	effectiveRecord,
+	readBoxCatchUp,
+	readBoxDecision,
+	readBoxLifecycles,
+	readChatVariants,
+	readConversationRevision,
+	readMessageAuthors,
+	readParticipants,
+	readRecordSlots,
+	slotStatus,
 } from "@/box-sdk/server";
-import { memoryRecord, type ConversationMemories, type ConversationMemoryAllowanceCommand, type MemoryIdentityCommand, type MemoryLabelMerge, type MemoryLabelMergeCommand } from "./contract";
-import { isExcludedAuthor, putMemoryChatSettings, putMemoryLabels, readMemoryChatSettings, readMemoryLabelState, type MemoryLabelState } from "./server-chat";
+import {
+	memoryRecord,
+	type ConversationMemories,
+	type ConversationMemoryAllowanceCommand,
+	type MemoryIdentityCommand,
+	type MemoryLabelMerge,
+	type MemoryLabelMergeCommand,
+} from "./contract";
+import {
+	isExcludedAuthor,
+	putMemoryChatSettings,
+	putMemoryLabels,
+	readMemoryChatSettings,
+	readMemoryLabelState,
+	type MemoryLabelState,
+} from "./server-chat";
 import { InvalidMemoryCommandError, memoryGuard } from "./server-errors";
 import { readMemoryEmbedding } from "./server-settings";
 
@@ -19,19 +42,27 @@ import { readMemoryEmbedding } from "./server-settings";
 export const readMemorySources = (database: Database, conversationId: number, state: MemoryLabelState, scope: "selected" | "all") => {
 	const db = drizzle(database);
 	const variants = readChatVariants(database, conversationId).filter(({ selected }) => scope === "all" || selected);
-	const sources = variants.filter(({ authorParticipantId, selected, content }) => !isExcludedAuthor(state, authorParticipantId) && (!selected || content.trim() !== ""));
+	const sources = variants.filter(
+		({ authorParticipantId, selected, content }) => !isExcludedAuthor(state, authorParticipantId) && (!selected || content.trim() !== ""),
+	);
 	const variantIds = (scope === "selected" ? sources : variants).map(({ variantId }) => variantId);
 	const slots = readRecordSlots(db, "memory", memoryRecord, readBoxLifecycles(db, conversationId).memory?.instance, variantIds);
-	return sources.map((variant) => ({ ...variant, slot: slots.get(variant.variantId) }))
+	return sources
+		.map((variant) => ({ ...variant, slot: slots.get(variant.variantId) }))
 		.filter(({ selected, slot }) => selected || effectiveRecord(slot) !== undefined)
-		.sort((left, right) => Number(right.selected) - Number(left.selected) || left.position - right.position || left.variantPosition - right.variantPosition);
+		.sort(
+			(left, right) =>
+				Number(right.selected) - Number(left.selected) || left.position - right.position || left.variantPosition - right.variantPosition,
+		);
 };
 
 /** @approved The Memories panel's read: Memory's sources, each with its effective Claims and slot status. */
 export function readConversationMemories(database: Database, conversationId: number): ConversationMemories {
 	const state = readMemoryLabelState(database, conversationId);
 	const sources = readMemorySources(database, conversationId, state, "all").map(({ messageId, variantId, selected, content, slot }) => ({
-		messageId, variantId, selected,
+		messageId,
+		variantId,
+		selected,
 		claims: effectiveRecord(slot)?.claims ?? null,
 		status: slotStatus(slot, content),
 	}));
@@ -49,14 +80,26 @@ export function readConversationMemories(database: Database, conversationId: num
 	};
 }
 
-const updateChatSettings = (database: Database, conversationId: number, expectedRevision: string, patch: { allowance: number } | { note: string }) =>
-	database.transaction(() => {
-		if (!conversationExists(database, conversationId)) throw new InvalidMemoryCommandError("This Chat no longer exists.");
-		const current = readMemoryChatSettings(database, conversationId);
-		const { revision: _revision, ...value } = current;
-		putMemoryChatSettings(database, conversationId, { ...value, ...patch }, memoryGuard(expectedRevision, (actualRevision) => ({ expectedRevision, actualRevision, currentSettings: current })));
-		return readMemoryChatSettings(database, conversationId);
-	}).immediate();
+const updateChatSettings = (
+	database: Database,
+	conversationId: number,
+	expectedRevision: string,
+	patch: { allowance: number } | { note: string },
+) =>
+	database
+		.transaction(() => {
+			if (!conversationExists(database, conversationId)) throw new InvalidMemoryCommandError("This Chat no longer exists.");
+			const current = readMemoryChatSettings(database, conversationId);
+			const { revision: _revision, ...value } = current;
+			putMemoryChatSettings(
+				database,
+				conversationId,
+				{ ...value, ...patch },
+				memoryGuard(expectedRevision, (actualRevision) => ({ expectedRevision, actualRevision, currentSettings: current })),
+			);
+			return readMemoryChatSettings(database, conversationId);
+		})
+		.immediate();
 
 export function setMemoryAllowance(database: Database, conversationId: number, command: ConversationMemoryAllowanceCommand) {
 	if (!Number.isSafeInteger(command.allowance) || command.allowance < 0) {
@@ -79,30 +122,54 @@ const labelsGuard = (database: Database, conversationId: number, expectedRevisio
 	memoryGuard(expectedRevision, () => ({ memories: readConversationMemories(database, conversationId) }));
 
 export function setMemoryIdentity(database: Database, conversationId: number, command: MemoryIdentityCommand): void {
-	database.transaction(() => {
-		const state = readMemoryLabelState(database, conversationId);
-		const participant = readParticipants(database, conversationId).find(({ id, removed }) => id === command.participantId && !removed);
-		if (!participant) throw new InvalidMemoryCommandError("This Participant is no longer in the Cast.");
-		const identity = command.identity.kind === "plays" ? { ...command.identity, person: command.identity.person.trim() } : command.identity;
-		if (identity.kind === "plays" && !identity.person) throw new InvalidMemoryCommandError("Choose a nonblank person name.");
-		if (identity.kind === "themselves") delete state.identities[command.participantId]; else state.identities[command.participantId] = identity;
-		putMemoryLabels(database, conversationId, { identities: state.identities, merges: state.merges }, labelsGuard(database, conversationId, command.expectedRevision));
-	}).immediate();
+	database
+		.transaction(() => {
+			const state = readMemoryLabelState(database, conversationId);
+			const participant = readParticipants(database, conversationId).find(({ id, removed }) => id === command.participantId && !removed);
+			if (!participant) throw new InvalidMemoryCommandError("This Participant is no longer in the Cast.");
+			const identity =
+				command.identity.kind === "plays" ? { ...command.identity, person: command.identity.person.trim() } : command.identity;
+			if (identity.kind === "plays" && !identity.person) throw new InvalidMemoryCommandError("Choose a nonblank person name.");
+			if (identity.kind === "themselves") delete state.identities[command.participantId];
+			else state.identities[command.participantId] = identity;
+			putMemoryLabels(
+				database,
+				conversationId,
+				{ identities: state.identities, merges: state.merges },
+				labelsGuard(database, conversationId, command.expectedRevision),
+			);
+		})
+		.immediate();
 }
 
 export function mergeMemoryLabels(database: Database, conversationId: number, command: MemoryLabelMergeCommand): void {
-	database.transaction(() => {
-		if (!conversationExists(database, conversationId)) throw new InvalidMemoryCommandError("This Chat no longer exists.");
-		const state = readMemoryLabelState(database, conversationId);
-		const destination = command.destination.trim();
-		const labels = new Set(command.labels);
-		if (!destination || destination.length > 1024 || labels.size === 0 || [...labels].some((label) => !label.trim()) || [...labels].every((label) => label === destination)) throw new InvalidMemoryCommandError("Choose labels and a different destination name.");
-		const mergedLabel = state.merges.some(({ from, to }) => labels.has(from) || (from === destination && !labels.has(to)));
-		if (mergedLabel) throw new InvalidMemoryCommandError("A selected name has already been merged. Refresh Memories and choose its current label.");
-		const merges = new Map(state.merges.map(({ from, to }) => [from, labels.has(to) ? destination : to]));
-		for (const label of labels) merges.set(label, destination);
-		merges.delete(destination);
-		const next: MemoryLabelMerge[] = [...merges].map(([from, to]) => ({ from, to }));
-		putMemoryLabels(database, conversationId, { identities: state.identities, merges: next }, labelsGuard(database, conversationId, command.expectedRevision));
-	}).immediate();
+	database
+		.transaction(() => {
+			if (!conversationExists(database, conversationId)) throw new InvalidMemoryCommandError("This Chat no longer exists.");
+			const state = readMemoryLabelState(database, conversationId);
+			const destination = command.destination.trim();
+			const labels = new Set(command.labels);
+			if (
+				!destination ||
+				destination.length > 1024 ||
+				labels.size === 0 ||
+				[...labels].some((label) => !label.trim()) ||
+				[...labels].every((label) => label === destination)
+			)
+				throw new InvalidMemoryCommandError("Choose labels and a different destination name.");
+			const mergedLabel = state.merges.some(({ from, to }) => labels.has(from) || (from === destination && !labels.has(to)));
+			if (mergedLabel)
+				throw new InvalidMemoryCommandError("A selected name has already been merged. Refresh Memories and choose its current label.");
+			const merges = new Map(state.merges.map(({ from, to }) => [from, labels.has(to) ? destination : to]));
+			for (const label of labels) merges.set(label, destination);
+			merges.delete(destination);
+			const next: MemoryLabelMerge[] = [...merges].map(([from, to]) => ({ from, to }));
+			putMemoryLabels(
+				database,
+				conversationId,
+				{ identities: state.identities, merges: next },
+				labelsGuard(database, conversationId, command.expectedRevision),
+			);
+		})
+		.immediate();
 }

@@ -20,12 +20,20 @@ const scheduleInterval = (callback: () => void, milliseconds: number) => {
 
 async function publishedBuild(registryFetch: RegistryFetch, stopping: AbortSignal) {
 	const signal = AbortSignal.any([stopping, AbortSignal.timeout(15_000)]);
-	const tokenResponse = await registryFetch("https://ghcr.io/token?service=ghcr.io&scope=repository:tanjeeschuan/ditzytavern:pull", { signal });
+	const tokenResponse = await registryFetch("https://ghcr.io/token?service=ghcr.io&scope=repository:tanjeeschuan/ditzytavern:pull", {
+		signal,
+	});
 	if (!tokenResponse.ok) throw new Error(`Registry authentication failed (${tokenResponse.status}).`);
 	const tokenBody: unknown = await tokenResponse.json();
 	if (!Value.Check(registryPullToken, tokenBody)) throw new Error("Registry did not return an anonymous pull token.");
 	const { token } = tokenBody;
-	const response = await registryFetch("https://ghcr.io/v2/tanjeeschuan/ditzytavern/manifests/latest", { signal, headers: { authorization: `Bearer ${token}`, accept: "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json" } });
+	const response = await registryFetch("https://ghcr.io/v2/tanjeeschuan/ditzytavern/manifests/latest", {
+		signal,
+		headers: {
+			authorization: `Bearer ${token}`,
+			accept: "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json",
+		},
+	});
 	if (!response.ok) throw new Error(`Registry lookup failed (${response.status}).`);
 	const index: unknown = await response.json();
 	if (!Value.Check(publishedBuildIndex, index)) throw new Error("Published index has invalid official build metadata.");
@@ -36,7 +44,10 @@ async function publishedBuild(registryFetch: RegistryFetch, stopping: AbortSigna
 	return { buildNumber: Number(number), revision };
 }
 
-export function createUpdateChecker(database: Database, { build = buildMetadata, registryFetch = fetch, scheduleInterval: schedule = scheduleInterval }: UpdateCheckerOptions = {}) {
+export function createUpdateChecker(
+	database: Database,
+	{ build = buildMetadata, registryFetch = fetch, scheduleInterval: schedule = scheduleInterval }: UpdateCheckerOptions = {},
+) {
 	const db = drizzle(database);
 	db.insert(updateSettingsTable).values({ id: 1 }).onConflictDoNothing().run();
 	const storedSettings = db.select().from(updateSettingsTable).get();
@@ -47,7 +58,9 @@ export function createUpdateChecker(database: Database, { build = buildMetadata,
 	const listeners = new Map<(state: UpdateStatus) => void, (() => void) | undefined>();
 	let started = false;
 	let cancelSchedule: (() => void) | undefined;
-	const publish = () => { for (const listener of listeners.keys()) listener(state); };
+	const publish = () => {
+		for (const listener of listeners.keys()) listener(state);
+	};
 	const check = (): Promise<UpdateStatus> => {
 		if (build.distribution === "custom" || stopping.signal.aborted) return Promise.resolve(state);
 		if (inFlight) return inFlight;
@@ -56,10 +69,29 @@ export function createUpdateChecker(database: Database, { build = buildMetadata,
 		inFlight = (async () => {
 			try {
 				const available = await publishedBuild(registryFetch, stopping.signal);
-				state = { ...state, result: { ...available, comparison: available.buildNumber > build.buildNumber ? "update_available" : available.buildNumber === build.buildNumber ? "current" : "ahead", checkedAt: new Date().toISOString() }, attempt: { ...attempt, status: "succeeded", error: null } };
+				state = {
+					...state,
+					result: {
+						...available,
+						comparison:
+							available.buildNumber > build.buildNumber
+								? "update_available"
+								: available.buildNumber === build.buildNumber
+									? "current"
+									: "ahead",
+						checkedAt: new Date().toISOString(),
+					},
+					attempt: { ...attempt, status: "succeeded", error: null },
+				};
 			} catch (error) {
-				state = { ...state, attempt: { ...attempt, status: "failed", error: error instanceof Error ? error.message : "Update check failed." } };
-			} finally { inFlight = undefined; publish(); }
+				state = {
+					...state,
+					attempt: { ...attempt, status: "failed", error: error instanceof Error ? error.message : "Update check failed." },
+				};
+			} finally {
+				inFlight = undefined;
+				publish();
+			}
 			return state;
 		})();
 		publish();
@@ -92,9 +124,15 @@ export function createUpdateChecker(database: Database, { build = buildMetadata,
 			return state;
 		},
 		subscribe: (listener: (state: UpdateStatus) => void, onClose?: () => void) => {
-			if (stopping.signal.aborted) { onClose?.(); return () => {}; }
-			listeners.set(listener, onClose); listener(state);
-			return () => { listeners.delete(listener); };
+			if (stopping.signal.aborted) {
+				onClose?.();
+				return () => {};
+			}
+			listeners.set(listener, onClose);
+			listener(state);
+			return () => {
+				listeners.delete(listener);
+			};
 		},
 		stop: async () => {
 			cancelSchedule?.();

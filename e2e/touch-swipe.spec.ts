@@ -11,7 +11,10 @@ const drag = async (page: Page, on: Locator, fromX: number, toX: number, dy = 0)
 	const cdp = await page.context().newCDPSession(page);
 	await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: fromX, y }] });
 	for (let step = 1; step <= 5; step++) {
-		await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: fromX + (toX - fromX) * step / 5, y: y + dy * step / 5 }] });
+		await cdp.send("Input.dispatchTouchEvent", {
+			type: "touchMove",
+			touchPoints: [{ x: fromX + ((toX - fromX) * step) / 5, y: y + (dy * step) / 5 }],
+		});
 	}
 	await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 };

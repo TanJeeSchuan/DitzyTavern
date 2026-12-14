@@ -1,9 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { ConnectionProfileDraftPayload } from "./contract/connection-settings";
-import {
-	sharedConnectionHeaderNamesValidationError,
-	sharedConnectionProfileValidationError,
-} from "./connection-profile-validation";
+import { sharedConnectionHeaderNamesValidationError, sharedConnectionProfileValidationError } from "./connection-profile-validation";
 
 const validDraft = (): ConnectionProfileDraftPayload => ({
 	displayName: "Example",
@@ -26,10 +23,12 @@ describe("shared Connection Profile validation", () => {
 			{ ...validDraft(), requestUrl: "not a url" },
 			{ ...validDraft(), modelsUrl: "https://user:secret@api.example.com/models" },
 			{ ...validDraft(), timeoutMs: 1.5 },
-		]) expect(sharedConnectionProfileValidationError(draft, [])).not.toBeNull();
+		])
+			expect(sharedConnectionProfileValidationError(draft, [])).not.toBeNull();
 	});
 
 	test("rejects transport-owned and duplicate header names", () => {
-		for (const names of [["Host"], ["X One"], ["X-Route", "x-route"]]) expect(sharedConnectionHeaderNamesValidationError(names)).not.toBeNull();
+		for (const names of [["Host"], ["X One"], ["X-Route", "x-route"]])
+			expect(sharedConnectionHeaderNamesValidationError(names)).not.toBeNull();
 	});
 });

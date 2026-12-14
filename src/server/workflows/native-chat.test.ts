@@ -12,10 +12,7 @@ import {
 	participantTable,
 } from "../database/schema";
 import { openInitializedDatabase } from "../database/database";
-import {
-	createCharacterLibraryModule,
-	CharacterNotFoundError,
-} from "../character-library";
+import { createCharacterLibraryModule, CharacterNotFoundError } from "../character-library";
 import { StaleRevisionError } from "../revision";
 import type { CharacterDefinition } from "../character-library";
 import { createNativeConversation } from ".";
@@ -82,9 +79,7 @@ describe("Native New Chat workflow", () => {
 			humanParticipantId: human!.id,
 			modelParticipantId: model!.id,
 		});
-		expect(requireSnapshot(database, snapshot.id).messages[0]?.variants[0]?.content).toBe(
-			"The workshop bell rings twice.",
-		);
+		expect(requireSnapshot(database, snapshot.id).messages[0]?.variants[0]?.content).toBe("The workshop bell rings twice.");
 
 		expect(snapshot.revision).toBe(0);
 		expect(countRows(conversationTable)).toBe(1);

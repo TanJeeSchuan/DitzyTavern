@@ -1,9 +1,7 @@
 import { presentDomainError } from "./domain-error";
 import type { Database } from "bun:sqlite";
 import { Elysia } from "elysia";
-import {
-	createCharacterLibraryModule,
-} from "../character-library";
+import { createCharacterLibraryModule } from "../character-library";
 import {
 	characterCommandResponse,
 	characterIdParams,

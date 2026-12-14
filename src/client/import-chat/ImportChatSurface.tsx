@@ -1,10 +1,7 @@
 import { useReducer } from "react";
 import { discardStagedImport } from "../import-chat";
 import { ImportChatPanel } from "../ImportChatPanel";
-import {
-	createChatImportFlowState,
-	reduceChatImportFlow,
-} from "../import-chat-flow";
+import { createChatImportFlowState, reduceChatImportFlow } from "../import-chat-flow";
 
 export function ImportChatSurface({
 	onImportLaunched,
@@ -13,11 +10,7 @@ export function ImportChatSurface({
 	onImportLaunched: (conversationId: number) => void;
 	onClose: () => void;
 }) {
-	const [flow, dispatch] = useReducer(
-		reduceChatImportFlow,
-		undefined,
-		createChatImportFlowState,
-	);
+	const [flow, dispatch] = useReducer(reduceChatImportFlow, undefined, createChatImportFlowState);
 
 	const close = () => {
 		discardStagedImport(flow.handle?.token ?? null);
@@ -27,13 +20,7 @@ export function ImportChatSurface({
 
 	return (
 		<aside className="details-panel" data-open="true">
-			<ImportChatPanel
-				flow={flow}
-				onDispatch={dispatch}
-				onImportLaunched={onImportLaunched}
-				onBackToList={close}
-				onClose={close}
-			/>
+			<ImportChatPanel flow={flow} onDispatch={dispatch} onImportLaunched={onImportLaunched} onBackToList={close} onClose={close} />
 		</aside>
 	);
 }

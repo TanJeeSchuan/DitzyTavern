@@ -5,7 +5,13 @@ import { useQuery } from "@tanstack/react-query";
 import { Box, Coins, Dices, Drama, Flag, Gauge, Heart, Map, Scroll, Sparkles, Star, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { boxMetadata, type BoxDescriptor, type BoxId } from "../../shared/contract/box";
-import { sandboxedCommit, sandboxedDescriptor, sandboxedRead, type SandboxedBoxIcon, type SandboxedDescriptorFile } from "../../shared/contract/box-sandboxed";
+import {
+	sandboxedCommit,
+	sandboxedDescriptor,
+	sandboxedRead,
+	type SandboxedBoxIcon,
+	type SandboxedDescriptorFile,
+} from "../../shared/contract/box-sandboxed";
 import type { BoxValue } from "../../shared/contract/box-value";
 import { replaceMoves } from "../../shared/contract/box-generation";
 import { MAX_IMAGE_BYTES } from "../../shared/contract/image";
@@ -24,7 +30,17 @@ import { loadBoxRead, useBoxRead } from "./useBoxRead";
 
 /** @approved The icon each name a sandboxed Box may give in its descriptor stands for. */
 const icons = {
-	box: Box, coins: Coins, dice: Dices, drama: Drama, flag: Flag, gauge: Gauge, heart: Heart, map: Map, scroll: Scroll, sparkles: Sparkles, star: Star,
+	box: Box,
+	coins: Coins,
+	dice: Dices,
+	drama: Drama,
+	flag: Flag,
+	gauge: Gauge,
+	heart: Heart,
+	map: Map,
+	scroll: Scroll,
+	sparkles: Sparkles,
+	star: Star,
 } satisfies Record<SandboxedBoxIcon, LucideIcon>;
 
 const noMoves: readonly BoxValue[] = [];
@@ -36,7 +52,10 @@ const SAVE_ANSWER_MS = 10_000;
 // that passes the Box's Move schema and count, or why they were refused. A
 // cyclic or other non-JSON value never reaches the composer, whose query
 // keys hash its Moves.
-export const stagedMoves = (descriptor: BoxDescriptor, staged: unknown): { readonly moves: readonly BoxValue[] } | { readonly refused: string } => {
+export const stagedMoves = (
+	descriptor: BoxDescriptor,
+	staged: unknown,
+): { readonly moves: readonly BoxValue[] } | { readonly refused: string } => {
 	const declared = descriptor.moves;
 	if (declared === undefined) return { refused: "It staged Moves, but it takes none." };
 	let copy: unknown;
@@ -45,7 +64,9 @@ export const stagedMoves = (descriptor: BoxDescriptor, staged: unknown): { reado
 	} catch {
 		return { refused: "It staged Moves that are not JSON." };
 	}
-	return Value.Check(Type.Array(Type.Unsafe<BoxValue>(declared.schema), { maxItems: declared.max }), copy) ? { moves: copy } : { refused: "It staged Moves that do not match its Move schema." };
+	return Value.Check(Type.Array(Type.Unsafe<BoxValue>(declared.schema), { maxItems: declared.max }), copy)
+		? { moves: copy }
+		: { refused: "It staged Moves that do not match its Move schema." };
 };
 
 /** @approved A sandboxed Box's `ui.js` or `ui.css`, a version's at its own URL; the server answers an absent `ui.css` with an empty stylesheet. */
@@ -63,24 +84,40 @@ export const oneAtATime = <Input, Output>(task: (input: Input) => Promise<Output
 	return async (input: Input): Promise<Output> => {
 		if (running) return busy();
 		running = true;
-		try { return await task(input); } finally { running = false; }
+		try {
+			return await task(input);
+		} finally {
+			running = false;
+		}
 	};
 };
 
 const useSandboxedRead = (conversation: ConversationSummary, box: BoxId) => useBoxRead(conversation, box, sandboxedRead);
-const refused = (reason: string) => ({ outcome: "refused", reason } as const);
+const refused = (reason: string) => ({ outcome: "refused", reason }) as const;
 
 type FrameRead = Static<typeof sandboxedRead>;
 export const newestFrameRead = (previous: FrameRead | undefined, incoming: FrameRead): FrameRead =>
 	previous !== undefined && previous.snapshot > incoming.snapshot ? previous : incoming;
-export async function completeFrameCommit(refusal: { outcome: "conflict" | "refused"; reason: string } | null, read: Promise<FrameRead | null>, deliver: (read: FrameRead) => void) {
+export async function completeFrameCommit(
+	refusal: { outcome: "conflict" | "refused"; reason: string } | null,
+	read: Promise<FrameRead | null>,
+	deliver: (read: FrameRead) => void,
+) {
 	const current = await read.catch(() => null);
 	if (refusal !== null) return { ...refusal, current };
 	if (current !== null) deliver(current);
 	return { outcome: "applied" } as const;
 }
 
-type FrameProps = { box: BoxId; version: string | undefined; descriptor: BoxDescriptor; conversation: ConversationSummary; disabled: boolean; staging: MoveStaging | null; onConversationChange: (conversation: ConversationSummary) => void };
+type FrameProps = {
+	box: BoxId;
+	version: string | undefined;
+	descriptor: BoxDescriptor;
+	conversation: ConversationSummary;
+	disabled: boolean;
+	staging: MoveStaging | null;
+	onConversationChange: (conversation: ConversationSummary) => void;
+};
 
 // @approved
 //  A sandboxed Box's window: a frame with no privileges whose document only
@@ -108,9 +145,13 @@ function BoxFrame(props: FrameProps) {
 	const delivered = useRef<{ port: MessagePort | undefined; read: FrameRead | undefined }>({ port: undefined, read: undefined });
 	const [failure, setFailure] = useState<string>();
 	const [dirty, setDirty] = useState(false);
-	const ui = useQuery({ queryKey: [box, "ui", version ?? null], queryFn: async () => ({ ui: await uiFile(box, version, "ui.js"), css: await uiFile(box, version, "ui.css") }), staleTime: Infinity });
+	const ui = useQuery({
+		queryKey: [box, "ui", version ?? null],
+		queryFn: async () => ({ ui: await uiFile(box, version, "ui.js"), css: await uiFile(box, version, "ui.css") }),
+		staleTime: Infinity,
+	});
 	const read = useSandboxedRead(conversation, box);
-	const staged = props.staging === null ? null : props.staging.moves[box] ?? noMoves;
+	const staged = props.staging === null ? null : (props.staging.moves[box] ?? noMoves);
 	const latest = useRef({ props, read, token });
 	latest.current = { props, read, token };
 	const saves = useRef(new globalThis.Map<number, (saved: boolean) => void>());
@@ -120,11 +161,15 @@ function BoxFrame(props: FrameProps) {
 		let opened: string | undefined;
 		const close = (closing: string) => void api.api["box-frame"]({ token: closing }).delete();
 		setToken(undefined);
-		void api.api.conversations({ id: conversation.id }).boxes({ box }).frame.post({ version }).then(({ data }) => {
-			if (data === null) setFailure("Its frame could not be opened.");
-			else if (current) setToken(opened = data.token);
-			else close(data.token);
-		});
+		void api.api
+			.conversations({ id: conversation.id })
+			.boxes({ box })
+			.frame.post({ version })
+			.then(({ data }) => {
+				if (data === null) setFailure("Its frame could not be opened.");
+				else if (current) setToken((opened = data.token));
+				else close(data.token);
+			});
 		return () => {
 			current = false;
 			if (opened !== undefined) close(opened);
@@ -147,8 +192,12 @@ function BoxFrame(props: FrameProps) {
 		const data = newestFrameRead(delivered.current.read, incoming);
 		delivered.current.read = data;
 		const { props } = latest.current;
-		const moves = props.staging === null ? null : props.staging.moves[box] ?? noMoves;
-		port?.postMessage({ type: "read", read: data.view, view: { moves, disabled: props.disabled, stale: data === incoming && stale, snapshot: data.snapshot } } satisfies AppToFrame);
+		const moves = props.staging === null ? null : (props.staging.moves[box] ?? noMoves);
+		port?.postMessage({
+			type: "read",
+			read: data.view,
+			view: { moves, disabled: props.disabled, stale: data === incoming && stale, snapshot: data.snapshot },
+		} satisfies AppToFrame);
 	};
 	useEffect(() => {
 		const data = read.data;
@@ -157,20 +206,29 @@ function BoxFrame(props: FrameProps) {
 	}, [port, ui.data, read.data, read.isPlaceholderData, staged, props.disabled]);
 	useSaveGuard({
 		dirty,
-		save: () => new Promise<boolean>((resolve) => {
-			const id = nextSave.current++;
-			const settle = (saved: boolean) => { saves.current.delete(id); resolve(saved); };
-			saves.current.set(id, settle);
-			setTimeout(() => settle(false), SAVE_ANSWER_MS);
-			port?.postMessage({ type: "save", id } satisfies AppToFrame);
-		}),
+		save: () =>
+			new Promise<boolean>((resolve) => {
+				const id = nextSave.current++;
+				const settle = (saved: boolean) => {
+					saves.current.delete(id);
+					resolve(saved);
+				};
+				saves.current.set(id, settle);
+				setTimeout(() => settle(false), SAVE_ANSWER_MS);
+				port?.postMessage({ type: "save", id } satisfies AppToFrame);
+			}),
 		discard: () => port?.postMessage({ type: "discard" } satisfies AppToFrame),
 	});
 	useEffect(() => {
 		if (port === undefined) return;
-		const reply = (id: unknown, result: unknown) => { if (typeof id === "number") port.postMessage({ type: "reply", id, result } satisfies AppToFrame); };
+		const reply = (id: unknown, result: unknown) => {
+			if (typeof id === "number") port.postMessage({ type: "reply", id, result } satisfies AppToFrame);
+		};
 		port.onmessage = ({ data }: MessageEvent<FrameToApp>) => {
-			const { props: { descriptor, staging, disabled, conversation: current }, token: frameToken } = latest.current;
+			const {
+				props: { descriptor, staging, disabled, conversation: current },
+				token: frameToken,
+			} = latest.current;
 			if (data.type === "error") setFailure(data.message);
 			if (data.type === "dirty") setDirty(data.dirty === true);
 			if (data.type === "saved" && typeof data.id === "number") saves.current.get(data.id)?.(data.saved === true);
@@ -191,50 +249,107 @@ function BoxFrame(props: FrameProps) {
 		};
 	}, [port, box]);
 	const commit = async (request: unknown) => {
-		const { props: { disabled, onConversationChange, conversation: { id: conversationId } } } = latest.current;
+		const {
+			props: {
+				disabled,
+				onConversationChange,
+				conversation: { id: conversationId },
+			},
+		} = latest.current;
 		if (disabled) return refused("Its controls are off.");
 		if (!Value.Check(sandboxedCommit, request)) return refused("It sent a commit the host cannot read.");
 		const { snapshot, ...action } = request;
 		let reason = "";
 		let conflict = false;
 		const applied = await runConversationCommand(
-			{ conversationId, revision: () => snapshot, exact: true, onConversationChange, setNotice: (notice) => { reason = notice; } },
-			{ type: "commit-box", box, ...latest.current.props.version !== undefined && { version: latest.current.props.version }, ...action },
-			{ notices: { conflict: "The Chat changed since this window read it." }, onConflict: () => { conflict = true; } },
+			{
+				conversationId,
+				revision: () => snapshot,
+				exact: true,
+				onConversationChange,
+				setNotice: (notice) => {
+					reason = notice;
+				},
+			},
+			{ type: "commit-box", box, ...(latest.current.props.version !== undefined && { version: latest.current.props.version }), ...action },
+			{
+				notices: { conflict: "The Chat changed since this window read it." },
+				onConflict: () => {
+					conflict = true;
+				},
+			},
 		);
-		return completeFrameCommit(applied ? null : { outcome: conflict ? "conflict" : "refused", reason },
-			loadBoxRead(conversationId, box, sandboxedRead, AbortSignal.timeout(SAVE_ANSWER_MS / 2)), (current) => deliverRead(current, false));
+		return completeFrameCommit(
+			applied ? null : { outcome: conflict ? "conflict" : "refused", reason },
+			loadBoxRead(conversationId, box, sandboxedRead, AbortSignal.timeout(SAVE_ANSWER_MS / 2)),
+			(current) => deliverRead(current, false),
+		);
 	};
-	const upload = useRef(oneAtATime(async ({ file, frameToken }: { file: unknown; frameToken: string | undefined }) => {
-		if (!(file instanceof Blob)) return refused("It uploaded something that is not a file.");
-		if (file.size > MAX_IMAGE_BYTES) return refused(`The image is over ${MAX_IMAGE_BYTES / 1024 / 1024} MiB.`);
-		if (frameToken === undefined) return refused("Its frame is not open.");
-		const { data, error } = await api.api["box-frame"]({ token: frameToken }).images.post({ data: await encodeImage(file) });
-		return error === null ? { outcome: "uploaded", hash: data.hash } as const : refused(error.status === 422 ? error.value.reason : "The image could not be saved.");
-	}, () => refused("It is already uploading an image."))).current;
+	const upload = useRef(
+		oneAtATime(
+			async ({ file, frameToken }: { file: unknown; frameToken: string | undefined }) => {
+				if (!(file instanceof Blob)) return refused("It uploaded something that is not a file.");
+				if (file.size > MAX_IMAGE_BYTES) return refused(`The image is over ${MAX_IMAGE_BYTES / 1024 / 1024} MiB.`);
+				if (frameToken === undefined) return refused("Its frame is not open.");
+				const { data, error } = await api.api["box-frame"]({ token: frameToken }).images.post({ data: await encodeImage(file) });
+				return error === null
+					? ({ outcome: "uploaded", hash: data.hash } as const)
+					: refused(error.status === 422 ? error.value.reason : "The image could not be saved.");
+			},
+			() => refused("It is already uploading an image."),
+		),
+	).current;
 	const shown = ui.error?.message ?? read.error?.message ?? failure;
-	return <>
-		{shown !== undefined && <BoxFailure box={box} message={shown} />}
-		{token !== undefined && <iframe ref={frame} className="box-frame" title={boxMetadata(box).label} sandbox="allow-scripts" src={`${boxFrameRoute}/${token}`} onLoad={connect} />}
-	</>;
+	return (
+		<>
+			{shown !== undefined && <BoxFailure box={box} message={shown} />}
+			{token !== undefined && (
+				<iframe
+					ref={frame}
+					className="box-frame"
+					title={boxMetadata(box).label}
+					sandbox="allow-scripts"
+					src={`${boxFrameRoute}/${token}`}
+					onLoad={connect}
+				/>
+			)}
+		</>
+	);
 }
 
 /** @approved A sandboxed Box's Status: the line its read returns, its label when it returns none. */
 function SandboxedStatus({ box, conversation }: { box: BoxId; conversation: ConversationSummary }) {
 	const read = useSandboxedRead(conversation, box);
-	return <span>{read.isError ? "Unavailable" : read.data?.status ?? boxMetadata(box).label}</span>;
+	return <span>{read.isError ? "Unavailable" : (read.data?.status ?? boxMetadata(box).label)}</span>;
 }
 
 /** @approved A sandboxed Box's client surfaces, built in host code from its descriptor file: its icon, its Status and a window that mounts its frame, with the host's lens for a delegating Box's tag, or, for a digesting Box, the host's passage timeline. */
 export const sandboxedClient = (box: BoxId, file: SandboxedDescriptorFile, version?: string): BoxClientDefinition => {
 	const descriptor = sandboxedDescriptor(file);
 	if (descriptor.id !== box) throw new Error(`Its descriptor is the ${descriptor.id} Box's.`);
-	if (file.window.kind === "digest") return { descriptor, ...digestWindow(descriptor, { icon: icons[file.window.icon], size: file.window.size, ...version !== undefined && { version } }) };
+	if (file.window.kind === "digest")
+		return {
+			descriptor,
+			...digestWindow(descriptor, { icon: icons[file.window.icon], size: file.window.size, ...(version !== undefined && { version }) }),
+		};
 	return {
 		descriptor,
 		icon: icons[file.window.icon],
 		Status: ({ conversation }) => <SandboxedStatus box={box} conversation={conversation} />,
-		Window: { size: file.window.size, ...descriptor.delegate !== undefined && { lens: delegateLens(descriptor.delegate.tag) }, Panel: ({ conversation, disabled, staging, onConversationChange }) =>
-			<BoxFrame box={box} version={version} descriptor={descriptor} conversation={conversation} disabled={disabled} staging={staging} onConversationChange={onConversationChange} /> },
+		Window: {
+			size: file.window.size,
+			...(descriptor.delegate !== undefined && { lens: delegateLens(descriptor.delegate.tag) }),
+			Panel: ({ conversation, disabled, staging, onConversationChange }) => (
+				<BoxFrame
+					box={box}
+					version={version}
+					descriptor={descriptor}
+					conversation={conversation}
+					disabled={disabled}
+					staging={staging}
+					onConversationChange={onConversationChange}
+				/>
+			),
+		},
 	};
 };

@@ -25,14 +25,7 @@ import type {
 	ImportResolutionOutcome,
 } from "../shared/contract/chat-import";
 
-type ChatImportPhase =
-	| "choose"
-	| "staging"
-	| "preview"
-	| "review"
-	| "committing"
-	| "success"
-	| "closing";
+type ChatImportPhase = "choose" | "staging" | "preview" | "review" | "committing" | "success" | "closing";
 
 interface ImportMessageRecord {
 	position: number;
@@ -212,10 +205,7 @@ const cloneGroups = (groups: readonly ImportGroupDraft[]): ImportGroupDraft[] =>
 		suggestion: group.suggestion === null ? null : { ...group.suggestion },
 	}));
 
-const draftFromGroup = (
-	group: ChatImportGroup,
-	index: number,
-): ImportGroupDraft => ({
+const draftFromGroup = (group: ChatImportGroup, index: number): ImportGroupDraft => ({
 	id: `group-${index}`,
 	key: group.key,
 	isBlank: group.isBlank,
@@ -236,29 +226,29 @@ const draftFromGroup = (
 	//  Blank captured names start unconfirmed: the default name alone never
 	// passes final review.
 	blankNameConfirmed: !group.isBlank,
-	outcome:
-		group.suggestion === null
-			? { type: "chat-only" }
-			: { type: "fork", characterId: group.suggestion.characterId },
+	outcome: group.suggestion === null ? { type: "chat-only" } : { type: "fork", characterId: group.suggestion.characterId },
 	selectedPositions: [],
 });
 
-const updateGroup = (state: ChatImportFlowState, id: string, update: (group: ImportGroupDraft) => ImportGroupDraft): ChatImportFlowState => ({
-	...state, groups: state.groups.map((group) => group.id === id ? update(group) : group),
+const updateGroup = (
+	state: ChatImportFlowState,
+	id: string,
+	update: (group: ImportGroupDraft) => ImportGroupDraft,
+): ChatImportFlowState => ({
+	...state,
+	groups: state.groups.map((group) => (group.id === id ? update(group) : group)),
 });
 
 const confirmMergedName = (target: ImportGroupDraft, incoming: readonly ImportMessageRecord[]): boolean =>
 	hasBlankSource(target) ? target.blankNameConfirmed : !incoming.some((message) => message.isBlankSource);
 
-const hasBlankSource = (group: ImportGroupDraft): boolean =>
-	group.messages.some((message) => message.isBlankSource);
+const hasBlankSource = (group: ImportGroupDraft): boolean => group.messages.some((message) => message.isBlankSource);
 
 // @approved
 //  Single preview/review-phase guard shared by every case that only applies
 // while a staged preview is open; the guard helper keeps the repeated switch
 // checks in one place.
-const inStagedFlow = (state: ChatImportFlowState): boolean =>
-	state.phase === "preview" || state.phase === "review";
+const inStagedFlow = (state: ChatImportFlowState): boolean => state.phase === "preview" || state.phase === "review";
 
 // @approved
 //  Merges a refreshed preview into the working segments: preview-derived
@@ -266,37 +256,20 @@ const inStagedFlow = (state: ChatImportFlowState): boolean =>
 // structural merge/split choices survive by segment identity. A segment
 // that still exactly matches its initial preview group refreshes its
 // name-only suggestion; restructured segments are left untouched.
-const mergePreviewGroups = (
-	existing: readonly ImportGroupDraft[],
-	previewGroups: readonly ChatImportGroup[],
-): ImportGroupDraft[] => {
-	const byInitialKey = new Map(
-		previewGroups.map((group) => [
-			`${group.key}\u0000${group.messagePositions.join(",")}`,
-			group,
-		]),
-	);
+const mergePreviewGroups = (existing: readonly ImportGroupDraft[], previewGroups: readonly ChatImportGroup[]): ImportGroupDraft[] => {
+	const byInitialKey = new Map(previewGroups.map((group) => [`${group.key}\u0000${group.messagePositions.join(",")}`, group]));
 	return existing.map((draft) => {
-		const initial = byInitialKey.get(
-			`${draft.key}\u0000${draft.messages.map((message) => message.position).join(",")}`,
-		);
+		const initial = byInitialKey.get(`${draft.key}\u0000${draft.messages.map((message) => message.position).join(",")}`);
 		return initial === undefined
 			? draft
 			: {
 					...draft,
-					suggestion:
-						initial.suggestion === null
-							? null
-							: { ...initial.suggestion },
+					suggestion: initial.suggestion === null ? null : { ...initial.suggestion },
 				};
 	});
 };
 
-const toggleMessageSelection = (
-	group: ImportGroupDraft,
-	position: number,
-	selected: boolean,
-): ImportGroupDraft => {
+const toggleMessageSelection = (group: ImportGroupDraft, position: number, selected: boolean): ImportGroupDraft => {
 	const present = group.selectedPositions.includes(position);
 	if (selected === present) return group;
 	return {
@@ -312,38 +285,29 @@ const toggleMessageSelection = (
 // identity, name, outcome, suggestion, and approvals; the sources' Messages
 // (with their Variant counts and blank-source flags) join the target. The
 // previous segments are snapshotted so the merge can be undone.
-const mergeSegments = (
-	state: ChatImportFlowState,
-	targetId: string,
-	sourceIds: readonly string[],
-): ChatImportFlowState => {
+const mergeSegments = (state: ChatImportFlowState, targetId: string, sourceIds: readonly string[]): ChatImportFlowState => {
 	const target = state.groups.find((group) => group.id === targetId);
 	if (target === undefined || sourceIds.length === 0) return state;
-	const sources = state.groups.filter(
-		(group) => sourceIds.includes(group.id) && group.id !== targetId,
-	);
+	const sources = state.groups.filter((group) => sourceIds.includes(group.id) && group.id !== targetId);
 	if (sources.length === 0) return state;
 
 	const merged: ImportGroupDraft = {
 		...target,
-		messages: [
-			...target.messages,
-			...sources.flatMap((source) => source.messages),
-		],
+		messages: [...target.messages, ...sources.flatMap((source) => source.messages)],
 		selectedPositions: [],
 		// @approved
 		//  Blank-content arriving with merged Messages re-arms the name
 		// confirmation when the target had none; an already confirmed
 		// blank-affected target keeps its confirmation.
-		blankNameConfirmed: confirmMergedName(target, sources.flatMap((source) => source.messages)),
+		blankNameConfirmed: confirmMergedName(
+			target,
+			sources.flatMap((source) => source.messages),
+		),
 	};
 	const sourceIdsSet = new Set(sources.map((source) => source.id));
 	return {
 		...state,
-		groups: [
-			merged,
-			...state.groups.filter((group) => !sourceIdsSet.has(group.id) && group.id !== target.id),
-		],
+		groups: [merged, ...state.groups.filter((group) => !sourceIdsSet.has(group.id) && group.id !== target.id)],
 		history: [...state.history, cloneGroups(state.groups)],
 	};
 };
@@ -378,9 +342,7 @@ const splitSegments = (
 	//  Moving every Message out of a segment merges that identity away: an
 	// emptied source is dropped rather than left to block the review. The
 	// pre-split snapshot keeps the operation fully reversible.
-	const nextGroups = state.groups
-		.map((group) => (group.id === fromId ? kept : group))
-		.filter((group) => group.messages.length > 0);
+	const nextGroups = state.groups.map((group) => (group.id === fromId ? kept : group)).filter((group) => group.messages.length > 0);
 
 	if ("existingId" in to) {
 		const target = nextGroups.find((group) => group.id === to.existingId);
@@ -394,8 +356,11 @@ const splitSegments = (
 			// confirmation when the target had none.
 			blankNameConfirmed: confirmMergedName(target, moved),
 		};
-		return updateGroup({ ...state, groups: nextGroups,
-			history: [...state.history, cloneGroups(state.groups)] }, to.existingId, () => nextTarget);
+		return updateGroup(
+			{ ...state, groups: nextGroups, history: [...state.history, cloneGroups(state.groups)] },
+			to.existingId,
+			() => nextTarget,
+		);
 	}
 
 	// @approved
@@ -421,10 +386,7 @@ const splitSegments = (
 	};
 };
 
-export function reduceChatImportFlow(
-	state: ChatImportFlowState,
-	action: ChatImportFlowAction,
-): ChatImportFlowState {
+export function reduceChatImportFlow(state: ChatImportFlowState, action: ChatImportFlowAction): ChatImportFlowState {
 	switch (action.type) {
 		case "begin":
 		case "reset":
@@ -433,9 +395,7 @@ export function reduceChatImportFlow(
 			// @approved
 			//  The flow accepts exactly one file; only the choose phase may
 			// start the single upload.
-			return state.phase === "choose"
-				? { ...state, phase: "staging", problem: null, cancelPending: false }
-				: state;
+			return state.phase === "choose" ? { ...state, phase: "staging", problem: null, cancelPending: false } : state;
 		case "stage-succeeded": {
 			// @approved
 			//  Only the single in-flight upload may produce a staged preview;
@@ -503,7 +463,8 @@ export function reduceChatImportFlow(
 		case "group-name-changed":
 			if (!inStagedFlow(state)) return state;
 			return updateGroup(state, action.id, (group) => ({
-				...group, participantName: action.name,
+				...group,
+				participantName: action.name,
 				blankNameConfirmed: hasBlankSource(group) || group.blankNameConfirmed,
 			}));
 		case "suggestion-approved":
@@ -511,7 +472,7 @@ export function reduceChatImportFlow(
 			// @approved
 			//  Approves the currently selected fork Character (the pre-filled
 			// suggestion or any Character the user picked from the picker).
-			return updateGroup(state, action.id, (group) => group.outcome.type === "fork" ? { ...group, suggestedApproved: true } : group);
+			return updateGroup(state, action.id, (group) => (group.outcome.type === "fork" ? { ...group, suggestedApproved: true } : group));
 		case "outcome-changed":
 			if (!inStagedFlow(state)) return state;
 			// @approved
@@ -540,9 +501,7 @@ export function reduceChatImportFlow(
 				//  The fresh segment keeps the source's captured key as its
 				// label; the user must still supply an explicit name.
 				newKey: state.groups.find((group) => group.id === action.fromId)?.key ?? "",
-				newIsBlank:
-					state.groups.find((group) => group.id === action.fromId)?.isBlank ??
-					false,
+				newIsBlank: state.groups.find((group) => group.id === action.fromId)?.isBlank ?? false,
 			});
 		case "undo-resolution": {
 			if (!inStagedFlow(state)) return state;
@@ -555,21 +514,13 @@ export function reduceChatImportFlow(
 			};
 		}
 		case "duplicate-confirmed":
-			return inStagedFlow(state)
-				? { ...state, duplicateConfirmed: action.confirmed }
-				: state;
+			return inStagedFlow(state) ? { ...state, duplicateConfirmed: action.confirmed } : state;
 		case "review-ready":
-			return state.phase === "preview"
-				? { ...state, phase: "review", problem: null }
-				: state;
+			return state.phase === "preview" ? { ...state, phase: "review", problem: null } : state;
 		case "back-to-preview":
-			return state.phase === "review"
-				? { ...state, phase: "preview", problem: null }
-				: state;
+			return state.phase === "review" ? { ...state, phase: "preview", problem: null } : state;
 		case "commit-started":
-			return state.phase === "review"
-				? { ...state, phase: "committing", problem: null }
-				: state;
+			return state.phase === "review" ? { ...state, phase: "committing", problem: null } : state;
 		case "commit-succeeded":
 			if (state.phase !== "committing") return state;
 			return {
@@ -582,13 +533,9 @@ export function reduceChatImportFlow(
 			// @approved
 			//  Recoverable: the staged preview, the exact bytes, and every
 			// resolution choice stay; the review reopens with the reason.
-			return state.phase === "committing"
-				? { ...state, phase: "review", problem: action.reason }
-				: state;
+			return state.phase === "committing" ? { ...state, phase: "review", problem: action.reason } : state;
 		case "success-dismissed":
-			return state.phase === "success"
-				? { ...state, phase: "closing" }
-				: state;
+			return state.phase === "success" ? { ...state, phase: "closing" } : state;
 		case "cancel-requested":
 			return { ...state, cancelPending: true };
 		case "cancel-abandoned":
@@ -613,16 +560,13 @@ export function reduceChatImportFlow(
 // closes without a warning because nothing has been staged yet; the success
 // and closing phases hold a committed Chat, never uncommitted staging data.
 export const cancelNeedsWarning = (state: ChatImportFlowState): boolean =>
-	state.phase === "staging" ||
-	state.phase === "preview" ||
-	state.phase === "review";
+	state.phase === "staging" || state.phase === "preview" || state.phase === "review";
 
 // @approved
 //  The single-upload gate: only the choose phase may start an upload, so a
 // double invocation (or a retry after a recoverable error) can never stream
 // the file a second time.
-export const shouldBeginUpload = (state: ChatImportFlowState): boolean =>
-	state.phase === "choose";
+export const shouldBeginUpload = (state: ChatImportFlowState): boolean => state.phase === "choose";
 
 // @approved
 //  Includes a wasted segment check: a Participant owning no Messages must be
@@ -645,22 +589,16 @@ export const resolutionReady = (state: ChatImportFlowState): boolean => {
 // confirmed and an exact duplicate has received its explicit Import another
 // copy confirmation.
 export const canCommit = (state: ChatImportFlowState): boolean =>
-	resolutionReady(state) &&
-	(state.duplicates.exact.length === 0 || state.duplicateConfirmed);
+	resolutionReady(state) && (state.duplicates.exact.length === 0 || state.duplicateConfirmed);
 
 // @approved
 //  Derived duplicate-name warnings: new-Character Participants may reuse a
 // name already held by an existing Profile or by another resolved
 // Participant; uniqueness is never enforced, so the warning is the visible
 // acknowledgement while the authoritative commit always succeeds.
-export const deriveDuplicateNameWarnings = (
-	state: ChatImportFlowState,
-	characters: readonly { id: number; name: string }[],
-): string[] => {
+export const deriveDuplicateNameWarnings = (state: ChatImportFlowState, characters: readonly { id: number; name: string }[]): string[] => {
 	const warnings: string[] = [];
-	const existingNames = new Set(
-		characters.map((character) => character.name.toLocaleLowerCase()),
-	);
+	const existingNames = new Set(characters.map((character) => character.name.toLocaleLowerCase()));
 	const seen = new Set<string>();
 	for (const group of state.groups) {
 		if (group.outcome.type !== "new-character") continue;
@@ -668,14 +606,10 @@ export const deriveDuplicateNameWarnings = (
 		if (name === "") continue;
 		const lowered = name.toLocaleLowerCase();
 		if (existingNames.has(lowered)) {
-			warnings.push(
-				`A Character named "${name}" already exists; this import creates a new independent Character with the same name.`,
-			);
+			warnings.push(`A Character named "${name}" already exists; this import creates a new independent Character with the same name.`);
 		}
 		if (seen.has(lowered)) {
-			warnings.push(
-				`More than one resolved Participant is named "${name}"; duplicate Participant names remain valid.`,
-			);
+			warnings.push(`More than one resolved Participant is named "${name}"; duplicate Participant names remain valid.`);
 		}
 		seen.add(lowered);
 	}

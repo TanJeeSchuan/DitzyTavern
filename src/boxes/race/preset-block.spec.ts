@@ -3,10 +3,14 @@ import { test, expect, insertBox, story, openBoxes, closeBoxes } from "../../../
 
 const attachPreset = async (page: Page, request: APIRequestContext, slots: unknown[]) => {
 	await page.goto("/");
-	const { preset } = await (await request.post("/api/prompt-presets/import", { data: { name: "Lean", slots: [{ reference: "history", enabled: true }, ...slots] } })).json();
+	const { preset } = await (
+		await request.post("/api/prompt-presets/import", { data: { name: "Lean", slots: [{ reference: "history", enabled: true }, ...slots] } })
+	).json();
 	const { activeChatId } = await (await request.get("/api/workspace")).json();
 	const { revision } = await (await request.get(`/api/conversations/${activeChatId}`)).json();
-	const selected = await request.post(`/api/conversations/${activeChatId}/commands`, { data: { expectedRevision: revision, action: { type: "select-prompt-preset", promptPresetId: preset.id } } });
+	const selected = await request.post(`/api/conversations/${activeChatId}/commands`, {
+		data: { expectedRevision: revision, action: { type: "select-prompt-preset", promptPresetId: preset.id } },
+	});
 	expect(selected.ok()).toBe(true);
 	await page.reload();
 };
@@ -44,7 +48,9 @@ test("a disabled Race block stays off until the writer enables it from the notic
 	await attachPreset(page, request, [{ reference: "box:race", enabled: false, role: "system", content: "" }]);
 	await insertBox(page, "Race");
 	await openBoxes(page);
-	await expect(page.getByRole("group", { name: "Boxes" }).getByRole("listitem").filter({ hasText: "Race" })).toContainText("Race block is off in Lean.");
+	await expect(page.getByRole("group", { name: "Boxes" }).getByRole("listitem").filter({ hasText: "Race" })).toContainText(
+		"Race block is off in Lean.",
+	);
 	await closeBoxes(page);
 	const window = await startRace(page);
 	await expect(window).toContainText("Race block is off in Lean.");

@@ -22,7 +22,7 @@ const hostChunks: Plugin = {
 			this.emitFile({ type: "chunk", id, fileName: url.slice(1), preserveSignature: "strict" });
 		}
 	},
-	resolveId: (id) => id.startsWith("\0host:") ? id : undefined,
+	resolveId: (id) => (id.startsWith("\0host:") ? id : undefined),
 	async load(id) {
 		if (!id.startsWith("\0host:")) return;
 		const specifier = id.slice("\0host:".length);
@@ -34,7 +34,9 @@ const hostChunks: Plugin = {
 /** @approved The page's import map, in the dev server and the build alike; Vite moves it before the first module script. */
 const importMap: Plugin = {
 	name: "import-map",
-	transformIndexHtml: () => [{ tag: "script", attrs: { type: "importmap" }, children: JSON.stringify({ imports: hostModules }), injectTo: "head" }],
+	transformIndexHtml: () => [
+		{ tag: "script", attrs: { type: "importmap" }, children: JSON.stringify({ imports: hostModules }), injectTo: "head" },
+	],
 };
 
 /** @approved Every built-in Box's client builds into `dist/boxes/<id>` after the host; a sandboxed one has none. */
@@ -42,7 +44,8 @@ const builtInBoxClients: Plugin = {
 	name: "built-in-box-clients",
 	apply: "build",
 	async closeBundle() {
-		for (const id of readdirSync(boxes)) await buildBoxClient(join(boxes, id), fileURLToPath(new URL(`./dist/boxes/${id}`, import.meta.url)));
+		for (const id of readdirSync(boxes))
+			await buildBoxClient(join(boxes, id), fileURLToPath(new URL(`./dist/boxes/${id}`, import.meta.url)));
 	},
 };
 
@@ -60,7 +63,14 @@ const devBoxClients: Plugin = {
 };
 
 export default defineConfig({
-	plugins: [react({ refreshExclude: [/\/src\/(?:server|shared)\//] }), tailwindcss(), importMap, hostChunks, builtInBoxClients, devBoxClients],
+	plugins: [
+		react({ refreshExclude: [/\/src\/(?:server|shared)\//] }),
+		tailwindcss(),
+		importMap,
+		hostChunks,
+		builtInBoxClients,
+		devBoxClients,
+	],
 	resolve: {
 		alias: {
 			"@": fileURLToPath(new URL("./src", import.meta.url)),

@@ -10,10 +10,21 @@ import type { RaceRecord, RaceState } from "./shared";
 // fold that far in one sandboxed call: the state keeps the last record's
 // standings and one replay entry per Stretch, in order.
 test("200 Stretches of an 18-Runner race fold through the sandbox in one call within its limits", () => {
-	const setup = { ...initialRaceSetup, raceId: "long", phase: "running" as const, metresPerStretch: 100, slots: fillRaceField([], [], "long", 18), course: { ...initialRaceSetup.course, distance: 3200 } };
+	const setup = {
+		...initialRaceSetup,
+		raceId: "long",
+		phase: "running" as const,
+		metresPerStretch: 100,
+		slots: fillRaceField([], [], "long", 18),
+		course: { ...initialRaceSetup.course, distance: 3200 },
+	};
 	const raced: RaceRecord[] = [];
 	let state: RaceState | null = null;
-	for (let turn = advanceRace({ setup, state, seed: "s0", intent: "continue", moves: [] }); turn?.record !== undefined; turn = advanceRace({ setup, state, seed: `s${raced.length}`, intent: "continue", moves: [] })) {
+	for (
+		let turn = advanceRace({ setup, state, seed: "s0", intent: "continue", moves: [] });
+		turn?.record !== undefined;
+		turn = advanceRace({ setup, state, seed: `s${raced.length}`, intent: "continue", moves: [] })
+	) {
 		raced.push(turn.record);
 		state = foldRace(state, turn.record, setup);
 	}
@@ -24,5 +35,7 @@ test("200 Stretches of an 18-Runner race fold through the sandbox in one call wi
 	});
 	const folded = serverBoxes().get("race")?.box.records?.foldAll?.(null, records, setup);
 	expect(folded).toMatchObject({ stretch: 200, standings: records[199]!.standings });
-	expect(JSON.stringify(folded)).toBe(JSON.stringify(records.reduce<RaceState | null>((current, record) => foldRace(current, record, setup), null)));
+	expect(JSON.stringify(folded)).toBe(
+		JSON.stringify(records.reduce<RaceState | null>((current, record) => foldRace(current, record, setup), null)),
+	);
 });

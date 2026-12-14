@@ -67,9 +67,7 @@ type WriteOverlay<Value> = {
 };
 
 type RequestedGeneration =
-	| { kind: "send"; content: string; moves?: BoxMoves | undefined }
-	| { kind: "continuation" }
-	| { kind: "sibling"; messageId: number };
+	{ kind: "send"; content: string; moves?: BoxMoves | undefined } | { kind: "continuation" } | { kind: "sibling"; messageId: number };
 
 export type InlineMessageDraft = {
 	variantId: number;
@@ -103,13 +101,12 @@ export type StoryState = Omit<StoryOverlays, "preview"> & {
 	preview: StoryPreviewState | null;
 	messages: readonly StoryMessage[];
 } & (
-	| { status: "idle" }
-	| { status: "loading-first" | "error"; conversationId: number }
-	| { status: "ready"; loadingMore: boolean; historyFailed: boolean; conversationId: number; revision: number; page: StoryWindow["page"] }
-);
+		| { status: "idle" }
+		| { status: "loading-first" | "error"; conversationId: number }
+		| { status: "ready"; loadingMore: boolean; historyFailed: boolean; conversationId: number; revision: number; page: StoryWindow["page"] }
+	);
 
-export const isStoryReady = (state: StoryState): state is Extract<StoryState, { status: "ready" }> =>
-	state.status === "ready";
+export const isStoryReady = (state: StoryState): state is Extract<StoryState, { status: "ready" }> => state.status === "ready";
 
 export type StoryAction =
 	| { type: "inline-draft-changed"; messageId: number; draft: InlineMessageDraft | undefined; expected?: InlineMessageDraft | undefined }
@@ -179,11 +176,8 @@ export const toStoryMessage = (message: ChatHistoryMessage): StoryMessage => ({
 // still combines the server capability `continuable` with this generation-time
 // authorship identity; deriving Continue eligibility fully server-side is a
 // separate product decision, not a Fix 8 gap.
-export const isModelAuthoredMessage = (
-	message: Pick<StoryMessage, "authorParticipantId" | "modelParticipantIdAtCreation">,
-): boolean =>
-	message.modelParticipantIdAtCreation !== null &&
-	message.authorParticipantId === message.modelParticipantIdAtCreation;
+export const isModelAuthoredMessage = (message: Pick<StoryMessage, "authorParticipantId" | "modelParticipantIdAtCreation">): boolean =>
+	message.modelParticipantIdAtCreation !== null && message.authorParticipantId === message.modelParticipantIdAtCreation;
 
 // @approved
 //  New Swipe follows the server-derived eligibility carried by history: the
@@ -204,10 +198,7 @@ export const canOfferSiblingGeneration = ({
 	previewActive: boolean;
 	activeGenerationMessageIds: readonly number[];
 }): boolean =>
-	playable &&
-	message.swipe.eligible &&
-	!previewActive &&
-	activeGenerationMessageIds.every((messageId) => messageId === message.id);
+	playable && message.swipe.eligible && !previewActive && activeGenerationMessageIds.every((messageId) => messageId === message.id);
 
 export function reduceStoryOverlays(state: StoryOverlays, action: StoryAction): StoryOverlays {
 	switch (action.type) {
@@ -237,12 +228,21 @@ export function reduceStoryOverlays(state: StoryOverlays, action: StoryAction): 
 			return {
 				...state,
 				requestedGeneration: { request: action.request, accepted: null },
-				requestedSelections: action.request.kind === "sibling" ? requestWrite(state.requestedSelections, action.request.messageId, undefined) : state.requestedSelections,
+				requestedSelections:
+					action.request.kind === "sibling"
+						? requestWrite(state.requestedSelections, action.request.messageId, undefined)
+						: state.requestedSelections,
 			};
 		case "generation-request-accepted":
 			return state.requestedGeneration === null
 				? state
-				: { ...state, requestedGeneration: { ...state.requestedGeneration, accepted: { generationId: action.generationId, variantId: action.variantId, sentRevision: action.sentRevision } } };
+				: {
+						...state,
+						requestedGeneration: {
+							...state.requestedGeneration,
+							accepted: { generationId: action.generationId, variantId: action.variantId, sentRevision: action.sentRevision },
+						},
+					};
 		case "generation-request-failed":
 			return { ...state, requestedGeneration: null };
 	}
@@ -255,7 +255,11 @@ function setWrite<Value>(writes: ReadonlyMap<number, WriteOverlay<Value>>, messa
 	return new Map(writes).set(messageId, overlay);
 }
 
-function requestWrite<Value>(writes: ReadonlyMap<number, WriteOverlay<Value>>, messageId: number, pending: RequestedWrite<Value> | undefined) {
+function requestWrite<Value>(
+	writes: ReadonlyMap<number, WriteOverlay<Value>>,
+	messageId: number,
+	pending: RequestedWrite<Value> | undefined,
+) {
 	return setWrite(writes, messageId, { pending, accepted: writes.get(messageId)?.accepted });
 }
 
@@ -265,8 +269,10 @@ function settleWrite<Value>(
 ) {
 	const previous = writes.get(messageId);
 	const pending = previous?.pending === request ? undefined : previous?.pending;
-	const accepted = revision !== null && (previous?.accepted === undefined || previous.accepted.revision < revision)
-		? { value: request.value, revision } : previous?.accepted;
+	const accepted =
+		revision !== null && (previous?.accepted === undefined || previous.accepted.revision < revision)
+			? { value: request.value, revision }
+			: previous?.accepted;
 	return setWrite(writes, messageId, { pending, accepted });
 }
 
@@ -296,10 +302,17 @@ export function retireStoryOverlays(
 	const requestedMoves = observedWrites(state.requestedMoves, window.revision);
 	const accepted = state.requestedGeneration?.accepted;
 	const placed = accepted && window.messages.some((message) => message.swipes.some((variant) => variant.id === accepted.variantId));
-	const ended = accepted && authority && authority.revision >= window.revision && window.revision > accepted.sentRevision &&
+	const ended =
+		accepted &&
+		authority &&
+		authority.revision >= window.revision &&
+		window.revision > accepted.sentRevision &&
 		!authority.activeGenerations.some((target) => target.generationId === accepted.generationId);
 	const requestedGeneration = placed || ended ? null : state.requestedGeneration;
-	return preview === state.preview && requestedSelections === state.requestedSelections && requestedMoves === state.requestedMoves && requestedGeneration === state.requestedGeneration
+	return preview === state.preview &&
+		requestedSelections === state.requestedSelections &&
+		requestedMoves === state.requestedMoves &&
+		requestedGeneration === state.requestedGeneration
 		? state
 		: { ...state, preview, requestedSelections, requestedMoves, requestedGeneration };
 }
@@ -307,7 +320,11 @@ export function retireStoryOverlays(
 const noMessages: readonly StoryMessage[] = [];
 
 export function readStory({
-	overlays, window, conversationId, historyFailed, loadingMore,
+	overlays,
+	window,
+	conversationId,
+	historyFailed,
+	loadingMore,
 }: {
 	overlays: StoryOverlays;
 	window: StoryWindow | null;
@@ -333,7 +350,7 @@ export const EMPTY_VARIANT_PLACEHOLDER = "(empty alternative)";
 //  The content to render for one Variant: the stored text, or the
 // presentation-only placeholder for exact empty content.
 export const visibleVariantContent = (variant: StoryVariant): string =>
-	variant.empty ? EMPTY_VARIANT_PLACEHOLDER : variant.content ?? "";
+	variant.empty ? EMPTY_VARIANT_PLACEHOLDER : (variant.content ?? "");
 
 export type StoryVariantSelection =
 	| { kind: "noop" }
@@ -344,18 +361,15 @@ export type StoryVariantSelection =
 // @approved
 //  A Swipe previews when later Messages exist, including outside the window.
 // The final Message can switch immediately because there is nothing to dim.
-export const classifyVariantSelection = (
-	state: StoryState,
-	messageId: number,
-	variantId: number,
-): StoryVariantSelection => {
+export const classifyVariantSelection = (state: StoryState, messageId: number, variantId: number): StoryVariantSelection => {
 	if (!isStoryReady(state) || state.preview !== null) return { kind: "blocked" };
 	const message = state.messages.find((entry) => entry.id === messageId);
 	if (message === undefined) return { kind: "blocked" };
 	const target = message.swipes.find((variant) => variant.id === variantId);
 	if (target === undefined) return { kind: "blocked" };
 	if (displayedVariantId(state, message) === target.id) return { kind: "noop" };
-	if (!state.page.hasNewer && !state.messages.some((later) => later.position > message.position)) return { kind: "immediate", messageId, variantId };
+	if (!state.page.hasNewer && !state.messages.some((later) => later.position > message.position))
+		return { kind: "immediate", messageId, variantId };
 	return state.requestedSelections.has(messageId) ? { kind: "blocked" } : { kind: "preview", messageId, variantId };
 };
 
@@ -397,24 +411,34 @@ export const shownMessage = (state: StoryState, message: StoryMessage): StoryMes
 const requestedSwipeId = -1;
 
 export const canWriteMessage = (state: StoryState, messageId: number) =>
-	state.preview === null && state.inlineDrafts.get(messageId)?.saving !== true &&
-	!hasRequestedSwipe(state, messageId) && !state.requestedSelections.has(messageId) && !state.requestedMoves.has(messageId);
+	state.preview === null &&
+	state.inlineDrafts.get(messageId)?.saving !== true &&
+	!hasRequestedSwipe(state, messageId) &&
+	!state.requestedSelections.has(messageId) &&
+	!state.requestedMoves.has(messageId);
 
 export const hasRequestedSwipe = (state: Pick<StoryOverlays, "requestedGeneration">, messageId: number): boolean =>
 	state.requestedGeneration?.request.kind === "sibling" && state.requestedGeneration.request.messageId === messageId;
 
 // @approved
 //  Mirrors the server's reusableHumanMessageId: a Send repeating the trailing human Message's text and Moves reuses it.
-export const reusesTrailingHumanMessage = (state: StoryState, humanParticipantId: number | null, content: string, moves: BoxMoves | undefined): boolean => {
+export const reusesTrailingHumanMessage = (
+	state: StoryState,
+	humanParticipantId: number | null,
+	content: string,
+	moves: BoxMoves | undefined,
+): boolean => {
 	const latest = !isStoryReady(state) || state.page.hasNewer ? undefined : state.messages.at(-1);
-	return latest !== undefined && humanParticipantId !== null && latest.authorParticipantId === humanParticipantId &&
-		shownVariant(state, latest)?.content === content && sameMoves(shownMessage(state, latest).moves, moves);
+	return (
+		latest !== undefined &&
+		humanParticipantId !== null &&
+		latest.authorParticipantId === humanParticipantId &&
+		shownVariant(state, latest)?.content === content &&
+		sameMoves(shownMessage(state, latest).moves, moves)
+	);
 };
 
-export const isPreviewDownstream = (
-	message: StoryMessage,
-	preview: StoryPreviewState | null,
-): boolean =>
+export const isPreviewDownstream = (message: StoryMessage, preview: StoryPreviewState | null): boolean =>
 	preview !== null && message.position > preview.targetPosition;
 
 // @approved
@@ -426,5 +450,4 @@ export const previewNavigationNeedsConfirmation = (
 	preview: StoryPreviewState | null,
 	currentConversationId: number | null,
 	nextConversationId: number,
-): boolean =>
-	preview !== null && currentConversationId !== nextConversationId;
+): boolean => preview !== null && currentConversationId !== nextConversationId;

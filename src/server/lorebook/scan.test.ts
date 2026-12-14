@@ -11,16 +11,18 @@ describe("Lore Scan Window", () => {
 
 	test("includes pending Send text in the same bounded window", () => {
 		expect(captureLoreScanWindow({ messages: messages.slice(0, 3), pendingHumanText: "Pending" })).toEqual([
-		{ id: 1, content: "Message 1", pending: false },
-		{ id: 2, content: "Message 2", pending: false },
-		{ id: 3, content: "Message 3", pending: false },
-		{ id: null, content: "Pending", pending: true },
-	]);
+			{ id: 1, content: "Message 1", pending: false },
+			{ id: 2, content: "Message 2", pending: false },
+			{ id: 3, content: "Message 3", pending: false },
+			{ id: null, content: "Pending", pending: true },
+		]);
 	});
 
 	test("excludes a Sibling target and every later Message before applying depth", () => {
 		expect(captureLoreScanWindow({ messages, beforeMessageId: 4 }).map((message) => message.id)).toEqual([1, 2, 3]);
-		expect(captureLoreScanWindow({ messages, beforeMessageId: 4, pendingHumanText: "ignored" }).map((message) => message.id)).toEqual([1, 2, 3]);
+		expect(captureLoreScanWindow({ messages, beforeMessageId: 4, pendingHumanText: "ignored" }).map((message) => message.id)).toEqual([
+			1, 2, 3,
+		]);
 	});
 
 	test("rejects invalid depth and does not invent a target boundary", () => {

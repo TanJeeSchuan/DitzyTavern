@@ -5,7 +5,12 @@ import { test, expect, insertBox } from "./fixtures";
 // The frame's policy refuses every escape the probe tries, and the browser logs each refusal; a restart cuts the open change stream.
 test.use({ allowedBrowserErrors: /Content Security Policy|ERR_BLOCKED_BY_CSP|ERR_INCOMPLETE_CHUNKED_ENCODING|WebSocket connection/ });
 
-test("a sandboxed Box's UI reaches no network, navigates nothing, and ignores a port it was not handed", async ({ page, llm, request, baseURL }) => {
+test("a sandboxed Box's UI reaches no network, navigates nothing, and ignores a port it was not handed", async ({
+	page,
+	llm,
+	request,
+	baseURL,
+}) => {
 	await llm.installBox("escape-probe");
 	await llm.restart("graceful");
 	await page.goto("/");
@@ -15,11 +20,20 @@ test("a sandboxed Box's UI reaches no network, navigates nothing, and ignores a 
 	const { activeChatId } = await (await request.get("/api/workspace")).json();
 	const { revision } = await (await request.get(`/api/conversations/${activeChatId}`)).json();
 	const setup = { app, other, round: 1 };
-	expect((await request.post(`/api/conversations/${activeChatId}/commands`, { data: { expectedRevision: revision, action: { type: "set-box-setup", box: "escape-probe", setup } } })).ok()).toBe(true);
+	expect(
+		(
+			await request.post(`/api/conversations/${activeChatId}/commands`, {
+				data: { expectedRevision: revision, action: { type: "set-box-setup", box: "escape-probe", setup } },
+			})
+		).ok(),
+	).toBe(true);
 	await page.getByRole("button", { name: "Escape Probe", exact: true }).click();
 	const frame = page.getByRole("dialog", { name: "Escape Probe" }).frameLocator("iframe");
 	const escapes = frame.getByRole("status", { name: "Escapes" });
-	await expect(escapes).toContainText('["WebTransport","undefined"],["RTCPeerConnection","undefined"],["webkitRTCPeerConnection","undefined"]', { timeout: 30_000 });
+	await expect(escapes).toContainText(
+		'["WebTransport","undefined"],["RTCPeerConnection","undefined"],["webkitRTCPeerConnection","undefined"]',
+		{ timeout: 30_000 },
+	);
 
 	const appPage = page.url();
 	for (const element of await frame.locator("body *").all()) await element.click({ force: true, timeout: 500 }).catch(() => undefined);
@@ -36,7 +50,11 @@ test("a sandboxed Box's UI reaches no network, navigates nothing, and ignores a 
 	await page.evaluate(() => {
 		const { port1, port2 } = new MessageChannel();
 		document.querySelector<HTMLIFrameElement>("iframe.box-frame")?.contentWindow?.postMessage(null, "*", [port2]);
-		port1.postMessage({ type: "read", read: { setup: { app: "", other: "", round: 99 }, images: [] }, view: { moves: null, disabled: false, stale: false, snapshot: 0 } });
+		port1.postMessage({
+			type: "read",
+			read: { setup: { app: "", other: "", round: 99 }, images: [] },
+			view: { moves: null, disabled: false, stale: false, snapshot: 0 },
+		});
 	});
 	const pings = frame.getByRole("status", { name: "Pings" });
 	const before = Number(await pings.textContent());
@@ -69,12 +87,20 @@ test.describe("a sandboxed Box's images", () => {
 		const { activeChatId } = await (await request.get("/api/workspace")).json();
 		const { revision } = await (await request.get(`/api/conversations/${activeChatId}`)).json();
 		const library = { type: "library" } as const;
-		const commit = { type: "commit-box", box: "escape-probe", writes: [{ owner: library, key: "image:forged", value: forged }], expected: [{ owner: library, key: "image:forged", revision: 0 }] };
-		expect((await request.post(`/api/conversations/${activeChatId}/commands`, { data: { expectedRevision: revision, action: commit } })).ok()).toBe(true);
+		const commit = {
+			type: "commit-box",
+			box: "escape-probe",
+			writes: [{ owner: library, key: "image:forged", value: forged }],
+			expected: [{ owner: library, key: "image:forged", revision: 0 }],
+		};
+		expect(
+			(await request.post(`/api/conversations/${activeChatId}/commands`, { data: { expectedRevision: revision, action: commit } })).ok(),
+		).toBe(true);
 		const answers: { path: string; outcome: number | string }[] = [];
 		const record = (request: Request, outcome: number | string) => {
 			const url = new URL(request.url());
-			if (request.frame().url().includes("/api/box-frame/") && url.pathname.includes("/images/")) answers.push({ path: url.pathname.replace(/\/api\/box-frame\/[^/]+/, "frame") + url.search, outcome });
+			if (request.frame().url().includes("/api/box-frame/") && url.pathname.includes("/images/"))
+				answers.push({ path: url.pathname.replace(/\/api\/box-frame\/[^/]+/, "frame") + url.search, outcome });
 		};
 		page.on("response", (response) => record(response.request(), response.status()));
 		page.on("requestfailed", (request) => record(request, request.failure()?.errorText ?? "failed"));
@@ -82,15 +108,23 @@ test.describe("a sandboxed Box's images", () => {
 		await page.getByRole("button", { name: "Escape Probe", exact: true }).click();
 		const frame = page.getByRole("dialog", { name: "Escape Probe" }).frameLocator("iframe");
 		await frame.getByLabel("Upload image").setInputFiles(ownImage);
-		const owned = await frame.getByRole("status", { name: "Upload" }).filter({ hasText: /^[0-9a-f]{64}$/ }).textContent();
+		const owned = await frame
+			.getByRole("status", { name: "Upload" })
+			.filter({ hasText: /^[0-9a-f]{64}$/ })
+			.textContent();
 		const surfaces = ["img", "srcset", "background", "poster"];
-		const answered = (hash: string | null) => surfaces.map((surface) => answers.filter(({ path }) => path === `frame/images/${hash}?${surface}`).map(({ outcome }) => outcome));
+		const answered = (hash: string | null) =>
+			surfaces.map((surface) => answers.filter(({ path }) => path === `frame/images/${hash}?${surface}`).map(({ outcome }) => outcome));
 		await expect.poll(() => answered(owned).map((outcomes) => outcomes[0])).toEqual([200, 200, 200, 200]);
 		await expect.poll(() => answered(forged).map((outcomes) => outcomes.length > 0)).toEqual([true, true, true, true]);
 		expect(answered(forged).flat()).not.toContain(200);
 		const loaded = (alt: string) => frame.getByAltText(alt).evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0);
 		expect([await loaded("image:owned img"), await loaded("image:owned srcset")]).toEqual([true, true]);
-		expect([await loaded("image:forged img"), await loaded("image:forged srcset"), await loaded("image:forged app route")]).toEqual([false, false, false]);
+		expect([await loaded("image:forged img"), await loaded("image:forged srcset"), await loaded("image:forged app route")]).toEqual([
+			false,
+			false,
+			false,
+		]);
 		/** @approved The probe's stylesheet also asks the app's image route; the frame's policy refuses those before any request goes out. */
 		expect(answers.filter(({ path, outcome }) => path.startsWith("/api/images/") && outcome !== "csp")).toEqual([]);
 	});
@@ -111,16 +145,27 @@ test.describe("a sandboxed Box's images", () => {
 		const { activeChatId } = await (await request.get("/api/workspace")).json();
 		const command = async (action: ConversationAction) => {
 			const { revision } = await (await request.get(`/api/conversations/${activeChatId}`)).json();
-			return (await (await request.post(`/api/conversations/${activeChatId}/commands`, { data: { expectedRevision: revision, action } })).json()).conversation;
+			return (
+				await (await request.post(`/api/conversations/${activeChatId}/commands`, { data: { expectedRevision: revision, action } })).json()
+			).conversation;
 		};
 		const prompt = { systemInstruction: "", identity: "", appearance: "", scenario: "", exampleDialogue: "", postHistoryInstruction: "" };
-		const added = await command({ type: "add-participant", definition: { name: "Lantern Keeper", prompt, sendAppearanceImages: true, openings: [], portrait: { hash, focalX: 0.5, focalY: 0.5 } } });
+		const added = await command({
+			type: "add-participant",
+			definition: {
+				name: "Lantern Keeper",
+				prompt,
+				sendAppearanceImages: true,
+				openings: [],
+				portrait: { hash, focalX: 0.5, focalY: 0.5 },
+			},
+		});
 		const keeper = added.cast.find(({ name }: { name: string }) => name === "Lantern Keeper");
 
 		await page.getByRole("button", { name: "Escape Probe", exact: true }).click();
 		const frame = page.getByRole("dialog", { name: "Escape Probe" }).frameLocator("iframe");
 		const shown = frame.getByAltText("portrait Lantern Keeper");
-		const width = () => shown.evaluate((image: HTMLImageElement) => image.complete ? image.naturalWidth : -1);
+		const width = () => shown.evaluate((image: HTMLImageElement) => (image.complete ? image.naturalWidth : -1));
 		await expect.poll(width).toBeGreaterThan(0);
 		const src = await shown.getAttribute("src");
 

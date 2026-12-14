@@ -2,22 +2,30 @@ import { Kind, Type, TypeRegistry, type Static } from "@sinclair/typebox";
 import { TypeCompiler } from "@sinclair/typebox/compiler";
 
 const isPlainObject = (value: unknown): value is object =>
-	value !== null && typeof value === "object" && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
+	value !== null &&
+	typeof value === "object" &&
+	(Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
 TypeRegistry.Set("JsonObject", (_schema, value) => isPlainObject(value));
 
 const plainObject = Type.Object({});
 const jsonObject = Type.Unsafe<Static<typeof plainObject>>({ [Kind]: "JsonObject" });
 
-const jsonValue = Type.Recursive((value) => Type.Union([
-	Type.Null(),
-	Type.Boolean(),
-	Type.Number(),
-	Type.String(),
-	Type.Readonly(Type.Array(value)),
-	Type.Intersect([Type.Readonly(Type.Record(Type.String(), value)), jsonObject]),
-]));
+const jsonValue = Type.Recursive((value) =>
+	Type.Union([
+		Type.Null(),
+		Type.Boolean(),
+		Type.Number(),
+		Type.String(),
+		Type.Readonly(Type.Array(value)),
+		Type.Intersect([Type.Readonly(Type.Record(Type.String(), value)), jsonObject]),
+	]),
+);
 
-type ReadonlyJson<T> = T extends readonly (infer Item)[] ? readonly ReadonlyJson<Item>[] : T extends string | number | boolean | null ? T : { readonly [Key in keyof T]: ReadonlyJson<T[Key]> };
+type ReadonlyJson<T> = T extends readonly (infer Item)[]
+	? readonly ReadonlyJson<Item>[]
+	: T extends string | number | boolean | null
+		? T
+		: { readonly [Key in keyof T]: ReadonlyJson<T[Key]> };
 
 // Elysia's exact-mirror cannot resolve `This` through a Record, so routes see
 // the recursive check only as an opaque kind.
@@ -38,7 +46,8 @@ export type GenerationJsonObject = Static<typeof generationJsonObject>;
 // undefined or a non-finite number is where it stops.
 /* eslint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof -- This is the boundary check that proves a value is JSON. */
 const pointer = (path: string, key: string | symbol) => `${path}/${String(key).replaceAll("~", "~0").replaceAll("/", "~1")}`;
-const arrayIndex = (key: string | symbol, length: number) => typeof key === "string" && String(Math.trunc(Number(key))) === key && Number(key) >= 0 && Number(key) < length;
+const arrayIndex = (key: string | symbol, length: number) =>
+	typeof key === "string" && String(Math.trunc(Number(key))) === key && Number(key) >= 0 && Number(key) < length;
 
 const nonJsonPath = (value: unknown, ancestors: Set<object>, path = ""): string | undefined => {
 	if (value === null || typeof value === "string" || typeof value === "boolean") return undefined;

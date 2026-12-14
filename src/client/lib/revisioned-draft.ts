@@ -31,15 +31,17 @@ export type DraftEvent<T> =
 
 /** @approved What a save reports: the copy it wrote, the copy it lost to, or neither. */
 export type DraftSaveResult<T> =
-	| { outcome: "saved"; saved: Revisioned<T> }
-	| { outcome: "conflict"; theirs: Revisioned<T> }
-	| { outcome: "failed" };
+	{ outcome: "saved"; saved: Revisioned<T> } | { outcome: "conflict"; theirs: Revisioned<T> } | { outcome: "failed" };
 
 type Equals<T> = (left: T, right: T) => boolean;
 
 const knownRevision = <T>(session: DraftSession<T>) =>
-	session.status === "conflict" ? session.theirs.revision : session.status === "saving" ? (session.seen ?? session.base).revision : session.base.revision;
-const newer = <T>(copy: Revisioned<T> | null, than: Revisioned<T>) => copy !== null && copy.revision > than.revision ? copy : than;
+	session.status === "conflict"
+		? session.theirs.revision
+		: session.status === "saving"
+			? (session.seen ?? session.base).revision
+			: session.base.revision;
+const newer = <T>(copy: Revisioned<T> | null, than: Revisioned<T>) => (copy !== null && copy.revision > than.revision ? copy : than);
 const against = <T>(base: Revisioned<T>, mine: T, equals: Equals<T>): DraftSession<T> =>
 	equals(mine, base.value) ? { status: "clean", base } : { status: "dirty", base, mine };
 
@@ -65,7 +67,8 @@ export function reduceDraft<T>(session: DraftSession<T> | null, event: DraftEven
 			if (session.status === "clean" || session.status === "dirty") return against(session.base, event.mine, equals);
 			return session.status === "saving" ? { ...session, mine: event.mine, edited: true } : { ...session, mine: event.mine };
 		case "save-started":
-			if (session.status === "clean") return { ...session, status: "saving", mine: session.base.value, submitted: event.submitted, edited: false, seen: null };
+			if (session.status === "clean")
+				return { ...session, status: "saving", mine: session.base.value, submitted: event.submitted, edited: false, seen: null };
 			return session.status === "dirty" ? { ...session, status: "saving", submitted: event.submitted, edited: false, seen: null } : session;
 		case "saved": {
 			if (session.status !== "saving" || session.submitted !== event.submitted) return session;
@@ -104,11 +107,18 @@ export function reduceDraft<T>(session: DraftSession<T> | null, event: DraftEven
  * while it loads; `save` sends `submitted` at `revision` and reports the outcome. Another `key` starts a new draft,
  * and a save the old one started settles nothing.
  */
-export function useRevisionedDraft<T>(server: Revisioned<T> | null, { key = null, equals, save }: {
-	key?: string | number | null;
-	equals: Equals<T>;
-	save: (submitted: T, revision: number) => Promise<DraftSaveResult<T>>;
-}) {
+export function useRevisionedDraft<T>(
+	server: Revisioned<T> | null,
+	{
+		key = null,
+		equals,
+		save,
+	}: {
+		key?: string | number | null;
+		equals: Equals<T>;
+		save: (submitted: T, revision: number) => Promise<DraftSaveResult<T>>;
+	},
+) {
 	const signal = useVisitSignal(key);
 	const [stored, setStored] = useState<{ key: string | number | null; session: DraftSession<T> | null }>({ key, session: null });
 	let session = stored.key === key ? stored.session : null;
@@ -118,7 +128,10 @@ export function useRevisionedDraft<T>(server: Revisioned<T> | null, { key = null
 	latest.current = session;
 	const apply = (event: DraftEvent<T>) => {
 		const next = reduceDraft(latest.current, event, equals);
-		if (next !== latest.current && !signal.aborted) { latest.current = next; setStored({ key, session: next }); }
+		if (next !== latest.current && !signal.aborted) {
+			latest.current = next;
+			setStored({ key, session: next });
+		}
 		return next;
 	};
 	/** @approved Saves the draft, or `value` in its place; the draft itself is kept if that save fails. */
@@ -129,12 +142,22 @@ export function useRevisionedDraft<T>(server: Revisioned<T> | null, { key = null
 		apply({ type: "save-started", submitted });
 		const result = await save(submitted, started.base.revision).catch((): DraftSaveResult<T> => ({ outcome: "failed" }));
 		const edited = latest.current?.status === "saving" && latest.current.edited;
-		const settled = apply(result.outcome === "saved" ? { type: "saved", submitted, saved: result.saved }
-			: result.outcome === "conflict" ? { type: "conflicted", submitted, theirs: result.theirs } : { type: "failed", submitted });
+		const settled = apply(
+			result.outcome === "saved"
+				? { type: "saved", submitted, saved: result.saved }
+				: result.outcome === "conflict"
+					? { type: "conflicted", submitted, theirs: result.theirs }
+					: { type: "failed", submitted },
+		);
 		// @approved
 		//  A conflict that only moved the shared revision leaves the untouched
 		// draft against the copy it lost to; it is sent once more against that.
-		const moved = result.outcome === "conflict" && settled !== null && settled.status !== "conflict" && settled.status !== "saving" && settled.base === result.theirs;
+		const moved =
+			result.outcome === "conflict" &&
+			settled !== null &&
+			settled.status !== "conflict" &&
+			settled.status !== "saving" &&
+			settled.base === result.theirs;
 		if (retry && moved && !edited) return submit(value, false);
 		return result.outcome === "saved" && !edited && settled?.status === "clean";
 	};
@@ -142,12 +165,15 @@ export function useRevisionedDraft<T>(server: Revisioned<T> | null, { key = null
 		session,
 		value: session === null ? null : session.status === "clean" ? session.base.value : session.mine,
 		/** @approved Unsaved edits that no in-flight save carries. */
-		dirty: session !== null && (session.status === "dirty" || session.status === "conflict" || (session.status === "saving" && session.edited)),
+		dirty:
+			session !== null && (session.status === "dirty" || session.status === "conflict" || (session.status === "saving" && session.edited)),
 		saving: session?.status === "saving",
 		/** @approved The authoritative copy the draft is against: the one it lost to while in conflict. */
 		saved: session === null ? null : session.status === "conflict" ? session.theirs : session.base,
 		conflict: session?.status === "conflict",
-		edit: (mine: T) => { apply({ type: "edited", mine }); },
+		edit: (mine: T) => {
+			apply({ type: "edited", mine });
+		},
 		/** @approved Edits the latest draft, so changes made before the next render compose. */
 		update: (change: (current: T) => T) => {
 			const current = latest.current;
@@ -155,7 +181,11 @@ export function useRevisionedDraft<T>(server: Revisioned<T> | null, { key = null
 		},
 		save: (value?: T) => submit(value),
 		/** @approved Keeps the edits and takes the copy they lost to as their new base. */
-		keepMine: () => { apply({ type: "kept-mine" }); },
-		discard: () => { apply({ type: "discarded" }); },
+		keepMine: () => {
+			apply({ type: "kept-mine" });
+		},
+		discard: () => {
+			apply({ type: "discarded" });
+		},
 	};
 }

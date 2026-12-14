@@ -1,13 +1,28 @@
 import { hasMoves } from "../../shared/contract/box-generation";
 import { useSaveGuard } from "../SaveGuard";
-import { canWriteMessage, displayedVariantId, isStoryReady, type InlineMessageDraft, type StoryAction, type StoryState, type StoryVariant } from "../story";
+import {
+	canWriteMessage,
+	displayedVariantId,
+	isStoryReady,
+	type InlineMessageDraft,
+	type StoryAction,
+	type StoryState,
+	type StoryVariant,
+} from "../story";
 import type { ConversationSummary } from "../conversation";
 import type { Dispatch } from "react";
 import type { useStoryMessageActions } from "./useStoryMessageActions";
 
 export const inlineDraftScope = (messageId: number) => `inline-draft:${messageId}`;
 
-export function InlineMessageDraftGuard({ messageId, draft, canSave, save, discard, waitForHistory }: {
+export function InlineMessageDraftGuard({
+	messageId,
+	draft,
+	canSave,
+	save,
+	discard,
+	waitForHistory,
+}: {
 	messageId: number;
 	draft: InlineMessageDraft;
 	canSave: boolean;
@@ -15,20 +30,27 @@ export function InlineMessageDraftGuard({ messageId, draft, canSave, save, disca
 	discard: (messageId: number) => void;
 	waitForHistory: () => Promise<void>;
 }) {
-	useSaveGuard({
-		chatDraft: true,
-		dirty: draft.asNew || draft.text !== draft.baseContent,
-		saving: draft.saving,
-		canSave,
-		save: () => save(messageId, draft.asNew),
-		discard: () => discard(messageId),
-		waitAfterSave: waitForHistory,
-	}, inlineDraftScope(messageId));
+	useSaveGuard(
+		{
+			chatDraft: true,
+			dirty: draft.asNew || draft.text !== draft.baseContent,
+			saving: draft.saving,
+			canSave,
+			save: () => save(messageId, draft.asNew),
+			discard: () => discard(messageId),
+			waitAfterSave: waitForHistory,
+		},
+		inlineDraftScope(messageId),
+	);
 	return null;
 }
 
 export function inlineMessageDrafts({
-	story, conversation, isGenerating, dispatchStory, editStoryMessage,
+	story,
+	conversation,
+	isGenerating,
+	dispatchStory,
+	editStoryMessage,
 }: {
 	story: StoryState;
 	conversation: ConversationSummary | null;
@@ -40,17 +62,31 @@ export function inlineMessageDrafts({
 		dispatchStory({ type: "inline-draft-changed", messageId, draft, expected });
 	const open = (messageId: number, selected: StoryVariant, revision: number) => {
 		if (story.inlineDrafts.has(messageId) || selected.content === null) return;
-		set(messageId, { variantId: selected.id, baseRevision: revision, baseContent: selected.content, text: selected.content, asNew: false, saving: false });
+		set(messageId, {
+			variantId: selected.id,
+			baseRevision: revision,
+			baseContent: selected.content,
+			text: selected.content,
+			asNew: false,
+			saving: false,
+		});
 	};
 	const write = (messageId: number, asNew: boolean) => {
 		const draft = story.inlineDrafts.get(messageId);
-		if (draft === undefined || !isStoryReady(story) ||
-			!canWriteMessage(story, messageId) || (conversation !== null && story.revision < conversation.revision) ||
-			(asNew && isGenerating)) return;
+		if (
+			draft === undefined ||
+			!isStoryReady(story) ||
+			!canWriteMessage(story, messageId) ||
+			(conversation !== null && story.revision < conversation.revision) ||
+			(asNew && isGenerating)
+		)
+			return;
 		const message = story.messages.find((message) => message.id === messageId);
 		const selected = message?.swipes[message.activeSwipe];
 		if (message === undefined || selected?.content == null) return;
-		const generating = conversation?.activeGenerations.some(({ messageId: id, variantId }) => id === messageId && variantId === displayedVariantId(story, message));
+		const generating = conversation?.activeGenerations.some(
+			({ messageId: id, variantId }) => id === messageId && variantId === displayedVariantId(story, message),
+		);
 		if (generating || (draft.text.trim() === "" && !(asNew && draft.text === draft.baseContent) && !hasMoves(message.moves))) return;
 		return { draft, selected, content: selected.content, revision: story.revision };
 	};
@@ -64,10 +100,17 @@ export function inlineMessageDrafts({
 			set(messageId, { ...editing, acknowledged: undefined, conflict: "Changed elsewhere. Select the Swipe you edited before saving." });
 			return false;
 		}
-		const confirmed = !revalidate && draft.acknowledged?.revision === revision && draft.acknowledged.content === content && draft.acknowledged.asNew === asNew;
+		const confirmed =
+			!revalidate &&
+			draft.acknowledged?.revision === revision &&
+			draft.acknowledged.content === content &&
+			draft.acknowledged.asNew === asNew;
 		if (!confirmed && content !== draft.baseContent && (!asNew || !revalidate)) {
-			const conflict = revalidate ? "Changed elsewhere. Review this draft before saving."
-				: asNew ? "Changed elsewhere. Save as new Swipe again to keep both versions." : "Changed elsewhere. Save again to overwrite.";
+			const conflict = revalidate
+				? "Changed elsewhere. Review this draft before saving."
+				: asNew
+					? "Changed elsewhere. Save as new Swipe again to keep both versions."
+					: "Changed elsewhere. Save again to overwrite.";
 			const acknowledged = revalidate ? draft.acknowledged : { revision, content, asNew };
 			set(messageId, { ...editing, conflict, acknowledged });
 			return false;
@@ -84,7 +127,8 @@ export function inlineMessageDrafts({
 		}
 	};
 	return {
-		open, save,
+		open,
+		save,
 		canSave: (messageId: number, asNew: boolean) => write(messageId, asNew) !== undefined,
 		setText: (messageId: number, text: string) => {
 			const draft = story.inlineDrafts.get(messageId);

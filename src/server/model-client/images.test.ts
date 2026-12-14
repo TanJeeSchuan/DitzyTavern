@@ -3,11 +3,7 @@ import type { ConnectionProfile } from "../connection-settings/types";
 import { resolvePromptImages, type PromptBlock, type PromptPlan } from "../prompt-compiler";
 import { formatImageReference } from "../../shared/image-reference";
 import type { RepeatedImagePlacement } from "../prompt-compiler/images";
-import {
-	collectModelClientGeneration,
-	createModelClient,
-	type ModelClientGenerationInput,
-} from ".";
+import { collectModelClientGeneration, createModelClient, type ModelClientGenerationInput } from ".";
 
 const profile: ConnectionProfile = {
 	id: 3,
@@ -54,20 +50,32 @@ const planOf = (
 	const known = options.known ?? [mapHash, mugHash];
 	return resolvePromptImages(
 		{ blocks, warnings: [], intent: options.intent },
-		{ lookup: (hash) => known.includes(hash) ? { width: 20, height: 20 } : undefined, placement: options.placement ?? "every", sendImages: options.sendImages ?? true },
+		{
+			lookup: (hash) => (known.includes(hash) ? { width: 20, height: 20 } : undefined),
+			placement: options.placement ?? "every",
+			sendImages: options.sendImages ?? true,
+		},
 	);
 };
 
 type WireContent = string | Array<{ type: string; text?: string; image_url?: { url: string } }>;
-interface WireMessage { role: string; content: WireContent }
+interface WireMessage {
+	role: string;
+	content: WireContent;
+}
 
 // Text parts read as themselves; an image part reads as `<media type:base64 bytes>`.
 const readable = (message: WireMessage) => ({
 	role: message.role,
 	content: Array.isArray(message.content)
-		? message.content.map((part) => part.type === "text"
-			? part.text ?? ""
-			: `<${part.image_url?.url.match(/^data:([^;]+);base64,(.*)$/)?.slice(1).join(":")}>`)
+		? message.content.map((part) =>
+				part.type === "text"
+					? (part.text ?? "")
+					: `<${part.image_url?.url
+							.match(/^data:([^;]+);base64,(.*)$/)
+							?.slice(1)
+							.join(":")}>`,
+			)
 		: message.content,
 });
 
@@ -85,37 +93,40 @@ const sentTo = async (
 			calls += 1;
 			// SAFETY: the controlled fake receives the adapter's JSON request body.
 			body = JSON.parse(String(init?.body)) as { messages: WireMessage[] };
-			return new Response([
-				`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: "OK" }, finish_reason: null }] })}\n\n`,
-				`data: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }] })}\n\n`,
-				"data: [DONE]\n\n",
-			].join(""), { headers: { "content-type": "text/event-stream" } });
+			return new Response(
+				[
+					`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: "OK" }, finish_reason: null }] })}\n\n`,
+					`data: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }] })}\n\n`,
+					"data: [DONE]\n\n",
+				].join(""),
+				{ headers: { "content-type": "text/event-stream" } },
+			);
 		},
 	});
 	const result = collectModelClientGeneration(client, { ...input, modelId: "vision-model", generationSettings: settings });
 	return { calls: () => calls, messages: () => (body?.messages ?? []).map(readable), result };
 };
 
-const history = (content: string, role: "human" | "model" = "human", speakerName = "Writer"): PromptBlock =>
-	({ kind: "history", speakerName, content, role });
+const history = (content: string, role: "human" | "model" = "human", speakerName = "Writer"): PromptBlock => ({
+	kind: "history",
+	speakerName,
+	content,
+	role,
+});
 
 const textOf = (messages: ReadonlyArray<{ content: string | string[] }>) =>
-	messages.flatMap(({ content }) => Array.isArray(content) ? content.filter((part) => !part.startsWith("<")) : [content]).join("\n");
+	messages.flatMap(({ content }) => (Array.isArray(content) ? content.filter((part) => !part.startsWith("<")) : [content])).join("\n");
 
 describe("Model Client Image transport", () => {
 	test("sends each Image after its anchor at its position inside a user message", async () => {
 		const sent = await sentTo({ promptPlan: planOf([history(`Look at ${map} and then ${mug}. Thoughts?`)]) });
 		await sent.result;
-		expect(sent.messages()).toEqual([{
-			role: "user",
-			content: [
-				"Look at [Image: map]",
-				"<image/png:AQID>",
-				" and then [Image: mug]",
-				"<image/webp:BAUG>",
-				". Thoughts?",
-			],
-		}]);
+		expect(sent.messages()).toEqual([
+			{
+				role: "user",
+				content: ["Look at [Image: map]", "<image/png:AQID>", " and then [Image: mug]", "<image/webp:BAUG>", ". Thoughts?"],
+			},
+		]);
 	});
 
 	test("moves Images out of system and assistant messages into the user message that follows", async () => {
@@ -239,11 +250,10 @@ describe("Model Client Image transport", () => {
 
 	test("no hash reaches any outgoing text, including a continuation instruction", async () => {
 		const sent = await sentTo({
-			promptPlan: planOf([
-				{ kind: "scenario", role: "system", content: map },
-				history(`Look ${mug}`, "model", "Maren"),
-				history(`Reply ${map}`),
-			], { intent: { type: "continuation", strategy: "instruction", instruction: `Mind ${mug}.` } }),
+			promptPlan: planOf(
+				[{ kind: "scenario", role: "system", content: map }, history(`Look ${mug}`, "model", "Maren"), history(`Reply ${map}`)],
+				{ intent: { type: "continuation", strategy: "instruction", instruction: `Mind ${mug}.` } },
+			),
 		});
 		await sent.result;
 		const text = textOf(sent.messages());
@@ -251,5 +261,4 @@ describe("Model Client Image transport", () => {
 		expect(text).not.toContain(mugHash);
 		expect(text).toContain("[Image: mug]");
 	});
-
 });

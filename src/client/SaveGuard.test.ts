@@ -9,9 +9,22 @@ test("discarding edits when closing a Box keeps the open Definition draft", asyn
 	let windowNote = "Edited note";
 	let windowOpen = true;
 	await hook.act(async () => {
-		hook.current.registerSaveGuard({ dirty: true, discard: () => { name = "Maren"; } });
-		hook.current.registerSaveGuard({ scope: "world-clock", dirty: true, discard: () => { windowNote = ""; } });
-		hook.current.requestNavigation(() => { windowOpen = false; }, "world-clock");
+		hook.current.registerSaveGuard({
+			dirty: true,
+			discard: () => {
+				name = "Maren";
+			},
+		});
+		hook.current.registerSaveGuard({
+			scope: "world-clock",
+			dirty: true,
+			discard: () => {
+				windowNote = "";
+			},
+		});
+		hook.current.requestNavigation(() => {
+			windowOpen = false;
+		}, "world-clock");
 	});
 	expect(hook.current.dialogProps.open).toBe(true);
 	await hook.act(async () => hook.current.dialogProps.onDiscard());

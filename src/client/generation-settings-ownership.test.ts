@@ -18,7 +18,6 @@ const originalFetch = globalThis.fetch;
 const { commitConversationModel } = await import("./model-selection-command");
 const { saveGenerationSettingsDraft } = await import("./workspace/useGenerationSettingsDraft");
 
-
 afterEach(() => {
 	globalThis.fetch = originalFetch;
 });
@@ -90,7 +89,13 @@ function createConversationBackend() {
 			};
 			if (body.expectedRevision !== revision) {
 				return Response.json(
-					{ outcome: "conflict", reason: "stale-revision", expectedRevision: body.expectedRevision, actualRevision: revision, current: summary(revision) },
+					{
+						outcome: "conflict",
+						reason: "stale-revision",
+						expectedRevision: body.expectedRevision,
+						actualRevision: revision,
+						current: summary(revision),
+					},
 					{ status: 409 },
 				);
 			}
@@ -98,7 +103,11 @@ function createConversationBackend() {
 			if (body.action.type === "update-generation-settings" && body.action.settings !== undefined) {
 				settings = body.action.settings;
 			}
-			if (body.action.type === "set-generation-model" && body.action.connectionProfileId !== undefined && body.action.modelId !== undefined) {
+			if (
+				body.action.type === "set-generation-model" &&
+				body.action.connectionProfileId !== undefined &&
+				body.action.modelId !== undefined
+			) {
 				settings = { ...settings, connectionProfileId: body.action.connectionProfileId, modelId: body.action.modelId };
 			}
 			revision += 1;
@@ -133,10 +142,7 @@ function createSession() {
 	// hook's state: each save sends the whole draft, not just the last edit.
 	let panelSampling = sampling();
 	let panelBudget = budget();
-	const savePanelDraft = async (edits: {
-		sampling?: Partial<SamplingValues>;
-		budget?: Partial<BudgetValues>;
-	}) => {
+	const savePanelDraft = async (edits: { sampling?: Partial<SamplingValues>; budget?: Partial<BudgetValues> }) => {
 		if (edits.sampling !== undefined) panelSampling = { ...panelSampling, ...edits.sampling };
 		if (edits.budget !== undefined) panelBudget = { ...panelBudget, ...edits.budget };
 		await saveGenerationSettingsDraft({
@@ -231,14 +237,7 @@ describe("generation settings client ownership", () => {
 		expect(stored.temperature).toBe(1.5);
 		expect(stored.contextLimit).toBe(4096);
 		expect(stored.safetyAllowance).toBe(500);
-		expect(session.events).toEqual([
-			"adopt:6",
-			"panel-applied",
-			"adopt:7",
-			"model-committed:qwen3-max",
-			"adopt:8",
-			"panel-applied",
-		]);
+		expect(session.events).toEqual(["adopt:6", "panel-applied", "adopt:7", "model-committed:qwen3-max", "adopt:8", "panel-applied"]);
 	});
 
 	test("the panel's write overrides the freshly read base with every draft-owned field", async () => {

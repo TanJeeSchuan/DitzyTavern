@@ -4,7 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const roots: string[] = [];
-afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
+afterEach(() => {
+	for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
 
 /** @approved A copy of the sandboxed Tip Jar fixture, named for its id, and a scenario file beside it. */
 const fixture = (scenario: string) => {
@@ -26,7 +28,12 @@ test("a passing scenario prints the run as Creator Mode's run_scenario returns i
 	const { box, scenario } = fixture(tips);
 	const { stdout, code } = await cli(box, scenario);
 	const [result]: { ok: boolean; turns: { items: { text: string }[] }[]; state: unknown }[] = JSON.parse(stdout);
-	expect([code, result?.ok, result?.turns.map(({ items }) => items.map(({ text }) => text)), result?.state]).toEqual([0, true, [["The tip jar holds 1 coins."], ["The tip jar holds 3 coins."]], 3]);
+	expect([code, result?.ok, result?.turns.map(({ items }) => items.map(({ text }) => text)), result?.state]).toEqual([
+		0,
+		true,
+		[["The tip jar holds 1 coins."], ["The tip jar holds 3 coins."]],
+		3,
+	]);
 });
 
 test("a Box that fails its scenario exits 1 with the loader's diagnostic", async () => {

@@ -16,9 +16,15 @@ const HERE = import.meta.dirname;
 rmSync(out, { recursive: true, force: true });
 mkdirSync(join(out, "frames"), { recursive: true });
 
-const server = spawn("bun", [join(HERE, "server.ts"), mkdtempSync(join(tmpdir(), "eyes-"))], { cwd: join(HERE, "../.."), env: { ...process.env, CPS: cps }, stdio: ["ignore", "pipe", "inherit"] });
+const server = spawn("bun", [join(HERE, "server.ts"), mkdtempSync(join(tmpdir(), "eyes-"))], {
+	cwd: join(HERE, "../.."),
+	env: { ...process.env, CPS: cps },
+	stdio: ["ignore", "pipe", "inherit"],
+});
 process.once("exit", () => server.kill());
-const url = await new Promise((resolve) => createInterface({ input: server.stdout }).on("line", (line) => line.startsWith("CRAWLER_READY ") && resolve(line.slice(14))));
+const url = await new Promise((resolve) =>
+	createInterface({ input: server.stdout }).on("line", (line) => line.startsWith("CRAWLER_READY ") && resolve(line.slice(14))),
+);
 const browser = await chromium.launch({ args: ["--force-color-profile=srgb", "--disable-lcd-text", "--font-render-hinting=none"] });
 const page = await browser.newPage({ viewport: { width: 1280, height: +(process.env.VH ?? 900) } });
 
@@ -34,7 +40,12 @@ await page.addInitScript(() => {
 			const decoder = new TextDecoder();
 			for (let r = await reader.read(); !r.done; r = await reader.read()) {
 				const text = decoder.decode(r.value);
-				trace.events.push({ type: "sse", t: performance.now(), bytes: r.value.length, contentChars: text.split("\"type\":\"content\"").length - 1 });
+				trace.events.push({
+					type: "sse",
+					t: performance.now(),
+					bytes: r.value.length,
+					contentChars: text.split('"type":"content"').length - 1,
+				});
 			}
 		})();
 		return new Response(theirs, response);
@@ -42,18 +53,37 @@ await page.addInitScript(() => {
 	const live = new Map(); // reveal element → { id, t, kind, chars, last }
 	let nextId = 0;
 	const now = () => performance.now();
-	const revealOf = (node) => node instanceof HTMLElement && [...node.classList].some((name) => name.startsWith("animate-")) && node.closest(".prose-block") ? node : null;
+	const revealOf = (node) =>
+		node instanceof HTMLElement && [...node.classList].some((name) => name.startsWith("animate-")) && node.closest(".prose-block")
+			? node
+			: null;
 	// 0 while waiting out its delay, 1 once finished.
 	const progress = (element) => element.getAnimations()[0]?.effect.getComputedTiming().progress ?? 1;
 	new MutationObserver((records) => {
 		const t = now();
 		for (const record of records) {
 			const block = record.target instanceof Element ? record.target.closest(".prose-block") : null;
-			if (block) trace.events.push({ type: "mutation", t, block: [...block.parentElement.children].indexOf(block), target: record.target.nodeName, added: [...record.addedNodes].map((n) => n.nodeName + ":" + n.textContent.length), removed: [...record.removedNodes].map((n) => n.nodeName + ":" + n.textContent.length), html: block.innerHTML.length });
+			if (block)
+				trace.events.push({
+					type: "mutation",
+					t,
+					block: [...block.parentElement.children].indexOf(block),
+					target: record.target.nodeName,
+					added: [...record.addedNodes].map((n) => n.nodeName + ":" + n.textContent.length),
+					removed: [...record.removedNodes].map((n) => n.nodeName + ":" + n.textContent.length),
+					html: block.innerHTML.length,
+				});
 			for (const node of record.addedNodes) {
 				const element = revealOf(node);
 				if (!element) continue;
-				const entry = { id: nextId++, t, kind: element.tagName === "SPAN" ? "span" : "block", chars: element.textContent.length, text: element.textContent.slice(0, 40), last: 0 };
+				const entry = {
+					id: nextId++,
+					t,
+					kind: element.tagName === "SPAN" ? "span" : "block",
+					chars: element.textContent.length,
+					text: element.textContent.slice(0, 40),
+					last: 0,
+				};
 				live.set(element, entry);
 				trace.events.push({ type: "add", ...entry });
 			}
@@ -75,9 +105,18 @@ await page.addInitScript(() => {
 			progresses.push([entry.id, entry.last]);
 		}
 		const article = [...document.querySelectorAll("article")].at(-1);
-		const blocks = [...(article?.querySelectorAll(".prose-block") ?? [])].map((block) => { const r = block.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; });
+		const blocks = [...(article?.querySelectorAll(".prose-block") ?? [])].map((block) => {
+			const r = block.getBoundingClientRect();
+			return [r.left, r.top, r.right, r.bottom];
+		});
 		const box = article?.getBoundingClientRect();
-		trace.frames.push({ t: now(), chars: article?.querySelector(".prose-block")?.parentElement?.textContent.length ?? 0, progresses, blocks, article: box && [box.left, box.top, box.right, box.bottom] });
+		trace.frames.push({
+			t: now(),
+			chars: article?.querySelector(".prose-block")?.parentElement?.textContent.length ?? 0,
+			progresses,
+			blocks,
+			article: box && [box.left, box.top, box.right, box.bottom],
+		});
 		requestAnimationFrame(sample);
 	};
 	requestAnimationFrame(sample);
@@ -85,7 +124,10 @@ await page.addInitScript(() => {
 
 await page.goto(url);
 await page.getByRole("textbox", { name: "Message draft" }).waitFor();
-await page.evaluate(() => { window.__trace.events.length = 0; window.__trace.frames.length = 0; });
+await page.evaluate(() => {
+	window.__trace.events.length = 0;
+	window.__trace.frames.length = 0;
+});
 
 const cdp = await page.context().newCDPSession(page);
 const shots = [];
@@ -100,19 +142,42 @@ if (mode === "trace") {
 }
 
 await page.getByRole("textbox", { name: "Message draft" }).fill("Knock knock.");
-await page.getByRole("button", { name: /^(Send|Generate)/ }).last().click();
+await page
+	.getByRole("button", { name: /^(Send|Generate)/ })
+	.last()
+	.click();
 const exact = page.getByRole("button", { name: "Send exact plan" });
-if (await exact.waitFor({ timeout: 3000 }).then(() => true, () => false)) await exact.click();
+if (
+	await exact.waitFor({ timeout: 3000 }).then(
+		() => true,
+		() => false,
+	)
+)
+	await exact.click();
 
 if (mode === "scrub") {
 	// Freeze the second paragraph's reveal, then scrub its animations.
-	const handle = await page.waitForFunction(() => [...document.querySelectorAll("article")].at(-1)?.querySelectorAll(".prose-block")[1], null, { timeout: 60_000, polling: "raf" });
+	const handle = await page.waitForFunction(
+		() => [...document.querySelectorAll("article")].at(-1)?.querySelectorAll(".prose-block")[1],
+		null,
+		{ timeout: 60_000, polling: "raf" },
+	);
 	await page.evaluate(() => document.getAnimations().forEach((animation) => animation.pause()));
 	const block = handle.asElement();
-	const info = await block.evaluate((element) => element.getAnimations({ subtree: true }).map((a) => ({ name: a.animationName, timing: a.effect.getComputedTiming(), keyframes: a.effect.getKeyframes() })));
+	const info = await block.evaluate((element) =>
+		element
+			.getAnimations({ subtree: true })
+			.map((a) => ({ name: a.animationName, timing: a.effect.getComputedTiming(), keyframes: a.effect.getKeyframes() })),
+	);
 	writeFileSync(join(out, "animations.json"), JSON.stringify(info, null, 1));
 	for (const t of [0, 100, 200, 300, 400, 500, 600]) {
-		await block.evaluate((element, t) => element.getAnimations({ subtree: true }).forEach((animation) => { animation.currentTime = t; }), t);
+		await block.evaluate(
+			(element, t) =>
+				element.getAnimations({ subtree: true }).forEach((animation) => {
+					animation.currentTime = t;
+				}),
+			t,
+		);
 		await block.screenshot({ path: join(out, "frames", `scrub-${String(t).padStart(3, "0")}.png`), animations: "allow" });
 	}
 } else {

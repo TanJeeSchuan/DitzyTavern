@@ -51,14 +51,26 @@ export async function loadMemoryAllowance(conversationId: number, signal?: Abort
 }
 
 export async function saveMemoryAllowance(conversationId: number, command: ConversationMemoryAllowanceCommand) {
-	return requestOutcome(conversation(conversationId).allowance.post(command), conversationMemoryAllowanceApplied, memoryAllowanceCommandErrors);
+	return requestOutcome(
+		conversation(conversationId).allowance.post(command),
+		conversationMemoryAllowanceApplied,
+		memoryAllowanceCommandErrors,
+	);
 }
 
 export async function saveMemoryNote(conversationId: number, expectedRevision: string, note: string) {
-	return requestOutcome(conversation(conversationId).note.post({ expectedRevision, note }), conversationMemoryAllowanceApplied, memoryAllowanceCommandErrors);
+	return requestOutcome(
+		conversation(conversationId).note.post({ expectedRevision, note }),
+		conversationMemoryAllowanceApplied,
+		memoryAllowanceCommandErrors,
+	);
 }
 
-export async function loadMemorySources(conversationId: number, sources: Pick<MemorySources, "messageIds" | "variantIds">, signal?: AbortSignal): Promise<MemorySources> {
+export async function loadMemorySources(
+	conversationId: number,
+	sources: Pick<MemorySources, "messageIds" | "variantIds">,
+	signal?: AbortSignal,
+): Promise<MemorySources> {
 	const query = { messageIds: sources.messageIds.join(","), variantIds: sources.variantIds.join(",") };
 	return requestData(conversation(conversationId).memories.sources.get({ query, fetch: { signal } }), memorySources);
 }

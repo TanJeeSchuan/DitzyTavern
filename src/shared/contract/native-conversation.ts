@@ -41,4 +41,3 @@ export const nativeConversationResponse = {
 	409: characterConflict,
 	422: invalidOutcome,
 };
-

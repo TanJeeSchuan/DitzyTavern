@@ -29,7 +29,8 @@ export const noManualConversationTransactionRule = defineRule({
 					path === "src/server/conversation/commands/transaction.ts" ||
 					isTestFile(path) ||
 					!isManualTransaction(node)
-				) return;
+				)
+					return;
 				context.report({ node, messageId: "manualTransaction" });
 			},
 		};

@@ -18,10 +18,7 @@ const TRANSPORT_OWNED_HEADERS: ReadonlySet<string> = new Set([
 	"upgrade",
 ]);
 
-function connectionProfileUrlValidationError(
-	value: string,
-	label: "request URL" | "Models URL",
-): string | null {
+function connectionProfileUrlValidationError(value: string, label: "request URL" | "Models URL"): string | null {
 	const normalized = value.trim();
 	if (normalized.length === 0) return null;
 	let parsed: URL;
@@ -41,9 +38,7 @@ function connectionProfileUrlValidationError(
 	return null;
 }
 
-export function sharedConnectionHeaderNamesValidationError(
-	names: readonly string[],
-): string | null {
+export function sharedConnectionHeaderNamesValidationError(names: readonly string[]): string | null {
 	const seen = new Set<string>();
 	for (const name of names) {
 		const normalized = name.toLowerCase();
@@ -58,10 +53,13 @@ export function sharedConnectionHeaderNamesValidationError(
 	return null;
 }
 
-export function sharedConnectionProfileDraftValidationError(
-	draft: ConnectionProfileDraftPayload,
-): string | null {
-	if (draft.apiFormat !== "chat-completions" && draft.apiFormat !== "embeddings" && draft.apiFormat !== "system-one" && draft.apiFormat !== "images") {
+export function sharedConnectionProfileDraftValidationError(draft: ConnectionProfileDraftPayload): string | null {
+	if (
+		draft.apiFormat !== "chat-completions" &&
+		draft.apiFormat !== "embeddings" &&
+		draft.apiFormat !== "system-one" &&
+		draft.apiFormat !== "images"
+	) {
 		return "Only the Chat Completions, Images, Embeddings and System One API Formats are available.";
 	}
 	if (draft.apiFormat !== "chat-completions" && !(draft.timeoutMs !== null && draft.timeoutMs > 0)) {
@@ -81,8 +79,5 @@ export function sharedConnectionProfileValidationError(
 	draft: ConnectionProfileDraftPayload,
 	headerNames: readonly string[],
 ): string | null {
-	return (
-		sharedConnectionProfileDraftValidationError(draft) ??
-		sharedConnectionHeaderNamesValidationError(headerNames)
-	);
+	return sharedConnectionProfileDraftValidationError(draft) ?? sharedConnectionHeaderNamesValidationError(headerNames);
 }

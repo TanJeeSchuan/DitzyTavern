@@ -9,8 +9,21 @@ const root = join(".scratch", `versions-${crypto.randomUUID()}`);
 const versions = join(root, "plugins", "jar", "versions");
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-const descriptor = JSON.stringify({ id: "jar", sdk: 2, label: "Jar", summary: "Holds coins.", role: "system", startsEnabled: false, instructions: "", window: { icon: "coins", size: { width: 10, height: 10 } } });
-const files = { "descriptor.json": descriptor, "logic.js": "export default { read: () => ({ view: null }) };", "ui.js": "host.render('');" };
+const descriptor = JSON.stringify({
+	id: "jar",
+	sdk: 2,
+	label: "Jar",
+	summary: "Holds coins.",
+	role: "system",
+	startsEnabled: false,
+	instructions: "",
+	window: { icon: "coins", size: { width: 10, height: 10 } },
+});
+const files = {
+	"descriptor.json": descriptor,
+	"logic.js": "export default { read: () => ({ view: null }) };",
+	"ui.js": "host.render('');",
+};
 const create = async (name: string, contents: Readonly<Record<string, string>>) => {
 	writeBoxFiles(join(root, name), contents);
 	const { version, checked } = await createVersion(join(root, "plugins", "jar"), join(root, name), "jar", unversionedBoxIds());

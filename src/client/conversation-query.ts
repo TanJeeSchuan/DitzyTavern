@@ -10,10 +10,7 @@ export const conversationHistoryKey = (id: number) => ["conversation-history", i
 
 // @approved
 // Yield before the request and surface cancellation before and after the load.
-export const cancellableFetch = async <T>(
-	signal: AbortSignal,
-	load: (cancellation: AbortSignal) => Promise<T>,
-): Promise<T> => {
+export const cancellableFetch = async <T>(signal: AbortSignal, load: (cancellation: AbortSignal) => Promise<T>): Promise<T> => {
 	await Promise.resolve();
 	signal.throwIfAborted();
 	const value = await load(signal);
@@ -27,14 +24,18 @@ async function invalidateConversationHistory(client: QueryClient, id: number, re
 	await client.invalidateQueries({ queryKey }, { cancelRefetch: false });
 	// @approved
 	// A write can join a refresh after it commits its window but before the query completes.
-	await client.refetchQueries({
-		queryKey, type: "active",
-		predicate: (query) => {
-			const window = client.getQueryData<HistorySnapshot>(historyWindowKey(query.queryKey));
-			const behind = window === undefined || window.pages[0].revision < revision;
-			return behind && (joined.includes(query) || (query.state.status === "success" && window !== undefined));
+	await client.refetchQueries(
+		{
+			queryKey,
+			type: "active",
+			predicate: (query) => {
+				const window = client.getQueryData<HistorySnapshot>(historyWindowKey(query.queryKey));
+				const behind = window === undefined || window.pages[0].revision < revision;
+				return behind && (joined.includes(query) || (query.state.status === "success" && window !== undefined));
+			},
 		},
-	}, { cancelRefetch: false });
+		{ cancelRefetch: false },
+	);
 }
 
 // @approved

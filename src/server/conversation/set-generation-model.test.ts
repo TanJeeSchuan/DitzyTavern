@@ -8,9 +8,7 @@ import { InvalidConversationCommandError } from ".";
 import type { CanonicalGenerationSettings } from "../../shared/contract/generation-settings";
 import { createConnectionSettingsModule } from "../connection-settings";
 
-
-const createTestConversation = (database: Database, name: string) =>
-	pairChat(database, name);
+const createTestConversation = (database: Database, name: string) => pairChat(database, name);
 
 // One editor's complete Generation Settings write: distinctive values in
 // every canonical field so a stale-field restore anywhere in the aggregate
@@ -43,24 +41,24 @@ describe("set-generation-model", () => {
 		database = openInitializedDatabase({ path: ":memory:" });
 	});
 
-const createConnection = (database: Database): number => {
-	const created = createConnectionSettingsModule(database, { masterKey: new Uint8Array(32).fill(3) }).createProfile({
-		expectedRevision: 0,
-		profile: {
-			displayName: "Test connection",
-			apiFormat: "chat-completions",
-			requestUrl: "https://example.invalid/v1/",
-			modelsUrl: "",
-			modelBackend: "automatic",
-			adapter: "openai-compatible",
-			outputTokenRepresentation: "automatic",
-			systemPlacement: "strict",
-			timeoutMs: 120_000,
-			pinnedModels: [],
-		},
-	});
-	return created.profiles[0]!.id;
-};
+	const createConnection = (database: Database): number => {
+		const created = createConnectionSettingsModule(database, { masterKey: new Uint8Array(32).fill(3) }).createProfile({
+			expectedRevision: 0,
+			profile: {
+				displayName: "Test connection",
+				apiFormat: "chat-completions",
+				requestUrl: "https://example.invalid/v1/",
+				modelsUrl: "",
+				modelBackend: "automatic",
+				adapter: "openai-compatible",
+				outputTokenRepresentation: "automatic",
+				systemPlacement: "strict",
+				timeoutMs: 120_000,
+				pinnedModels: [],
+			},
+		});
+		return created.profiles[0]!.id;
+	};
 
 	afterEach(() => {
 		database.close();
@@ -114,9 +112,7 @@ const createConnection = (database: Database): number => {
 		const conversation = createTestConversation(database, "Deleted connection");
 		const connections = createConnectionSettingsModule(database, { masterKey: new Uint8Array(32).fill(3) });
 
-		expect(readConversationGenerationSettings(database, conversation.id)?.connectionProfileId).toBe(
-			connectionProfileId,
-		);
+		expect(readConversationGenerationSettings(database, conversation.id)?.connectionProfileId).toBe(connectionProfileId);
 		connections.deleteProfile({ expectedRevision: 1, profileId: connectionProfileId });
 		expect(readConversationGenerationSettings(database, conversation.id)?.connectionProfileId).toBeNull();
 	});
@@ -143,10 +139,18 @@ const createConnection = (database: Database): number => {
 	test("rejects an Image Model as the Chat's story model without changing settings", () => {
 		const conversation = createTestConversation(database, "Image Model rejected");
 		const connections = createConnectionSettingsModule(database, { masterKey: new Uint8Array(32).fill(3) });
-		const profileId = connections.createProfile({ expectedRevision: 0, profile: { ...blankConnectionProfileDraft, displayName: "Painter", apiFormat: "images" } }).profiles[0]!.id;
+		const profileId = connections.createProfile({
+			expectedRevision: 0,
+			profile: { ...blankConnectionProfileDraft, displayName: "Painter", apiFormat: "images" },
+		}).profiles[0]!.id;
 		const before = readConversationGenerationSettings(database, conversation.id);
-		expect(() => executeConversationCommand(database, { conversationId: conversation.id, expectedRevision: conversation.revision, action: { type: "set-generation-model", connectionProfileId: profileId, modelId: "painter" } })).toThrow("Images connection cannot write Messages");
+		expect(() =>
+			executeConversationCommand(database, {
+				conversationId: conversation.id,
+				expectedRevision: conversation.revision,
+				action: { type: "set-generation-model", connectionProfileId: profileId, modelId: "painter" },
+			}),
+		).toThrow("Images connection cannot write Messages");
 		expect(readConversationGenerationSettings(database, conversation.id)).toEqual(before);
 	});
-
 });

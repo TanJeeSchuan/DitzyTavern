@@ -1,15 +1,7 @@
 import { ArrowLeft, RefreshCw, TriangleAlert, Undo2 } from "lucide-react";
 import { useMemo, useState } from "react";
-import {
-	resolutionReady,
-	type ChatImportFlowAction,
-	type ChatImportFlowState,
-} from "../import-chat-flow";
-import {
-	ImportRelatedNotice,
-	ImportTitleField,
-	ImportWarningsList,
-} from "./ImportNotices";
+import { resolutionReady, type ChatImportFlowAction, type ChatImportFlowState } from "../import-chat-flow";
+import { ImportRelatedNotice, ImportTitleField, ImportWarningsList } from "./ImportNotices";
 import { ResolvedGroupCard } from "./ResolvedGroupCard";
 import { SourceCard } from "./SourceCard";
 
@@ -39,11 +31,7 @@ export function ResolutionStep({
 
 	// @approved
 	//  Defensive cleanup: selections referencing removed segments never leak.
-	const mergeTargets = useMemo(
-		() =>
-			flow.groups.filter((group) => mergeSelection.includes(group.id)),
-		[flow.groups, mergeSelection],
-	);
+	const mergeTargets = useMemo(() => flow.groups.filter((group) => mergeSelection.includes(group.id)), [flow.groups, mergeSelection]);
 
 	return (
 		<div className="import-preview">
@@ -57,15 +45,12 @@ export function ResolutionStep({
 				<p className="import-duplicate-banner" role="alert">
 					<TriangleAlert aria-hidden="true" />
 					<span>
-						This exact file was already imported as{" "}
-						{flow.duplicates.exact.map((match) => `Chat ${match.id}`).join(", ")}.
-						Confirm at the final step if you want to import another copy.
+						This exact file was already imported as {flow.duplicates.exact.map((match) => `Chat ${match.id}`).join(", ")}. Confirm at the
+						final step if you want to import another copy.
 					</span>
 				</p>
 			)}
-			{exactCount === 0 && (
-				<ImportRelatedNotice related={flow.duplicates.related} />
-			)}
+			{exactCount === 0 && <ImportRelatedNotice related={flow.duplicates.related} />}
 
 			<ImportTitleField
 				title={flow.title}
@@ -80,10 +65,8 @@ export function ResolutionStep({
 			<section className="import-groups">
 				<h3>Resolve Participants</h3>
 				<p className="panel-intro">
-					We start with one Participant for each distinct author name in the
-					file. Merge spelling variants or aliases, split selected Messages
-					into another Participant, then confirm each choice. Every Message
-					remains assigned.
+					We start with one Participant for each distinct author name in the file. Merge spelling variants or aliases, split selected
+					Messages into another Participant, then confirm each choice. Every Message remains assigned.
 				</p>
 				{flow.groups.map((group) => (
 					<ResolvedGroupCard
@@ -93,11 +76,7 @@ export function ResolutionStep({
 						characters={characters}
 						mergeSelected={mergeSelection.includes(group.id)}
 						onMergeToggle={(selected) =>
-							setMergeSelection((current) =>
-								selected
-									? [...current, group.id]
-									: current.filter((id) => id !== group.id),
-							)
+							setMergeSelection((current) => (selected ? [...current, group.id] : current.filter((id) => id !== group.id)))
 						}
 						onDispatch={onDispatch}
 						mergeTargets={mergeTargets}
@@ -127,12 +106,7 @@ export function ResolutionStep({
 				>
 					<Undo2 aria-hidden="true" /> Undo
 				</button>
-				<button
-					className="primary-button"
-					type="button"
-					disabled={!ready}
-					onClick={onContinue}
-				>
+				<button className="primary-button" type="button" disabled={!ready} onClick={onContinue}>
 					Continue to review
 				</button>
 				<p className="panel-note">
@@ -144,4 +118,3 @@ export function ResolutionStep({
 		</div>
 	);
 }
-

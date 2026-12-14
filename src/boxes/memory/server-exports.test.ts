@@ -16,49 +16,95 @@ import { memoryRoutes } from "./server-routes";
 import { readMemoryLabelState } from "./server-chat";
 import type { MemoryCandidateJudgment, MemoryIdentity, MemoryIdentityCommand, MemoryLabelMergeCommand } from "./contract";
 
-const createChat = (database: Database) => createConversationWithHistory(database, {
-	name: "Memory Exports",
-	participants: ["Writer", "Alice"].map((name) => ({
-		definition: { name, prompt: emptyPromptChannels(), sendAppearanceImages: true, openings: [] },
-	})),
-	control: { human: 0, model: 1 },
-});
+const createChat = (database: Database) =>
+	createConversationWithHistory(database, {
+		name: "Memory Exports",
+		participants: ["Writer", "Alice"].map((name) => ({
+			definition: { name, prompt: emptyPromptChannels(), sendAppearanceImages: true, openings: [] },
+		})),
+		control: { human: 0, model: 1 },
+	});
 
 const timestamp = "2026-09-29T00:00:00Z";
 /** One Claim as the Exports answer it: the stored claim beside the Message that holds it. */
 const claimOf = (messageId: number, people: string[], claim = "Alice promised Bob a key.") => ({
-	messageId, claim, attribution: "Alice said it.", people, evidence: [{ messageId, excerpt: "I promised Bob a key." }],
+	messageId,
+	claim,
+	attribution: "Alice said it.",
+	people,
+	evidence: [{ messageId, excerpt: "I promised Bob a key." }],
 });
 const candidate = (messageId: number, people: string[], claim?: string): MemoryCandidateJudgment => ({
-	...claimOf(messageId, people, claim), judgment: { support: "supported", attribution: "correct", usefulness: "retain", probabilities: {}, confidence: { support: 1, attribution: 1, usefulness: 1 } },
+	...claimOf(messageId, people, claim),
+	judgment: {
+		support: "supported",
+		attribution: "correct",
+		usefulness: "retain",
+		probabilities: {},
+		confidence: { support: 1, attribution: 1, usefulness: 1 },
+	},
 });
 
 const addMessage = (database: Database, conversationId: number, position: number, author?: { id: number; name: string }) =>
-	drizzle(database).insert(messageTable).values({
-		conversation_id: conversationId, position, timestamp, author_name: author?.name ?? null, author_participant_id: author?.id ?? null,
-	}).returning().get().id;
+	drizzle(database)
+		.insert(messageTable)
+		.values({
+			conversation_id: conversationId,
+			position,
+			timestamp,
+			author_name: author?.name ?? null,
+			author_participant_id: author?.id ?? null,
+		})
+		.returning()
+		.get().id;
 
-const addVariant = (database: Database, conversationId: number, messageId: number, people: string[], selected = true, variantPosition = 0) => {
+const addVariant = (
+	database: Database,
+	conversationId: number,
+	messageId: number,
+	people: string[],
+	selected = true,
+	variantPosition = 0,
+) => {
 	const db = drizzle(database);
-	const variant = db.insert(messageVariantTable).values({ message_id: messageId, position: variantPosition, timestamp, content: "I promised Bob a key.", selected }).returning().get();
-	writeAutomaticRecord(db, boxDescriptor("memory"), readBoxLifecycles(db, conversationId).memory!.instance, variant.id, { claims: [candidate(messageId, people)] }, sha256(variant.content));
+	const variant = db
+		.insert(messageVariantTable)
+		.values({ message_id: messageId, position: variantPosition, timestamp, content: "I promised Bob a key.", selected })
+		.returning()
+		.get();
+	writeAutomaticRecord(
+		db,
+		boxDescriptor("memory"),
+		readBoxLifecycles(db, conversationId).memory!.instance,
+		variant.id,
+		{ claims: [candidate(messageId, people)] },
+		sha256(variant.content),
+	);
 	return variant.id;
 };
 
 /** One Cast-label command body as its route takes it. */
-const command = (database: Database, conversationId: number, request:
-	| { path: "merge-labels"; body: MemoryLabelMergeCommand }
-	| { path: "identity"; body: MemoryIdentityCommand }) =>
-	memoryRoutes(database).handle(new Request(`http://localhost/conversations/${conversationId}/memories/${request.path}`, {
-		method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(request.body),
-	}));
+const command = (
+	database: Database,
+	conversationId: number,
+	request: { path: "merge-labels"; body: MemoryLabelMergeCommand } | { path: "identity"; body: MemoryIdentityCommand },
+) =>
+	memoryRoutes(database).handle(
+		new Request(`http://localhost/conversations/${conversationId}/memories/${request.path}`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify(request.body),
+		}),
+	);
 const merge = (database: Database, conversationId: number, labels: string[], destination: string) =>
 	command(database, conversationId, {
-		path: "merge-labels", body: { labels, destination, expectedRevision: readMemoryLabelState(database, conversationId).revision },
+		path: "merge-labels",
+		body: { labels, destination, expectedRevision: readMemoryLabelState(database, conversationId).revision },
 	});
 const setIdentity = (database: Database, conversationId: number, participantId: number, identity: MemoryIdentity) =>
 	command(database, conversationId, {
-		path: "identity", body: { expectedRevision: readMemoryLabelState(database, conversationId).revision, participantId, identity },
+		path: "identity",
+		body: { expectedRevision: readMemoryLabelState(database, conversationId).revision, participantId, identity },
 	});
 
 /** The Chat's second Cast member, the one the human does not play. */
@@ -77,7 +123,9 @@ const exportsOf = (database: Database, conversationId: number) => {
 
 describe("Memory's Exports", () => {
 	let database: Database;
-	beforeEach(() => { database = openInitializedDatabase({ path: ":memory:" }); });
+	beforeEach(() => {
+		database = openInitializedDatabase({ path: ":memory:" });
+	});
 	afterEach(() => database.close());
 
 	test("Exports resolve people and Claims on the Selected narrative path after label merges", async () => {
@@ -89,18 +137,16 @@ describe("Memory's Exports", () => {
 		expect((await merge(database, chat.id, ["Bob"], "Bartholomew Crane")).status).toBe(200);
 		const memory = exportsOf(database, chat.id);
 		expect(memory.people()).toEqual(["Bartholomew Crane", "Alice"]);
-		expect(memory.selectedClaims()).toEqual([
-			claimOf(first, ["Bartholomew Crane"]),
-			claimOf(second, ["Bartholomew Crane", "Alice"]),
-		]);
+		expect(memory.selectedClaims()).toEqual([claimOf(first, ["Bartholomew Crane"]), claimOf(second, ["Bartholomew Crane", "Alice"])]);
 	});
 
 	test("a Writer override's Claims are the ones an Export answers with", () => {
 		const chat = createChat(database);
 		const message = addMessage(database, chat.id, 1);
 		const variant = addVariant(database, chat.id, message, ["Maren"]);
-		writeWriterRecord(drizzle(database), boxDescriptor("memory"), readBoxLifecycles(drizzle(database), chat.id).memory!.instance, variant,
-			{ claims: [candidate(message, ["Maren"], "Maren kept the key.")] });
+		writeWriterRecord(drizzle(database), boxDescriptor("memory"), readBoxLifecycles(drizzle(database), chat.id).memory!.instance, variant, {
+			claims: [candidate(message, ["Maren"], "Maren kept the key.")],
+		});
 		const memory = exportsOf(database, chat.id);
 		expect(memory.people()).toEqual(["Maren"]);
 		expect(memory.selectedClaims()).toEqual([claimOf(message, ["Maren"], "Maren kept the key.")]);
@@ -123,11 +169,16 @@ describe("Memory's Exports", () => {
 		const sibling = addVariant(database, chat.id, message, ["Eve"], false, 1);
 		const db = drizzle(database);
 		const instance = readBoxLifecycles(db, chat.id).memory!.instance;
-		db.update(messageVariantDataTable).set({ value: JSON.stringify({ automatic: { claims: 42 } }) }).where(and(
-			eq(messageVariantDataTable.message_variant_id, sibling),
-			eq(messageVariantDataTable.namespace, "box:memory"),
-			eq(messageVariantDataTable.key, recordKey(instance)),
-		)).run();
+		db.update(messageVariantDataTable)
+			.set({ value: JSON.stringify({ automatic: { claims: 42 } }) })
+			.where(
+				and(
+					eq(messageVariantDataTable.message_variant_id, sibling),
+					eq(messageVariantDataTable.namespace, "box:memory"),
+					eq(messageVariantDataTable.key, recordKey(instance)),
+				),
+			)
+			.run();
 
 		const memory = exportsOf(database, chat.id);
 		expect(memory.people()).toEqual(["Bob"]);

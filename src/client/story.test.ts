@@ -18,21 +18,31 @@ import {
 	type StoryOverlays,
 } from "./story";
 
-const older = historyMessage({ id: 10, position: 1, variants: [
-	historyVariant(),
-	historyVariant({ id: 101, position: 2, content: "Alternative", selected: false }),
-] });
-const later = historyMessage({ id: 20, position: 2, variants: [
-	historyVariant({ id: 200, content: "Afterward" }),
-	historyVariant({ id: 201, position: 2, content: "Alternate ending", selected: false }),
-] });
+const older = historyMessage({
+	id: 10,
+	position: 1,
+	variants: [historyVariant(), historyVariant({ id: 101, position: 2, content: "Alternative", selected: false })],
+});
+const later = historyMessage({
+	id: 20,
+	position: 2,
+	variants: [
+		historyVariant({ id: 200, content: "Afterward" }),
+		historyVariant({ id: 201, position: 2, content: "Alternate ending", selected: false }),
+	],
+});
 const history = (messages = [older, later], revision = 3, hasNewer = false) => ({
-	revision, page: historyPage({ page: { hasNewer } }).page, messages: messages.map(toStoryMessage),
+	revision,
+	page: historyPage({ page: { hasNewer } }).page,
+	messages: messages.map(toStoryMessage),
 });
 const read = (overlays: StoryOverlays, window = history(), activeGenerations: { generationId: number }[] = []) =>
 	readStory({
 		overlays: retireStoryOverlays(overlays, window, { revision: window.revision, activeGenerations }),
-		window, conversationId: 7, loadingMore: false, historyFailed: false,
+		window,
+		conversationId: 7,
+		loadingMore: false,
+		historyFailed: false,
 	});
 
 describe("Preview", () => {
@@ -80,10 +90,11 @@ describe("Preview", () => {
 });
 
 describe("Requested Generation", () => {
-	const request = (variantId: number) => reduceStoryOverlays(
-		reduceStoryOverlays(createStoryOverlays(), { type: "generation-requested", request: { kind: "sibling", messageId: 20 } }),
-		{ type: "generation-request-accepted", generationId: 9, variantId, sentRevision: 3 },
-	);
+	const request = (variantId: number) =>
+		reduceStoryOverlays(
+			reduceStoryOverlays(createStoryOverlays(), { type: "generation-requested", request: { kind: "sibling", messageId: 20 } }),
+			{ type: "generation-request-accepted", generationId: 9, variantId, sentRevision: 3 },
+		);
 
 	test("a Requested Swipe holds an empty slot until its accepted Variant appears", () => {
 		const accepted = request(202);
@@ -91,10 +102,10 @@ describe("Requested Generation", () => {
 		const message = shownMessage(running, running.messages[1]!);
 		expect(message.swipes.at(-1)).toMatchObject({ id: displayedVariantId(running, message), content: "", empty: true });
 
-		const placed = { ...later, variants: [
-			...later.variants.map((variant) => ({ ...variant, selected: false })),
-			historyVariant({ id: 202, position: 3 }),
-		] };
+		const placed = {
+			...later,
+			variants: [...later.variants.map((variant) => ({ ...variant, selected: false })), historyVariant({ id: 202, position: 3 })],
+		};
 		const ready = read(accepted, history([older, placed], 4), [{ generationId: 9 }]);
 		expect(shownMessage(ready, ready.messages[1]!).swipes.map(({ id }) => id)).toEqual([200, 201, 202]);
 		expect(displayedVariantId(ready, ready.messages[1]!)).toBe(202);
@@ -171,10 +182,11 @@ test("a refused Moves edit reveals the latest persisted Moves", () => {
 });
 
 test("only an exact empty Variant shows the presentation placeholder", () => {
-	const message = toStoryMessage(historyMessage({ variants: [
-		historyVariant({ content: "", empty: true }),
-		historyVariant({ id: 101, position: 2, content: "  ", selected: false }),
-	] }));
+	const message = toStoryMessage(
+		historyMessage({
+			variants: [historyVariant({ content: "", empty: true }), historyVariant({ id: 101, position: 2, content: "  ", selected: false })],
+		}),
+	);
 	expect(message.swipes.map(visibleVariantContent)).toEqual([EMPTY_VARIANT_PLACEHOLDER, "  "]);
 });
 
@@ -185,5 +197,7 @@ test("New Swipe uses history eligibility and allows parallel attempts only at th
 	expect(canOfferSiblingGeneration({ ...target, activeGenerationMessageIds: [later.id] })).toBe(false);
 	expect(canOfferSiblingGeneration({ ...target, previewActive: true })).toBe(false);
 	expect(canOfferSiblingGeneration({ ...target, playable: false })).toBe(false);
-	expect(canOfferSiblingGeneration({ ...target, message: { ...message, swipe: { eligible: false, reason: "missing-historical-context" } } })).toBe(false);
+	expect(
+		canOfferSiblingGeneration({ ...target, message: { ...message, swipe: { eligible: false, reason: "missing-historical-context" } } }),
+	).toBe(false);
 });

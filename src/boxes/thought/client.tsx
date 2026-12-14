@@ -18,13 +18,28 @@ function ThoughtPanel({ conversation }: { conversation: ConversationSummary }) {
 	if (read.isError) return <p className="thought-note">The Thoughts could not be loaded.</p>;
 	if (read.data === undefined || read.data === null) return null;
 	if (read.data.thoughts.length === 0) return <p className="thought-note">No thoughts on this path yet.</p>;
-	return <ol className="thought-list" aria-label="Thoughts">
-		{read.data.thoughts.map(({ key, author, text }) => <li key={key} className="thought-item">
-			{author !== null && <strong className="thought-author">{author}</strong>}{text}
-		</li>)}
-	</ol>;
+	return (
+		<ol className="thought-list" aria-label="Thoughts">
+			{read.data.thoughts.map(({ key, author, text }) => (
+				<li key={key} className="thought-item">
+					{author !== null && <strong className="thought-author">{author}</strong>}
+					{text}
+				</li>
+			))}
+		</ol>
+	);
 }
 
-const thoughtLens = createBoxLens("thought", () => true, stripThoughts, (run) => run.length === 1 ? "A thought" : `${run.length} thoughts`);
+const thoughtLens = createBoxLens(
+	"thought",
+	() => true,
+	stripThoughts,
+	(run) => (run.length === 1 ? "A thought" : `${run.length} thoughts`),
+);
 
-export default { descriptor, icon: MessageCircleDashed, Status: ThoughtStatus, Window: { size: { width: 22, height: 30 }, Panel: ThoughtPanel, lens: thoughtLens } } satisfies BoxClientDefinition;
+export default {
+	descriptor,
+	icon: MessageCircleDashed,
+	Status: ThoughtStatus,
+	Window: { size: { width: 22, height: 30 }, Panel: ThoughtPanel, lens: thoughtLens },
+} satisfies BoxClientDefinition;

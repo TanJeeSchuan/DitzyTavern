@@ -37,7 +37,11 @@ export function ChatsPanel({
 	const [notice, setNotice] = useState<string | null>(null);
 
 	const needle = query.trim().toLocaleLowerCase();
-	const filtered = chats.filter((chat) => needle === "" || [chat.title, chat.excerpt, ...chat.cast.map(({ name }) => name)].some((text) => text.toLocaleLowerCase().includes(needle)));
+	const filtered = chats.filter(
+		(chat) =>
+			needle === "" ||
+			[chat.title, chat.excerpt, ...chat.cast.map(({ name }) => name)].some((text) => text.toLocaleLowerCase().includes(needle)),
+	);
 	const groups = Map.groupBy(filtered, (chat) => recencyGroup(chat.updatedAt));
 
 	const rename = async (chat: ChatSummary, name: string) => {
@@ -70,11 +74,23 @@ export function ChatsPanel({
 					<Search aria-hidden="true" />
 					<input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search Chats" aria-label="Search Chats" />
 				</label>
-				<Button type="button" size="sm" variant="ghost" onClick={onImportChat}><Upload aria-hidden="true" /> Import</Button>
-				<Button type="button" size="sm" onClick={onNewChat}><Plus aria-hidden="true" /> New</Button>
+				<Button type="button" size="sm" variant="ghost" onClick={onImportChat}>
+					<Upload aria-hidden="true" /> Import
+				</Button>
+				<Button type="button" size="sm" onClick={onNewChat}>
+					<Plus aria-hidden="true" /> New
+				</Button>
 			</div>
-			{notice !== null && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
-			{isPending && <p className="px-1 text-sm text-muted-foreground" role="status">Loading Chats…</p>}
+			{notice !== null && (
+				<p role="status" className="text-sm text-muted-foreground">
+					{notice}
+				</p>
+			)}
+			{isPending && (
+				<p className="px-1 text-sm text-muted-foreground" role="status">
+					Loading Chats…
+				</p>
+			)}
 			{!isPending && filtered.length === 0 && <p className="px-1 text-sm text-muted-foreground">No Chats match this search.</p>}
 			{[...groups].map(([group, items]) => (
 				<section key={group} className="flex flex-col gap-1" aria-label={group}>
@@ -109,9 +125,13 @@ export function ChatsPanel({
 									>
 										<span className="flex items-baseline gap-2">
 											<span className="min-w-0 flex-1 truncate text-[0.9rem] font-semibold tracking-[-0.01em]">{chat.title}</span>
-											<time className="shrink-0 text-xs text-muted-foreground" dateTime={chat.updatedAt}>{formatListTime(chat.updatedAt)}</time>
+											<time className="shrink-0 text-xs text-muted-foreground" dateTime={chat.updatedAt}>
+												{formatListTime(chat.updatedAt)}
+											</time>
 										</span>
-										<span className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{chat.excerpt || "No Messages yet"}</span>
+										<span className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+											{chat.excerpt || "No Messages yet"}
+										</span>
 									</button>
 								)}
 								<DropdownMenu>
@@ -127,9 +147,22 @@ export function ChatsPanel({
 											<MoreHorizontal aria-hidden="true" />
 										</Button>
 									</DropdownMenuTrigger>
-									<DropdownMenuContent align="end" className="w-40" onCloseAutoFocus={(event) => { if (renameInput.current !== null) { event.preventDefault(); renameInput.current.focus(); } }}>
-										<DropdownMenuItem onSelect={() => setRenamingId(chat.id)}><Pencil aria-hidden="true" /> Rename</DropdownMenuItem>
-										<DropdownMenuItem variant="destructive" onSelect={() => setDeleteTarget(chat)}><Trash2 aria-hidden="true" /> Delete</DropdownMenuItem>
+									<DropdownMenuContent
+										align="end"
+										className="w-40"
+										onCloseAutoFocus={(event) => {
+											if (renameInput.current !== null) {
+												event.preventDefault();
+												renameInput.current.focus();
+											}
+										}}
+									>
+										<DropdownMenuItem onSelect={() => setRenamingId(chat.id)}>
+											<Pencil aria-hidden="true" /> Rename
+										</DropdownMenuItem>
+										<DropdownMenuItem variant="destructive" onSelect={() => setDeleteTarget(chat)}>
+											<Trash2 aria-hidden="true" /> Delete
+										</DropdownMenuItem>
 									</DropdownMenuContent>
 								</DropdownMenu>
 							</li>
@@ -137,15 +170,33 @@ export function ChatsPanel({
 					</ul>
 				</section>
 			))}
-			<Dialog open={deleteTarget !== null} onOpenChange={(open) => { if (!open && !pending) setDeleteTarget(null); }}>
+			<Dialog
+				open={deleteTarget !== null}
+				onOpenChange={(open) => {
+					if (!open && !pending) setDeleteTarget(null);
+				}}
+			>
 				<DialogContent showCloseButton={false} className="sm:max-w-sm">
 					<DialogHeader>
 						<DialogTitle>Delete “{deleteTarget?.title}”?</DialogTitle>
-						<DialogDescription>This permanently deletes the Chat with its Messages, Swipes, and Cast. Library Characters are not affected.</DialogDescription>
+						<DialogDescription>
+							This permanently deletes the Chat with its Messages, Swipes, and Cast. Library Characters are not affected.
+						</DialogDescription>
 					</DialogHeader>
 					<DialogFooter>
-						<Button type="button" variant="ghost" disabled={pending} onClick={() => setDeleteTarget(null)}>Keep Chat</Button>
-						<Button type="button" variant="destructive" disabled={pending} onClick={() => { if (deleteTarget !== null) void confirmDelete(deleteTarget); }}>Delete Chat</Button>
+						<Button type="button" variant="ghost" disabled={pending} onClick={() => setDeleteTarget(null)}>
+							Keep Chat
+						</Button>
+						<Button
+							type="button"
+							variant="destructive"
+							disabled={pending}
+							onClick={() => {
+								if (deleteTarget !== null) void confirmDelete(deleteTarget);
+							}}
+						>
+							Delete Chat
+						</Button>
 					</DialogFooter>
 				</DialogContent>
 			</Dialog>

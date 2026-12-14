@@ -3,11 +3,7 @@ import { createConversationWithHistory, participantDefinition } from "../test-fi
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { openInitializedDatabase } from "../database/database";
-import {
-	createCharacterLibraryModule,
-	type CharacterDefinition,
-	type CharacterCommand,
-} from "../character-library";
+import { createCharacterLibraryModule, type CharacterDefinition, type CharacterCommand } from "../character-library";
 import type { ConversationAction } from "../conversation";
 import type { PromptChannels } from "../../shared/contract/prompt-schema";
 import { createNativeConversation } from "../workflows";
@@ -52,20 +48,14 @@ describe("Character Library transport adapters", () => {
 	});
 
 	test("returns a Character detail and a typed not-found outcome", async () => {
-		const created = await (
-			await post({ type: "create", definition: definition() })
-		).json();
+		const created = await (await post({ type: "create", definition: definition() })).json();
 		const characterId = created.character.id;
 
-		const found = await app.handle(
-			new Request(`http://localhost/api/characters/${characterId}`),
-		);
+		const found = await app.handle(new Request(`http://localhost/api/characters/${characterId}`));
 		expect(found.status).toBe(200);
 		expect((await found.json()).openings).toEqual([]);
 
-		const missing = await app.handle(
-			new Request("http://localhost/api/characters/999999"),
-		);
+		const missing = await app.handle(new Request("http://localhost/api/characters/999999"));
 		expect(missing.status).toBe(404);
 		expect(await missing.json()).toEqual({ outcome: "not-found" });
 	});
@@ -91,9 +81,7 @@ describe("Character Library transport adapters", () => {
 	});
 
 	test("deletes an unreferenced Character through the typed deletion result and hides it from every read", async () => {
-		const created = await (
-			await post({ type: "create", definition: definition() })
-		).json();
+		const created = await (await post({ type: "create", definition: definition() })).json();
 
 		const deleted = await post({
 			type: "delete",
@@ -109,9 +97,7 @@ describe("Character Library transport adapters", () => {
 			},
 		});
 
-		const missing = await app.handle(
-			new Request(`http://localhost/api/characters/${created.character.id}`),
-		);
+		const missing = await app.handle(new Request(`http://localhost/api/characters/${created.character.id}`));
 		expect(missing.status).toBe(404);
 		const listed = await (await app.handle(new Request("http://localhost/api/characters"))).json();
 		expect(listed.characters).toHaveLength(0);
@@ -130,14 +116,12 @@ describe("Native Conversation transport adapter", () => {
 		definition: {
 			name: string;
 			prompt: PromptChannels;
-				sendAppearanceImages: boolean;
+			sendAppearanceImages: boolean;
 			openings: string[];
 		};
 	}
 
-	type NewChatSeatPayload =
-		| AdHocSeatPayload
-		| { type: "character"; characterId: number; expectedRevision: number };
+	type NewChatSeatPayload = AdHocSeatPayload | { type: "character"; characterId: number; expectedRevision: number };
 
 	interface NativeCreationBody {
 		name: string;
@@ -183,13 +167,8 @@ describe("Native Conversation transport adapter", () => {
 		const body = await response.json();
 		expect(body.outcome).toBe("created");
 		expect(body.conversation.playable).toBe(true);
-		expect(body.conversation.cast.map((p: { name: string }) => p.name)).toEqual([
-			"Writer",
-			"Maren Voss",
-		]);
-		expect(body.conversation.control.humanParticipantId).toBe(
-			body.conversation.cast[0]?.id,
-		);
+		expect(body.conversation.cast.map((p: { name: string }) => p.name)).toEqual(["Writer", "Maren Voss"]);
+		expect(body.conversation.control.humanParticipantId).toBe(body.conversation.cast[0]?.id);
 	});
 
 	test("maps a stale fork source to the typed conflict payload", async () => {
@@ -256,35 +235,22 @@ describe("Conversation Cast/Control transport adapters", () => {
 		expectedCharacterRevision: number;
 	}
 
-	const command = (
-		conversationId: number,
-		expectedRevision: number,
-		action: ConversationAction,
-	) =>
+	const command = (conversationId: number, expectedRevision: number, action: ConversationAction) =>
 		app.handle(
-			new Request(
-				`http://localhost/api/conversations/${conversationId}/commands`,
-				{
-					method: "POST",
-					headers: { "content-type": "application/json" },
-					body: JSON.stringify({ expectedRevision, action }),
-				},
-			),
+			new Request(`http://localhost/api/conversations/${conversationId}/commands`, {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ expectedRevision, action }),
+			}),
 		);
 
-	const addCharacter = (
-		conversationId: number,
-		body: AddCharacterToCastPayload,
-	) =>
+	const addCharacter = (conversationId: number, body: AddCharacterToCastPayload) =>
 		app.handle(
-			new Request(
-				`http://localhost/api/conversations/${conversationId}/cast/characters`,
-				{
-					method: "POST",
-					headers: { "content-type": "application/json" },
-					body: JSON.stringify(body),
-				},
-			),
+			new Request(`http://localhost/api/conversations/${conversationId}/cast/characters`, {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify(body),
+			}),
 		);
 
 	const adHocDefinition = (name: string, openings: string[] = []) => participantDefinition(name, { openings });
@@ -327,11 +293,7 @@ describe("Conversation Cast/Control transport adapters", () => {
 		const body = await applied.json();
 		expect(body.outcome).toBe("applied");
 		expect(body.conversation.revision).toBe(1);
-		expect(body.conversation.cast.map((p: { name: string }) => p.name)).toEqual([
-			"Writer",
-			"Maren Voss",
-			"Juno Ashfeld",
-		]);
+		expect(body.conversation.cast.map((p: { name: string }) => p.name)).toEqual(["Writer", "Maren Voss", "Juno Ashfeld"]);
 	});
 
 	test("the raw command route never accepts client-supplied Character provenance", async () => {
@@ -423,9 +385,7 @@ describe("Conversation Cast/Control transport adapters", () => {
 		// The wire summary exposes the derived removal impact: the displaced
 		// model Participant is tombstoned (the greeting still refers to it)
 		// and that greeting currently loses its ability to regenerate.
-		const displaced = replaced.conversation.cast.find(
-			(participant: { id: number }) => participant.id === modelId,
-		);
+		const displaced = replaced.conversation.cast.find((participant: { id: number }) => participant.id === modelId);
 		expect(displaced?.removal).toEqual({
 			eligible: true,
 			reason: null,
@@ -440,18 +400,12 @@ describe("Conversation Cast/Control transport adapters", () => {
 			})
 		).json();
 		expect(removed.outcome).toBe("applied");
-		expect(
-			removed.conversation.cast.map((participant: { name: string }) =>
-				participant.name,
-			),
-		).toEqual(["Writer", "Juno Ashfeld"]);
+		expect(removed.conversation.cast.map((participant: { name: string }) => participant.name)).toEqual(["Writer", "Juno Ashfeld"]);
 
 		// Historical display state lives on the paginated history seam, never
 		// on command responses: the captured author name stays visible with
 		// the no-longer-in-Cast flag after removal.
-		const history = await app.handle(
-			new Request(`http://localhost/api/conversations/${id}/history`),
-		);
+		const history = await app.handle(new Request(`http://localhost/api/conversations/${id}/history`));
 		expect(history.status).toBe(200);
 		const historyBody = await history.json();
 		const greeting = historyBody.messages[0];
@@ -468,9 +422,7 @@ describe("Conversation Cast/Control transport adapters", () => {
 			messages: [
 				{
 					timestamp: "2026-08-20T10:00:00Z",
-					variants: [
-						{ content: "Preserved", timestamp: "2026-08-20T10:00:00Z", selected: true },
-					],
+					variants: [{ content: "Preserved", timestamp: "2026-08-20T10:00:00Z", selected: true }],
 				},
 			],
 		});
@@ -566,27 +518,24 @@ describe("Save Participant as Character transport adapter", () => {
 	let database: Database;
 	let app: ReturnType<typeof createConversationRoutes>;
 
-	const saveParticipant = (
-		conversationId: number,
-		participantId: number,
-		expectedConversationRevision: number,
-	) =>
+	const saveParticipant = (conversationId: number, participantId: number, expectedConversationRevision: number) =>
 		app.handle(
-			new Request(
-				`http://localhost/api/conversations/${conversationId}/cast/participants/${participantId}/characters`,
-				{
-					method: "POST",
-					headers: { "content-type": "application/json" },
-					body: JSON.stringify({ expectedConversationRevision }),
-				},
-			),
+			new Request(`http://localhost/api/conversations/${conversationId}/cast/participants/${participantId}/characters`, {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ expectedConversationRevision }),
+			}),
 		);
 
-	const adHocDefinition = (name: string, openings: string[] = []) => participantDefinition(name, { prompt: {
-			...emptyPromptChannels(),
-			systemInstruction: "System text.",
-			identity: "Identity text.",
-		}, openings });
+	const adHocDefinition = (name: string, openings: string[] = []) =>
+		participantDefinition(name, {
+			prompt: {
+				...emptyPromptChannels(),
+				systemInstruction: "System text.",
+				identity: "Identity text.",
+			},
+			openings,
+		});
 
 	const setupConversation = () => {
 		const created = createNativeConversation(database, {

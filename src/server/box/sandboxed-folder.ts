@@ -19,7 +19,8 @@ export const sandboxedFolder = async (folder: string, name: string) => {
 	const files = new Map<string, string>();
 	let entries = 0;
 	let bytes = 0;
-	const refuse = (path: string, what: string) => new Error(`The ${name} Box's folder holds ${path}, ${what}; a sandboxed Box's folder holds only plain files and folders.`);
+	const refuse = (path: string, what: string) =>
+		new Error(`The ${name} Box's folder holds ${path}, ${what}; a sandboxed Box's folder holds only plain files and folders.`);
 	const over = (what: string) => new Error(`The ${name} Box's folder holds more than ${what}.`);
 	const walk = async (directory: string, prefix: string, depth: number) => {
 		if (depth > SANDBOXED_FOLDER.depth) throw over(`${SANDBOXED_FOLDER.depth} levels of folders`);

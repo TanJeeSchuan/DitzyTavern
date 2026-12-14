@@ -17,13 +17,7 @@ const TEST_CONNECTION_MAX_OUTPUT_TOKENS = 8;
 const TEST_CONNECTION_TIMEOUT_MS = 10_000;
 const TEST_CONNECTION_PROMPT = "Reply with exactly OK.";
 
-type TestConnectionFailureKind =
-	| "authentication"
-	| "endpoint"
-	| "timeout"
-	| "redirect"
-	| "malformed-response"
-	| "adapter-unavailable";
+type TestConnectionFailureKind = "authentication" | "endpoint" | "timeout" | "redirect" | "malformed-response" | "adapter-unavailable";
 
 export type TestConnectionResult =
 	| { outcome: "success"; message: string }
@@ -32,7 +26,7 @@ export type TestConnectionResult =
 			kind: TestConnectionFailureKind;
 			message: string;
 			responseBody?: string;
-		};
+	  };
 
 export interface TestConnectionInput {
 	readonly profile: ConnectionProfileDraft;
@@ -46,10 +40,7 @@ export interface TestConnectionOptions {
 	readonly maxOutputTokens?: number;
 }
 
-export async function testConnection(
-	input: TestConnectionInput,
-	options: TestConnectionOptions = {},
-): Promise<TestConnectionResult> {
+export async function testConnection(input: TestConnectionInput, options: TestConnectionOptions = {}): Promise<TestConnectionResult> {
 	const modelId = input.modelId.trim();
 	if (modelId.length === 0) {
 		return failure("endpoint", "A model ID is required to test the Connection Profile.");
@@ -62,38 +53,31 @@ export async function testConnection(
 			await requestDecisions({ request, questions, selection, fetch: options.fetch });
 			return { outcome: "success", message: "Connection succeeded. The Decision Model answered the test question." };
 		} catch (error) {
-			return failure(error instanceof ModelFetchTimeoutError ? "timeout" : error instanceof DecisionModelError ? error.kind : "endpoint", error instanceof Error ? error.message : "The Decision Model test failed.");
+			return failure(
+				error instanceof ModelFetchTimeoutError ? "timeout" : error instanceof DecisionModelError ? error.kind : "endpoint",
+				error instanceof Error ? error.message : "The Decision Model test failed.",
+			);
 		}
 	}
 	if (input.profile.apiFormat !== "chat-completions") {
 		return failure("adapter-unavailable", "The selected API Format is unavailable.");
 	}
 	if (!isModelAdapter(input.profile.adapter)) {
-		return failure(
-			"adapter-unavailable",
-			`The AI SDK Adapter "${input.profile.adapter}" is unavailable for Test Connection.`,
-		);
+		return failure("adapter-unavailable", `The AI SDK Adapter "${input.profile.adapter}" is unavailable for Test Connection.`);
 	}
 
 	let requestUrl: string;
 	try {
 		requestUrl = resolveRequestUrl(input.profile.requestUrl, input.profile.apiFormat);
 	} catch (error) {
-		return failure(
-			"endpoint",
-			error instanceof Error ? error.message : "The request URL could not be resolved.",
-		);
+		return failure("endpoint", error instanceof Error ? error.message : "The request URL could not be resolved.");
 	}
 
 	const credential = input.secrets?.credential ?? null;
 	const headers = { ...input.secrets?.headers };
-	const profileTimeoutMs = input.profile.timeoutMs !== null && input.profile.timeoutMs > 0
-		? input.profile.timeoutMs
-		: TEST_CONNECTION_TIMEOUT_MS;
-	const timeoutMs = Math.max(
-			1,
-			Math.min(profileTimeoutMs, options.timeoutMs ?? TEST_CONNECTION_TIMEOUT_MS),
-		);
+	const profileTimeoutMs =
+		input.profile.timeoutMs !== null && input.profile.timeoutMs > 0 ? input.profile.timeoutMs : TEST_CONNECTION_TIMEOUT_MS;
+	const timeoutMs = Math.max(1, Math.min(profileTimeoutMs, options.timeoutMs ?? TEST_CONNECTION_TIMEOUT_MS));
 	const controller = new AbortController();
 	let timedOut = false;
 	const timeout = setTimeout(() => {
@@ -139,8 +123,10 @@ export async function testConnection(
 		if (!(error instanceof Error)) {
 			return failure("endpoint", "The provider request failed.");
 		}
-		if (timedOut || error.name === "AbortError") return failure("timeout", "The provider did not respond within the short Test Connection timeout.");
-		if ("responseBody" in error && !Value.Check(providerDiagnosticError.properties.responseBody, error.responseBody)) return failure("malformed-response", "The provider returned malformed error diagnostics.");
+		if (timedOut || error.name === "AbortError")
+			return failure("timeout", "The provider did not respond within the short Test Connection timeout.");
+		if ("responseBody" in error && !Value.Check(providerDiagnosticError.properties.responseBody, error.responseBody))
+			return failure("malformed-response", "The provider returned malformed error diagnostics.");
 		return normalizeTestConnectionError(providerErrorFields(error), { timedOut, secretValues });
 	} finally {
 		clearTimeout(timeout);
@@ -173,10 +159,7 @@ interface ErrorContext {
 	secretValues: readonly string[];
 }
 
-function normalizeTestConnectionError(
-	error: ProviderErrorLike,
-	context: ErrorContext,
-): TestConnectionResult {
+function normalizeTestConnectionError(error: ProviderErrorLike, context: ErrorContext): TestConnectionResult {
 	if (context.timedOut || isAbortError(error)) {
 		return failure("timeout", "The provider did not respond within the short Test Connection timeout.");
 	}
@@ -198,9 +181,7 @@ function normalizeTestConnectionError(
 }
 
 function providerFailureMessage(error: ProviderErrorLike): string {
-	return formatProviderError(
-		snapshotProviderError(error),
-	);
+	return formatProviderError(snapshotProviderError(error));
 }
 
 function isMalformedResponseError(error: ProviderErrorLike): boolean {
@@ -217,7 +198,10 @@ function isAbortError(error: ProviderErrorLike): boolean {
 	return error.name === "AbortError";
 }
 
-function hasReasoning(result: { reasoningText?: string | undefined; reasoning: Array<{ type: string; text?: string | undefined }> }): boolean {
+function hasReasoning(result: {
+	reasoningText?: string | undefined;
+	reasoning: Array<{ type: string; text?: string | undefined }>;
+}): boolean {
 	if ((result.reasoningText ?? "").trim().length > 0) return true;
 	return result.reasoning.some((part) => part.type === "reasoning" && (part.text ?? "").trim().length > 0);
 }

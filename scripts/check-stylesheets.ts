@@ -19,7 +19,10 @@ const cssEscape = /\\(?:(?<hex>[\da-f]{1,6})(?:\r\n|[ \t\r\n\f])?|(?<literal>[^\
 const cssComment = String.raw`\/\*[\s\S]*?\*\/`;
 const cssWhitespace = String.raw` \t\r\n\f`;
 const cssGap = String.raw`(?:[${cssWhitespace}]|${cssComment})*`;
-const noFallback = new RegExp(String.raw`"(?:\\(?:\r\n|[\s\S])|[^"\\])*"|'(?:\\(?:\r\n|[\s\S])|[^'\\])*'|${cssComment}|(?<![\w-])var\(${cssGap}((?:${cssEscape.source}|[^\\${cssWhitespace},()'"/])+)${cssGap}\)`, "giu");
+const noFallback = new RegExp(
+	String.raw`"(?:\\(?:\r\n|[\s\S])|[^"\\])*"|'(?:\\(?:\r\n|[\s\S])|[^'\\])*'|${cssComment}|(?<![\w-])var\(${cssGap}((?:${cssEscape.source}|[^\\${cssWhitespace},()'"/])+)${cssGap}\)`,
+	"giu",
+);
 
 function cssIdentifier(value: string): string {
 	return value.replace(cssEscape, (_, hex: string | undefined, literal: string | undefined) => {
@@ -32,8 +35,13 @@ function cssIdentifier(value: string): string {
 function checkDarkUtilities(content: string, extension: string, filename: string, firstLine = 1) {
 	if (!content.includes("dark:")) return;
 	for (const { candidate, position } of scanner.getCandidatesWithPositions({ content, extension })) {
-		if (!candidate.includes("dark:") ||
-			!design.parseCandidate(candidate).some(({ variants }) => variants.some((variant) => variant.kind === "static" && variant.root === "dark"))) continue;
+		if (
+			!candidate.includes("dark:") ||
+			!design
+				.parseCandidate(candidate)
+				.some(({ variants }) => variants.some((variant) => variant.kind === "static" && variant.root === "dark"))
+		)
+			continue;
 		const line = firstLine + content.slice(0, position).split("\n").length - 1;
 		errors.push(`${filename}:${line}: dark: utility ${candidate} follows the OS theme. Use a data-theme selector.`);
 	}
@@ -73,11 +81,15 @@ for (const path of [...files.scanSync()].sort()) {
 	references.set(filename, required);
 }
 
-if (importsDefaultTheme) parse(defaultTheme).walkDecls(/^--/, ({ prop }) => { declared.add(prop); });
+if (importsDefaultTheme)
+	parse(defaultTheme).walkDecls(/^--/, ({ prop }) => {
+		declared.add(prop);
+	});
 
 for (const [filename, required] of references) {
 	for (const name of required) {
-		if (!declared.has(name) && !runtimeProperties.get(filename)?.includes(name)) errors.push(`${filename}: undeclared custom property ${name}`);
+		if (!declared.has(name) && !runtimeProperties.get(filename)?.includes(name))
+			errors.push(`${filename}: undeclared custom property ${name}`);
 	}
 }
 

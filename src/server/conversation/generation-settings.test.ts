@@ -6,13 +6,10 @@ import { openInitializedDatabase } from "../database/database";
 import { InvalidConversationCommandError } from ".";
 import type { CanonicalGenerationSettings } from "../../shared/contract/generation-settings";
 
-
 // An update command carries the complete canonical declaration: the server
 // accepts no omitted client fields. Overrides state only what one test's
 // assertion focuses on.
-const completeSettings = (
-	overrides: Partial<CanonicalGenerationSettings> = {},
-): CanonicalGenerationSettings => ({
+const completeSettings = (overrides: Partial<CanonicalGenerationSettings> = {}): CanonicalGenerationSettings => ({
 	modelId: "deepseek-chat",
 	temperature: null,
 	topP: null,
@@ -23,8 +20,7 @@ const completeSettings = (
 	safetyAllowance: 500,
 	siblingGenerationLimit: 4,
 	continuationStrategy: "instruction",
-	continuationInstruction:
-		"Continue the narrative naturally without repeating the previous text.",
+	continuationInstruction: "Continue the narrative naturally without repeating the previous text.",
 	continuationPrefillSuffix: "",
 	repeatedImagePlacement: "last",
 	requestOverrides: {
@@ -49,13 +45,22 @@ describe("Conversation Generation Settings", () => {
 	test("rejects persisted settings outside the sampling, budget and limit domains", () => {
 		const conversation = createConversationWithHistory(database, { name: "Corrupt settings", participants: [] });
 		for (const [field, value] of [
-			["temperature", 3], ["contextLimit", 0], ["responseBudget", -1],
-			["safetyAllowance", -1], ["siblingGenerationLimit", 0],
-			["contextLimit", 1.5], ["responseBudget", 1.5], ["safetyAllowance", 1.5], ["siblingGenerationLimit", 1.5],
+			["temperature", 3],
+			["contextLimit", 0],
+			["responseBudget", -1],
+			["safetyAllowance", -1],
+			["siblingGenerationLimit", 0],
+			["contextLimit", 1.5],
+			["responseBudget", 1.5],
+			["safetyAllowance", 1.5],
+			["siblingGenerationLimit", 1.5],
 		] satisfies [keyof CanonicalGenerationSettings, number][]) {
-			database.query("UPDATE conversation_generation_settings SET settings_json = ? WHERE conversation_id = ?")
+			database
+				.query("UPDATE conversation_generation_settings SET settings_json = ? WHERE conversation_id = ?")
 				.run(JSON.stringify(completeSettings({ [field]: value })), conversation.id);
-			expect(() => readConversationGenerationSettings(database, conversation.id)).toThrow(`Conversation ${conversation.id} Generation Settings are corrupt`);
+			expect(() => readConversationGenerationSettings(database, conversation.id)).toThrow(
+				`Conversation ${conversation.id} Generation Settings are corrupt`,
+			);
 		}
 	});
 
@@ -66,9 +71,12 @@ describe("Conversation Generation Settings", () => {
 			{ "chat-completions": [], responses: {}, "anthropic-messages": {} },
 			{ "chat-completions": {}, responses: {}, "anthropic-messages": {}, unexpected: {} },
 		]) {
-			database.query("UPDATE conversation_generation_settings SET settings_json = ? WHERE conversation_id = ?")
+			database
+				.query("UPDATE conversation_generation_settings SET settings_json = ? WHERE conversation_id = ?")
 				.run(JSON.stringify({ ...completeSettings(), requestOverrides: overrides }), conversation.id);
-			expect(() => readConversationGenerationSettings(database, conversation.id)).toThrow(`Conversation ${conversation.id} Generation Request Overrides are corrupt`);
+			expect(() => readConversationGenerationSettings(database, conversation.id)).toThrow(
+				`Conversation ${conversation.id} Generation Request Overrides are corrupt`,
+			);
 		}
 	});
 
@@ -78,14 +86,16 @@ describe("Conversation Generation Settings", () => {
 		const settings = completeSettings({ contextLimit: 4096, responseBudget: 128 });
 
 		for (const safetyAllowance of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
-			expect(() => executeConversationCommand(module, {
-				conversationId: conversation.id,
-				expectedRevision: conversation.revision,
-				action: {
-					type: "update-generation-settings",
-					settings: { ...settings, safetyAllowance },
-				},
-			})).toThrow(InvalidConversationCommandError);
+			expect(() =>
+				executeConversationCommand(module, {
+					conversationId: conversation.id,
+					expectedRevision: conversation.revision,
+					action: {
+						type: "update-generation-settings",
+						settings: { ...settings, safetyAllowance },
+					},
+				}),
+			).toThrow(InvalidConversationCommandError);
 		}
 		expect(readConversationGenerationSettings(module, conversation.id)?.safetyAllowance).toBe(500);
 	});
@@ -130,5 +140,4 @@ describe("Conversation Generation Settings", () => {
 		// while every other canonical field round-trips exactly.
 		expect(stored).toMatchObject({ ...submitted, modelId: "round-trip-model" });
 	});
-
 });

@@ -3,9 +3,18 @@ import { test, expect, closeBoxes, insertBox, openBoxes, send, story } from "./f
 import { isChatModelCall } from "./protocol";
 
 const descriptor = {
-	sdk: 2, label: "Coin Jar", summary: "Counts the coins the writer tips.", role: "system", startsEnabled: false, instructions: "",
+	sdk: 2,
+	label: "Coin Jar",
+	summary: "Counts the coins the writer tips.",
+	role: "system",
+	startsEnabled: false,
+	instructions: "",
 	record: { type: "object", properties: { coins: { type: "integer", minimum: 0 } }, required: ["coins"] },
-	moves: { schema: { type: "object", properties: { coins: { type: "integer", minimum: 1 } }, required: ["coins"] }, max: 1, label: "Tip {coins}" },
+	moves: {
+		schema: { type: "object", properties: { coins: { type: "integer", minimum: 1 } }, required: ["coins"] },
+		max: 1,
+		label: "Tip {coins}",
+	},
 	window: { icon: "coins", size: { width: 18, height: 12 } },
 };
 /** @approved One version of the Coin Jar: its prompt item and its window name the version they belong to. */
@@ -35,10 +44,24 @@ const openJar = async (page: Page) => {
 /** @approved A Chat Completions profile whose requests reach the scripted coding agent. */
 const codingProfile = async (request: APIRequestContext, url: string) => {
 	const { revision } = await (await request.get("/api/connection-settings")).json();
-	await request.post("/api/connection-settings/commands", { data: { type: "create-profile", expectedRevision: revision, profile: {
-		displayName: "Coder", apiFormat: "chat-completions", requestUrl: `${url}/__e2e/authoring/`, modelsUrl: `${url}/__e2e/authoring/models`,
-		modelBackend: "automatic", adapter: "openai-compatible", outputTokenRepresentation: "automatic", systemPlacement: "strict", timeoutMs: 60_000, pinnedModels: ["e2e-coder"],
-	} } });
+	await request.post("/api/connection-settings/commands", {
+		data: {
+			type: "create-profile",
+			expectedRevision: revision,
+			profile: {
+				displayName: "Coder",
+				apiFormat: "chat-completions",
+				requestUrl: `${url}/__e2e/authoring/`,
+				modelsUrl: `${url}/__e2e/authoring/models`,
+				modelBackend: "automatic",
+				adapter: "openai-compatible",
+				outputTokenRepresentation: "automatic",
+				systemPlacement: "strict",
+				timeoutMs: 60_000,
+				pinnedModels: ["e2e-coder"],
+			},
+		},
+	});
 };
 /** @approved Opens Creator Mode on the scripted coding agent and sends its first message. */
 const startCreating = async (page: Page, text: string) => {
@@ -53,21 +76,29 @@ const startCreating = async (page: Page, text: string) => {
 	return { panel, message, log: panel.getByRole("list", { name: "Authoring conversation" }) };
 };
 
-test("a revised Box installs as a new version: Chats keep theirs until Update, which remounts the window and keeps the records folding", async ({ page, request, llm }) => {
+test("a revised Box installs as a new version: Chats keep theirs until Update, which remounts the window and keeps the records folding", async ({
+	page,
+	request,
+	llm,
+}) => {
 	await codingProfile(request, llm.url);
 	await llm.authoring(
-		{ tools: [
-			{ name: "write_descriptor", arguments: { content: JSON.stringify(descriptor) } },
-			{ name: "write_logic", arguments: { content: logic("The jar") } },
-			{ name: "write_ui", arguments: { content: ui("First jar") } },
-			{ name: "run_scenario", arguments: scenario },
-		] },
+		{
+			tools: [
+				{ name: "write_descriptor", arguments: { content: JSON.stringify(descriptor) } },
+				{ name: "write_logic", arguments: { content: logic("The jar") } },
+				{ name: "write_ui", arguments: { content: ui("First jar") } },
+				{ name: "run_scenario", arguments: scenario },
+			],
+		},
 		{ text: "The Coin Jar counts tips. The scenario passed, so you can install it." },
-		{ tools: [
-			{ name: "write_logic", arguments: { content: logic("The second jar") } },
-			{ name: "write_ui", arguments: { content: ui("Second jar") } },
-			{ name: "run_scenario", arguments: scenario },
-		] },
+		{
+			tools: [
+				{ name: "write_logic", arguments: { content: logic("The second jar") } },
+				{ name: "write_ui", arguments: { content: ui("Second jar") } },
+				{ name: "run_scenario", arguments: scenario },
+			],
+		},
 		{ text: "The jar is revised. The scenario passed, so you can install it." },
 	);
 	await llm.chat({ chunks: ["Coins clink into the jar."] }, { chunks: ["The jar glints."] });
@@ -89,7 +120,9 @@ test("a revised Box installs as a new version: Chats keep theirs until Update, w
 	await send(page, "A coin for the bard.");
 	await expect(story(page).getByText("Coins clink into the jar.")).toBeVisible();
 	await expect(jar(page).getByText("First jar: 1 coins")).toBeVisible();
-	await jar(page).locator("body").evaluate((body) => body.setAttribute("data-first", ""));
+	await jar(page)
+		.locator("body")
+		.evaluate((body) => body.setAttribute("data-first", ""));
 	// A second tab on the same Chat loads while v1 is latest.
 	const other = await page.context().newPage();
 	await other.goto("/");
@@ -118,12 +151,27 @@ test("a revised Box installs as a new version: Chats keep theirs until Update, w
 	await other.close();
 
 	// A new Chat starts on v2.
-	const emptyPrompt = { systemInstruction: "", identity: "", appearance: "", scenario: "", exampleDialogue: "", postHistoryInstruction: "" };
-	expect((await (await request.post("/api/conversations/native", { data: {
-		name: "Fresh Jar Chat",
-		humanSeat: { type: "adhoc", definition: { name: "Writer", prompt: emptyPrompt, sendAppearanceImages: true, openings: [] } },
-		modelSeat: { type: "adhoc", definition: { name: "Maren", prompt: emptyPrompt, sendAppearanceImages: true, openings: [] } },
-	} })).json()).outcome).toBe("created");
+	const emptyPrompt = {
+		systemInstruction: "",
+		identity: "",
+		appearance: "",
+		scenario: "",
+		exampleDialogue: "",
+		postHistoryInstruction: "",
+	};
+	expect(
+		(
+			await (
+				await request.post("/api/conversations/native", {
+					data: {
+						name: "Fresh Jar Chat",
+						humanSeat: { type: "adhoc", definition: { name: "Writer", prompt: emptyPrompt, sendAppearanceImages: true, openings: [] } },
+						modelSeat: { type: "adhoc", definition: { name: "Maren", prompt: emptyPrompt, sendAppearanceImages: true, openings: [] } },
+					},
+				})
+			).json()
+		).outcome,
+	).toBe("created");
 	await page.goto("/");
 	await expect(story(page).getByRole("heading", { name: "Fresh Jar Chat" })).toBeVisible();
 	await insertBox(page, "Coin Jar");
@@ -157,21 +205,31 @@ test("a revised Box installs as a new version: Chats keep theirs until Update, w
 // revision beside the first Coin Jar instead.
 test("a revision Chats could not Update to installs only as a new Box", async ({ page, request, llm }) => {
 	await codingProfile(request, llm.url);
-	const cents = { ...descriptor, record: { type: "object", properties: { cents: { type: "integer", minimum: 0 } }, required: ["cents"], additionalProperties: false } };
-	const centsLogic = logic("The jar").replace("total + coins", "total + cents").replace("(total, { coins })", "(total, { cents })").replace("record: { coins }", "record: { cents: coins * 100 }");
+	const cents = {
+		...descriptor,
+		record: { type: "object", properties: { cents: { type: "integer", minimum: 0 } }, required: ["cents"], additionalProperties: false },
+	};
+	const centsLogic = logic("The jar")
+		.replace("total + coins", "total + cents")
+		.replace("(total, { coins })", "(total, { cents })")
+		.replace("record: { coins }", "record: { cents: coins * 100 }");
 	await llm.authoring(
-		{ tools: [
-			{ name: "write_descriptor", arguments: { content: JSON.stringify(descriptor) } },
-			{ name: "write_logic", arguments: { content: logic("The jar") } },
-			{ name: "write_ui", arguments: { content: ui("First jar") } },
-			{ name: "run_scenario", arguments: scenario },
-		] },
+		{
+			tools: [
+				{ name: "write_descriptor", arguments: { content: JSON.stringify(descriptor) } },
+				{ name: "write_logic", arguments: { content: logic("The jar") } },
+				{ name: "write_ui", arguments: { content: ui("First jar") } },
+				{ name: "run_scenario", arguments: scenario },
+			],
+		},
 		{ text: "The scenario passed, so you can install it." },
-		{ tools: [
-			{ name: "write_descriptor", arguments: { content: JSON.stringify(cents) } },
-			{ name: "write_logic", arguments: { content: centsLogic } },
-			{ name: "run_scenario", arguments: scenario },
-		] },
+		{
+			tools: [
+				{ name: "write_descriptor", arguments: { content: JSON.stringify(cents) } },
+				{ name: "write_logic", arguments: { content: centsLogic } },
+				{ name: "run_scenario", arguments: scenario },
+			],
+		},
 		{ text: "The jar counts cents now." },
 	);
 	await page.goto("/");

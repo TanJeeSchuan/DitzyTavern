@@ -9,4 +9,5 @@ import type { BoxId } from "../../shared/contract/box";
 // the same transport shape as fetch and the shared Static types describe.
 export const api = treaty<Contract>(window.location.origin, { parseDate: false });
 /** @approved A Box's own `routes`, which the host serves under `/api/boxes/<id>`. */
-export const boxApi = <Routes extends AnyElysia>(id: BoxId) => treaty<Routes>(`${window.location.origin}/api/boxes/${id}`, { parseDate: false });
+export const boxApi = <Routes extends AnyElysia>(id: BoxId) =>
+	treaty<Routes>(`${window.location.origin}/api/boxes/${id}`, { parseDate: false });

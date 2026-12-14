@@ -1,10 +1,5 @@
 import { Type, type Static } from "@sinclair/typebox";
-import {
-	conflictReasonOutcome,
-	invalidOutcome,
-	notFoundOutcome,
-	notPlayableOutcome,
-} from "./outcomes";
+import { conflictReasonOutcome, invalidOutcome, notFoundOutcome, notPlayableOutcome } from "./outcomes";
 
 // The normalized Generation event vocabulary: the provider-neutral events a
 // Model Client emits, the Generation runtime publishes at the SSE seam, and
@@ -25,11 +20,7 @@ export const generationUsage = Type.Object({
 
 export type GenerationUsage = Static<typeof generationUsage>;
 
-export const generationFinishReason = Type.Union([
-	Type.Literal("stop"),
-	Type.Literal("length"),
-	Type.Literal("other"),
-]);
+export const generationFinishReason = Type.Union([Type.Literal("stop"), Type.Literal("length"), Type.Literal("other")]);
 
 export type GenerationFinishReason = Static<typeof generationFinishReason>;
 
@@ -82,10 +73,7 @@ const generationAttemptTarget = Type.Object({
 
 export type GenerationAttemptTarget = Static<typeof generationAttemptTarget>;
 
-export const matchesGenerationAttemptTarget = (
-	expected: GenerationAttemptTarget,
-	observed: GenerationAttemptTarget,
-): boolean =>
+export const matchesGenerationAttemptTarget = (expected: GenerationAttemptTarget, observed: GenerationAttemptTarget): boolean =>
 	expected.conversationId === observed.conversationId &&
 	expected.generationId === observed.generationId &&
 	expected.messageId === observed.messageId &&
@@ -143,10 +131,7 @@ export type GenerationAppliedPayload = Static<typeof generationAppliedPayload>;
 
 // The `stopped` frame payload: the Generation was stopped by an explicit
 // command and is not a failure.
-export const generationStoppedPayload = Type.Composite([
-	generationAttemptTarget,
-	Type.Object({ outcome: Type.Literal("stopped") }),
-]);
+export const generationStoppedPayload = Type.Composite([generationAttemptTarget, Type.Object({ outcome: Type.Literal("stopped") })]);
 
 export type GenerationStoppedPayload = Static<typeof generationStoppedPayload>;
 

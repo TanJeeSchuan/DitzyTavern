@@ -1,9 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type {
-	ConversationPromptPreset,
-	PromptOutgoingRole,
-	ResolvedPromptPresetSlot,
-} from "../shared/contract/prompt-preset";
+import type { ConversationPromptPreset, PromptOutgoingRole, ResolvedPromptPresetSlot } from "../shared/contract/prompt-preset";
 import { dirtyBlockPatches, draftIsDirty, draftToPatch, type BlockDraft } from "./prompt-preset-editor-state";
 
 const instructionSlot = (id: number, name: string, content: string): ResolvedPromptPresetSlot => ({
@@ -48,16 +44,19 @@ const roleDraft = (role: PromptOutgoingRole): BlockDraft => ({ kind: "role", rol
 
 describe("the draft-to-patch rule", () => {
 	test("a referenced slot drafts its outgoing role and an instruction drafts its authored fields", () => {
-		expect(draftToPatch(identitySlot(6, "assistant"), roleDraft("user")))
-			.toEqual({ occurrenceId: 6, type: "role", role: "user" });
-		expect(draftToPatch(instructionSlot(5, "Voice", "Write plainly."), contentDraft("Write warmly.")))
-			.toEqual({ occurrenceId: 5, type: "content", name: "Voice", content: "Write warmly.", role: "system" });
+		expect(draftToPatch(identitySlot(6, "assistant"), roleDraft("user"))).toEqual({ occurrenceId: 6, type: "role", role: "user" });
+		expect(draftToPatch(instructionSlot(5, "Voice", "Write plainly."), contentDraft("Write warmly."))).toEqual({
+			occurrenceId: 5,
+			type: "content",
+			name: "Voice",
+			content: "Write warmly.",
+			role: "system",
+		});
 	});
 
 	test("a clean draft produces no patch", () => {
 		expect(draftToPatch(identitySlot(6, "assistant"), roleDraft("assistant"))).toBeNull();
-		expect(draftToPatch(instructionSlot(5, "Voice", "Write plainly."), contentDraft("Write plainly.")))
-			.toBeNull();
+		expect(draftToPatch(instructionSlot(5, "Voice", "Write plainly."), contentDraft("Write plainly."))).toBeNull();
 	});
 
 	test("enablement drafts save alone or with authored fields", () => {
@@ -82,11 +81,7 @@ describe("the draft-to-patch rule", () => {
 	});
 
 	test("the save batch records exactly which drafts were submitted", () => {
-		const preset = recipe(7, [
-			instructionSlot(5, "Voice", "Write plainly."),
-			identitySlot(6, "assistant"),
-			historySlot(9),
-		]);
+		const preset = recipe(7, [instructionSlot(5, "Voice", "Write plainly."), identitySlot(6, "assistant"), historySlot(9)]);
 		const drafts = {
 			5: contentDraft("Write warmly."),
 			6: roleDraft("user"),
@@ -108,8 +103,6 @@ describe("the draft-to-patch rule", () => {
 
 		expect(draftToPatch(first, roleDraft("assistant"))).toBeNull();
 		expect(draftToPatch(second, drafts[9])).toEqual({ occurrenceId: 9, type: "role", role: "user" });
-		expect(dirtyBlockPatches(preset, drafts).patches).toEqual([
-			{ occurrenceId: 9, type: "role", role: "user" },
-		]);
+		expect(dirtyBlockPatches(preset, drafts).patches).toEqual([{ occurrenceId: 9, type: "role", role: "user" }]);
 	});
 });

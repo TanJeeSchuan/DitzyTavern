@@ -1,8 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-	decodeStrictBase64,
-	encodeBase64,
-} from "./crypto-codecs";
+import { decodeStrictBase64, encodeBase64 } from "./crypto-codecs";
 
 describe("Crypto codecs", () => {
 	test("round-trips binary data through canonical Base64 encoding and strict decoding", () => {

@@ -26,22 +26,21 @@ const surface = (events: string[], overrides: Partial<ConversationCommandSurface
 
 // The fake command resolves with the canned outcome and records the revision
 // it was actually sent with.
-const fakeSend = (events: string[], outcome: CommandOutcome): ConversationCommandSend => async (
-	expectedRevision: number,
-): Promise<CommandOutcome> => {
-	events.push(`send:${expectedRevision}`);
-	return outcome;
-};
+const fakeSend =
+	(events: string[], outcome: CommandOutcome): ConversationCommandSend =>
+	async (expectedRevision: number): Promise<CommandOutcome> => {
+		events.push(`send:${expectedRevision}`);
+		return outcome;
+	};
 
-const applied = (events: string[]) =>
-	fakeSend(events, { outcome: "available", value: { outcome: "applied", conversation: summary() } });
+const applied = (events: string[]) => fakeSend(events, { outcome: "available", value: { outcome: "applied", conversation: summary() } });
 
-const fakeSendThrows = (events: string[]): ConversationCommandSend => async (
-	expectedRevision: number,
-): Promise<CommandOutcome> => {
-	events.push(`send:${expectedRevision}`);
-	throw new TypeError("fetch failed");
-};
+const fakeSendThrows =
+	(events: string[]): ConversationCommandSend =>
+	async (expectedRevision: number): Promise<CommandOutcome> => {
+		events.push(`send:${expectedRevision}`);
+		throw new TypeError("fetch failed");
+	};
 
 // The surface-owned notice wording; distinct strings prove the runner shows
 // the caller's wording rather than inventing its own.
@@ -61,10 +60,7 @@ const run = (
 describe("runConversationCommand", () => {
 	test("an unavailable revision refuses to send and shows the revision notice", async () => {
 		const events: string[] = [];
-		await runConversationCommand(
-			surface(events, { revision: () => null }),
-			fakeSend(events, { outcome: "network" }),
-		);
+		await runConversationCommand(surface(events, { revision: () => null }), fakeSend(events, { outcome: "network" }));
 		expect(events).toEqual([`notice:${CONVERSATION_REVISION_UNAVAILABLE_NOTICE}`]);
 	});
 
@@ -95,18 +91,31 @@ describe("runConversationCommand", () => {
 	test("a conflict adopts the current Conversation, shows the conflict notice, and calls the conflict callback", async () => {
 		const events: string[] = [];
 		const current = summary({ revision: 9 });
-		await run(events, fakeSend(events, { outcome: "conflict", reason: "stale-revision", expectedRevision: 7, actualRevision: 9, current: current }), {
-			onConflict: (conversation) => {
-				events.push("conflict-callback");
-				expect(conversation).toBe(current);
+		await run(
+			events,
+			fakeSend(events, { outcome: "conflict", reason: "stale-revision", expectedRevision: 7, actualRevision: 9, current: current }),
+			{
+				onConflict: (conversation) => {
+					events.push("conflict-callback");
+					expect(conversation).toBe(current);
+				},
 			},
-		});
+		);
 		expect(events).toEqual(["send:7", "adopt:9", "notice:conflict notice", "conflict-callback"]);
 	});
 
 	test("a conflict without a conflict callback still adopts and shows the notice", async () => {
 		const events: string[] = [];
-		await run(events, fakeSend(events, { outcome: "conflict", reason: "stale-revision", expectedRevision: 7, actualRevision: 9, current: summary({ revision: 9 }) }));
+		await run(
+			events,
+			fakeSend(events, {
+				outcome: "conflict",
+				reason: "stale-revision",
+				expectedRevision: 7,
+				actualRevision: 9,
+				current: summary({ revision: 9 }),
+			}),
+		);
 		expect(events).toEqual(["send:7", "adopt:9", "notice:conflict notice"]);
 	});
 
@@ -158,12 +167,7 @@ describe("runConversationCommand", () => {
 		const events: string[] = [];
 		await run(events, fakeSend(events, { outcome: "not-playable", reason: "The Conversation is not playable." }));
 		await run(events, fakeSend(events, { outcome: "not-removable", reason: "This Participant is seated." }));
-		expect(events).toEqual([
-			"send:7",
-			"notice:The Conversation is not playable.",
-			"send:7",
-			"notice:This Participant is seated.",
-		]);
+		expect(events).toEqual(["send:7", "notice:The Conversation is not playable.", "send:7", "notice:This Participant is seated."]);
 	});
 
 	test("a superseded surface never sends, adopts or shows a notice", async () => {
@@ -182,16 +186,20 @@ describe("runConversationCommand", () => {
 			kind: "participant-saved",
 			character: { id: 3, name: "Juno Ashfeld" },
 		};
-		await runConversationCommand<SavedOperation>(surface(events), async (expectedRevision) => {
-			events.push(`send:${expectedRevision}`);
-			return { outcome: "operation", operation };
-		}, {
-			notices,
-			onOperation: (forwarded) => {
-				events.push("operation-callback");
-				expect(forwarded).toBe(operation);
+		await runConversationCommand<SavedOperation>(
+			surface(events),
+			async (expectedRevision) => {
+				events.push(`send:${expectedRevision}`);
+				return { outcome: "operation", operation };
 			},
-		});
+			{
+				notices,
+				onOperation: (forwarded) => {
+					events.push("operation-callback");
+					expect(forwarded).toBe(operation);
+				},
+			},
+		);
 		expect(events).toEqual(["send:7", "operation-callback"]);
 	});
 
@@ -216,7 +224,10 @@ describe("runConversationCommand", () => {
 			return first.promise;
 		});
 		const later = run(events, applied(events));
-		const start = queueConversationCommand(1, async (revision) => { events.push(`start:${revision}`); return null; });
+		const start = queueConversationCommand(1, async (revision) => {
+			events.push(`start:${revision}`);
+			return null;
+		});
 		first.resolve({ outcome: "network" });
 		expect(await Promise.all([earlier, later, start])).toEqual([false, true, null]);
 		expect(events).toEqual(["send:7", "notice:unreachable notice", "send:7", "adopt:7", "start:7"]);
@@ -225,22 +236,29 @@ describe("runConversationCommand", () => {
 });
 
 test("a rejected queue callback cannot strand the next command", async () => {
-	const failed = queueConversationCommand(88, async () => { throw new Error("failed start"); });
+	const failed = queueConversationCommand(88, async () => {
+		throw new Error("failed start");
+	});
 	const sent: (number | null)[] = [];
-	const next = queueConversationCommand(88, async (revision) => { sent.push(revision); return 9; });
+	const next = queueConversationCommand(88, async (revision) => {
+		sent.push(revision);
+		return 9;
+	});
 	expect(await Promise.all([failed, next])).toEqual([false, 9]);
 	expect(sent).toEqual([null]);
 });
 
 test("a refusal between two commands preserves the revision the first command produced", async () => {
 	const events: string[] = [];
-	const first = run(events, fakeSend(events, { outcome: "available", value: { outcome: "applied", conversation: summary({ revision: 8 }) } }));
+	const first = run(
+		events,
+		fakeSend(events, { outcome: "available", value: { outcome: "applied", conversation: summary({ revision: 8 }) } }),
+	);
 	const refused = run(events, fakeSend(events, { outcome: "invalid", reason: "No change applied." }));
 	const last = run(events, applied(events));
 	expect(await Promise.all([first, refused, last])).toEqual([true, false, true]);
 	expect(events).toEqual(["send:7", "adopt:8", "send:8", "notice:No change applied.", "send:8", "adopt:7"]);
 });
-
 
 test("an exact command without a displayed base cannot borrow a queued revision", async () => {
 	const events: string[] = [];

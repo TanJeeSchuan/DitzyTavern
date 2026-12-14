@@ -2,9 +2,16 @@ import { Slider } from "@/components/ui/slider";
 import { loadSemanticTriggerSettings, saveSemanticTriggerSettings, type SemanticTriggerSettings } from "../semantic-trigger-settings";
 import { DecisionSettingsEditor, useSettingsDraft, type SettingsDraft } from "./DecisionSettingsEditor";
 
-export const useSemanticTriggerSettings = () => useSettingsDraft("Semantic Trigger Settings", loadSemanticTriggerSettings, saveSemanticTriggerSettings);
+export const useSemanticTriggerSettings = () =>
+	useSettingsDraft("Semantic Trigger Settings", loadSemanticTriggerSettings, saveSemanticTriggerSettings);
 
-export function SemanticTriggerSettingsEditor({ semanticTriggers, onBack }: { semanticTriggers: SettingsDraft<SemanticTriggerSettings>; onBack: () => void }) {
+export function SemanticTriggerSettingsEditor({
+	semanticTriggers,
+	onBack,
+}: {
+	semanticTriggers: SettingsDraft<SemanticTriggerSettings>;
+	onBack: () => void;
+}) {
 	return (
 		<DecisionSettingsEditor
 			editor={semanticTriggers}
@@ -19,7 +26,9 @@ export function SemanticTriggerSettingsEditor({ semanticTriggers, onBack }: { se
 			{(draft) => (
 				<div className="grid gap-1.5">
 					<div className="flex items-center justify-between gap-3">
-						<label htmlFor="semanticTriggers-threshold" className="text-[13px] font-medium text-muted-foreground">Trigger threshold</label>
+						<label htmlFor="semanticTriggers-threshold" className="text-[13px] font-medium text-muted-foreground">
+							Trigger threshold
+						</label>
 						<span className="text-[13px] tabular-nums">{draft.triggerThreshold.toFixed(2)}</span>
 					</div>
 					<Slider
@@ -35,7 +44,9 @@ export function SemanticTriggerSettingsEditor({ semanticTriggers, onBack }: { se
 						}}
 						aria-label="Trigger threshold"
 					/>
-					<small className="text-xs text-muted-foreground">The Decision Model's probability that a trigger's situation happens in the scene. Starts at 0.50.</small>
+					<small className="text-xs text-muted-foreground">
+						The Decision Model's probability that a trigger's situation happens in the scene. Starts at 0.50.
+					</small>
 				</div>
 			)}
 		</DecisionSettingsEditor>

@@ -1,30 +1,66 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { openObservedDatabase, pairChat, acceptTestGeneration } from "../test-fixtures/conversation";
-import { checkpointConversationGeneration, cleanupRetainedGenerationInspections, executeConversationCommand, listChatSummaries, readActiveGenerationDetails, readConversationRevision, readSelectedHistory, resolveConversationGeneration, stopConversationGeneration } from ".";
-
+import {
+	checkpointConversationGeneration,
+	cleanupRetainedGenerationInspections,
+	executeConversationCommand,
+	listChatSummaries,
+	readActiveGenerationDetails,
+	readConversationRevision,
+	readSelectedHistory,
+	resolveConversationGeneration,
+	stopConversationGeneration,
+} from ".";
 
 describe("Generation checkpoints", () => {
 	let database: Database;
-	beforeEach(() => { database = openObservedDatabase(); });
+	beforeEach(() => {
+		database = openObservedDatabase();
+	});
 	afterEach(() => database.close());
 
 	const accept = () => {
 		const created = pairChat(database, "Checkpoint Chat");
-		const accepted = acceptTestGeneration(database, created, { kind: "send", expectedRevision: created.revision, content: "Go on." }, {
-			seed: "seed",
-			timestamp: "2026-10-25T00:00:00.000Z",
-			promptPlan: { blocks: [{ kind: "instruction", role: "system", content: "Answer." }], warnings: [], images: [] },
-			promptInspection: { tokenEstimate: 1, responseBudget: 64, safetyAllowance: 0, contextLimit: 128, totalRequiredTokens: 65, omittedContext: [] },
-		});
+		const accepted = acceptTestGeneration(
+			database,
+			created,
+			{ kind: "send", expectedRevision: created.revision, content: "Go on." },
+			{
+				seed: "seed",
+				timestamp: "2026-10-25T00:00:00.000Z",
+				promptPlan: { blocks: [{ kind: "instruction", role: "system", content: "Answer." }], warnings: [], images: [] },
+				promptInspection: {
+					tokenEstimate: 1,
+					responseBudget: 64,
+					safetyAllowance: 0,
+					contextLimit: 128,
+					totalRequiredTokens: 65,
+					omittedContext: [],
+				},
+			},
+		);
 		const { humanMessageId } = accepted;
 		if (humanMessageId === null) throw new Error("Send did not retain its Human Message.");
-		const checkpoint = (contentOffset: number, contentDelta: string, reasoningOffset: number, reasoningDelta: string, latestEventId: number) =>
+		const checkpoint = (
+			contentOffset: number,
+			contentDelta: string,
+			reasoningOffset: number,
+			reasoningDelta: string,
+			latestEventId: number,
+		) =>
 			checkpointConversationGeneration(database, {
-				conversationId: created.id, generationId: accepted.generationId, contentOffset, contentDelta, reasoningOffset, reasoningDelta, latestEventId,
+				conversationId: created.id,
+				generationId: accepted.generationId,
+				contentOffset,
+				contentDelta,
+				reasoningOffset,
+				reasoningDelta,
+				latestEventId,
 			});
 		const details = () => readActiveGenerationDetails(database, created.id, accepted.generationId);
-		const rows = (table: string) => database.query<{ n: number }, [number]>(`SELECT count(*) n FROM ${table} WHERE generation_id = ?`).get(accepted.generationId)!.n;
+		const rows = (table: string) =>
+			database.query<{ n: number }, [number]>(`SELECT count(*) n FROM ${table} WHERE generation_id = ?`).get(accepted.generationId)!.n;
 		return { conversationId: created.id, ...accepted, humanMessageId, checkpoint, details, rows };
 	};
 
@@ -47,7 +83,11 @@ describe("Generation checkpoints", () => {
 	test("deltas end with the Generation and its capture ends with the retained inspection", () => {
 		const generation = accept();
 		generation.checkpoint(0, "Partial", 0, "", 1);
-		stopConversationGeneration(database, { cause: "user-stop", conversationId: generation.conversationId, generationId: generation.generationId });
+		stopConversationGeneration(database, {
+			cause: "user-stop",
+			conversationId: generation.conversationId,
+			generationId: generation.generationId,
+		});
 		expect(generation.rows("generation_checkpoint")).toBe(0);
 		expect(generation.details()).toMatchObject({ status: "interrupted", checkpoint: { content: "Partial", latestEventId: 1 } });
 		cleanupRetainedGenerationInspections(database, new Date(Date.now() + 24 * 60 * 60 * 1000));
@@ -57,7 +97,11 @@ describe("Generation checkpoints", () => {
 
 	test("a discarded target takes its capture with it", () => {
 		const generation = accept();
-		stopConversationGeneration(database, { cause: "user-stop", conversationId: generation.conversationId, generationId: generation.generationId });
+		stopConversationGeneration(database, {
+			cause: "user-stop",
+			conversationId: generation.conversationId,
+			generationId: generation.generationId,
+		});
 		expect(generation.rows("generation_capture")).toBe(0);
 	});
 
@@ -65,7 +109,11 @@ describe("Generation checkpoints", () => {
 		const generation = accept();
 		generation.checkpoint(0, "Draft", 0, "", 1);
 		resolveConversationGeneration(database, {
-			conversationId: generation.conversationId, generationId: generation.generationId, timestamp: "2026-10-25T00:00:01.000Z", content: "Final answer.", reasoning: "Thought.",
+			conversationId: generation.conversationId,
+			generationId: generation.generationId,
+			timestamp: "2026-10-25T00:00:01.000Z",
+			content: "Final answer.",
+			reasoning: "Thought.",
 		});
 		expect(generation.details()?.checkpoint).toMatchObject({ content: "Final answer.", reasoning: "Thought.", latestEventId: 1 });
 	});
@@ -81,18 +129,26 @@ describe("Generation checkpoints", () => {
 	test("deleting the human Message requires Stop and retains the interrupted output", () => {
 		const generation = accept();
 		generation.checkpoint(0, "Partial reply.", 0, "Thinking", 1);
-		expect(() => executeConversationCommand(database, {
+		expect(() =>
+			executeConversationCommand(database, {
+				conversationId: generation.conversationId,
+				expectedRevision: readConversationRevision(database, generation.conversationId) ?? 0,
+				action: { type: "delete-message", messageId: generation.humanMessageId },
+			}),
+		).toThrow("Stop the running Generation");
+		stopConversationGeneration(database, {
+			cause: "user-stop",
 			conversationId: generation.conversationId,
-			expectedRevision: readConversationRevision(database, generation.conversationId) ?? 0,
-			action: { type: "delete-message", messageId: generation.humanMessageId },
-		})).toThrow("Stop the running Generation");
-		stopConversationGeneration(database, { cause: "user-stop", conversationId: generation.conversationId, generationId: generation.generationId });
+			generationId: generation.generationId,
+		});
 		executeConversationCommand(database, {
 			conversationId: generation.conversationId,
 			expectedRevision: readConversationRevision(database, generation.conversationId) ?? 0,
 			action: { type: "delete-message", messageId: generation.humanMessageId },
 		});
-		expect(readSelectedHistory(database, generation.conversationId)?.messages.map((message) => message.variant?.content)).toEqual(["Partial reply."]);
+		expect(readSelectedHistory(database, generation.conversationId)?.messages.map((message) => message.variant?.content)).toEqual([
+			"Partial reply.",
+		]);
 		expect(generation.rows("generation_checkpoint")).toBe(0);
 		expect(generation.details()).toMatchObject({ status: "interrupted", checkpoint: { content: "Partial reply.", reasoning: "Thinking" } });
 	});
@@ -100,11 +156,18 @@ describe("Generation checkpoints", () => {
 	test("a streaming Variant cannot be edited, and the Chat list shows its checkpointed text", () => {
 		const generation = accept();
 		generation.checkpoint(0, "Partial reply.", 0, "", 1);
-		expect(() => executeConversationCommand(database, {
-			conversationId: generation.conversationId,
-			expectedRevision: readConversationRevision(database, generation.conversationId) ?? 0,
-			action: { type: "edit-variant", messageId: generation.messageId, variantId: generation.provisionalVariantId, content: "Writer edit" },
-		})).toThrow("while its Generation is running");
+		expect(() =>
+			executeConversationCommand(database, {
+				conversationId: generation.conversationId,
+				expectedRevision: readConversationRevision(database, generation.conversationId) ?? 0,
+				action: {
+					type: "edit-variant",
+					messageId: generation.messageId,
+					variantId: generation.provisionalVariantId,
+					content: "Writer edit",
+				},
+			}),
+		).toThrow("while its Generation is running");
 		expect(listChatSummaries(database).find((chat) => chat.id === generation.conversationId)?.excerpt).toBe("Partial reply.");
 	});
 });

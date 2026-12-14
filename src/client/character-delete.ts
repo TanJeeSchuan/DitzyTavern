@@ -1,7 +1,4 @@
-import type {
-	CharacterDeletionImpact,
-	CharacterDeletionMode,
-} from "./character-library";
+import type { CharacterDeletionImpact, CharacterDeletionMode } from "./character-library";
 
 // @approved
 //  Focused UI-boundary presentation for Character deletion in the Character
@@ -19,10 +16,7 @@ export interface DeletionConfirmationCopy {
 //  tombstoning before any command is sent. The mode is derived server-side
 // from the same provenance reference count presented here, so the copy can
 // never contradict the executed behavior.
-export function deletionConfirmationCopy(
-	name: string,
-	impact: CharacterDeletionImpact,
-): DeletionConfirmationCopy {
+export function deletionConfirmationCopy(name: string, impact: CharacterDeletionImpact): DeletionConfirmationCopy {
 	const title = `Delete ${name}?`;
 	if (impact.provenanceReferenceCount === 0) {
 		return {
@@ -36,10 +30,7 @@ export function deletionConfirmationCopy(
 	return {
 		title,
 		impact: `This Character is referenced by ${referenceCount} in your Chats, so deleting it removes it from the Library permanently and retains a hidden tombstone that keeps their provenance traceable. Existing Chat Participants keep their definitions and are unchanged.`,
-		confirmLabel:
-			impact.deletionMode === "tombstone"
-				? "Yes, retain a hidden tombstone"
-				: "Yes, delete permanently",
+		confirmLabel: impact.deletionMode === "tombstone" ? "Yes, retain a hidden tombstone" : "Yes, delete permanently",
 	};
 }
 
@@ -59,9 +50,7 @@ export function usedCountLabel(count: number): string {
 // tombstoned Character is gone from the Library but kept traceable; a
 // hard-deleted one is gone entirely. Existing Chat Participants are never
 // altered by either path.
-export function deletionResultNotice(
-	result: { deletionMode: CharacterDeletionMode },
-): string {
+export function deletionResultNotice(result: { deletionMode: CharacterDeletionMode }): string {
 	return result.deletionMode === "tombstone"
 		? "Character removed from the Library. Existing Chat Participants keep their definitions and provenance, but this entry cannot be restored."
 		: "Character deleted permanently. Existing Chat Participants are unchanged.";

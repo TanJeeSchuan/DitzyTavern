@@ -28,7 +28,8 @@ const OUTPUT_NOTE = "\n[Output cut off at 8 KiB; narrow your query]";
 /** @approved A function a global may hold. It accepts up to one JSON input and returns a value for the guest. */
 export type CodeAgentFunction = (input: GenerationJsonValue | undefined) => CodeAgentValue | undefined;
 /** @approved A value a global may hold: JSON, or a function the guest calls with JSON, nested in objects and arrays. */
-export type CodeAgentValue = null | boolean | number | string | readonly CodeAgentValue[] | { readonly [key: string]: CodeAgentValue } | CodeAgentFunction;
+export type CodeAgentValue =
+	null | boolean | number | string | readonly CodeAgentValue[] | { readonly [key: string]: CodeAgentValue } | CodeAgentFunction;
 /** @approved One global the agent explores: a sentence about it, its TypeBox schema and its frozen value. */
 export type CodeAgentGlobal = { readonly description: string; readonly schema: TSchema; readonly value: CodeAgentValue };
 /** @approved What one `run` call answered: its reply to the model, and the failure that ends the run when the guest hit a limit. */
@@ -53,7 +54,12 @@ export type CodeAgentCall<Draft extends TSchema = TSchema> = {
 const fit = (text: string): string => {
 	if (Buffer.byteLength(text) <= CODE_AGENT_OUTPUT_BYTES) return text;
 	const cut = Buffer.byteLength(OUTPUT_NOTE);
-	return Buffer.from(text).subarray(0, CODE_AGENT_OUTPUT_BYTES - cut).toString("utf8").replace(/\uFFFD+$/, "") + OUTPUT_NOTE;
+	return (
+		Buffer.from(text)
+			.subarray(0, CODE_AGENT_OUTPUT_BYTES - cut)
+			.toString("utf8")
+			.replace(/\uFFFD+$/, "") + OUTPUT_NOTE
+	);
 };
 
 // @approved
@@ -65,7 +71,7 @@ const identifier = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 // @approved
 //  A property key the way a declaration needs it: identifiers stand as
 // written, and any other name, such as a Box's hyphenated id, is quoted.
-const keyOf = (key: string): string => identifier.test(key) ? key : JSON.stringify(key);
+const keyOf = (key: string): string => (identifier.test(key) ? key : JSON.stringify(key));
 const propertyOf = ([key, property]: readonly [string, TSchema]): string =>
 	`${TypeGuard.IsOptional(property) ? `${keyOf(key)}?` : keyOf(key)}: ${declarationOf(property)}`;
 const declarationOf = (schema: TSchema): string => {
@@ -95,10 +101,13 @@ const declarationOf = (schema: TSchema): string => {
 		const [input] = schema.parameters;
 		return `(${input === undefined ? "" : `input: ${declarationOf(input)}`}) => ${declarationOf(schema.returns)}`;
 	}
-	if (TypeGuard.IsIntersect(schema)) return schema.allOf.map((member) => {
-		const declaration = declarationOf(member);
-		return TypeGuard.IsUnion(member) || TypeGuard.IsFunction(member) ? `(${declaration})` : declaration;
-	}).join(" & ");
+	if (TypeGuard.IsIntersect(schema))
+		return schema.allOf
+			.map((member) => {
+				const declaration = declarationOf(member);
+				return TypeGuard.IsUnion(member) || TypeGuard.IsFunction(member) ? `(${declaration})` : declaration;
+			})
+			.join(" & ");
 	return "unknown";
 };
 
@@ -107,12 +116,15 @@ const declarationOf = (schema: TSchema): string => {
 // the `console` the prelude provides. A name that is not an identifier,
 // such as a hyphenated one, cannot be declared as a const, so it is
 // described with the bracket access that reaches it.
-const declarations = (globals: Readonly<Record<string, CodeAgentGlobal>>) => [
-	...Object.entries(globals).map(([name, global]) => identifier.test(name)
-		? `/** ${global.description} */\ndeclare const ${name}: ${declarationOf(global.schema)};`
-		: `/** ${global.description} */\n// Reach it with bracket access: globalThis[${JSON.stringify(name)}]: ${declarationOf(global.schema)}`),
-	"declare const console: { log(...values: unknown[]): void };",
-].join("\n");
+const declarations = (globals: Readonly<Record<string, CodeAgentGlobal>>) =>
+	[
+		...Object.entries(globals).map(([name, global]) =>
+			identifier.test(name)
+				? `/** ${global.description} */\ndeclare const ${name}: ${declarationOf(global.schema)};`
+				: `/** ${global.description} */\n// Reach it with bracket access: globalThis[${JSON.stringify(name)}]: ${declarationOf(global.schema)}`,
+		),
+		"declare const console: { log(...values: unknown[]): void };",
+	].join("\n");
 
 // @approved
 //  The guest side of the run tool: `console.log` renders each argument and
@@ -205,16 +217,30 @@ const codeGuest = async (id: BoxId, globals: Readonly<Record<string, CodeAgentGl
 	const kept: QuickJSHandle[] = [];
 	const dispose = () => {
 		for (const handle of kept.splice(0)) {
-			try { handle.dispose(); } catch { /* @approved A trapped heap owns handles the host can no longer free. */ }
+			try {
+				handle.dispose();
+			} catch {
+				/* @approved A trapped heap owns handles the host can no longer free. */
+			}
 		}
-		try { vm.dispose(); } catch { /* @approved A failed run drops its context; the host GC reclaims what cannot be freed. */ }
-		try { runtime.dispose(); } catch { /* @approved A trapped Wasm heap is reclaimed whole by the host GC. */ }
+		try {
+			vm.dispose();
+		} catch {
+			/* @approved A failed run drops its context; the host GC reclaims what cannot be freed. */
+		}
+		try {
+			runtime.dispose();
+		} catch {
+			/* @approved A trapped Wasm heap is reclaimed whole by the host GC. */
+		}
 	};
 	const failureOf = (handle: QuickJSHandle): SandboxedFailure => {
 		try {
 			const dumped: unknown = vm.dump(handle);
 			return Value.Check(sandboxedFailure, dumped) ? dumped : { name: "Error", message: String(dumped) };
-		} finally { handle.dispose(); }
+		} finally {
+			handle.dispose();
+		}
 	};
 	const failed = (failure: SandboxedFailure): Error => guestError(id, "code", CODE_AGENT_LIMITS, failure);
 	const evaluate = (code: string, file: string): QuickJSHandle => {
@@ -240,22 +266,23 @@ const codeGuest = async (id: BoxId, globals: Readonly<Record<string, CodeAgentGl
 	// proves in the guest first, dumping the proved text in and building the
 	// answer out again, so a call crosses as JSON alone.
 	const build = (value: CodeAgentValue, name: string): QuickJSHandle => {
-		if (isFunction(value)) return vm.newFunction(name, (input, ...extra) => {
-			if (extra.length > 0) throw new TypeError("A code agent function global takes at most one JSON input.");
-			// @approved
-			//  A call with no argument, or an explicit undefined one, hands the Box
-			// undefined.
-			if (input === undefined || vm.typeof(input) === "undefined") return through(value(undefined), name);
-			// @approved
-			//  The argument is proved JSON in the guest first, so a refusal the
-			//  guest can see crosses nothing and the Box's own function never
-			//  runs; its error is handed straight back to the guest caller.
-			const guarded = vm.callFunction(json, vm.undefined, input);
-			if (guarded.error !== undefined) return guarded;
-			const text = vm.getString(guarded.value!);
-			guarded.value!.dispose();
-			return through(value(JSON.parse(text)), name);
-		});
+		if (isFunction(value))
+			return vm.newFunction(name, (input, ...extra) => {
+				if (extra.length > 0) throw new TypeError("A code agent function global takes at most one JSON input.");
+				// @approved
+				//  A call with no argument, or an explicit undefined one, hands the Box
+				// undefined.
+				if (input === undefined || vm.typeof(input) === "undefined") return through(value(undefined), name);
+				// @approved
+				//  The argument is proved JSON in the guest first, so a refusal the
+				//  guest can see crosses nothing and the Box's own function never
+				//  runs; its error is handed straight back to the guest caller.
+				const guarded = vm.callFunction(json, vm.undefined, input);
+				if (guarded.error !== undefined) return guarded;
+				const text = vm.getString(guarded.value!);
+				guarded.value!.dispose();
+				return through(value(JSON.parse(text)), name);
+			});
 		if (value === null) return vm.null;
 		if (isNumber(value)) return vm.newNumber(value);
 		if (isText(value)) return stringHandle(value);
@@ -280,7 +307,8 @@ const codeGuest = async (id: BoxId, globals: Readonly<Record<string, CodeAgentGl
 	// @approved
 	//  A host function's answer, or a value the guest refused to prove JSON:
 	//  the guest sees it as `undefined` when the Box gave none.
-	const through = (answer: CodeAgentValue | undefined, name: string): QuickJSHandle => answer === undefined ? vm.undefined : build(answer, name);
+	const through = (answer: CodeAgentValue | undefined, name: string): QuickJSHandle =>
+		answer === undefined ? vm.undefined : build(answer, name);
 	// @approved
 	//  The buffered logs, emptied once per `run` call: the guest hands the
 	//  whole buffer over as one string, so no log crosses on its own.
@@ -291,7 +319,7 @@ const codeGuest = async (id: BoxId, globals: Readonly<Record<string, CodeAgentGl
 		logs.dispose();
 		return text;
 	};
-	const logged = (logs: string): string => logs === "" ? "" : `Logged:\n${logs}\n\n`;
+	const logged = (logs: string): string => (logs === "" ? "" : `Logged:\n${logs}\n\n`);
 	const runFailure = (failure: SandboxedFailure): CodeAgentRun => {
 		const error = failed(failure);
 		return guestLimit(failure) ? { output: error.message, failure: error } : { output: fit(`${logged(readLogs())}${error.message}`) };
@@ -425,80 +453,104 @@ export const runCodeAgent = async <Draft extends TSchema>(database: Database, re
 			// @approved
 			//  The declarations go in the instructions, not the run tool's
 			// description: libfx cuts every tool description at 1024 characters.
-			backend: "wasm", durability: memory(), name: "code-agent",
+			backend: "wasm",
+			durability: memory(),
+			name: "code-agent",
 			instructions: `${instructions}\n\nThe code the run tool runs sees only these globals:\n\n${globalDeclarations}`,
-			tools: [{
-				name: "run", idempotent: false, writes: true,
-				description: [
-					`Runs JavaScript in a sandbox and returns what console.log printed and the code's final value as JSON, cut off at ${CODE_AGENT_OUTPUT_BYTES / 1024} KiB.`,
-					"One context lasts the whole run, so a variable set in one call is there in the next. There is no network, filesystem, clock or randomness.",
-					"The globals it sees are declared in the instructions.",
-				].join("\n"),
-				inputSchema: JSON.parse(JSON.stringify(runInput)),
-				execute: (proposed: unknown) => {
-					if (!Value.Check(runInput, proposed)) {
-						const error = Value.Errors(runInput, proposed).First();
-						return { type: "libfx.tool-result", text: `The run call is invalid${error === undefined ? "" : ` at ${error.path || "/"}: ${error.message}`}.`, images: [], isError: true };
-					}
-					let outcome: CodeAgentRun;
-					try {
-						outcome = guest.run(proposed.code);
-					} catch (error) {
-						const failure = error instanceof Error ? error : new Error(String(error));
-						outcome = { output: failure.message, failure };
-					}
-					// @approved
-					//  A limit failure is recorded before the writer's window
-					//  onto it opens, so an onActivity that throws cannot leave
-					//  the run running past the limit it already passed.
-					if (outcome.failure !== undefined) stop(outcome.failure.message);
-					onActivity({ summary: summarized(proposed.code), code: proposed.code, output: outcome.output });
-					if (outcome.failure !== undefined) fail(outcome.failure.message);
-					return outcome.output;
-				},
-			}, {
-				name: "submit", idempotent: false, writes: true,
-				description: [
-					"Submits the run's result and ends the run.",
-					"The draft is checked against its schema and the Box's own rules; either refusal comes back with its reason, and the first valid draft is the run's result.",
-				].join(" "),
-				inputSchema: JSON.parse(JSON.stringify(submitInput)),
-				execute: (proposed: unknown) => {
-					if (submitted !== undefined) fail("The agent called submit after its draft was accepted.");
-					if (Value.Check(submitInput, proposed)) {
-						let reason: string | undefined;
+			tools: [
+				{
+					name: "run",
+					idempotent: false,
+					writes: true,
+					description: [
+						`Runs JavaScript in a sandbox and returns what console.log printed and the code's final value as JSON, cut off at ${CODE_AGENT_OUTPUT_BYTES / 1024} KiB.`,
+						"One context lasts the whole run, so a variable set in one call is there in the next. There is no network, filesystem, clock or randomness.",
+						"The globals it sees are declared in the instructions.",
+					].join("\n"),
+					inputSchema: JSON.parse(JSON.stringify(runInput)),
+					execute: (proposed: unknown) => {
+						if (!Value.Check(runInput, proposed)) {
+							const error = Value.Errors(runInput, proposed).First();
+							return {
+								type: "libfx.tool-result",
+								text: `The run call is invalid${error === undefined ? "" : ` at ${error.path || "/"}: ${error.message}`}.`,
+								images: [],
+								isError: true,
+							};
+						}
+						let outcome: CodeAgentRun;
 						try {
-							reason = verify(proposed.draft);
+							outcome = guest.run(proposed.code);
 						} catch (error) {
-							fail(`The ${boxId} Box's verify threw ${error instanceof Error ? error.message : String(error)}.`);
+							const failure = error instanceof Error ? error : new Error(String(error));
+							outcome = { output: failure.message, failure };
 						}
-						if (reason !== undefined) {
-							refusal = `The draft was refused: ${reason}`;
-							return { type: "libfx.tool-result", text: refusal, images: [], isError: true };
-						}
-						submitted = proposed.draft;
-						turn.abort();
-						return "Submitted; the run is complete.";
-					}
-					const error = Value.Errors(submitInput, proposed).First();
-					refusal = `The draft is invalid${error === undefined ? "" : ` at ${error.path || "/"}: ${error.message}`}.`;
-					return { type: "libfx.tool-result", text: refusal, images: [], isError: true };
+						// @approved
+						//  A limit failure is recorded before the writer's window
+						//  onto it opens, so an onActivity that throws cannot leave
+						//  the run running past the limit it already passed.
+						if (outcome.failure !== undefined) stop(outcome.failure.message);
+						onActivity({ summary: summarized(proposed.code), code: proposed.code, output: outcome.output });
+						if (outcome.failure !== undefined) fail(outcome.failure.message);
+						return outcome.output;
+					},
 				},
-			}],
+				{
+					name: "submit",
+					idempotent: false,
+					writes: true,
+					description: [
+						"Submits the run's result and ends the run.",
+						"The draft is checked against its schema and the Box's own rules; either refusal comes back with its reason, and the first valid draft is the run's result.",
+					].join(" "),
+					inputSchema: JSON.parse(JSON.stringify(submitInput)),
+					execute: (proposed: unknown) => {
+						if (submitted !== undefined) fail("The agent called submit after its draft was accepted.");
+						if (Value.Check(submitInput, proposed)) {
+							let reason: string | undefined;
+							try {
+								reason = verify(proposed.draft);
+							} catch (error) {
+								fail(`The ${boxId} Box's verify threw ${error instanceof Error ? error.message : String(error)}.`);
+							}
+							if (reason !== undefined) {
+								refusal = `The draft was refused: ${reason}`;
+								return { type: "libfx.tool-result", text: refusal, images: [], isError: true };
+							}
+							submitted = proposed.draft;
+							turn.abort();
+							return "Submitted; the run is complete.";
+						}
+						const error = Value.Errors(submitInput, proposed).First();
+						refusal = `The draft is invalid${error === undefined ? "" : ` at ${error.path || "/"}: ${error.message}`}.`;
+						return { type: "libfx.tool-result", text: refusal, images: [], isError: true };
+					},
+				},
+			],
 			// @approved
 			//  Every tool call the model makes is a step, a call to a tool the agent
 			// does not have included, which libfx refuses before any tool runs, so
 			// the steps are counted where libfx reports each call starting.
-			observe: { onEvent: (event) => { if (event.type === "tool.start" && !event.data.rerun && over()) stop(limit); } },
+			observe: {
+				onEvent: (event) => {
+					if (event.type === "tool.start" && !event.data.rerun && over()) stop(limit);
+				},
+			},
 			...setting.options,
 			fetch: async (input: string, init: RequestInit) => {
 				if (over()) fail(limit);
-				return await setting.options.fetch(input, { ...init, signal: init.signal === undefined || init.signal === null ? aborted : AbortSignal.any([init.signal, aborted]) });
+				return await setting.options.fetch(input, {
+					...init,
+					signal: init.signal === undefined || init.signal === null ? aborted : AbortSignal.any([init.signal, aborted]),
+				});
 			},
 		});
 		try {
 			const turn = agent.session().prompt("Begin.", { signal: aborted });
-			const result = await turn.result.catch((error: unknown) => ({ stopReason: "error" as const, error: { message: error instanceof Error ? error.message : String(error) } }));
+			const result = await turn.result.catch((error: unknown) => ({
+				stopReason: "error" as const,
+				error: { message: error instanceof Error ? error.message : String(error) },
+			}));
 			signal.throwIfAborted();
 			if (failure !== undefined) throw new Error(failure);
 			if (submitted !== undefined) return submitted;

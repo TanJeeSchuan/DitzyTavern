@@ -1,6 +1,6 @@
 import { requireSnapshot, participantSeed } from "../test-fixtures/conversation";
 import { createConversationWithHistory } from "../test-fixtures/conversation";
-import { readChatHistory, executeConversationCommand} from "../conversation";
+import { readChatHistory, executeConversationCommand } from "../conversation";
 import { openObservedDatabase } from "../test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
@@ -13,18 +13,10 @@ import { drizzle } from "drizzle-orm/bun-sqlite";
 import { artifactTable, conversationDataTable } from "../database/schema";
 import { processStateFor } from "../application/process-state";
 import { importChatFixture, stageImportBytes } from "../test-fixtures/chat-import";
-import {
-	createChatImportDetailsModule,
-	type ChatImportDetails,
-	type ChatImportDetailsModule,
-} from "./import-details";
+import { createChatImportDetailsModule, type ChatImportDetails, type ChatImportDetailsModule } from "./import-details";
 import { IMPORT_KEYS, IMPORT_NAMESPACE } from "./adapter";
 import { findPriorImportsBySource } from "./prior-imports";
-import {
-	createChatImportModule,
-	type ChatImportCommitInput,
-	type ChatImportModule,
-} from "./staged";
+import { createChatImportModule, type ChatImportCommitInput, type ChatImportModule } from "./staged";
 import {
 	headerFixture as header,
 	jsonl,
@@ -40,8 +32,7 @@ import {
 // loads the receipt, source identity, duplicate evidence, and exact-artifact
 // availability on demand without ever breaking normal reading or commands.
 
-const sha256Of = (bytes: Buffer) =>
-	createHash("sha256").update(bytes).digest("hex");
+const sha256Of = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 
 const readableDetails = (details: ChatImportDetails | undefined) => {
 	if (details?.provenanceState !== "readable") {
@@ -76,12 +67,7 @@ describe("graduated Chat history and Import Details", () => {
 		return { bytes, staged: () => stageImportBytes(module, bytes, filename) };
 	};
 
-	const commitAll = (
-		token: string,
-		sha256: string,
-		participants: ChatImportCommitInput["participants"],
-		title = "Lantern House",
-	) =>
+	const commitAll = (token: string, sha256: string, participants: ChatImportCommitInput["participants"], title = "Lantern House") =>
 		module.commit(token, {
 			sha256,
 			title,
@@ -96,11 +82,7 @@ describe("graduated Chat history and Import Details", () => {
 	});
 
 	const exactArtifactPath = (conversationId: number): string => {
-		const owned = drizzle(database)
-			.select()
-			.from(artifactTable)
-			.where(eq(artifactTable.conversation_id, conversationId))
-			.all();
+		const owned = drizzle(database).select().from(artifactTable).where(eq(artifactTable.conversation_id, conversationId)).all();
 		const artifact = owned.find((entry) => entry.namespace === "import.sillytavern");
 		if (artifact === undefined) throw new Error("missing artifact metadata row");
 		return join(artifactDirectory, artifact.relative_path);
@@ -108,14 +90,8 @@ describe("graduated Chat history and Import Details", () => {
 
 	const archiveText = (conversationId: number): string => {
 		const db = drizzle(database);
-		const entries = db
-			.select()
-			.from(conversationDataTable)
-			.where(eq(conversationDataTable.conversation_id, conversationId))
-			.all();
-		const archive = entries.find(
-			(entry) => entry.namespace === "archive" && entry.key === "source",
-		);
+		const entries = db.select().from(conversationDataTable).where(eq(conversationDataTable.conversation_id, conversationId)).all();
+		const archive = entries.find((entry) => entry.namespace === "archive" && entry.key === "source");
 		if (archive === undefined) throw new Error("missing canonical archive");
 		return archive.value;
 	};
@@ -124,10 +100,7 @@ describe("graduated Chat history and Import Details", () => {
 		const source = stageText([header, writer, swipeRecord]);
 		const staged = await source.staged();
 		const { token, preview } = staged;
-		const result = commitAll(token, preview.sha256, [
-			chatOnly("Writer", [1]),
-			chatOnly("TANJS", [2]),
-		]);
+		const result = commitAll(token, preview.sha256, [chatOnly("Writer", [1]), chatOnly("TANJS", [2])]);
 
 		const archiveBefore = archiveText(result.conversation.id);
 		const artifactPath = exactArtifactPath(result.conversation.id);
@@ -180,10 +153,7 @@ describe("graduated Chat history and Import Details", () => {
 		const source = stageText([header, writer, rulership], "lantern-house.jsonl");
 		const staged = await source.staged();
 		const { token, preview } = staged;
-		const result = commitAll(token, preview.sha256, [
-			chatOnly("Writer", [1]),
-			chatOnly("Rulership", [2]),
-		]);
+		const result = commitAll(token, preview.sha256, [chatOnly("Writer", [1]), chatOnly("Rulership", [2])]);
 
 		const loaded = readableDetails(details.importDetails(result.conversation.id));
 		expect(loaded.title).toBe("Lantern House");
@@ -217,10 +187,7 @@ describe("graduated Chat history and Import Details", () => {
 		const source = stageText([header, writer, rulership]);
 		const staged = await source.staged();
 		const { token, preview } = staged;
-		const result = commitAll(token, preview.sha256, [
-			chatOnly("Writer", [1]),
-			chatOnly("Rulership", [2]),
-		]);
+		const result = commitAll(token, preview.sha256, [chatOnly("Writer", [1]), chatOnly("Rulership", [2])]);
 		const artifactPath = exactArtifactPath(result.conversation.id);
 
 		// The exact bytes vanish; normal paginated reading still works.
@@ -274,23 +241,30 @@ describe("graduated Chat history and Import Details", () => {
 		const corrupt = createConversationWithHistory(conversations, {
 			name: "Corrupt Import",
 			participants: [participantSeed("Writer")],
-			messages: [{
-				timestamp: "2026-08-08T12:53:02.008Z",
-				variants: [{
-					content: "Still a normal Chat",
+			messages: [
+				{
 					timestamp: "2026-08-08T12:53:02.008Z",
-					selected: true,
-				}],
-			}],
-			data: [{
-				namespace: IMPORT_NAMESPACE,
-				key: IMPORT_KEYS.reportJson,
-				value: "not valid JSON",
-			}, {
-				namespace: IMPORT_NAMESPACE,
-				key: IMPORT_KEYS.sha256,
-				value: "corrupt-sha256",
-			}],
+					variants: [
+						{
+							content: "Still a normal Chat",
+							timestamp: "2026-08-08T12:53:02.008Z",
+							selected: true,
+						},
+					],
+				},
+			],
+			data: [
+				{
+					namespace: IMPORT_NAMESPACE,
+					key: IMPORT_KEYS.reportJson,
+					value: "not valid JSON",
+				},
+				{
+					namespace: IMPORT_NAMESPACE,
+					key: IMPORT_KEYS.sha256,
+					value: "corrupt-sha256",
+				},
+			],
 		});
 
 		expect(details.importDetails(corrupt.id)).toEqual({
@@ -298,10 +272,12 @@ describe("graduated Chat history and Import Details", () => {
 			conversationId: corrupt.id,
 			title: "Corrupt Import",
 		});
-		expect(findPriorImportsBySource(database, {
-			filename: "corrupt.jsonl",
-			sha256: "corrupt-sha256",
-		})).toEqual({ exact: [], related: [] });
+		expect(
+			findPriorImportsBySource(database, {
+				filename: "corrupt.jsonl",
+				sha256: "corrupt-sha256",
+			}),
+		).toEqual({ exact: [], related: [] });
 		expect(readChatHistory(conversations, corrupt.id)?.messages).toHaveLength(1);
 	});
 
@@ -312,9 +288,7 @@ describe("graduated Chat history and Import Details", () => {
 
 		const staged = await stageText([header, writer], "copy.jsonl");
 		const { token, preview } = await staged.staged();
-		const result = commitAll(token, preview.sha256, [
-			chatOnly("Writer", [1]),
-		]);
+		const result = commitAll(token, preview.sha256, [chatOnly("Writer", [1])]);
 
 		const loaded = readableDetails(details.importDetails(result.conversation.id));
 		// The prior Chat is the exact duplicate; this Chat is excluded.

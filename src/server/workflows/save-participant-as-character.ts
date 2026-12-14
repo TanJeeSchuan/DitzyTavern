@@ -33,33 +33,24 @@ export interface SaveParticipantAsCharacterResult {
 // names are allowed, so this succeeds even when the Library already holds a
 // Character with the same name. The Conversation revision is checked but
 // never advanced: saving does not mutate the Conversation in any way.
-export function saveParticipantAsCharacter(
-	database: Database,
-	input: SaveParticipantAsCharacterInput,
-): SaveParticipantAsCharacterResult {
+export function saveParticipantAsCharacter(database: Database, input: SaveParticipantAsCharacterInput): SaveParticipantAsCharacterResult {
 	const save = database.transaction(() => {
-		const conversation =
-			readConversationSummary(database, input.conversationId);
+		const conversation = readConversationSummary(database, input.conversationId);
 		if (conversation === undefined) {
 			throw new ConversationNotFoundError(input.conversationId);
 		}
 		guardRevision("conversation", input.expectedConversationRevision, conversation, () => conversation);
 
-		const participant = conversation.cast.find(
-			(candidate) => candidate.id === input.participantId,
-		);
+		const participant = conversation.cast.find((candidate) => candidate.id === input.participantId);
 		if (participant === undefined) {
-			throw new ParticipantNotFoundError(
-				input.conversationId,
-				input.participantId,
-			);
+			throw new ParticipantNotFoundError(input.conversationId, input.participantId);
 		}
 
 		// @approved
 		//  Copy the authoritative server-side Definition into a new library
 		// Character. Creation is atomic: the lifecycle row, Prompt row, and
 		// all Opening rows commit together or not at all.
-		return ({
+		return {
 			character: createCharacterLibraryModule(database).execute({
 				type: "create",
 				definition: {
@@ -70,7 +61,7 @@ export function saveParticipantAsCharacter(
 					portrait: participant.portrait,
 				},
 			}),
-		});
+		};
 	});
 
 	return save.immediate();

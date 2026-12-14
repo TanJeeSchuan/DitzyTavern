@@ -1,7 +1,8 @@
 import { Type, type Static } from "@sinclair/typebox";
 
 /** @approved The Thoughts block's default instructions, its whole prompt contribution. */
-export const thoughtInstructions = "When a character thinks something they do not say aloud, write it inside the prose as <thought>the thought</thought>. Never restate a thought in the narration.";
+export const thoughtInstructions =
+	"When a character thinks something they do not say aloud, write it inside the prose as <thought>the thought</thought>. Never restate a thought in the narration.";
 
 // @approved
 //  The Thoughts window read: each thought on the Selected narrative path,

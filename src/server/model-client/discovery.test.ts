@@ -38,17 +38,12 @@ describe("Model discovery", () => {
 					const headers = new Headers(init?.headers);
 					expect(headers.get("authorization")).toBe("Custom auth");
 					expect(headers.get("x-tenant")).toBe("tenant-secret");
-					return new Response(JSON.stringify({
-						data: [
-							{ id: " zeta " },
-							{ id: "Alpha" },
-							{ id: "alpha" },
-							{ id: "" },
-							{ id: " zeta " },
-							{ id: 42 },
-						],
-					}),
-					{ status: 200, headers: { "content-type": "application/json" } });
+					return new Response(
+						JSON.stringify({
+							data: [{ id: " zeta " }, { id: "Alpha" }, { id: "alpha" }, { id: "" }, { id: " zeta " }, { id: 42 }],
+						}),
+						{ status: 200, headers: { "content-type": "application/json" } },
+					);
 				},
 			},
 		);
@@ -91,13 +86,14 @@ describe("Model discovery", () => {
 		const result = await discoverModels(
 			{ profile: { ...profile, timeoutMs: 5 }, secrets: null },
 			{
-				fetch: async (_input, init) => await new Promise<Response>((_resolve, reject) => {
-					init?.signal?.addEventListener("abort", () => {
-						const error = new Error("aborted");
-						error.name = "AbortError";
-						reject(error);
-					});
-				}),
+				fetch: async (_input, init) =>
+					await new Promise<Response>((_resolve, reject) => {
+						init?.signal?.addEventListener("abort", () => {
+							const error = new Error("aborted");
+							error.name = "AbortError";
+							reject(error);
+						});
+					}),
 			},
 		);
 
@@ -122,14 +118,15 @@ describe("Model discovery", () => {
 					},
 				},
 				{
-					fetch: async () => Response.json({
-						data: [
-							{ id: "models/gemini-4-carbon", owned_by: "google" },
-							{ id: "gemini-4-carbon", owned_by: "google" },
-							{ id: "models/gemma-4-31b-it" },
-							{ id: "models/", owned_by: "google" },
-						],
-					}),
+					fetch: async () =>
+						Response.json({
+							data: [
+								{ id: "models/gemini-4-carbon", owned_by: "google" },
+								{ id: "gemini-4-carbon", owned_by: "google" },
+								{ id: "models/gemma-4-31b-it" },
+								{ id: "models/", owned_by: "google" },
+							],
+						}),
 				},
 			);
 			expect(fromGoogleHost).toEqual({
@@ -141,22 +138,19 @@ describe("Model discovery", () => {
 		const fromNonGoogleGateway = await discoverModels(
 			{ profile },
 			{
-				fetch: async () => Response.json({
-					data: [
-						{ id: "models/gemini-4-carbon", owned_by: "google" },
-						{ id: "google/gemini-4-carbon", owned_by: "google" },
-						{ id: "models/local-gguf", owned_by: "vllm" },
-					],
-				}),
+				fetch: async () =>
+					Response.json({
+						data: [
+							{ id: "models/gemini-4-carbon", owned_by: "google" },
+							{ id: "google/gemini-4-carbon", owned_by: "google" },
+							{ id: "models/local-gguf", owned_by: "vllm" },
+						],
+					}),
 			},
 		);
 		expect(fromNonGoogleGateway).toEqual({
 			outcome: "success",
-			catalog: [
-				"google/gemini-4-carbon",
-				"models/gemini-4-carbon",
-				"models/local-gguf",
-			],
+			catalog: ["google/gemini-4-carbon", "models/gemini-4-carbon", "models/local-gguf"],
 		});
 
 		const googleCatalogForGatewayRequest = await discoverModels(
@@ -168,9 +162,10 @@ describe("Model discovery", () => {
 				},
 			},
 			{
-				fetch: async () => Response.json({
-					data: [{ id: "models/gemini-4-carbon", owned_by: "google" }],
-				}),
+				fetch: async () =>
+					Response.json({
+						data: [{ id: "models/gemini-4-carbon", owned_by: "google" }],
+					}),
 			},
 		);
 		expect(googleCatalogForGatewayRequest).toEqual({

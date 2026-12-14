@@ -6,5 +6,4 @@ import { status } from "elysia";
 // response without re-declaring per-status overloads for every route context.
 export const notFoundResponse = () => status(404, { outcome: "not-found" as const });
 
-export const invalidResponse = (reason: string) =>
-	status(422, { outcome: "invalid" as const, reason });
+export const invalidResponse = (reason: string) => status(422, { outcome: "invalid" as const, reason });

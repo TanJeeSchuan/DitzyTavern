@@ -5,11 +5,17 @@ test("a swipe the page left out shows its text and regenerates from it", async (
 	const { activeChatId } = await (await request.get("/api/workspace")).json();
 	const url = `/api/conversations/${activeChatId}`;
 	const conversation = await (await request.get(url)).json();
-	const created = await request.post(`${url}/commands`, { data: {
-		expectedRevision: conversation.revision,
-		action: { type: "create-message", timestamp: new Date(Date.UTC(2026, 0, 2)).toISOString(),
-			authorParticipantId: conversation.control.humanParticipantId, variantContents: ["The first take.", "The second take."] },
-	} });
+	const created = await request.post(`${url}/commands`, {
+		data: {
+			expectedRevision: conversation.revision,
+			action: {
+				type: "create-message",
+				timestamp: new Date(Date.UTC(2026, 0, 2)).toISOString(),
+				authorParticipantId: conversation.control.humanParticipantId,
+				variantContents: ["The first take.", "The second take."],
+			},
+		},
+	});
 	expect(created.ok()).toBe(true);
 	const { messages } = await (await request.get(`${url}/history`)).json();
 	const latest = messages.at(-1);

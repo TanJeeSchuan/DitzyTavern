@@ -12,13 +12,16 @@ const originalFetch = globalThis.fetch;
 const { loadHistoryPage } = await import("./chat-history");
 const { SERVER_UNUSABLE_RESPONSE_NOTICE } = await import("./lib/request-outcome");
 
-const messagePayload = historyMessage({ modelParticipantIdAtCreation: 20, author: { participantId: 20, capturedName: "Model", inCast: true } });
+const messagePayload = historyMessage({
+	modelParticipantIdAtCreation: 20,
+	author: { participantId: 20, capturedName: "Model", inCast: true },
+});
 
 const jsonPage = (messages: readonly object[]): Response =>
-	new Response(
-		JSON.stringify({ ...historyPage({ page: { totalMessages: 1, totalPages: 1, hasOlder: false } }), messages }),
-		{ status: 200, headers: { "content-type": "application/json" } },
-	);
+	new Response(JSON.stringify({ ...historyPage({ page: { totalMessages: 1, totalPages: 1, hasOlder: false } }), messages }), {
+		status: 200,
+		headers: { "content-type": "application/json" },
+	});
 
 const loadFirstPage = () => loadHistoryPage(7, { page: 1 });
 
@@ -56,7 +59,8 @@ describe("history transport boundary validation", () => {
 					...messagePayload,
 					swipe: { eligible: true, reason: "missing-historical-context" },
 				},
-			]));
+			]),
+		);
 		expect(await loadFirstPage()).toEqual({ outcome: "unusable", reason: SERVER_UNUSABLE_RESPONSE_NOTICE });
 	});
 });

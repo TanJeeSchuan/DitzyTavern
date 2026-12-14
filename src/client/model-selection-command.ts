@@ -30,13 +30,17 @@ export interface CommitConversationModelOptions {
 //  settings snapshot, so it structurally cannot restore another editor's
 //  fields the way a second full-object writer could.
 export function commitConversationModel(options: CommitConversationModelOptions): Promise<boolean> {
-	return runConversationCommand(options.surface, {
-		type: "set-generation-model",
-		connectionProfileId: options.connectionProfileId,
-		modelId: options.modelId,
-	}, {
-		notices: MODEL_COMMIT_NOTICES,
-		onApplied: (conversation) => options.onCommitted(options.modelId, conversation),
-		onConflict: options.onConflict,
-	});
+	return runConversationCommand(
+		options.surface,
+		{
+			type: "set-generation-model",
+			connectionProfileId: options.connectionProfileId,
+			modelId: options.modelId,
+		},
+		{
+			notices: MODEL_COMMIT_NOTICES,
+			onApplied: (conversation) => options.onCommitted(options.modelId, conversation),
+			onConflict: options.onConflict,
+		},
+	);
 }

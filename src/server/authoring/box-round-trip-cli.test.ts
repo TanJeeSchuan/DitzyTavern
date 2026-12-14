@@ -34,16 +34,31 @@ const fixture = () => {
 	return { root, app, box, scenario, authoring: join(app, "data", "authoring"), plugins: join(app, "data", "boxes") };
 };
 const cli = async (cwd: string, script: string, ...args: string[]) => {
-	const child = Bun.spawn(["bun", join(import.meta.dir, `../../../scripts/${script}.ts`), ...args], { cwd, stdout: "pipe", stderr: "pipe" });
+	const child = Bun.spawn(["bun", join(import.meta.dir, `../../../scripts/${script}.ts`), ...args], {
+		cwd,
+		stdout: "pipe",
+		stderr: "pipe",
+	});
 	const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
 	return { stdout, stderr, code, session: stdout.split("\n")[0] ?? "" };
 };
-const tips = (...coins: number[]): ScenarioInput => ({ cast: ["Writer", "Mara"], seed: "cli", turns: coins.map((amount) => ({ moves: [{ coins: amount }] })) });
+const tips = (...coins: number[]): ScenarioInput => ({
+	cast: ["Writer", "Mara"],
+	seed: "cli",
+	turns: coins.map((amount) => ({ moves: [{ coins: amount }] })),
+});
 const read = async (authoring: string, session: string) => {
 	const meta: unknown = await Bun.file(join(authoring, session, "meta.json")).json();
 	if (!Value.Check(authoringMeta, meta)) throw new Error("meta.json is not a session's meta");
 	const log = await Bun.file(join(authoring, session, "log.ndjson")).text();
-	return { meta, log, lines: log.trim().split("\n").map((line): { type: string; result?: { ok: boolean } } => JSON.parse(line)) };
+	return {
+		meta,
+		log,
+		lines: log
+			.trim()
+			.split("\n")
+			.map((line): { type: string; result?: { ok: boolean } } => JSON.parse(line)),
+	};
 };
 /** @approved Installs a saved session's candidate as the panel's Install does, replaying its log's scenarios. */
 const install = async (authoring: string, plugins: string, session: string) => {
@@ -61,7 +76,9 @@ test("submit makes a new session without a coding model that list shows, whose l
 	expect(lines.map(({ type }) => type)).toEqual(["prompt", "tool", "scenario-input", "tool-end", "scenario"]);
 	expect(lines[4]?.result?.ok).toBe(true);
 
-	const listed = await createAuthoring(openInitializedDatabase({ path: ":memory:" }), { root: authoring, plugins }).routes.handle(new Request("http://localhost/api/authoring/sessions"));
+	const listed = await createAuthoring(openInitializedDatabase({ path: ":memory:" }), { root: authoring, plugins }).routes.handle(
+		new Request("http://localhost/api/authoring/sessions"),
+	);
 	const { sessions } = Value.Parse(authoringSessions, await listed.json());
 	expect(sessions.map(({ session, label }) => [session, label])).toEqual([[submitted.session, "Tip Jar"]]);
 	expect(await install(authoring, plugins, submitted.session)).toEqual({ outcome: "installed", id: meta.box, label: "Tip Jar" });
@@ -69,13 +86,22 @@ test("submit makes a new session without a coding model that list shows, whose l
 	// @approved
 	//  `--box` makes a second session on the installed Box's id, whose `from`
 	// scenario runs on the version the first installed.
-	const next = await cli(app, "box-submit", box, "--box", meta.box, scenario("from.json", { ...tips(1, 2), from: { version: "latest", turns: 1 } }));
+	const next = await cli(
+		app,
+		"box-submit",
+		box,
+		"--box",
+		meta.box,
+		scenario("from.json", { ...tips(1, 2), from: { version: "latest", turns: 1 } }),
+	);
 	expect(next.code).toBe(0);
 	expect(next.session).not.toBe(submitted.session);
 	expect((await read(authoring, next.session)).meta.box).toBe(meta.box);
 	const out = join(app, "..", "next");
 	expect((await cli(app, "box-export", next.session, out)).code).toBe(0);
-	expect(await Bun.file(join(out, "AGENTS.md")).text()).toContain(`bun run box:submit '${join(out, meta.box)}' --box ${meta.box} '${join(out, "scenarios")}'`);
+	expect(await Bun.file(join(out, "AGENTS.md")).text()).toContain(
+		`bun run box:submit '${join(out, meta.box)}' --box ${meta.box} '${join(out, "scenarios")}'`,
+	);
 	expect((await install(authoring, plugins, next.session)).outcome).toBe("installed");
 });
 
@@ -140,11 +166,18 @@ test("export exits 2 for a session id that isn't a UUID, a folder that isn't emp
 	const inside = join(authoring, submitted.session, "export");
 	const dotted = join(app, "data", "..draft");
 	const refusals = await Promise.all([
-		cli(app, "box-export", "../app", join(root, "fresh")), cli(app, "box-export", submitted.session, out),
-		cli(app, "box-export", submitted.session, inside), cli(app, "box-export", submitted.session, dotted),
+		cli(app, "box-export", "../app", join(root, "fresh")),
+		cli(app, "box-export", submitted.session, out),
+		cli(app, "box-export", submitted.session, inside),
+		cli(app, "box-export", submitted.session, dotted),
 	]);
 	expect(refusals.map(({ code }) => code)).toEqual([2, 2, 2, 2]);
-	expect([existsSync(join(root, "fresh")), readdirSync(out), existsSync(inside), existsSync(dotted)]).toEqual([false, ["notes.txt"], false, false]);
+	expect([existsSync(join(root, "fresh")), readdirSync(out), existsSync(inside), existsSync(dotted)]).toEqual([
+		false,
+		["notes.txt"],
+		false,
+		false,
+	]);
 });
 
 // @approved
@@ -159,8 +192,13 @@ test("export prints commands with no glob that a shell passes the export folder 
 	expect((await cli(app, "box-export", submitted.session, out)).code).toBe(0);
 	// The command spans to ". It runs each scenario", since the folder name itself holds a backtick.
 	const check = (await Bun.file(join(out, "AGENTS.md")).text()).match(/`(bun run box:scenario .+?)`\. It runs/)?.[1] ?? "";
-	const echoed = Bun.spawnSync(["sh", "-c", check.replace("bun run box:scenario", "printf '%s\\n'")], { cwd: app }).stdout.toString().trim().split("\n");
-	const exported = readdirSync(out).filter((name) => name.startsWith("authored-")).map((name) => join(out, name));
+	const echoed = Bun.spawnSync(["sh", "-c", check.replace("bun run box:scenario", "printf '%s\\n'")], { cwd: app })
+		.stdout.toString()
+		.trim()
+		.split("\n");
+	const exported = readdirSync(out)
+		.filter((name) => name.startsWith("authored-"))
+		.map((name) => join(out, name));
 	expect(echoed).toEqual([...exported, join(out, "scenarios")]);
 	expect((await cli(app, "box-scenario", ...echoed)).code).toBe(0);
 });
@@ -169,7 +207,12 @@ test("box:scenario takes a folder of scenarios as its .json files in natural ord
 	const { root, box } = fixture();
 	const folder = join(root, "agent", "scenarios");
 	mkdirSync(folder);
-	for (const [name, coins] of [["2.json", 2], ["10.json", 10], ["1.json", 1]] as const) writeFileSync(join(folder, name), JSON.stringify(tips(coins)));
+	for (const [name, coins] of [
+		["2.json", 2],
+		["10.json", 10],
+		["1.json", 1],
+	] as const)
+		writeFileSync(join(folder, name), JSON.stringify(tips(coins)));
 	writeFileSync(join(folder, "notes.txt"), "not a scenario");
 	// box:scenario takes the folder's name as the Box id, so the copy is named for the fixture's id.
 	const named = join(root, "tip-jar-sandboxed");
@@ -188,9 +231,14 @@ test("export of a session that never ran a scenario still makes scenarios/, and 
 	const session = crypto.randomUUID();
 	const id = "authored-0000000e";
 	cpSync(box, join(authoring, session, id), { recursive: true });
-	writeFileSync(join(authoring, session, "meta.json"), JSON.stringify({ box: id, steps: 40, installed: false, updated: "2026-11-06T00:00:00.000Z" }));
+	writeFileSync(
+		join(authoring, session, "meta.json"),
+		JSON.stringify({ box: id, steps: 40, installed: false, updated: "2026-11-06T00:00:00.000Z" }),
+	);
 	const out = join(root, "out");
 	expect((await cli(app, "box-export", session, out)).code).toBe(0);
 	expect(readdirSync(join(out, "scenarios"))).toEqual([]);
-	expect(await Bun.file(join(out, "AGENTS.md")).text()).toContain("it is empty, since this session never ran one, so write one before you check");
+	expect(await Bun.file(join(out, "AGENTS.md")).text()).toContain(
+		"it is empty, since this session never ran one, so write one before you check",
+	);
 });

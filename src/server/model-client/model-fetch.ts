@@ -84,7 +84,12 @@ export async function readBoundedResponse(
 }
 
 function joinBytes(chunks: readonly Uint8Array[], maxBytes: number): Uint8Array {
-	const result = new Uint8Array(Math.min(chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0), maxBytes));
+	const result = new Uint8Array(
+		Math.min(
+			chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0),
+			maxBytes,
+		),
+	);
 	let offset = 0;
 	for (const chunk of chunks) {
 		if (offset >= result.byteLength) break;

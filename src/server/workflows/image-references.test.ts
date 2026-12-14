@@ -1,5 +1,10 @@
 import { emptyPromptChannels } from "../../shared/definition";
-import { readTestConversationSnapshot, createConversationWithHistory, checkpointFromStart, participantSeed } from "../test-fixtures/conversation";
+import {
+	readTestConversationSnapshot,
+	createConversationWithHistory,
+	checkpointFromStart,
+	participantSeed,
+} from "../test-fixtures/conversation";
 import type { ConversationAction } from "../conversation";
 import {
 	executeConversationCommand,
@@ -44,23 +49,39 @@ describe("Image Reference lifetime", () => {
 	beforeEach(() => {
 		database = openObservedDatabase();
 	});
-	afterEach(() => { database.close(); });
+	afterEach(() => {
+		database.close();
+	});
 
 	const picture = async (width: number) => {
 		const { hash } = await uploadImage(database, pngFixture({ width }));
 		return { hash, token: formatImageReference("map", hash) };
 	};
-	const referenced = () => { sweepOrphanedImages(database); return database.query<{ hash: string }, []>("SELECT hash FROM image WHERE orphaned_at IS NULL").all().map((row) => row.hash); };
-	const orphanedAt = (hash: string) => { sweepOrphanedImages(database); return database.query<{ orphaned_at: number | null }, [string]>("SELECT orphaned_at FROM image WHERE hash = ?").get(hash)?.orphaned_at; };
-	const stored = () => database.query<{ hash: string }, []>("SELECT hash FROM image").all().map((row) => row.hash);
+	const referenced = () => {
+		sweepOrphanedImages(database);
+		return database
+			.query<{ hash: string }, []>("SELECT hash FROM image WHERE orphaned_at IS NULL")
+			.all()
+			.map((row) => row.hash);
+	};
+	const orphanedAt = (hash: string) => {
+		sweepOrphanedImages(database);
+		return database.query<{ orphaned_at: number | null }, [string]>("SELECT orphaned_at FROM image WHERE hash = ?").get(hash)?.orphaned_at;
+	};
+	const stored = () =>
+		database
+			.query<{ hash: string }, []>("SELECT hash FROM image")
+			.all()
+			.map((row) => row.hash);
 	const conversations = () => database;
 	const library = () => createCharacterLibraryModule(database);
 
-	const chat = () => createConversationWithHistory(conversations(), {
-		name: "Chat",
-		participants: [{ definition: writer }, { definition: { ...writer, name: "Maren" } }],
-		control: { human: 0, model: 1 },
-	});
+	const chat = () =>
+		createConversationWithHistory(conversations(), {
+			name: "Chat",
+			participants: [{ definition: writer }, { definition: { ...writer, name: "Maren" } }],
+			control: { human: 0, model: 1 },
+		});
 
 	const writeMessage = (target: ReturnType<typeof chat>, variantContents: string[]) =>
 		executeConversationCommand(conversations(), {
@@ -80,10 +101,12 @@ describe("Image Reference lifetime", () => {
 		const art = await picture(4);
 		writeMessage(target, [art.token]);
 		const message = lastMessage(target);
-		const edit = (content: string) => executeConversationCommand(conversations(), {
-			conversationId: target.id, expectedRevision: readConversationRevision(conversations(), target.id)!,
-			action: { type: "edit-variant", messageId: message.id, variantId: message.variants[0]!.id, content },
-		});
+		const edit = (content: string) =>
+			executeConversationCommand(conversations(), {
+				conversationId: target.id,
+				expectedRevision: readConversationRevision(conversations(), target.id)!,
+				action: { type: "edit-variant", messageId: message.id, variantId: message.variants[0]!.id, content },
+			});
 		const now = Date.now();
 		const day = 24 * 60 * 60 * 1000;
 		sweepOrphanedImages(database, now);
@@ -123,12 +146,26 @@ describe("Image Reference lifetime", () => {
 			const definition = {
 				name: "Maren",
 				portrait: { hash: portrait!.hash, focalX: 0.5, focalY: 0.5 },
-				prompt: { ...emptyPromptChannels(), systemInstruction: system!.token, identity: identity!.token, scenario: scenario!.token, exampleDialogue: dialogue!.token, postHistoryInstruction: postHistory!.token },
+				prompt: {
+					...emptyPromptChannels(),
+					systemInstruction: system!.token,
+					identity: identity!.token,
+					scenario: scenario!.token,
+					exampleDialogue: dialogue!.token,
+					postHistoryInstruction: postHistory!.token,
+				},
 				sendAppearanceImages: true,
 				openings: [opening!.token],
 			};
 			const character = owner === "Character" ? library().execute({ type: "create", definition }) : undefined;
-			const target = owner === "Participant" ? createConversationWithHistory(conversations(), { name: "Chat", participants: [{ definition: writer }, { definition }], control: { human: 0, model: 1 } }) : undefined;
+			const target =
+				owner === "Participant"
+					? createConversationWithHistory(conversations(), {
+							name: "Chat",
+							participants: [{ definition: writer }, { definition }],
+							control: { human: 0, model: 1 },
+						})
+					: undefined;
 			const now = Date.now() + 2 * 24 * 60 * 60 * 1000;
 			sweepOrphanedImages(database, now);
 			expect(stored().sort()).toEqual(pictures.map(({ hash }) => hash).sort());
@@ -175,11 +212,13 @@ describe("Image Reference lifetime", () => {
 	test("a rejected command leaves its upload orphaned without a reference", async () => {
 		const target = chat();
 		const art = await picture(4);
-		expect(() => executeConversationCommand(conversations(), {
-			conversationId: target.id,
-			expectedRevision: readConversationRevision(conversations(), target.id) ?? 0,
-			action: { type: "create-message", timestamp, variantContents: [art.token], authorParticipantId: 9999 },
-		})).toThrow(InvalidConversationCommandError);
+		expect(() =>
+			executeConversationCommand(conversations(), {
+				conversationId: target.id,
+				expectedRevision: readConversationRevision(conversations(), target.id) ?? 0,
+				action: { type: "create-message", timestamp, variantContents: [art.token], authorParticipantId: 9999 },
+			}),
+		).toThrow(InvalidConversationCommandError);
 		expect(referenced()).toEqual([]);
 	});
 
@@ -207,7 +246,12 @@ describe("Image Reference lifetime", () => {
 		const [art, opening] = [await picture(4), await picture(5)];
 		const character = library().execute({
 			type: "create",
-			definition: { name: "Maren", prompt: { ...prompt, identity: `Looks like ${art.token}` }, sendAppearanceImages: true, openings: [`Hello ${opening.token}`] },
+			definition: {
+				name: "Maren",
+				prompt: { ...prompt, identity: `Looks like ${art.token}` },
+				sendAppearanceImages: true,
+				openings: [`Hello ${opening.token}`],
+			},
 		});
 		expect(referenced().sort()).toEqual([art.hash, opening.hash].sort());
 
@@ -230,13 +274,21 @@ describe("Image Reference lifetime", () => {
 		executeConversationCommand(conversations(), {
 			conversationId: target.id,
 			expectedRevision: readConversationRevision(conversations(), target.id) ?? 0,
-			action: { type: "update-participant-definition", participantId: maren.id, definition: { name: "Maren", prompt: { ...prompt, scenario: art.token }, sendAppearanceImages: true, openings: [] } },
+			action: {
+				type: "update-participant-definition",
+				participantId: maren.id,
+				definition: { name: "Maren", prompt: { ...prompt, scenario: art.token }, sendAppearanceImages: true, openings: [] },
+			},
 		});
 		expect(referenced()).toEqual([art.hash]);
 		executeConversationCommand(conversations(), {
 			conversationId: target.id,
 			expectedRevision: readConversationRevision(conversations(), target.id) ?? 0,
-			action: { type: "update-participant-definition", participantId: maren.id, definition: { name: "Maren", prompt, sendAppearanceImages: true, openings: [] } },
+			action: {
+				type: "update-participant-definition",
+				participantId: maren.id,
+				definition: { name: "Maren", prompt, sendAppearanceImages: true, openings: [] },
+			},
 		});
 		expect(referenced()).toEqual([]);
 	});
@@ -244,18 +296,30 @@ describe("Image Reference lifetime", () => {
 	for (const owner of ["Character", "Participant"] as const) {
 		test(`${owner} Definition moves its only Image from its Portrait to its Prompt without uploading it again`, async () => {
 			const art = await picture(4);
-			const inPortrait = { name: "Maren", prompt, sendAppearanceImages: true, openings: [], portrait: { hash: art.hash, focalX: 0.5, focalY: 0.5 } };
+			const inPortrait = {
+				name: "Maren",
+				prompt,
+				sendAppearanceImages: true,
+				openings: [],
+				portrait: { hash: art.hash, focalX: 0.5, focalY: 0.5 },
+			};
 			const inPrompt = { name: "Maren", prompt: { ...prompt, identity: art.token }, sendAppearanceImages: true, openings: [] };
 			if (owner === "Character") {
 				const character = library().execute({ type: "create", definition: inPortrait });
-				library().execute({ type: "update-definition", characterId: character.id, expectedRevision: character.revision, definition: inPrompt });
+				library().execute({
+					type: "update-definition",
+					characterId: character.id,
+					expectedRevision: character.revision,
+					definition: inPrompt,
+				});
 			} else {
 				const target = chat();
-				const define = (definition: typeof inPortrait | typeof inPrompt) => executeConversationCommand(conversations(), {
-					conversationId: target.id,
-					expectedRevision: readConversationRevision(conversations(), target.id)!,
-					action: { type: "update-participant-definition", participantId: target.cast[1]!.id, definition },
-				});
+				const define = (definition: typeof inPortrait | typeof inPrompt) =>
+					executeConversationCommand(conversations(), {
+						conversationId: target.id,
+						expectedRevision: readConversationRevision(conversations(), target.id)!,
+						action: { type: "update-participant-definition", participantId: target.cast[1]!.id, definition },
+					});
 				define(inPortrait);
 				define(inPrompt);
 			}
@@ -305,14 +369,15 @@ describe("Image Reference lifetime", () => {
 		const art = await picture(4);
 		const presetId = readMacroVariables(conversations(), target.id)?.promptPresetId;
 		if (presetId === undefined || presetId === null) throw new Error("Prompt Preset missing.");
-		const edit = (body: { operation: "set"; value: string } | { operation: "delete" }) => editMacroVariables(conversations(), {
-			conversationId: target.id,
-			expectedRevision: readConversationRevision(conversations(), target.id) ?? 0,
-			promptPresetId: presetId,
-			position: 0,
-			name: "outfit",
-			...body,
-		});
+		const edit = (body: { operation: "set"; value: string } | { operation: "delete" }) =>
+			editMacroVariables(conversations(), {
+				conversationId: target.id,
+				expectedRevision: readConversationRevision(conversations(), target.id) ?? 0,
+				promptPresetId: presetId,
+				position: 0,
+				name: "outfit",
+				...body,
+			});
 		edit({ operation: "set", value: art.token });
 		expect(referenced()).toEqual([art.hash]);
 		edit({ operation: "set", value: "plain" });
@@ -324,15 +389,16 @@ describe("Image Reference lifetime", () => {
 		const art = await picture(4);
 		const presetId = readMacroVariables(conversations(), target.id)?.promptPresetId;
 		if (presetId === undefined || presetId === null) throw new Error("Prompt Preset missing.");
-		const set = (value: MacroValue) => editMacroVariables(conversations(), {
-			conversationId: target.id,
-			expectedRevision: readConversationRevision(conversations(), target.id) ?? 0,
-			promptPresetId: presetId,
-			position: 0,
-			operation: "set",
-			name: "outfit",
-			value,
-		});
+		const set = (value: MacroValue) =>
+			editMacroVariables(conversations(), {
+				conversationId: target.id,
+				expectedRevision: readConversationRevision(conversations(), target.id) ?? 0,
+				promptPresetId: presetId,
+				position: 0,
+				operation: "set",
+				name: "outfit",
+				value,
+			});
 		set(formatImageReference("a b", art.hash));
 		expect(referenced()).toEqual([art.hash]);
 		set(`![a\tb](image:${art.hash})`);
@@ -344,15 +410,16 @@ describe("Image Reference lifetime", () => {
 		const art = await picture(4);
 		const presetId = readMacroVariables(conversations(), target.id)?.promptPresetId;
 		if (presetId === undefined || presetId === null) throw new Error("Prompt Preset missing.");
-		const set = (value: MacroValue) => editMacroVariables(conversations(), {
-			conversationId: target.id,
-			expectedRevision: readConversationRevision(conversations(), target.id) ?? 0,
-			promptPresetId: presetId,
-			position: 0,
-			operation: "set",
-			name: "outfit",
-			value,
-		});
+		const set = (value: MacroValue) =>
+			editMacroVariables(conversations(), {
+				conversationId: target.id,
+				expectedRevision: readConversationRevision(conversations(), target.id) ?? 0,
+				promptPresetId: presetId,
+				position: 0,
+				operation: "set",
+				name: "outfit",
+				value,
+			});
 		set(["plain", [art.token]]);
 		expect(referenced()).toEqual([art.hash]);
 		set(["plain", ["gone"]]);
@@ -369,7 +436,7 @@ describe("Image Reference lifetime", () => {
 			],
 			control: { human: 0, model: 1 },
 		});
-		const captured = await captureGeneration(database, { kind: "send", content: "Hello" }, {connection: null, conversationId: target.id });
+		const captured = await captureGeneration(database, { kind: "send", content: "Hello" }, { connection: null, conversationId: target.id });
 		const fields = capturedAcceptanceFields(captured, timestamp);
 		const accepted = acceptGeneration(database, fields, { kind: "send", expectedRevision: target.revision, content: "Hello" });
 		resolveConversationGeneration(database, {
@@ -384,7 +451,11 @@ describe("Image Reference lifetime", () => {
 		executeConversationCommand(conversations(), {
 			conversationId: target.id,
 			expectedRevision: readConversationRevision(conversations(), target.id) ?? 0,
-			action: { type: "update-participant-definition", participantId: maren.id, definition: { name: "Maren", prompt, sendAppearanceImages: true, openings: [] } },
+			action: {
+				type: "update-participant-definition",
+				participantId: maren.id,
+				definition: { name: "Maren", prompt, sendAppearanceImages: true, openings: [] },
+			},
 		});
 		expect(referenced()).toEqual([art.hash]);
 
@@ -395,12 +466,16 @@ describe("Image Reference lifetime", () => {
 	test("a Generation holds the Images its plan references until its retained inspection is removed", async () => {
 		const target = chat();
 		const art = await picture(4);
-		const captured = await captureGeneration(database, { kind: "send", content: "Hello" }, {connection: null, conversationId: target.id });
+		const captured = await captureGeneration(database, { kind: "send", content: "Hello" }, { connection: null, conversationId: target.id });
 		const fields = capturedAcceptanceFields(captured, timestamp);
-		const accepted = acceptGeneration(database, {
-			...fields,
-			promptPlan: { ...fields.promptPlan, blocks: [{ kind: "instruction", role: "system", content: `Show ${art.token}` }] },
-		}, { kind: "send", expectedRevision: target.revision, content: "Hello" });
+		const accepted = acceptGeneration(
+			database,
+			{
+				...fields,
+				promptPlan: { ...fields.promptPlan, blocks: [{ kind: "instruction", role: "system", content: `Show ${art.token}` }] },
+			},
+			{ kind: "send", expectedRevision: target.revision, content: "Hello" },
+		);
 		expect(referenced()).toEqual([art.hash]);
 
 		resolveConversationGeneration(database, { conversationId: target.id, generationId: accepted.generationId, timestamp, content: "Done" });
@@ -432,20 +507,28 @@ describe("Image Reference lifetime", () => {
 			masterKey: new Uint8Array(32).fill(9),
 			fetch: async () => new Response("data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } }),
 		});
-		const post = (path: string, body: GenerationBody | GenerationPreviewBody) => app.handle(new Request(`http://localhost/api/conversations/${target.id}${path}`, {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify(body),
-		}));
+		const post = (path: string, body: GenerationBody | GenerationPreviewBody) =>
+			app.handle(
+				new Request(`http://localhost/api/conversations/${target.id}${path}`, {
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify(body),
+				}),
+			);
 		const art = await picture(4);
 		const ghost = formatImageReference("ghost", "f".repeat(64));
 
-		const preview = Value.Parse(generationPreview, await (await post("/generations/preview", { target: { kind: "send", content: "Hello" } })).json());
+		const preview = Value.Parse(
+			generationPreview,
+			await (await post("/generations/preview", { target: { kind: "send", content: "Hello" } })).json(),
+		);
 		expect(preview.promptPlan.images).toEqual([]);
 		const last = preview.promptPlan.blocks.length - 1;
 		const edited = {
 			...preview.promptPlan,
-			blocks: preview.promptPlan.blocks.map((block, index) => index === last ? { ...block, content: `${block.content} ${art.token} ${ghost}` } : block),
+			blocks: preview.promptPlan.blocks.map((block, index) =>
+				index === last ? { ...block, content: `${block.content} ${art.token} ${ghost}` } : block,
+			),
 		};
 		const sent = await post("/generations", {
 			kind: "send",
@@ -457,7 +540,12 @@ describe("Image Reference lifetime", () => {
 		expect(sent.status).toBe(200);
 		const { generationId } = Value.Parse(generationAccepted, await sent.json());
 
-		const details = Value.Parse(activeGenerationDetails, await (await app.handle(new Request(`http://localhost/api/conversations/${target.id}/generations/${generationId}/inspection`))).json());
+		const details = Value.Parse(
+			activeGenerationDetails,
+			await (
+				await app.handle(new Request(`http://localhost/api/conversations/${target.id}/generations/${generationId}/inspection`))
+			).json(),
+		);
 		expect(details.promptPlan.images.map(({ hash, name, disposition }) => ({ hash, name, disposition }))).toEqual([
 			{ hash: art.hash, name: "map", disposition: "send" },
 			{ hash: "f".repeat(64), name: "ghost", disposition: "missing" },
@@ -482,7 +570,7 @@ describe("Image Reference lifetime", () => {
 	test("a checkpointed Generation holds the References in its streamed output", async () => {
 		const target = chat();
 		const art = await picture(4);
-		const captured = await captureGeneration(database, { kind: "send", content: "Hello" }, {connection: null, conversationId: target.id });
+		const captured = await captureGeneration(database, { kind: "send", content: "Hello" }, { connection: null, conversationId: target.id });
 		const fields = capturedAcceptanceFields(captured, timestamp);
 		const accepted = acceptGeneration(database, fields, { kind: "send", expectedRevision: target.revision, content: "Hello" });
 		expect(orphanedAt(art.hash)).toBeNumber();
@@ -493,15 +581,30 @@ describe("Image Reference lifetime", () => {
 	for (const owner of ["Character", "Participant"] as const) {
 		test(`${owner} partial Definition writes keep the untouched Portrait and Openings`, async () => {
 			const art = await picture(4);
-			const definition = { ...writer, portrait: { hash: art.hash, focalX: 0.5, focalY: 0.5 }, prompt: { ...prompt, identity: art.token }, openings: [art.token] };
+			const definition = {
+				...writer,
+				portrait: { hash: art.hash, focalX: 0.5, focalY: 0.5 },
+				prompt: { ...prompt, identity: art.token },
+				openings: [art.token],
+			};
 			if (owner === "Character") {
 				const character = library().execute({ type: "create", definition });
-				const updated = library().execute({ type: "replace-prompt", characterId: character.id, expectedRevision: character.revision, prompt });
+				const updated = library().execute({
+					type: "replace-prompt",
+					characterId: character.id,
+					expectedRevision: character.revision,
+					prompt,
+				});
 				library().execute({ type: "replace-openings", characterId: character.id, expectedRevision: updated.revision, openings: [] });
 			} else {
 				const target = chat();
 				const participantId = target.cast[1]!.id;
-				const execute = (action: ConversationAction) => executeConversationCommand(conversations(), { conversationId: target.id, expectedRevision: readConversationRevision(conversations(), target.id)!, action });
+				const execute = (action: ConversationAction) =>
+					executeConversationCommand(conversations(), {
+						conversationId: target.id,
+						expectedRevision: readConversationRevision(conversations(), target.id)!,
+						action,
+					});
 				execute({ type: "update-participant-definition", participantId, definition });
 				execute({ type: "replace-participant-prompt", participantId, prompt });
 				execute({ type: "replace-participant-openings", participantId, openings: [] });

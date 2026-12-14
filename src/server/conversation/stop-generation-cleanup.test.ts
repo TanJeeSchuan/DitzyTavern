@@ -1,10 +1,11 @@
-import { readTestConversationSnapshot, createConversationWithHistory, checkpointFromStart, shortReplyPrompt, participantSeed } from "../test-fixtures/conversation";
 import {
-	stopConversationGeneration,
-	readActiveGenerationDetails,
-	readConversationRevision,
-	executeConversationCommand,
-} from "./index";
+	readTestConversationSnapshot,
+	createConversationWithHistory,
+	checkpointFromStart,
+	shortReplyPrompt,
+	participantSeed,
+} from "../test-fixtures/conversation";
+import { stopConversationGeneration, readActiveGenerationDetails, readConversationRevision, executeConversationCommand } from "./index";
 import { openObservedDatabase } from "../test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
@@ -34,10 +35,7 @@ describe("Stop with no checkpointed output", () => {
 		const module = database;
 		const created = createConversationWithHistory(module, {
 			name: "Removal Chat",
-			participants: [
-				participantSeed("Writer", { prompt }),
-				participantSeed("Maren", { prompt, openings: ["Original answer."] }),
-			],
+			participants: [participantSeed("Writer", { prompt }), participantSeed("Maren", { prompt, openings: ["Original answer."] })],
 			control: { human: 0, model: 1 },
 		});
 		const human = created.cast[0];
@@ -49,18 +47,29 @@ describe("Stop with no checkpointed output", () => {
 	const acceptSibling = (input: ReturnType<typeof setup>) => {
 		const target = input.created.messages[0];
 		if (target === undefined) throw new Error("Opening target missing.");
-		return acceptGeneration(database, {
-			seed: "test-generation-seed",
-			conversationId: input.created.id,
-			timestamp: "2026-08-27T00:00:01.000Z",
-			humanParticipantId: input.humanId,
-			modelParticipantId: input.modelId,
-			capturedHumanName: "Writer",
-			capturedModelName: input.modelName,
-			promptPlan: { blocks: [], warnings: [], images: [] },
-			modelId: "fixture-model",
-			promptInspection: { tokenEstimate: 0, responseBudget: 64, safetyAllowance: 0, contextLimit: 128, totalRequiredTokens: 64, omittedContext: [] },
-		}, { kind: "sibling", messageId: target.id });
+		return acceptGeneration(
+			database,
+			{
+				seed: "test-generation-seed",
+				conversationId: input.created.id,
+				timestamp: "2026-08-27T00:00:01.000Z",
+				humanParticipantId: input.humanId,
+				modelParticipantId: input.modelId,
+				capturedHumanName: "Writer",
+				capturedModelName: input.modelName,
+				promptPlan: { blocks: [], warnings: [], images: [] },
+				modelId: "fixture-model",
+				promptInspection: {
+					tokenEstimate: 0,
+					responseBudget: 64,
+					safetyAllowance: 0,
+					contextLimit: 128,
+					totalRequiredTokens: 64,
+					omittedContext: [],
+				},
+			},
+			{ kind: "sibling", messageId: target.id },
+		);
 	};
 
 	test("stopping earlier empty siblings preserves the rollback selection of later siblings", () => {
@@ -129,18 +138,29 @@ describe("Stop with no checkpointed output", () => {
 
 	test("stopping an empty Tail Generation removes its provisional Message and keeps the accepted human input", () => {
 		const input = setup();
-		const accepted = acceptGeneration(database, {
-			seed: "test-generation-seed",
-			conversationId: input.created.id,
-			timestamp: "2026-08-27T00:00:00.000Z",
-			humanParticipantId: input.humanId,
-			modelParticipantId: input.modelId,
-			capturedHumanName: "Writer",
-			capturedModelName: input.modelName,
-			promptPlan: { blocks: [], warnings: [], images: [] },
-			modelId: "fixture-model",
-			promptInspection: { tokenEstimate: 0, responseBudget: 64, safetyAllowance: 0, contextLimit: 128, totalRequiredTokens: 64, omittedContext: [] },
-		}, { kind: "send", expectedRevision: input.created.revision, content: "Keep my input." });
+		const accepted = acceptGeneration(
+			database,
+			{
+				seed: "test-generation-seed",
+				conversationId: input.created.id,
+				timestamp: "2026-08-27T00:00:00.000Z",
+				humanParticipantId: input.humanId,
+				modelParticipantId: input.modelId,
+				capturedHumanName: "Writer",
+				capturedModelName: input.modelName,
+				promptPlan: { blocks: [], warnings: [], images: [] },
+				modelId: "fixture-model",
+				promptInspection: {
+					tokenEstimate: 0,
+					responseBudget: 64,
+					safetyAllowance: 0,
+					contextLimit: 128,
+					totalRequiredTokens: 64,
+					omittedContext: [],
+				},
+			},
+			{ kind: "send", expectedRevision: input.created.revision, content: "Keep my input." },
+		);
 
 		stopConversationGeneration(input.module, {
 			cause: "provider",
@@ -157,64 +177,92 @@ describe("Stop with no checkpointed output", () => {
 	});
 
 	test("empty Stops report their removed Variant ids so Memory can abandon the work the write deleted", () => {
-	const input = setup();
-	const delivered: ConversationWriteChange[] = [];
-	// The per-database registration is the same seam the application or the
-	// test composition installs once; a specific case may scope a finer
-	// observer for the write it inspects.
-	observeConversationWrites(database, (_observedDatabase, change: ConversationWriteChange) => () => {
-		delivered.push(change);
+		const input = setup();
+		const delivered: ConversationWriteChange[] = [];
+		// The per-database registration is the same seam the application or the
+		// test composition installs once; a specific case may scope a finer
+		// observer for the write it inspects.
+		observeConversationWrites(database, (_observedDatabase, change: ConversationWriteChange) => () => {
+			delivered.push(change);
+		});
+
+		// A Sibling Generation loses exactly its provisional Variant.
+		const sibling = acceptSibling(input);
+		delivered.splice(0);
+		stopConversationGeneration(input.module, { cause: "provider", conversationId: input.created.id, generationId: sibling.generationId });
+		expect(delivered).toHaveLength(1);
+		expect([...(delivered[0]?.removedVariantIds ?? [])]).toEqual([sibling.provisionalVariantId]);
+		expect(delivered[0]?.touchedVariantIds).toEqual([]);
+
+		// A Tail Generation loses its whole provisional Message: one Variant. The
+		// acceptance seam reports the accepted human source separately; the
+		// removal report is drained and asserted on its own.
+		const revision = readConversationRevision(input.module, input.created.id);
+		if (revision === undefined) throw new Error("Conversation missing.");
+		const tail = acceptGeneration(
+			database,
+			{
+				seed: "test-generation-seed",
+				conversationId: input.created.id,
+				timestamp: "2026-08-27T00:00:02.000Z",
+				humanParticipantId: input.humanId,
+				modelParticipantId: input.modelId,
+				capturedHumanName: "Writer",
+				capturedModelName: input.modelName,
+				promptPlan: { blocks: [], warnings: [], images: [] },
+				modelId: "fixture-model",
+				promptInspection: {
+					tokenEstimate: 0,
+					responseBudget: 64,
+					safetyAllowance: 0,
+					contextLimit: 128,
+					totalRequiredTokens: 64,
+					omittedContext: [],
+				},
+			},
+			{ kind: "send", expectedRevision: revision, content: "Keep my input." },
+		);
+		delivered.splice(0);
+		stopConversationGeneration(input.module, { cause: "provider", conversationId: input.created.id, generationId: tail.generationId });
+		expect(delivered).toHaveLength(1);
+		expect([...(delivered[0]?.removedVariantIds ?? [])]).toEqual([tail.provisionalVariantId]);
+		expect(delivered[0]?.touchedVariantIds).toEqual([]);
 	});
 
-	// A Sibling Generation loses exactly its provisional Variant.
-	const sibling = acceptSibling(input);
-	delivered.splice(0);
-	stopConversationGeneration(input.module, { cause: "provider", conversationId: input.created.id, generationId: sibling.generationId });
-	expect(delivered).toHaveLength(1);
-	expect([...delivered[0]?.removedVariantIds ?? []]).toEqual([sibling.provisionalVariantId]);
-	expect(delivered[0]?.touchedVariantIds).toEqual([]);
-
-	// A Tail Generation loses its whole provisional Message: one Variant. The
-	// acceptance seam reports the accepted human source separately; the
-	// removal report is drained and asserted on its own.
-	const revision = readConversationRevision(input.module, input.created.id);
-	if (revision === undefined) throw new Error("Conversation missing.");
-	const tail = acceptGeneration(database, {
-		seed: "test-generation-seed",
-		conversationId: input.created.id,
-		timestamp: "2026-08-27T00:00:02.000Z",
-		humanParticipantId: input.humanId,
-		modelParticipantId: input.modelId,
-		capturedHumanName: "Writer",
-		capturedModelName: input.modelName,
-		promptPlan: { blocks: [], warnings: [], images: [] },
-		modelId: "fixture-model",
-		promptInspection: { tokenEstimate: 0, responseBudget: 64, safetyAllowance: 0, contextLimit: 128, totalRequiredTokens: 64, omittedContext: [] },
-	}, { kind: "send", expectedRevision: revision, content: "Keep my input." });
-	delivered.splice(0);
-	stopConversationGeneration(input.module, { cause: "provider", conversationId: input.created.id, generationId: tail.generationId });
-	expect(delivered).toHaveLength(1);
-	expect([...delivered[0]?.removedVariantIds ?? []]).toEqual([tail.provisionalVariantId]);
-	expect(delivered[0]?.touchedVariantIds).toEqual([]);
-});
-
-test("stopping an empty Continuation Generation removes only its provisional Message", () => {
+	test("stopping an empty Continuation Generation removes only its provisional Message", () => {
 		const input = setup();
 		const opening = input.created.messages[0];
 		const openingVariant = opening?.variants[0];
 		if (opening === undefined || openingVariant === undefined) throw new Error("Opening missing.");
-		const accepted = acceptGeneration(database, {
-			seed: "test-generation-seed",
-			conversationId: input.created.id,
-			timestamp: "2026-08-27T00:00:00.000Z",
-			humanParticipantId: input.humanId,
-			modelParticipantId: input.modelId,
-			capturedHumanName: "Writer",
-			capturedModelName: input.modelName,
-			promptPlan: { blocks: [], warnings: [], images: [] },
-			modelId: "fixture-model",
-			promptInspection: { tokenEstimate: 0, responseBudget: 64, safetyAllowance: 0, contextLimit: 128, totalRequiredTokens: 64, omittedContext: [] },
-		}, { kind: "continuation", expectedRevision: input.created.revision, intent: { type: "continuation", strategy: "instruction", instruction: "Continue." }, precedingMessageId: opening.id, precedingVariantId: openingVariant.id });
+		const accepted = acceptGeneration(
+			database,
+			{
+				seed: "test-generation-seed",
+				conversationId: input.created.id,
+				timestamp: "2026-08-27T00:00:00.000Z",
+				humanParticipantId: input.humanId,
+				modelParticipantId: input.modelId,
+				capturedHumanName: "Writer",
+				capturedModelName: input.modelName,
+				promptPlan: { blocks: [], warnings: [], images: [] },
+				modelId: "fixture-model",
+				promptInspection: {
+					tokenEstimate: 0,
+					responseBudget: 64,
+					safetyAllowance: 0,
+					contextLimit: 128,
+					totalRequiredTokens: 64,
+					omittedContext: [],
+				},
+			},
+			{
+				kind: "continuation",
+				expectedRevision: input.created.revision,
+				intent: { type: "continuation", strategy: "instruction", instruction: "Continue." },
+				precedingMessageId: opening.id,
+				precedingVariantId: openingVariant.id,
+			},
+		);
 
 		stopConversationGeneration(input.module, {
 			cause: "provider",
@@ -280,9 +328,7 @@ test("stopping an empty Continuation Generation removes only its provisional Mes
 					content: "Should not displace the active target.",
 				},
 			}),
-		).toThrow(
-			"A new Conversation turn, Variant creation, or Control mutation is unavailable while an Active Generation exists.",
-		);
+		).toThrow("A new Conversation turn, Variant creation, or Control mutation is unavailable while an Active Generation exists.");
 
 		executeConversationCommand(input.module, {
 			conversationId: input.created.id,
@@ -306,7 +352,7 @@ test("stopping an empty Continuation Generation removes only its provisional Mes
 				cause: "provider",
 				conversationId: input.created.id,
 				generationId: 999999,
-			})
+			}),
 		).toThrow(InvalidConversationCommandError);
 	});
 
@@ -319,11 +365,13 @@ test("stopping an empty Continuation Generation removes only its provisional Mes
 			.where(eq(activeGenerationTable.id, accepted.generationId))
 			.run();
 
-		expect(() => stopConversationGeneration(input.module, {
-			cause: "provider",
-			conversationId: input.created.id,
-			generationId: accepted.generationId,
-		})).toThrow("invalid persisted Generation intent");
+		expect(() =>
+			stopConversationGeneration(input.module, {
+				cause: "provider",
+				conversationId: input.created.id,
+				generationId: accepted.generationId,
+			}),
+		).toThrow("invalid persisted Generation intent");
 
 		const after = readTestConversationSnapshot(input.module, input.created.id);
 		if (after === undefined) throw new Error("Snapshot missing.");

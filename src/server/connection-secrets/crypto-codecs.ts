@@ -9,14 +9,8 @@ export const encodeBase64 = (bytes: Uint8Array): string => {
 	return Buffer.from(bytes).toString("base64");
 };
 
-export const decodeStrictBase64 = (
-	value: string,
-	onError?: () => Error,
-): Uint8Array => {
-	if (
-		value.length % 4 !== 0 ||
-		!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)
-	) {
+export const decodeStrictBase64 = (value: string, onError?: () => Error): Uint8Array => {
+	if (value.length % 4 !== 0 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {
 		throw onError ? onError() : new Error("Invalid canonical Base64 encoding.");
 	}
 

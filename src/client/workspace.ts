@@ -62,12 +62,19 @@ export async function deleteChat(chatId: string): Promise<string | null> {
 // @approved
 //  Renames any Chat, not only the open one, at the revision its list row
 // carries; a revision that moved since the list was read is retried once.
-export async function renameChat(chat: Pick<ChatSummary, "id" | "revision">, name: string): Promise<{ outcome: "renamed"; conversation: ConversationSummary } | { outcome: "failed"; reason: string }> {
+export async function renameChat(
+	chat: Pick<ChatSummary, "id" | "revision">,
+	name: string,
+): Promise<{ outcome: "renamed"; conversation: ConversationSummary } | { outcome: "failed"; reason: string }> {
 	const id = Number(chat.id);
 	let outcome = await applyConversationCommand(id, chat.revision, { type: "rename-conversation", name });
-	if (outcome.outcome === "conflict") outcome = await applyConversationCommand(id, outcome.current.revision, { type: "rename-conversation", name });
+	if (outcome.outcome === "conflict")
+		outcome = await applyConversationCommand(id, outcome.current.revision, { type: "rename-conversation", name });
 	if (outcome.outcome === "available") return { outcome: "renamed", conversation: outcome.value.conversation };
-	return { outcome: "failed", reason: outcome.outcome === "invalid" || outcome.outcome === "unusable" ? outcome.reason : "The Chat could not be renamed." };
+	return {
+		outcome: "failed",
+		reason: outcome.outcome === "invalid" || outcome.outcome === "unusable" ? outcome.reason : "The Chat could not be renamed.",
+	};
 }
 
 export async function loadActiveChatId(client: QueryClient, preferredChatId?: string) {

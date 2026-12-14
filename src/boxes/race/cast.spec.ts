@@ -8,7 +8,14 @@ const raceItem = async (page: Page) => {
 	return preview.getByRole("textbox", { name: /^box:race block/ }).innerText();
 };
 
-const emptyPrompt = () => ({ systemInstruction: "", identity: "", appearance: "", scenario: "", exampleDialogue: "", postHistoryInstruction: "" });
+const emptyPrompt = () => ({
+	systemInstruction: "",
+	identity: "",
+	appearance: "",
+	scenario: "",
+	exampleDialogue: "",
+	postHistoryInstruction: "",
+});
 
 // @approved One Cast member's stats are written once, seed a new Chat's copy,
 // and stay hers when the Character changes afterwards.
@@ -18,8 +25,10 @@ test("a Cast Runner's stats copy on seeding and survive Character edits", async 
 	const workspace = await (await request.get("/api/workspace")).json();
 	const chatId: number = workspace.activeChatId;
 	const conversation = await (await request.get(`/api/conversations/${chatId}`)).json();
-	const runner = conversation.cast.find((participant: { id: number; sourceCharacterId: number | null }) =>
-		participant.sourceCharacterId !== null && participant.id !== conversation.control.humanParticipantId);
+	const runner = conversation.cast.find(
+		(participant: { id: number; sourceCharacterId: number | null }) =>
+			participant.sourceCharacterId !== null && participant.id !== conversation.control.humanParticipantId,
+	);
 
 	await page.goto("/");
 	await insertBox(page, "Race");
@@ -56,11 +65,15 @@ test("a Cast Runner's stats copy on seeding and survive Character edits", async 
 	// A new Chat seeded from the Character copies its declared Participant data.
 	const characters = await (await request.get("/api/characters")).json();
 	const character = characters.characters.find((entry: { id: number }) => entry.id === runner.sourceCharacterId);
-	const created = await (await request.post("/api/conversations/native", { data: {
-		name: "Second stable",
-		humanSeat: { type: "adhoc", definition: { name: "Writer", prompt: emptyPrompt(), sendAppearanceImages: true, openings: [] } },
-		modelSeat: { type: "character", characterId: character.id, expectedRevision: character.revision },
-	} })).json();
+	const created = await (
+		await request.post("/api/conversations/native", {
+			data: {
+				name: "Second stable",
+				humanSeat: { type: "adhoc", definition: { name: "Writer", prompt: emptyPrompt(), sendAppearanceImages: true, openings: [] } },
+				modelSeat: { type: "character", characterId: character.id, expectedRevision: character.revision },
+			},
+		})
+	).json();
 	expect(created.outcome).toBe("created");
 	await page.goto("/");
 	expect((await (await request.get("/api/workspace")).json()).activeChatId).toBe(created.conversation.id);
@@ -89,8 +102,10 @@ test.describe("a Character stats save from a stale read", () => {
 	test("Add is refused once, then the retry saves to the Character", async ({ page, request }) => {
 		const { activeChatId } = await (await request.get("/api/workspace")).json();
 		const conversation = await (await request.get(`/api/conversations/${activeChatId}`)).json();
-		const runner = conversation.cast.find((participant: { id: number; sourceCharacterId: number | null }) =>
-			participant.sourceCharacterId !== null && participant.id !== conversation.control.humanParticipantId);
+		const runner = conversation.cast.find(
+			(participant: { id: number; sourceCharacterId: number | null }) =>
+				participant.sourceCharacterId !== null && participant.id !== conversation.control.humanParticipantId,
+		);
 
 		await page.goto("/");
 		await insertBox(page, "Race");
@@ -103,17 +118,27 @@ test.describe("a Character stats save from a stale read", () => {
 
 		const characters = await (await request.get("/api/characters")).json();
 		const character = characters.characters.find((entry: { id: number }) => entry.id === runner.sourceCharacterId);
-		const created = await (await request.post("/api/conversations/native", { data: {
-			name: "Second stable",
-			humanSeat: { type: "adhoc", definition: { name: "Writer", prompt: emptyPrompt(), sendAppearanceImages: true, openings: [] } },
-			modelSeat: { type: "character", characterId: character.id, expectedRevision: character.revision },
-		} })).json();
+		const created = await (
+			await request.post("/api/conversations/native", {
+				data: {
+					name: "Second stable",
+					humanSeat: { type: "adhoc", definition: { name: "Writer", prompt: emptyPrompt(), sendAppearanceImages: true, openings: [] } },
+					modelSeat: { type: "character", characterId: character.id, expectedRevision: character.revision },
+				},
+			})
+		).json();
 		const elsewhere = created.conversation;
 		const command = async (expectedRevision: number, action: ConversationAction) =>
-			(await (await request.post(`/api/conversations/${elsewhere.id}/commands`, { data: { expectedRevision, action } })).json()).conversation.revision;
+			(await (await request.post(`/api/conversations/${elsewhere.id}/commands`, { data: { expectedRevision, action } })).json())
+				.conversation.revision;
 		const enabled = await command(elsewhere.revision, { type: "set-box-state", box: "race", state: "enabled" });
 		const owner = { type: "character", characterId: character.id } as const;
-		await command(enabled, { type: "commit-box", box: "race", writes: [{ owner, key: "stats", value: "{\"speed\":111}" }], expected: [{ owner, key: "stats", revision: 0 }] });
+		await command(enabled, {
+			type: "commit-box",
+			box: "race",
+			writes: [{ owner, key: "stats", value: '{"speed":111}' }],
+			expected: [{ owner, key: "stats", revision: 0 }],
+		});
 
 		await sheet.getByRole("button", { name: "Add to field" }).click();
 		await expect(window.getByRole("alert")).toBeVisible();

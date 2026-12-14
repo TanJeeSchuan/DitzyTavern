@@ -1,9 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { ConnectionProfile } from "../connection-settings/types";
-import {
-	collectModelClientGeneration,
-	createModelClient,
-} from ".";
+import { collectModelClientGeneration, createModelClient } from ".";
 
 const profile: ConnectionProfile = {
 	id: 8,
@@ -43,11 +40,14 @@ const settings = {
 };
 
 function streamResponse(): Response {
-	return new Response([
-		`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: "OK" }, finish_reason: null }] })}\n\n`,
-		`data: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }] })}\n\n`,
-		"data: [DONE]\n\n",
-	].join(""), { headers: { "content-type": "text/event-stream" } });
+	return new Response(
+		[
+			`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: "OK" }, finish_reason: null }] })}\n\n`,
+			`data: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }] })}\n\n`,
+			"data: [DONE]\n\n",
+		].join(""),
+		{ headers: { "content-type": "text/event-stream" } },
+	);
 }
 
 interface CapturedBody {
@@ -132,17 +132,19 @@ describe("OpenAI Compatible Model Client", () => {
 		const client = createModelClient({
 			profile,
 			secrets: null,
-			fetch: async () => new Response(
-				`data: ${JSON.stringify({ error: { message: "raw upstream failure" } })}\n\n`,
-				{ headers: { "content-type": "text/event-stream" } },
-			),
+			fetch: async () =>
+				new Response(`data: ${JSON.stringify({ error: { message: "raw upstream failure" } })}\n\n`, {
+					headers: { "content-type": "text/event-stream" },
+				}),
 		});
 
-		await expect(collectModelClientGeneration(client, {
-			promptPlan: { blocks: [{ kind: "system-instruction", role: "system", content: "Answer." }], warnings: [], images: [] },
-			modelId: "local-model",
-			generationSettings: settings,
-		})).rejects.toMatchObject({
+		await expect(
+			collectModelClientGeneration(client, {
+				promptPlan: { blocks: [{ kind: "system-instruction", role: "system", content: "Answer." }], warnings: [], images: [] },
+				modelId: "local-model",
+				generationSettings: settings,
+			}),
+		).rejects.toMatchObject({
 			kind: "provider",
 			message: "raw upstream failure",
 		});
@@ -175,13 +177,14 @@ describe("OpenAI Compatible Model Client", () => {
 					{ kind: "history", speakerName: null, content: "Unattributed", role: null },
 					{ kind: "post-history-instruction", role: "system", content: "Continue" },
 				],
-				warnings: [], images: [],
+				warnings: [],
+				images: [],
 			},
 			modelId: "local-model",
 			generationSettings: settings,
 		});
 
-			expect(body?.messages).toEqual([
+		expect(body?.messages).toEqual([
 			{ role: "system", content: "System" },
 			{ role: "user", content: "Identity" },
 			{ role: "assistant", content: "Model identity" },
@@ -206,17 +209,19 @@ describe("OpenAI Compatible Model Client", () => {
 			},
 		});
 
-		await expect(collectModelClientGeneration(client, {
-			promptPlan: { blocks: [{ kind: "system-instruction", role: "system", content: "Answer." }], warnings: [], images: [] },
-			modelId: "local-model",
-			generationSettings: {
-				...settings,
-				requestOverrides: {
-					...settings.requestOverrides,
-					tools: [],
+		await expect(
+			collectModelClientGeneration(client, {
+				promptPlan: { blocks: [{ kind: "system-instruction", role: "system", content: "Answer." }], warnings: [], images: [] },
+				modelId: "local-model",
+				generationSettings: {
+					...settings,
+					requestOverrides: {
+						...settings.requestOverrides,
+						tools: [],
+					},
 				},
-			},
-		})).rejects.toMatchObject({
+			}),
+		).rejects.toMatchObject({
 			name: "ModelClientGenerationError",
 			kind: "protocol",
 		});
@@ -242,7 +247,8 @@ describe("OpenAI Compatible Model Client", () => {
 						{ kind: "history", speakerName: "Maren", content: "Previous model text.", role: "model" },
 						{ kind: "post-history-instruction", role: "human", content: "Keep writing." },
 					],
-					warnings: [], images: [],
+					warnings: [],
+					images: [],
 					intent: { type: "continuation", strategy: "assistant-prefill", suffix },
 				},
 				modelId: "local-model",

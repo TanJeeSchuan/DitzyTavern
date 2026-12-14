@@ -19,12 +19,17 @@ export function AddParticipantMenu({
 }) {
 	const [open, setOpen] = useState(false);
 	const [query, setQuery] = useState("");
-	const close = () => { setOpen(false); setQuery(""); };
+	const close = () => {
+		setOpen(false);
+		setQuery("");
+	};
 
 	return (
 		<Popover open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
 			<PopoverTrigger asChild>
-				<Button type="button" size="sm" variant="ghost" disabled={pending}><UserPlus aria-hidden="true" /> Add</Button>
+				<Button type="button" size="sm" variant="ghost" disabled={pending}>
+					<UserPlus aria-hidden="true" /> Add
+				</Button>
 			</PopoverTrigger>
 			<PopoverContent align="end" className="w-80 p-0">
 				<Command>
@@ -44,8 +49,14 @@ export function AddParticipantMenu({
 									>
 										<Portrait name={entry.label} portrait={entry.character.portrait} size="small" />
 										<span className="min-w-0 flex-1">
-											<span className="flex items-center gap-1 truncate font-medium">{entry.label}{entry.character.pinned && <Pin aria-label="Pinned" className="size-3 text-muted-foreground" />}</span>
-											<span className="block truncate text-xs text-muted-foreground">{entry.usedCount > 0 ? `In this Chat${entry.usedCount > 1 ? ` ×${entry.usedCount}` : ""} · ` : ""}{entry.preview}</span>
+											<span className="flex items-center gap-1 truncate font-medium">
+												{entry.label}
+												{entry.character.pinned && <Pin aria-label="Pinned" className="size-3 text-muted-foreground" />}
+											</span>
+											<span className="block truncate text-xs text-muted-foreground">
+												{entry.usedCount > 0 ? `In this Chat${entry.usedCount > 1 ? ` ×${entry.usedCount}` : ""} · ` : ""}
+												{entry.preview}
+											</span>
 										</span>
 									</CommandItem>
 								))}
@@ -53,7 +64,14 @@ export function AddParticipantMenu({
 						)}
 						<CommandSeparator />
 						<CommandGroup forceMount>
-							<CommandItem forceMount value="__new-chat-only" onSelect={() => { close(); onAddBlank(query.trim() || "New Participant"); }}>
+							<CommandItem
+								forceMount
+								value="__new-chat-only"
+								onSelect={() => {
+									close();
+									onAddBlank(query.trim() || "New Participant");
+								}}
+							>
 								<Plus aria-hidden="true" />
 								<span className="truncate">New chat-only Participant{query.trim() !== "" && <> “{query.trim()}”</>}</span>
 							</CommandItem>

@@ -1,6 +1,11 @@
 import { createFakeModelClient } from "../test-fixtures/model-client";
 import { emptyPromptChannels } from "../../shared/definition";
-import { readTestConversationSnapshot, createConversationWithHistory, insertBox, participantDefinition } from "../test-fixtures/conversation";
+import {
+	readTestConversationSnapshot,
+	createConversationWithHistory,
+	insertBox,
+	participantDefinition,
+} from "../test-fixtures/conversation";
 import { executeConversationCommand, readActiveGenerationDetails } from "../conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
@@ -9,25 +14,16 @@ import { drizzle } from "drizzle-orm/bun-sqlite";
 import { participantTable } from "../database/schema";
 import { ConversationNotPlayableError, ConversationNotFoundError } from "../conversation";
 import type { ParticipantDefinition } from "../conversation";
-import {
-	PromptBudgetExceededError,
-	type PromptPlan,
-} from "../prompt-compiler";
-import {
-	type ModelClientGenerationInput,
-} from "../model-client";
-import {
-	runGenerationLifecycle,
-} from ".";
+import { PromptBudgetExceededError, type PromptPlan } from "../prompt-compiler";
+import { type ModelClientGenerationInput } from "../model-client";
+import { runGenerationLifecycle } from ".";
 import { createGenerationPreviewAsync } from "./generation-preview";
 import { generateTerminalTailFixture } from "./test-fixtures";
 import { openObservedDatabase, applyCommand, requireSnapshot } from "../test-fixtures/conversation";
 import { importNativePromptPreset, selectConversationPromptPreset } from "../prompt-preset";
 import { importNativeLorebook } from "../lorebook/library";
 
-const prompt = (
-	overrides: Partial<ParticipantDefinition["prompt"]> = {},
-): ParticipantDefinition["prompt"] => ({
+const prompt = (overrides: Partial<ParticipantDefinition["prompt"]> = {}): ParticipantDefinition["prompt"] => ({
 	...emptyPromptChannels(),
 	systemInstruction: "Keep the reply literary.",
 	identity: "I am {{self}}, speaking to {{other}}.",
@@ -43,9 +39,7 @@ const adHoc = (
 	promptOverrides: Partial<ParticipantDefinition["prompt"]> = {},
 ): ParticipantDefinition => participantDefinition(name, { prompt: prompt(promptOverrides), openings });
 
-const fakeModelClient = (
-    response: (plan: PromptPlan) => string | Promise<string>,
-) =>
+const fakeModelClient = (response: (plan: PromptPlan) => string | Promise<string>) =>
 	createFakeModelClient(({ promptPlan }) => response(promptPlan));
 
 const sendPreview = async (
@@ -53,7 +47,8 @@ const sendPreview = async (
 	conversationId: number,
 	options: { content?: string; tokenEstimator?: () => number } = {},
 ) => {
-	const preview = await createGenerationPreviewAsync(database, {connection: null,
+	const preview = await createGenerationPreviewAsync(database, {
+		connection: null,
 		conversationId,
 		target: { kind: "send", content: options.content ?? "Draft" },
 		tokenEstimator: options.tokenEstimator,
@@ -63,7 +58,7 @@ const sendPreview = async (
 };
 
 const continuationPreview = async (database: Database, conversationId: number) => {
-	const preview = await createGenerationPreviewAsync(database, {connection: null, conversationId, target: { kind: "continuation" } });
+	const preview = await createGenerationPreviewAsync(database, { connection: null, conversationId, target: { kind: "continuation" } });
 	if (preview.capture.preparation.target.kind !== "continuation") throw new Error("Expected a Continuation preview.");
 	return preview.capture;
 };
@@ -78,10 +73,7 @@ describe("Generation runtime behavior", () => {
 		database = openObservedDatabase();
 		const snapshot = createConversationWithHistory(database, {
 			name: "Generating Chat",
-			participants: [
-				{ definition: adHoc("Writer") },
-				{ definition: adHoc("Maren Voss", ["The lamp turns above you."]) },
-			],
+			participants: [{ definition: adHoc("Writer") }, { definition: adHoc("Maren Voss", ["The lamp turns above you."]) }],
 			control: { human: 0, model: 1 },
 		});
 		conversationId = snapshot.id;
@@ -124,9 +116,7 @@ describe("Generation runtime behavior", () => {
 		// Identities expand owner-relative: self is the Definition owner, and
 		// the stored Default recipe presents the human Identity as user and the
 		// model Identity as assistant.
-		expect(
-			plan.blocks.filter((block) => block.kind === "identity"),
-		).toEqual([
+		expect(plan.blocks.filter((block) => block.kind === "identity")).toEqual([
 			{
 				kind: "identity",
 				role: "human",
@@ -139,9 +129,7 @@ describe("Generation runtime behavior", () => {
 			},
 		]);
 		// The greeting is selected history, stamped with the captured name.
-		expect(
-			plan.blocks.filter((block) => block.kind === "history"),
-		).toEqual([
+		expect(plan.blocks.filter((block) => block.kind === "history")).toEqual([
 			{
 				kind: "history",
 				speakerName: "Maren Voss",
@@ -174,7 +162,8 @@ describe("Generation runtime behavior", () => {
 		let receivedInput: ModelClientGenerationInput | undefined;
 		const expectedPlan = (await continuationPreview(database, conversationId)).plan.promptPlan;
 
-		const committed = await generateTerminalTailFixture(database, {connection: null,
+		const committed = await generateTerminalTailFixture(database, {
+			connection: null,
 			conversationId,
 			modelClient: createFakeModelClient((input) => {
 				receivedInput = input;
@@ -212,7 +201,8 @@ describe("Generation runtime behavior", () => {
 
 	test("later Generations include earlier selected Messages in prompt history", async () => {
 		const plans: PromptPlan[] = [];
-		await generateTerminalTailFixture(database, {connection: null,
+		await generateTerminalTailFixture(database, {
+			connection: null,
 			conversationId,
 			timestamp: "2026-08-20T13:00:00Z",
 			modelClient: fakeModelClient((plan) => {
@@ -220,7 +210,8 @@ describe("Generation runtime behavior", () => {
 				return "First reply.";
 			}),
 		});
-		await generateTerminalTailFixture(database, {connection: null,
+		await generateTerminalTailFixture(database, {
+			connection: null,
 			conversationId,
 			timestamp: "2026-08-20T13:05:00Z",
 			modelClient: fakeModelClient((plan) => {
@@ -230,27 +221,19 @@ describe("Generation runtime behavior", () => {
 		});
 
 		const history = plans[1]?.blocks.filter((block) => block.kind === "history");
-		expect(history?.map((entry) => entry.content)).toEqual([
-			"The lamp turns above you.",
-			"First reply.",
-		]);
-		expect(history?.map((entry) => entry.speakerName)).toEqual([
-			"Maren Voss",
-			"Maren Voss",
-		]);
+		expect(history?.map((entry) => entry.content)).toEqual(["The lamp turns above you.", "First reply."]);
+		expect(history?.map((entry) => entry.speakerName)).toEqual(["Maren Voss", "Maren Voss"]);
 	});
 
 	test("generates through either Control order using identities, not positions", async () => {
 		const swapped = createConversationWithHistory(database, {
 			name: "Swapped Chat",
-			participants: [
-				{ definition: adHoc("Maren Voss", ["Held by the model seat."]) },
-				{ definition: adHoc("Writer") },
-			],
+			participants: [{ definition: adHoc("Maren Voss", ["Held by the model seat."]) }, { definition: adHoc("Writer") }],
 			control: { human: 1, model: 0 },
 		});
 
-		const committed = await generateTerminalTailFixture(database, {connection: null,
+		const committed = await generateTerminalTailFixture(database, {
+			connection: null,
 			conversationId: swapped.id,
 			timestamp: "2026-08-20T13:00:00Z",
 			modelClient: fakeModelClient(() => "The swapped model answers."),
@@ -282,7 +265,8 @@ describe("Generation runtime behavior", () => {
 
 		let contacted = false;
 		await expect(
-			generateTerminalTailFixture(database, {connection: null,
+			generateTerminalTailFixture(database, {
+				connection: null,
 				conversationId: incomplete.id,
 				modelClient: fakeModelClient(() => {
 					contacted = true;
@@ -300,14 +284,9 @@ describe("Generation runtime behavior", () => {
 	});
 
 	test("missing Conversations fail preview and generation with the typed not-found result", async () => {
-		await expect(sendPreview(database, 424242)).rejects.toThrow(
-			ConversationNotFoundError,
-		);
+		await expect(sendPreview(database, 424242)).rejects.toThrow(ConversationNotFoundError);
 		await expect(
-			generateTerminalTailFixture(database, {connection: null,
-				conversationId: 424242,
-				modelClient: fakeModelClient(() => "x"),
-			}),
+			generateTerminalTailFixture(database, { connection: null, conversationId: 424242, modelClient: fakeModelClient(() => "x") }),
 		).rejects.toThrow(ConversationNotFoundError);
 	});
 
@@ -316,7 +295,8 @@ describe("Generation runtime behavior", () => {
 		if (snapshot === undefined) throw new Error("Snapshot missing.");
 
 		await expect(
-			generateTerminalTailFixture(database, {connection: null,
+			generateTerminalTailFixture(database, {
+				connection: null,
 				conversationId,
 				modelClient: fakeModelClient(() => {
 					throw new Error("Transport down.");
@@ -332,7 +312,8 @@ describe("Generation runtime behavior", () => {
 	});
 
 	test("preserves visible partial work as interrupted when a stream fails", async () => {
-		const committed = await generateTerminalTailFixture(database, {connection: null,
+		const committed = await generateTerminalTailFixture(database, {
+			connection: null,
 			conversationId,
 			timestamp: "2026-08-20T13:10:00Z",
 			modelClient: createFakeModelClient(() => [
@@ -356,7 +337,8 @@ describe("Generation runtime behavior", () => {
 	});
 
 	test("preserves visible partial work as interrupted when a stream ends without finishing", async () => {
-		const committed = await generateTerminalTailFixture(database, {connection: null,
+		const committed = await generateTerminalTailFixture(database, {
+			connection: null,
 			conversationId,
 			modelClient: createFakeModelClient(() => [{ type: "content", text: "Cut off mid" }]),
 		});
@@ -371,11 +353,10 @@ describe("Generation runtime behavior", () => {
 		if (before === undefined) throw new Error("Snapshot missing.");
 
 		await expect(
-			generateTerminalTailFixture(database, {connection: null,
+			generateTerminalTailFixture(database, {
+				connection: null,
 				conversationId,
-				modelClient: createFakeModelClient(() => [
-					{ type: "failed", kind: "inactivity", message: "The stream became inactive." },
-				]),
+				modelClient: createFakeModelClient(() => [{ type: "failed", kind: "inactivity", message: "The stream became inactive." }]),
 			}),
 		).rejects.toThrow("The stream became inactive.");
 
@@ -387,7 +368,8 @@ describe("Generation runtime behavior", () => {
 	});
 
 	test("treats cancellation as targeted and preserves already received output", async () => {
-		const committed = await generateTerminalTailFixture(database, {connection: null,
+		const committed = await generateTerminalTailFixture(database, {
+			connection: null,
 			conversationId,
 			modelClient: createFakeModelClient(() => [
 				{ type: "content", text: "Before cancellation." },
@@ -406,7 +388,8 @@ describe("Generation runtime behavior", () => {
 	});
 
 	test("persists reasoning separately, including reasoning-only output", async () => {
-		const committed = await generateTerminalTailFixture(database, {connection: null,
+		const committed = await generateTerminalTailFixture(database, {
+			connection: null,
 			conversationId,
 			modelClient: createFakeModelClient(() => [
 				{ type: "reasoning", text: "Private thought, " },
@@ -434,7 +417,8 @@ describe("Generation runtime behavior", () => {
 			markStarted = resolve;
 		});
 
-		const generation = generateTerminalTailFixture(database, {connection: null,
+		const generation = generateTerminalTailFixture(database, {
+			connection: null,
 			conversationId,
 			timestamp: "2026-08-20T14:00:00Z",
 			modelClient: fakeModelClient(async () => {
@@ -447,11 +431,7 @@ describe("Generation runtime behavior", () => {
 		// While the transport streams, the model Participant is renamed. The
 		// Participant rename command arrives with ticket 04; the concurrent
 		// authoritative edit is applied directly to the store here.
-		drizzle(database)
-			.update(participantTable)
-			.set({ name: "Maren Renamed" })
-			.where(eq(participantTable.id, modelId))
-			.run();
+		drizzle(database).update(participantTable).set({ name: "Maren Renamed" }).where(eq(participantTable.id, modelId)).run();
 
 		release("Answered after the rename.");
 		const committed = await generation;
@@ -469,7 +449,8 @@ describe("Generation runtime behavior", () => {
 
 		// The next generation compiles from the updated authoritative state.
 		const plan: PromptPlan | undefined = await new Promise((resolve) => {
-			void generateTerminalTailFixture(database, {connection: null,
+			void generateTerminalTailFixture(database, {
+				connection: null,
 				conversationId,
 				timestamp: "2026-08-20T14:05:00Z",
 				modelClient: fakeModelClient((receivedPlan) => {
@@ -478,11 +459,9 @@ describe("Generation runtime behavior", () => {
 				}),
 			});
 		});
-		expect(
-			plan?.blocks.find(
-				(block) => block.kind === "identity" && block.role === "model",
-			)?.content,
-		).toBe("I am Maren Renamed, speaking to Writer.");
+		expect(plan?.blocks.find((block) => block.kind === "identity" && block.role === "model")?.content).toBe(
+			"I am Maren Renamed, speaking to Writer.",
+		);
 	});
 
 	test("concurrent edits advancing the revision do not conflict with the generation commit", async () => {
@@ -496,7 +475,8 @@ describe("Generation runtime behavior", () => {
 			markStarted = resolve;
 		});
 
-		const generation = generateTerminalTailFixture(database, {connection: null,
+		const generation = generateTerminalTailFixture(database, {
+			connection: null,
 			conversationId,
 			timestamp: "2026-08-20T14:00:00Z",
 			modelClient: fakeModelClient(async () => {
@@ -527,9 +507,7 @@ describe("Generation runtime behavior", () => {
 		// The edit committed (revision 1), the acceptance reserved the target
 		// (revision 2), and the resolution committed on top (revision 3).
 		expect(committed.revision).toBe(3);
-		expect(committed.messages.at(-1)?.variants[0]?.content).toBe(
-			"Committed after the concurrent edit.",
-		);
+		expect(committed.messages.at(-1)?.variants[0]?.content).toBe("Committed after the concurrent edit.");
 		expect(committed.data).toContainEqual({
 			namespace: "test",
 			key: "mid-flight-edit",
@@ -581,14 +559,18 @@ describe("Generation runtime behavior", () => {
 
 		const estimates = [300, 100];
 		const preview = await createGenerationPreviewAsync(database, {
-			connection: null, conversationId, target: { kind: "send", content: "Latest human input." },
-			tokenEstimator: (transcript) => transcript.startsWith("ditzytavern-estimation-transcript") ? estimates.shift() ?? 100 : 0,
+			connection: null,
+			conversationId,
+			target: { kind: "send", content: "Latest human input." },
+			tokenEstimator: (transcript) => (transcript.startsWith("ditzytavern-estimation-transcript") ? (estimates.shift() ?? 100) : 0),
 		});
 		expect(preview.capture.plan.omittedContext).toHaveLength(1);
 		let receivedPlan: PromptPlan | undefined;
 		let inspection: ReturnType<typeof readActiveGenerationDetails>;
 		await runGenerationLifecycle(database, {
-			connection: null, conversationId, expectedRevision: current.revision,
+			connection: null,
+			conversationId,
+			expectedRevision: current.revision,
 			target: { kind: "send", content: "Latest human input." },
 			preview: { record: preview, editedPlan: preview.capture.plan.promptPlan },
 			modelClient: createFakeModelClient(({ promptPlan }) => {
@@ -632,25 +614,27 @@ describe("Generation runtime behavior", () => {
 		const book = importNativeLorebook(database, {
 			name: "Retry Lorebook",
 			description: "",
-			entries: [{
-				title: "Opening memory",
-				content: "The opening remains relevant.",
-				keywords: ["The lamp turns above you"],
-				semanticTriggers: [],
-				matchOperator: "or",
-				always: false,
-				requireAny: [],
-				requireAll: [],
-				excludeAny: [],
-				excludeAll: [],
-				caseSensitive: false,
-				wholeWord: true,
-				keywordMode: "literal",
-				regexFlags: "",
+			entries: [
+				{
+					title: "Opening memory",
+					content: "The opening remains relevant.",
+					keywords: ["The lamp turns above you"],
+					semanticTriggers: [],
+					matchOperator: "or",
+					always: false,
+					requireAny: [],
+					requireAll: [],
+					excludeAny: [],
+					excludeAll: [],
+					caseSensitive: false,
+					wholeWord: true,
+					keywordMode: "literal",
+					regexFlags: "",
 
-				priority: 1,
-				enabled: true,
-			}],
+					priority: 1,
+					enabled: true,
+				},
+			],
 		});
 		const withLore = applyCommand(conversation, {
 			conversationId,
@@ -665,21 +649,23 @@ describe("Generation runtime behavior", () => {
 
 		const plans: PromptPlan[] = [];
 		let attempts = 0;
-		await expect(runGenerationLifecycle(database, {connection: null,
-			conversationId,
-			expectedRevision: withLoreSettings.revision,
-			target: { kind: "send", content: "Please try again." },
-			modelClient: createFakeModelClient(({ promptPlan }) => {
-				plans.push(promptPlan);
-				attempts += 1;
-				return attempts === 1
-					? [{ type: "failed", kind: "provider", message: "No answer." }]
-					: "Recovered answer.";
+		await expect(
+			runGenerationLifecycle(database, {
+				connection: null,
+				conversationId,
+				expectedRevision: withLoreSettings.revision,
+				target: { kind: "send", content: "Please try again." },
+				modelClient: createFakeModelClient(({ promptPlan }) => {
+					plans.push(promptPlan);
+					attempts += 1;
+					return attempts === 1 ? [{ type: "failed", kind: "provider", message: "No answer." }] : "Recovered answer.";
+				}),
 			}),
-		})).rejects.toThrow("No answer.");
+		).rejects.toThrow("No answer.");
 
 		const afterFailure = requireSnapshot(conversation, conversationId);
-		await runGenerationLifecycle(database, {connection: null,
+		await runGenerationLifecycle(database, {
+			connection: null,
 			conversationId,
 			expectedRevision: afterFailure.revision,
 			target: { kind: "send", content: "Please try again." },
@@ -692,9 +678,7 @@ describe("Generation runtime behavior", () => {
 		const firstHistory = plans[0]?.blocks.filter((block) => block.kind === "history");
 		const retryHistory = plans[1]?.blocks.filter((block) => block.kind === "history");
 		expect(retryHistory).toEqual(firstHistory);
-		expect(plans[1]?.blocks.filter((block) => block.kind === "lore")).toEqual(
-			plans[0]?.blocks.filter((block) => block.kind === "lore"),
-		);
+		expect(plans[1]?.blocks.filter((block) => block.kind === "lore")).toEqual(plans[0]?.blocks.filter((block) => block.kind === "lore"));
 		const afterRetry = requireSnapshot(conversation, conversationId);
 		expect(afterRetry.messages).toHaveLength(4);
 		expect(afterRetry.messages.at(-1)?.variants[0]?.content).toBe("Recovered answer.");
@@ -737,7 +721,8 @@ describe("Generation runtime behavior", () => {
 
 		let failure: PromptBudgetExceededError | undefined;
 		try {
-			await runGenerationLifecycle(database, {connection: null,
+			await runGenerationLifecycle(database, {
+				connection: null,
 				conversationId,
 				expectedRevision: current.revision,
 				target: { kind: "send", content: "Protected human input." },
@@ -778,7 +763,8 @@ describe("Generation runtime behavior", () => {
 		if (before === undefined) throw new Error("Snapshot missing.");
 		// The Send composes the production Tail lifecycle: its accepted human
 		// Message precedes the generated target the sibling targets.
-		const { messageId: targetId } = await runGenerationLifecycle(database, {connection: null,
+		const { messageId: targetId } = await runGenerationLifecycle(database, {
+			connection: null,
 			conversationId,
 			expectedRevision: before.revision,
 			target: { kind: "send", content: "Human context before target." },
@@ -826,7 +812,8 @@ describe("Generation runtime behavior", () => {
 
 		let receivedPlan: PromptPlan | undefined;
 		const estimates = [200, 100];
-		await runGenerationLifecycle(database, {connection: null,
+		await runGenerationLifecycle(database, {
+			connection: null,
 			conversationId,
 			target: { kind: "sibling", messageId: targetId },
 			modelClient: createFakeModelClient(({ promptPlan }) => {
@@ -834,7 +821,7 @@ describe("Generation runtime behavior", () => {
 				return "Budgeted sibling output.";
 			}),
 			// Only whole Prompt Plans cost tokens, so the stable history cut never rounds past the smallest one.
-			tokenEstimator: (transcript) => transcript.startsWith("ditzytavern-estimation-transcript") ? estimates.shift() ?? 100 : 0,
+			tokenEstimator: (transcript) => (transcript.startsWith("ditzytavern-estimation-transcript") ? (estimates.shift() ?? 100) : 0),
 		});
 
 		expect(receivedPlan?.blocks.filter((block) => block.kind === "history")).toEqual([
@@ -843,7 +830,6 @@ describe("Generation runtime behavior", () => {
 		const siblingTarget = requireSnapshot(conversation, conversationId).messages.find((message) => message.id === targetId);
 		expect(siblingTarget?.variants.at(-1)?.content).toBe("Budgeted sibling output.");
 	});
-
 });
 
 describe("Prompt Comments", () => {
@@ -854,8 +840,7 @@ describe("Prompt Comments", () => {
 	// Definition puts one of each in a prompt field and one in an opening, each
 	// enclosing a macro that would otherwise expand or warn.
 	const inlineComment = "{{// tone note: mention {{lighthouse}} later }}";
-	const multilineComment =
-		"{{// draft notes:\n- keep the lantern lit\n- the {{unfinished}} idea\n}}";
+	const multilineComment = "{{// draft notes:\n- keep the lantern lit\n- the {{unfinished}} idea\n}}";
 	const openingComment = "{{// greet warmly, never as {{other}} }}";
 
 	beforeEach(() => {
@@ -865,15 +850,11 @@ describe("Prompt Comments", () => {
 			participants: [
 				{ definition: adHoc("Writer") },
 				{
-					definition: adHoc(
-						"Maren Voss",
-						[`The lamp turns above you.${openingComment}`],
-						{
-							systemInstruction: `Keep it terse. ${inlineComment}`,
-							scenario: `The fog closes in.\n${multilineComment}\nWind rises.`,
-							postHistoryInstruction: inlineComment,
-						},
-					),
+					definition: adHoc("Maren Voss", [`The lamp turns above you.${openingComment}`], {
+						systemInstruction: `Keep it terse. ${inlineComment}`,
+						scenario: `The fog closes in.\n${multilineComment}\nWind rises.`,
+						postHistoryInstruction: inlineComment,
+					}),
 				},
 			],
 			control: { human: 0, model: 1 },
@@ -886,8 +867,7 @@ describe("Prompt Comments", () => {
 
 	test("preview renders authored text without its comments and without warning about their contents", async () => {
 		const capture = await sendPreview(database, conversationId);
-		const content = (kind: string) =>
-			capture.plan.promptPlan.blocks.find((block) => block.kind === kind)?.content;
+		const content = (kind: string) => capture.plan.promptPlan.blocks.find((block) => block.kind === kind)?.content;
 
 		expect(content("system-instruction")).toBe("Keep it terse. ");
 		expect(content("scenario")).toBe("The fog closes in.\n\nWind rises.");
@@ -899,19 +879,16 @@ describe("Prompt Comments", () => {
 		// Macros outside comments still resolve owner-relative, and only the
 		// ordinary unknown macro in Example Dialogue warns: the unknown macros
 		// enclosed by the two comments neither expanded nor warned.
-		expect(
-			capture.plan.promptPlan.blocks.find(
-				(block) => block.kind === "identity" && block.role === "model",
-			)?.content,
-		).toBe("I am Maren Voss, speaking to Writer.");
-		expect(capture.plan.promptPlan.warnings).toEqual([
-			{ block: "example-dialogue", macro: "{{user}}" },
-		]);
+		expect(capture.plan.promptPlan.blocks.find((block) => block.kind === "identity" && block.role === "model")?.content).toBe(
+			"I am Maren Voss, speaking to Writer.",
+		);
+		expect(capture.plan.promptPlan.warnings).toEqual([{ block: "example-dialogue", macro: "{{user}}" }]);
 	});
 
 	test("comments survive in storage while the model request omits them", async () => {
 		let receivedPlan: PromptPlan | undefined;
-		await generateTerminalTailFixture(database, {connection: null,
+		await generateTerminalTailFixture(database, {
+			connection: null,
 			conversationId,
 			timestamp: "2026-08-20T13:00:00Z",
 			modelClient: fakeModelClient((plan) => {
@@ -924,14 +901,9 @@ describe("Prompt Comments", () => {
 		// budgeting measures does either, since the budget reads this same plan.
 		expect(JSON.stringify(receivedPlan)).not.toContain("{{//");
 
-		const model = requireSnapshot(
-			database,
-			conversationId,
-		).cast[1];
+		const model = requireSnapshot(database, conversationId).cast[1];
 		expect(model?.prompt.systemInstruction).toBe(`Keep it terse. ${inlineComment}`);
-		expect(model?.prompt.scenario).toBe(
-			`The fog closes in.\n${multilineComment}\nWind rises.`,
-		);
+		expect(model?.prompt.scenario).toBe(`The fog closes in.\n${multilineComment}\nWind rises.`);
 		expect(model?.openings).toEqual([`The lamp turns above you.${openingComment}`]);
 	});
 });

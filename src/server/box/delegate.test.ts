@@ -21,28 +21,82 @@ import { builtInBoxes, loadBoxes } from "./registry";
 // request takes the next scripted reply, a call to `apply` with its
 // arguments or plain text, and a reply may be held until the test releases
 // it. Each request's body is kept, so a test reads the prompt it carried.
-type Reply = { readonly apply: unknown } | { readonly calls: readonly string[] } | { readonly text: string; readonly finish?: string } | { readonly held: Promise<void>; readonly then: Reply };
+type Reply =
+	| { readonly apply: unknown }
+	| { readonly calls: readonly string[] }
+	| { readonly text: string; readonly finish?: string }
+	| { readonly held: Promise<void>; readonly then: Reply };
 const replies: Reply[] = [];
 const bodies: { readonly messages: readonly { readonly role: string; readonly content: unknown }[] }[] = [];
-type Delta = { readonly role?: "assistant"; readonly content?: string; readonly tool_calls?: readonly { readonly index: number; readonly id: string; readonly type: "function"; readonly function: { readonly name: string; readonly arguments: string } }[] };
-const chunk = (delta: Delta, finish: string | null) => `data: ${JSON.stringify({ id: "fake", object: "chat.completion.chunk", created: 0, model: "stage-1", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
+type Delta = {
+	readonly role?: "assistant";
+	readonly content?: string;
+	readonly tool_calls?: readonly {
+		readonly index: number;
+		readonly id: string;
+		readonly type: "function";
+		readonly function: { readonly name: string; readonly arguments: string };
+	}[];
+};
+const chunk = (delta: Delta, finish: string | null) =>
+	`data: ${JSON.stringify({ id: "fake", object: "chat.completion.chunk", created: 0, model: "stage-1", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
 const answer = async (reply: Reply | undefined): Promise<Response> => {
 	if (reply === undefined) return new Response("No reply scripted.", { status: 500 });
 	if ("held" in reply) {
 		await reply.held;
 		return await answer(reply.then);
 	}
-	const chunks = "text" in reply ? [chunk({ role: "assistant", content: reply.text }, null), chunk({}, reply.finish ?? "stop")]
-		: "calls" in reply ? [chunk({ role: "assistant", tool_calls: reply.calls.map((name, index) => ({ index, id: `call_${bodies.length}_${index}`, type: "function" as const, function: { name, arguments: "{}" } })) }, null), chunk({}, "tool_calls")]
-		: [chunk({ role: "assistant", tool_calls: [{ index: 0, id: `call_${bodies.length}`, type: "function", function: { name: "apply", arguments: JSON.stringify(reply.apply) } }] }, null), chunk({}, "tool_calls")];
+	const chunks =
+		"text" in reply
+			? [chunk({ role: "assistant", content: reply.text }, null), chunk({}, reply.finish ?? "stop")]
+			: "calls" in reply
+				? [
+						chunk(
+							{
+								role: "assistant",
+								tool_calls: reply.calls.map((name, index) => ({
+									index,
+									id: `call_${bodies.length}_${index}`,
+									type: "function" as const,
+									function: { name, arguments: "{}" },
+								})),
+							},
+							null,
+						),
+						chunk({}, "tool_calls"),
+					]
+				: [
+						chunk(
+							{
+								role: "assistant",
+								tool_calls: [
+									{
+										index: 0,
+										id: `call_${bodies.length}`,
+										type: "function",
+										function: { name: "apply", arguments: JSON.stringify(reply.apply) },
+									},
+								],
+							},
+							null,
+						),
+						chunk({}, "tool_calls"),
+					];
 	return new Response(`${chunks.join("")}data: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } });
 };
-const server = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
-	bodies.push(await request.json());
-	return await answer(replies.shift());
-} });
+const server = Bun.serve({
+	hostname: "127.0.0.1",
+	port: 0,
+	async fetch(request) {
+		bodies.push(await request.json());
+		return await answer(replies.shift());
+	},
+});
 /** @approved One successful delegate run: the batch, then the text that ends the turn. */
-const applies = (...operations: { readonly kind: string; readonly prop: string }[]): Reply[] => [{ apply: { operations } }, { text: "Done." }];
+const applies = (...operations: { readonly kind: string; readonly prop: string }[]): Reply[] => [
+	{ apply: { operations } },
+	{ text: "Done." },
+];
 const promptOf = (index: number) => JSON.stringify(bodies[index]?.messages.at(-1)?.content);
 
 const scratch = join(import.meta.dir, "../../../.scratch");
@@ -53,11 +107,16 @@ beforeAll(async () => {
 	cpSync(join(import.meta.dir, "../../../e2e/fixtures/boxes/scene"), join(plugins, "scene"), { recursive: true });
 	mkdirSync(join(plugins, "gate"));
 	const typebox = JSON.stringify(Bun.resolveSync("@sinclair/typebox", import.meta.dir));
-	writeFileSync(join(plugins, "gate", "shared-descriptor.ts"), `import { Type } from ${typebox};
+	writeFileSync(
+		join(plugins, "gate", "shared-descriptor.ts"),
+		`import { Type } from ${typebox};
 		export default { id: "gate", sdk: 2, label: "Gate", summary: "Counts what it is asked for.", role: "system", startsEnabled: false, instructions: "", alwaysRender: true,
 			record: Type.Object({ count: Type.Integer() }),
-			delegate: { tag: "gate", summary: "", description: "", off: "", operations: Type.Array(Type.Object({ kind: Type.String(), prop: Type.String() }), { maxItems: 4 }) } };`);
-	writeFileSync(join(plugins, "gate", "server.ts"), `export default {
+			delegate: { tag: "gate", summary: "", description: "", off: "", operations: Type.Array(Type.Object({ kind: Type.String(), prop: Type.String() }), { maxItems: 4 }) } };`,
+	);
+	writeFileSync(
+		join(plugins, "gate", "server.ts"),
+		`export default {
 		records: { initial: 0, fold: (_, { count }) => count },
 		read: () => null,
 		delegate: { apply: async ({ operations }) => {
@@ -65,7 +124,8 @@ beforeAll(async () => {
 			if (operations.length === 1) await globalThis.delegateGate;
 			return { count: operations.length };
 		} },
-	};`);
+	};`,
+	);
 	await loadBoxes([builtInBoxes, plugins]);
 });
 afterAll(async () => {
@@ -94,11 +154,22 @@ const sceneChat = (requestUrl = `http://127.0.0.1:${server.port}/v1/`, box = "sc
 	setBoxState(database, chat.id, "memory", "absent");
 	const instance = insertBox(database, chat.id, box);
 	const connections = createConnectionSettingsModule(database, { masterKey: key });
-	const profileId = connections.createProfile({ expectedRevision: connections.get().revision, profile: { ...profile, displayName: "Stage", requestUrl }, credential: "stage-secret" })
+	const profileId = connections
+		.createProfile({
+			expectedRevision: connections.get().revision,
+			profile: { ...profile, displayName: "Stage", requestUrl },
+			credential: "stage-secret",
+		})
 		.profiles.find(({ displayName }) => displayName === "Stage")!.id; // @approved The profile was just created.
-	applyBoxDelegateSettings(database, box, { type: "apply", expectedRevision: readBoxDelegateSettings(database, box).revision, profileId, model: "stage-1" });
+	applyBoxDelegateSettings(database, box, {
+		type: "apply",
+		expectedRevision: readBoxDelegateSettings(database, box).revision,
+		profileId,
+		model: "stage-1",
+	});
 	stop = startBoxDigests(database, { applyMs });
-	const slot = (variantId: number) => readRecordSlots(drizzle(database), box, boxRecordSchema(boxDescriptor(box)), instance, [variantId]).get(variantId);
+	const slot = (variantId: number) =>
+		readRecordSlots(drizzle(database), box, boxRecordSchema(boxDescriptor(box)), instance, [variantId]).get(variantId);
 	return { chat, instance, slot };
 };
 
@@ -109,11 +180,21 @@ const resolveReady = () => {
 };
 
 const addPassage = (conversationId: number, position: number, content: string): number => {
-	const message = database.query<{ id: number }, [number, number]>("INSERT INTO messages (conversation_id, position, timestamp) VALUES (?, ?, '2026-01-01') RETURNING id").get(conversationId, position)!; // @approved RETURNING answers the inserted row.
-	return database.query<{ id: number }, [number, string]>("INSERT INTO message_variant (message_id, position, content, timestamp, selected) VALUES (?, 0, ?, '2026-01-01', 1) RETURNING id").get(message.id, content)!.id; // @approved RETURNING answers the inserted row.
+	const message = database
+		.query<{ id: number }, [number, number]>(
+			"INSERT INTO messages (conversation_id, position, timestamp) VALUES (?, ?, '2026-01-01') RETURNING id",
+		)
+		.get(conversationId, position)!; // @approved RETURNING answers the inserted row.
+	return database
+		.query<{ id: number }, [number, string]>(
+			"INSERT INTO message_variant (message_id, position, content, timestamp, selected) VALUES (?, 0, ?, '2026-01-01', 1) RETURNING id",
+		)
+		.get(message.id, content)!.id; // @approved RETURNING answers the inserted row.
 };
-const edit = (variantId: number, content: string) => database.query("UPDATE message_variant SET content = ? WHERE id = ?").run(content, variantId);
-const touch = (conversationId: number, ...variantIds: number[]) => prepareBoxDigests(database, { conversationId, touchedVariantIds: variantIds, removedVariantIds: [] })();
+const edit = (variantId: number, content: string) =>
+	database.query("UPDATE message_variant SET content = ? WHERE id = ?").run(content, variantId);
+const touch = (conversationId: number, ...variantIds: number[]) =>
+	prepareBoxDigests(database, { conversationId, touchedVariantIds: variantIds, removedVariantIds: [] })();
 const settled = async (condition: () => boolean) => {
 	for (let attempt = 0; attempt < 2000 && !condition(); attempt += 1) await Bun.sleep(2);
 	if (!condition()) throw new Error("The condition never became true.");
@@ -140,7 +221,12 @@ test("only a host default queues a tagged passage and lands its delegate record"
 	const { chat, slot } = sceneChat();
 	const { profileId, model } = readBoxDelegateSettings(database, "scene");
 	applyBoxDelegateSettings(database, DEFAULT_BOX_DELEGATE, { type: "apply", expectedRevision: 0, profileId, model });
-	applyBoxDelegateSettings(database, "scene", { type: "apply", expectedRevision: readBoxDelegateSettings(database, "scene").revision, profileId: null, model: "" });
+	applyBoxDelegateSettings(database, "scene", {
+		type: "apply",
+		expectedRevision: readBoxDelegateSettings(database, "scene").revision,
+		profileId: null,
+		model: "",
+	});
 	const passage = addPassage(chat.id, 1, "<scene>place the lantern</scene>");
 	replies.push(...applies({ kind: "place", prop: "lantern" }));
 	touch(chat.id, passage);
@@ -163,7 +249,12 @@ test("the notice counts only tagged passages without a current record or failure
 	writeAutomaticRecord(drizzle(database), descriptor, instance, stale, { props: ["old lamp"] }, sha256("<scene>place an old lamp</scene>"));
 	expect(readDelegate(database, chat.id, "scene")).toMatchObject({ pending: 2, landed: 1, catchUp: null, failed: { variantId: failed } });
 	const held = Promise.withResolvers<void>();
-	replies.push({ held: held.promise, then: { apply: { operations: [{ kind: "place", prop: "lantern" }] } } }, { text: "Done." }, ...applies({ kind: "place", prop: "chair" }), ...applies({ kind: "place", prop: "lamp" }));
+	replies.push(
+		{ held: held.promise, then: { apply: { operations: [{ kind: "place", prop: "lantern" }] } } },
+		{ text: "Done." },
+		...applies({ kind: "place", prop: "chair" }),
+		...applies({ kind: "place", prop: "lamp" }),
+	);
 	try {
 		startBoxCatchUp(database, chat.id, "scene");
 		expect(readDelegate(database, chat.id, "scene")?.catchUp).toEqual({ total: 3, remaining: 3, failed: 0 });
@@ -172,7 +263,9 @@ test("the notice counts only tagged passages without a current record or failure
 	}
 	await settled(() => readDelegate(database, chat.id, "scene")?.landed === 4);
 	expect(readDelegate(database, chat.id, "scene")).toMatchObject({ pending: 0, catchUp: null, failed: null });
-	expect(readRecordSlots(drizzle(database), "scene", boxRecordSchema(descriptor), instance, [missing]).get(missing)?.automatic).toEqual({ props: ["lantern"] });
+	expect(readRecordSlots(drizzle(database), "scene", boxRecordSchema(descriptor), instance, [missing]).get(missing)?.automatic).toEqual({
+		props: ["lantern"],
+	});
 });
 
 test("two tagged passages run in order, the second seeing the first's record", async () => {
@@ -180,7 +273,11 @@ test("two tagged passages run in order, the second seeing the first's record", a
 	const first = addPassage(chat.id, 1, "<scene>light the lantern</scene>");
 	const second = addPassage(chat.id, 2, "<scene>set the table</scene>");
 	const release = Promise.withResolvers<void>();
-	replies.push({ held: release.promise, then: { apply: { operations: [{ kind: "place", prop: "lantern" }] } } }, { text: "Done." }, ...applies({ kind: "place", prop: "table" }));
+	replies.push(
+		{ held: release.promise, then: { apply: { operations: [{ kind: "place", prop: "lantern" }] } } },
+		{ text: "Done." },
+		...applies({ kind: "place", prop: "table" }),
+	);
 	touch(chat.id, second, first);
 	await settled(() => bodies.length === 1);
 	await Bun.sleep(30);
@@ -231,7 +328,9 @@ const failure = async (scripted: readonly Reply[], content = "<scene>put the lan
 };
 
 test("a batch outside the operations goes back to the model, and an agent that never sends a valid one fails with the batch's reason", async () => {
-	expect(await failure([{ apply: { operations: [{ kind: "burn", prop: "lantern" }] } }, { text: "Done." }])).toBe("The delegate's batch is invalid at /operations/0: Expected union value.");
+	expect(await failure([{ apply: { operations: [{ kind: "burn", prop: "lantern" }] } }, { text: "Done." }])).toBe(
+		"The delegate's batch is invalid at /operations/0: Expected union value.",
+	);
 });
 
 test("a second apply fails the run", async () => {
@@ -243,7 +342,9 @@ test("an agent that ends without apply fails the run", async () => {
 });
 
 test(`model requests and tool calls past ${DELEGATE_STEPS} steps fail the run`, async () => {
-	expect(await failure(Array.from({ length: 10 }, () => ({ apply: { operations: [{ kind: "burn", prop: "lantern" }] } })))).toBe(`The delegate passed its ${DELEGATE_STEPS}-step limit.`);
+	expect(await failure(Array.from({ length: 10 }, () => ({ apply: { operations: [{ kind: "burn", prop: "lantern" }] } })))).toBe(
+		`The delegate passed its ${DELEGATE_STEPS}-step limit.`,
+	);
 	expect(bodies).toHaveLength(5);
 });
 
@@ -251,13 +352,24 @@ test("state over the prompt limit fails the run before any request, rather than 
 	sceneChat();
 	const { options } = resolveReady();
 	const state = Array.from({ length: DELEGATE_PROMPT_BYTES / 4 }, (_, index) => `prop ${index}`);
-	const run = runDelegateAgent({ options, label: "Scene", summary: "", operations: boxDescriptor("scene").delegate!.operations, passage: "<scene>tidy up</scene>", request: "tidy up", state, signal: new AbortController().signal }); // @approved The Scene delegates.
+	const run = runDelegateAgent({
+		options,
+		label: "Scene",
+		summary: "",
+		operations: boxDescriptor("scene").delegate!.operations,
+		passage: "<scene>tidy up</scene>",
+		request: "tidy up",
+		state,
+		signal: new AbortController().signal,
+	}); // @approved The Scene delegates.
 	await expect(run).rejects.toThrow("The delegate's prompt is over its 64 KiB limit, and its state is not cut short to fit.");
 	expect(bodies).toHaveLength(0);
 });
 
 test("a reducer that throws fails the run with its message", async () => {
-	expect(await failure(applies({ kind: "remove", prop: "lantern" }))).toBe("The scene Box's delegate.apply threw Error: There is no lantern on stage.");
+	expect(await failure(applies({ kind: "remove", prop: "lantern" }))).toBe(
+		"The scene Box's delegate.apply threw Error: There is no lantern on stage.",
+	);
 });
 
 test("an edit while the delegate runs drops its result, and the new text runs instead", async () => {
@@ -282,9 +394,20 @@ test("without a delegate setting nothing runs; a broken one fails each run with 
 	touch(chat.id, passage);
 	await settled(() => slot(passage)?.error !== undefined);
 	const reason = "Stage uses HTTP; an agent sends HTTP only to localhost, so use HTTPS.";
-	expect(readDelegate(database, chat.id, "scene")).toEqual({ setting: { kind: "broken", reason }, landed: 0, pending: 0, catchUp: null, failed: { messageId: expect.any(Number), variantId: passage, number: 1, error: reason } });
+	expect(readDelegate(database, chat.id, "scene")).toEqual({
+		setting: { kind: "broken", reason },
+		landed: 0,
+		pending: 0,
+		catchUp: null,
+		failed: { messageId: expect.any(Number), variantId: passage, number: 1, error: reason },
+	});
 
-	applyBoxDelegateSettings(database, "scene", { type: "apply", expectedRevision: readBoxDelegateSettings(database, "scene").revision, profileId: null, model: "" });
+	applyBoxDelegateSettings(database, "scene", {
+		type: "apply",
+		expectedRevision: readBoxDelegateSettings(database, "scene").revision,
+		profileId: null,
+		model: "",
+	});
 	const later = addPassage(chat.id, 2, "<scene>set the table</scene>");
 	touch(chat.id, later);
 	startBoxCatchUp(database, chat.id, "scene");
@@ -304,21 +427,27 @@ test("catch-up queues only tagged passages without a record, and the retry route
 	expect(readBoxCatchUp(database, chat.id, "scene")).toEqual({ total: 2, remaining: 2, failed: 0 });
 	await settled(() => slot(second)?.automatic !== undefined);
 	expect(slot(first)?.automatic).toEqual({ props: ["lantern"] });
-	const retried = await createBoxWindowRoutes(database).handle(new Request(`http://localhost/api/conversations/${chat.id}/boxes/scene/digest`, {
-		method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ variantId: first }),
-	}));
+	const retried = await createBoxWindowRoutes(database).handle(
+		new Request(`http://localhost/api/conversations/${chat.id}/boxes/scene/digest`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ variantId: first }),
+		}),
+	);
 	expect(await retried.json()).toEqual({ setting: { kind: "ready" }, landed: 2, pending: 0, catchUp: null, failed: null });
 	await Bun.sleep(30);
 	expect(bodies).toHaveLength(4);
 });
 
 test("a turn that applies a batch but is cut off before it ends commits nothing", async () => {
-	expect(await failure([
-		{ apply: { operations: [{ kind: "place", prop: "lantern" }] } },
-		{ text: "And then", finish: "length" },
-		{ text: "And then", finish: "length" },
-		{ text: "And then", finish: "length" },
-	])).toBe("The delegate's turn ended without finishing (max_output_tokens).");
+	expect(
+		await failure([
+			{ apply: { operations: [{ kind: "place", prop: "lantern" }] } },
+			{ text: "And then", finish: "length" },
+			{ text: "And then", finish: "length" },
+			{ text: "And then", finish: "length" },
+		]),
+	).toBe("The delegate's turn ended without finishing (max_output_tokens).");
 });
 
 test("a dropped job keeps its Chat and Box's lane until it settles, so its replacement never runs beside it", async () => {
@@ -414,5 +543,7 @@ test("stopping the queue does not wait for a reducer that never settles", async 
 });
 
 test("calls to tools the agent does not have count against the step cap too", async () => {
-	expect(await failure([{ calls: Array.from({ length: 11 }, () => "look_around") }, ...applies({ kind: "place", prop: "lantern" })])).toBe(`The delegate passed its ${DELEGATE_STEPS}-step limit.`);
+	expect(await failure([{ calls: Array.from({ length: 11 }, () => "look_around") }, ...applies({ kind: "place", prop: "lantern" })])).toBe(
+		`The delegate passed its ${DELEGATE_STEPS}-step limit.`,
+	);
 });

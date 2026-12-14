@@ -31,9 +31,21 @@ const scratch = () => {
 type Schema = Readonly<Record<string, BoxValue>>;
 type Files = { readonly descriptor: Schema; readonly logic: string };
 const jar = (record: Schema, logic: string): Files => ({
-	descriptor: { sdk: 2, label: "Tip Jar", summary: "Collects coins.", role: "system", startsEnabled: false, instructions: "", record,
-		moves: { schema: { type: "object", properties: { coins: { type: "integer", minimum: 1 } }, required: ["coins"] }, max: 1, label: "Tip {coins}" },
-		window: { icon: "coins", size: { width: 18, height: 12 } } },
+	descriptor: {
+		sdk: 2,
+		label: "Tip Jar",
+		summary: "Collects coins.",
+		role: "system",
+		startsEnabled: false,
+		instructions: "",
+		record,
+		moves: {
+			schema: { type: "object", properties: { coins: { type: "integer", minimum: 1 } }, required: ["coins"] },
+			max: 1,
+			label: "Tip {coins}",
+		},
+		window: { icon: "coins", size: { width: 18, height: 12 } },
+	},
 	logic: `export default {
 		moves: { render: ({ coins }, author) => author + " drops " + coins + "." },
 		${logic}
@@ -41,23 +53,32 @@ const jar = (record: Schema, logic: string): Files => ({
 	};`,
 });
 const coins = { type: "object", properties: { coins: { type: "integer", minimum: 0 } }, required: ["coins"] };
-const v1 = jar(coins, `records: { initial: 0, fold: (total, { coins }) => total + coins },
-	advance: { run: async ({ moves }) => ({ items: [], record: { coins: moves.reduce((sum, move) => sum + move.coins, 0) } }) },`);
-const tips = (...amounts: number[]): ScenarioInput => ({ cast: ["Ann"], seed: "s", turns: amounts.map((amount) => ({ moves: [{ coins: amount }] })) });
+const v1 = jar(
+	coins,
+	`records: { initial: 0, fold: (total, { coins }) => total + coins },
+	advance: { run: async ({ moves }) => ({ items: [], record: { coins: moves.reduce((sum, move) => sum + move.coins, 0) } }) },`,
+);
+const tips = (...amounts: number[]): ScenarioInput => ({
+	cast: ["Ann"],
+	seed: "s",
+	turns: amounts.map((amount) => ({ moves: [{ coins: amount }] })),
+});
 
 /** @approved A candidate written and checked through its tools, then installed, as a session's agent and writer do; `revise` rewrites it for the next version. */
 const installed = async (files: Files, scenario: ScenarioInput) => {
 	const candidate = await createCandidate(scratch());
 	const plugins = scratch();
 	const tools = authoringTools(candidate, plugins, { spend: async () => {}, onScenario: () => {} });
-	const write = async (name: string, content: string) => await tools.find((tool) => tool.name === name)!.execute({ content }, { executionId: "call", signal: new AbortController().signal }); // @approved The tools always include every write.
+	const write = async (name: string, content: string) =>
+		await tools.find((tool) => tool.name === name)!.execute({ content }, { executionId: "call", signal: new AbortController().signal }); // @approved The tools always include every write.
 	const revise = async (next: Files) => {
 		await write("write_descriptor", JSON.stringify(next.descriptor));
 		await write("write_logic", next.logic);
 	};
 	await revise(files);
 	await write("write_ui", "host.render('');");
-	const run = (input: ScenarioInput): Promise<ScenarioResult> => candidate.check(() => checkScenario(candidate, plugins, input, new AbortController().signal));
+	const run = (input: ScenarioInput): Promise<ScenarioResult> =>
+		candidate.check(() => checkScenario(candidate, plugins, input, new AbortController().signal));
 	expect((await run(scenario)).ok).toBe(true);
 	expect((await installCandidate(candidate, plugins, [scenario])).outcome).toBe("installed");
 	return { candidate, plugins, revise, run };
@@ -84,29 +105,54 @@ test("a v2 that keeps v1's field optional and adds a tagged shape passes from, a
 
 test("a v2 whose record drops v1's field is refused by from, reading as the writer's Update would, and runs none of its own turns", async () => {
 	const { revise, run } = await installed(v1, tips(1));
-	await revise(jar({ type: "object", properties: { cents: { type: "integer", minimum: 0 } }, required: ["cents"], additionalProperties: false },
-		`records: { initial: 0, fold: (total, { cents }) => total + cents },
-		advance: { run: async ({ moves }) => ({ items: [], record: { cents: moves.length * 100 } }) },`));
+	await revise(
+		jar(
+			{ type: "object", properties: { cents: { type: "integer", minimum: 0 } }, required: ["cents"], additionalProperties: false },
+			`records: { initial: 0, fold: (total, { cents }) => total + cents },
+		advance: { run: async ({ moves }) => ({ items: [], record: { cents: moves.length * 100 } }) },`,
+		),
+	);
 	const result = await run({ ...tips(1, 2, 3), from: { version: "latest", turns: 2 } });
-	expect(result).toMatchObject({ ok: false, diagnostics: [refusedUpgrade("Tip Jar", ["Variant 1 automatic record", "Variant 2 automatic record"])], upgrade: { turns: 2, swipes: 0 } });
+	expect(result).toMatchObject({
+		ok: false,
+		diagnostics: [refusedUpgrade("Tip Jar", ["Variant 1 automatic record", "Variant 2 automatic record"])],
+		upgrade: { turns: 2, swipes: 0 },
+	});
 	expect(result.turns).toHaveLength(2);
 	expect(result.upgrade?.changes).toBeUndefined();
 });
 
 test("a same-shape change in meaning passes the Update check and shows in the state diff", async () => {
 	const { revise, run } = await installed(v1, tips(1));
-	await revise(jar(coins, `records: { initial: 0, fold: (total, { coins }) => coins },
-		advance: { run: async ({ state, moves }) => ({ items: [], record: { coins: state + moves.length } }) },`));
+	await revise(
+		jar(
+			coins,
+			`records: { initial: 0, fold: (total, { coins }) => coins },
+		advance: { run: async ({ state, moves }) => ({ items: [], record: { coins: state + moves.length } }) },`,
+		),
+	);
 	const result = await run({ ...tips(3, 4), from: { version: "latest" } });
 	expect(result).toMatchObject({ ok: true, state: 4, upgrade: { turns: 2, changes: [{ path: "", earlier: 7, candidate: 4 }] } });
-	expect(await run({ ...tips(3, 4), swipes: [{ turn: 0 }], from: { version: "latest" } })).toMatchObject({ ok: true, upgrade: { turns: 2, swipes: 1 } });
+	expect(await run({ ...tips(3, 4), swipes: [{ turn: 0 }], from: { version: "latest" } })).toMatchObject({
+		ok: true,
+		upgrade: { turns: 2, swipes: 1 },
+	});
 });
 
 test("a from run that stops on the installed version counts only the turns that ran there", async () => {
 	const { revise, run } = await installed(v1, tips(1));
 	await revise(translated);
-	const result = await run({ cast: ["Ann"], seed: "s", turns: [{ moves: [{ coins: 1 }] }, { moves: [{ coins: 1 }, { coins: 1 }] }, {}], from: { version: "latest", turns: 2 } });
-	expect(result).toMatchObject({ ok: false, diagnostics: [expect.stringContaining("Turn 1 has 2 Moves")], upgrade: { turns: 1, swipes: 0 } });
+	const result = await run({
+		cast: ["Ann"],
+		seed: "s",
+		turns: [{ moves: [{ coins: 1 }] }, { moves: [{ coins: 1 }, { coins: 1 }] }, {}],
+		from: { version: "latest", turns: 2 },
+	});
+	expect(result).toMatchObject({
+		ok: false,
+		diagnostics: [expect.stringContaining("Turn 1 has 2 Moves")],
+		upgrade: { turns: 1, swipes: 0 },
+	});
 });
 
 test("the state diff names each changed place by an escaped JSON pointer, and an object that becomes null as one change", () => {
@@ -120,9 +166,12 @@ test("the state diff names each changed place by an escaped JSON pointer, and an
 
 /** @approved The Tip Jar with an integer setup, whose `setupError(setup, previous)` returns `refuse`. */
 const counted = (refuse: string) => {
-	const files = jar(coins, `setupError: (setup, previous) => ${refuse},
+	const files = jar(
+		coins,
+		`setupError: (setup, previous) => ${refuse},
 		records: { initial: 0, fold: (total, { coins }) => total + coins },
-		advance: { run: async ({ moves }) => ({ items: [], record: { coins: moves.length } }) },`);
+		advance: { run: async ({ moves }) => ({ items: [], record: { coins: moves.length } }) },`,
+	);
 	return { ...files, descriptor: { ...files.descriptor, setup: { schema: { type: "integer" }, initial: 0 } } };
 };
 
@@ -162,14 +211,35 @@ test("Install skips a saved scenario whose setup the installed version refused, 
 
 const packing = (maxLength: number) => {
 	const files = mood(["calm", "tense"]);
-	return { descriptor: { ...files.descriptor, moves: { schema: { type: "object", properties: { item: { type: "string", maxLength } }, required: ["item"] }, max: 1, label: "Pack {item}" } },
-		logic: files.logic.replace("records:", "moves: { render: ({ item }, author) => author + \" packs a \" + item + \".\" },\n\t\trecords:") };
+	return {
+		descriptor: {
+			...files.descriptor,
+			moves: {
+				schema: { type: "object", properties: { item: { type: "string", maxLength } }, required: ["item"] },
+				max: 1,
+				label: "Pack {item}",
+			},
+		},
+		logic: files.logic.replace("records:", 'moves: { render: ({ item }, author) => author + " packs a " + item + "." },\n\t\trecords:'),
+	};
 };
 const mood = (moods: readonly string[], extra: Schema = {}): Files => ({
-	descriptor: { sdk: 2, label: "Mood", summary: "Reads the mood.", role: "system", startsEnabled: false, instructions: "",
+	descriptor: {
+		sdk: 2,
+		label: "Mood",
+		summary: "Reads the mood.",
+		role: "system",
+		startsEnabled: false,
+		instructions: "",
 		decision: { summary: "s", description: "d", off: "o", context: "c" },
-		record: { type: "object", properties: { mood: { anyOf: moods.map((name) => ({ const: name })) }, ...extra }, required: ["mood"], additionalProperties: false },
-		window: { kind: "digest", icon: "drama", size: { width: 20, height: 20 } } },
+		record: {
+			type: "object",
+			properties: { mood: { anyOf: moods.map((name) => ({ const: name })) }, ...extra },
+			required: ["mood"],
+			additionalProperties: false,
+		},
+		window: { kind: "digest", icon: "drama", size: { width: 20, height: 20 } },
+	},
 	logic: `export default {
 		records: { initial: null, fold: (_, { mood }) => mood, digest: { window: 0, run: async ({ passage }, { decide }) => {
 			const answers = new Map(await decide({ passage }, { mood: { type: "choice", criteria: ${JSON.stringify(Object.fromEntries(moods.map((name) => [name, ""])))} } }));
@@ -178,16 +248,34 @@ const mood = (moods: readonly string[], extra: Schema = {}): Files => ({
 		status: (setup, mood) => mood,
 	};`,
 });
-const felt = (name: string, ...others: string[]) => ({ prose: "A passage.", decisions: { mood: { type: "choice" as const, choice: name, probabilities: Object.fromEntries([name, ...others].map((option) => [option, option === name ? 1 : 0])) } } });
+const felt = (name: string, ...others: string[]) => ({
+	prose: "A passage.",
+	decisions: {
+		mood: {
+			type: "choice" as const,
+			choice: name,
+			probabilities: Object.fromEntries([name, ...others].map((option) => [option, option === name ? 1 : 0])),
+		},
+	},
+});
 
 test("a digesting v2 that widens a choice passes from and keeps its passage timeline; one that adds an optional field loses it", async () => {
-	const { candidate, revise, run } = await installed(mood(["calm", "tense"]), { cast: ["Ann", "Bard"], seed: "s", turns: [felt("calm", "tense")] });
+	const { candidate, revise, run } = await installed(mood(["calm", "tense"]), {
+		cast: ["Ann", "Bard"],
+		seed: "s",
+		turns: [felt("calm", "tense")],
+	});
 	const timeline = async () => {
 		const file: unknown = await Bun.file(join(candidate.folder, "descriptor.json")).json();
 		assertChecked(sandboxedDescriptorFile, file, "The candidate's descriptor.json");
 		return () => sandboxedClient(candidate.id, file);
 	};
-	const scenario = { cast: ["Ann", "Bard"], seed: "s", turns: [felt("tense", "calm"), felt("eerie", "calm", "tense")], from: { version: "latest" as const, turns: 1 } };
+	const scenario = {
+		cast: ["Ann", "Bard"],
+		seed: "s",
+		turns: [felt("tense", "calm"), felt("eerie", "calm", "tense")],
+		from: { version: "latest" as const, turns: 1 },
+	};
 	await revise(mood(["calm", "tense", "eerie"]));
 	expect(await run(scenario)).toMatchObject({ ok: true, status: "eerie" });
 	expect(await timeline()).not.toThrow();
@@ -201,22 +289,34 @@ test("Install of a v2 its saved scenarios' data cannot Update to leaves latest a
 	const { candidate, plugins, revise, run } = await installed(v1, saved);
 	const first = candidate.id;
 	const latest = await readLatest(join(plugins, first));
-	await revise(jar({ type: "object", properties: { cents: { type: "integer", minimum: 0 } }, required: ["cents"], additionalProperties: false },
-		`records: { initial: 0, fold: (total, { cents }) => total + cents },
-		advance: { run: async ({ moves }) => ({ items: [], record: { cents: moves.length * 100 } }) },`));
+	await revise(
+		jar(
+			{ type: "object", properties: { cents: { type: "integer", minimum: 0 } }, required: ["cents"], additionalProperties: false },
+			`records: { initial: 0, fold: (total, { cents }) => total + cents },
+		advance: { run: async ({ moves }) => ({ items: [], record: { cents: moves.length * 100 } }) },`,
+		),
+	);
 	const revised = tips(2);
 	expect((await run(revised)).ok).toBe(true);
-	expect(await installCandidate(candidate, plugins, [saved, revised])).toEqual({ outcome: "incompatible", reason: expect.stringContaining("Install it as a new Box"), diagnostics: [
-		`Saved scenario 1: ${refusedUpgrade("Tip Jar", ["Variant 1 automatic record"])}`,
-		`Saved scenario 2: ${refusedUpgrade("Tip Jar", ["Variant 1 automatic record"])}`,
-	] });
+	expect(await installCandidate(candidate, plugins, [saved, revised])).toEqual({
+		outcome: "incompatible",
+		reason: expect.stringContaining("Install it as a new Box"),
+		diagnostics: [
+			`Saved scenario 1: ${refusedUpgrade("Tip Jar", ["Variant 1 automatic record"])}`,
+			`Saved scenario 2: ${refusedUpgrade("Tip Jar", ["Variant 1 automatic record"])}`,
+		],
+	});
 	expect(await readLatest(join(plugins, first))).toBe(latest);
 
 	await candidate.renew();
 	expect(candidate.id).not.toBe(first);
 	expect(await Bun.file(join(candidate.folder, "descriptor.json")).json()).toMatchObject({ id: candidate.id });
 	expect((await run(revised)).ok).toBe(true);
-	expect(await installCandidate(candidate, plugins, [saved, revised])).toEqual({ outcome: "installed", id: candidate.id, label: "Tip Jar" });
+	expect(await installCandidate(candidate, plugins, [saved, revised])).toEqual({
+		outcome: "installed",
+		id: candidate.id,
+		label: "Tip Jar",
+	});
 	expect([await readLatest(join(plugins, first)), [...installedBoxes().keys()].slice(-2)]).toEqual([latest, [first, candidate.id]]);
 });
 
@@ -224,12 +324,19 @@ test("Install of a v2 its saved scenarios' data cannot Update to leaves latest a
 //  A Send stores its Moves before the digest reads the passage, so a saved
 // scenario whose digest fails on latest still leaves its Moves in a Chat.
 test("Install checks the Moves a saved scenario left on latest even when its digest failed there", async () => {
-	const { candidate, plugins, revise, run } = await installed(packing(20), { cast: ["Ann", "Bard"], seed: "s", turns: [felt("calm", "tense")] });
+	const { candidate, plugins, revise, run } = await installed(packing(20), {
+		cast: ["Ann", "Bard"],
+		seed: "s",
+		turns: [felt("calm", "tense")],
+	});
 	await revise(packing(3));
 	const revised = { cast: ["Ann", "Bard"], seed: "s", turns: [{ moves: [{ item: "map" }], ...felt("tense", "calm") }] };
 	expect((await run(revised)).ok).toBe(true);
 	const undigested = { cast: ["Ann", "Bard"], seed: "s", turns: [{ moves: [{ item: "lantern" }], prose: "A passage." }] };
-	expect(await installCandidate(candidate, plugins, [undigested, revised])).toMatchObject({ outcome: "incompatible", diagnostics: [`Saved scenario 1: ${refusedUpgrade("Mood", ["Message 1 Moves"])}`] });
+	expect(await installCandidate(candidate, plugins, [undigested, revised])).toMatchObject({
+		outcome: "incompatible",
+		diagnostics: [`Saved scenario 1: ${refusedUpgrade("Mood", ["Message 1 Moves"])}`],
+	});
 });
 
 test("a descriptor write queued behind a new id takes the new id", async () => {

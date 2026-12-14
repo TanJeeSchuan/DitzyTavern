@@ -1,10 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-	deriveMacroState,
-	macroInitialValueKey,
-	macroWritesToData,
-	readMacroWrites,
-} from "./state";
+import { deriveMacroState, macroInitialValueKey, macroWritesToData, readMacroWrites } from "./state";
 import { MACRO_DATA_NAMESPACE, variantDataCodecs } from "../../shared/variant-data-codecs";
 
 const decodedRecords = (entry: { key: string; value: string } | null) =>
@@ -30,15 +25,27 @@ describe("Macro state persistence", () => {
 				{ selected: false, macroWrites: decodedRecords(unselected) },
 			],
 		});
-		expect(state).toEqual(new Map<string, number | boolean>([["turn", 6], ["enabled", true]]));
+		expect(state).toEqual(
+			new Map<string, number | boolean>([
+				["turn", 6],
+				["enabled", true],
+			]),
+		);
 	});
 
 	test("compacts durable writes to each variable's final assignment or deletion", () => {
-		expect(readMacroWrites(decodedRecords(macroWritesToData(4, [
-			{ name: "long", operation: "set", value: "obsolete" },
-			{ name: "other", operation: "set", value: true },
-			{ name: "long", operation: "delete", value: undefined },
-		])), 4)).toEqual([
+		expect(
+			readMacroWrites(
+				decodedRecords(
+					macroWritesToData(4, [
+						{ name: "long", operation: "set", value: "obsolete" },
+						{ name: "other", operation: "set", value: true },
+						{ name: "long", operation: "delete", value: undefined },
+					]),
+				),
+				4,
+			),
+		).toEqual([
 			{ name: "long", operation: "delete", value: undefined },
 			{ name: "other", operation: "set", value: true },
 		]);

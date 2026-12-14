@@ -3,14 +3,9 @@ import type { Database } from "bun:sqlite";
 import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { characterTable } from "../database/schema";
-import {
-	CharacterNotFoundError,
-	InvalidCharacterCommandError,
-	InvalidCharacterDefinitionError,
-} from "./errors";
+import { CharacterNotFoundError, InvalidCharacterCommandError, InvalidCharacterDefinitionError } from "./errors";
 
-export const connectCharacterLibraryDatabase = (database: Database) =>
-	drizzle(database);
+export const connectCharacterLibraryDatabase = (database: Database) => drizzle(database);
 export type CharacterDatabase = ReturnType<typeof connectCharacterLibraryDatabase>;
 
 // @approved
@@ -18,10 +13,7 @@ export type CharacterDatabase = ReturnType<typeof connectCharacterLibraryDatabas
 // preserving case and Unicode exactly.
 const normalizeName = (name: string) => name.trim();
 
-const requireName = (
-	name: string,
-	errorFactory: (message: string) => Error,
-): string => {
+const requireName = (name: string, errorFactory: (message: string) => Error): string => {
 	const normalized = normalizeName(name);
 	if (normalized === "") {
 		throw errorFactory("A Character name is required.");
@@ -32,15 +24,10 @@ const requireName = (
 // @approved
 //  Openings are stored exactly as authored; only fully blank entries are
 // rejected.
-const requireOpenings = (
-	openings: readonly string[],
-	errorFactory: (message: string) => Error,
-): readonly string[] => {
+const requireOpenings = (openings: readonly string[], errorFactory: (message: string) => Error): readonly string[] => {
 	openings.forEach((opening, index) => {
 		if (opening.trim() === "") {
-			throw errorFactory(
-				`Opening at position ${index + 1} is blank; openings must contain text.`,
-			);
+			throw errorFactory(`Opening at position ${index + 1} is blank; openings must contain text.`);
 		}
 	});
 	return openings;
@@ -55,27 +42,18 @@ export interface NormalizedDefinition {
 
 // @approved
 //  Creation-time validation failures use the definition error type.
-export function requireDefinition(
-	name: string,
-	openings: readonly string[],
-): NormalizedDefinition {
+export function requireDefinition(name: string, openings: readonly string[]): NormalizedDefinition {
 	return {
 		name: requireName(name, (message) => new InvalidCharacterDefinitionError(message)),
-		openings: requireOpenings(
-			openings,
-			(message) => new InvalidCharacterDefinitionError(message),
-		),
+		openings: requireOpenings(openings, (message) => new InvalidCharacterDefinitionError(message)),
 	};
 }
 
 // @approved
 //  Command-time validation failures use the command error type.
-export const requireCommandName = (name: string): string =>
-	requireName(name, (message) => new InvalidCharacterCommandError(message));
+export const requireCommandName = (name: string): string => requireName(name, (message) => new InvalidCharacterCommandError(message));
 
-export const requireCommandOpenings = (
-	openings: readonly string[],
-): readonly string[] =>
+export const requireCommandOpenings = (openings: readonly string[]): readonly string[] =>
 	requireOpenings(openings, (message) => new InvalidCharacterCommandError(message));
 
 export interface CharacterRowState {
@@ -88,10 +66,7 @@ export interface CharacterRowState {
 // @approved
 //  Reads the active lifecycle row for one Character. Tombstoned Characters
 // are treated as not found by every public operation.
-export const requireActiveCharacter = (
-	db: CharacterDatabase,
-	characterId: number,
-): CharacterRowState => {
+export const requireActiveCharacter = (db: CharacterDatabase, characterId: number): CharacterRowState => {
 	const character = db
 		.select({
 			id: characterTable.id,
@@ -100,9 +75,7 @@ export const requireActiveCharacter = (
 			pinned: characterTable.pinned,
 		})
 		.from(characterTable)
-		.where(
-			and(eq(characterTable.id, characterId), isActive(characterTable)),
-		)
+		.where(and(eq(characterTable.id, characterId), isActive(characterTable)))
 		.get();
 
 	if (character === undefined) {

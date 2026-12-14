@@ -35,9 +35,7 @@ describe("Prompt Preset budget", () => {
 		const generationId = await startGeneration(app, conversation.id, conversation.revision);
 		const inspection = await readInspection(app, conversation.id, generationId);
 		const singleEstimate = inspection.budget.tokenEstimate;
-		expect(
-			inspection.promptPlan.blocks.filter((block) => block.kind === "example-dialogue"),
-		).toHaveLength(1);
+		expect(inspection.promptPlan.blocks.filter((block) => block.kind === "example-dialogue")).toHaveLength(1);
 		await completeGeneration(app, conversation.id, generationId);
 
 		const preset = await readPreset(app, conversation.id);
@@ -45,20 +43,12 @@ describe("Prompt Preset budget", () => {
 		if (example === undefined) throw new Error("The Default recipe has no Example Dialogue slot.");
 		await readOperation(duplicateBlock(database, preset.id, example.id));
 
-		const repeatedRevisionResponse = await app.handle(
-			new Request(`http://localhost/api/conversations/${conversation.id}`),
-		);
+		const repeatedRevisionResponse = await app.handle(new Request(`http://localhost/api/conversations/${conversation.id}`));
 		// SAFETY: the route's response schema is the Conversation summary.
-		const repeatedRevision = await repeatedRevisionResponse.json() as { revision: number };
-		const repeatedGenerationId = await startGeneration(
-			app,
-			conversation.id,
-			repeatedRevision.revision,
-		);
+		const repeatedRevision = (await repeatedRevisionResponse.json()) as { revision: number };
+		const repeatedGenerationId = await startGeneration(app, conversation.id, repeatedRevision.revision);
 		const repeatedInspection = await readInspection(app, conversation.id, repeatedGenerationId);
-		expect(
-			repeatedInspection.promptPlan.blocks.filter((block) => block.kind === "example-dialogue"),
-		).toHaveLength(2);
+		expect(repeatedInspection.promptPlan.blocks.filter((block) => block.kind === "example-dialogue")).toHaveLength(2);
 		// The estimate counts the repeated content: the assembled output grew
 		// and the budget decision follows the actual request.
 		expect(repeatedInspection.budget.tokenEstimate).toBeGreaterThan(singleEstimate);

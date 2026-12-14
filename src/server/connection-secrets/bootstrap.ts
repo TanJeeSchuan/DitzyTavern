@@ -1,16 +1,6 @@
-import {
-	closeSync,
-	fsyncSync,
-	openSync,
-	readFileSync,
-	writeSync,
-} from "node:fs";
+import { closeSync, fsyncSync, openSync, readFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
-import {
-	decodeStrictBase64,
-	encodeBase64,
-	secureRandomBytes,
-} from "./crypto-codecs";
+import { decodeStrictBase64, encodeBase64, secureRandomBytes } from "./crypto-codecs";
 
 export const CONNECTION_SECRET_KEY_ENV = "CONNECTION_SECRET_KEY";
 const CONNECTION_SECRET_KEY_BYTES = 32;
@@ -42,9 +32,7 @@ interface EnvFileContents {
 	key?: string;
 }
 
-export function bootstrapConnectionSecretKey(
-	options: ConnectionSecretKeyBootstrapOptions = {},
-): ConnectionSecretKeyBootstrapResult {
+export function bootstrapConnectionSecretKey(options: ConnectionSecretKeyBootstrapOptions = {}): ConnectionSecretKeyBootstrapResult {
 	const environment = options.environment ?? process.env;
 	const injected = environment[CONNECTION_SECRET_KEY_ENV];
 
@@ -67,8 +55,7 @@ export function bootstrapConnectionSecretKey(
 		);
 	}
 
-	const generated = options.randomBytes?.(CONNECTION_SECRET_KEY_BYTES) ??
-		secureRandomBytes(CONNECTION_SECRET_KEY_BYTES);
+	const generated = options.randomBytes?.(CONNECTION_SECRET_KEY_BYTES) ?? secureRandomBytes(CONNECTION_SECRET_KEY_BYTES);
 	if (!(generated instanceof Uint8Array) || generated.length !== CONNECTION_SECRET_KEY_BYTES) {
 		throw new ConnectionSecretBootstrapError(
 			`Unable to bootstrap ${CONNECTION_SECRET_KEY_ENV}: key generation did not produce exactly ${CONNECTION_SECRET_KEY_BYTES} bytes.`,
@@ -82,10 +69,9 @@ export function bootstrapConnectionSecretKey(
 }
 
 function decodeConnectionSecretKey(value: string): Uint8Array {
-	const decoded = decodeStrictBase64(value, () =>
-		new ConnectionSecretBootstrapError(
-			`${CONNECTION_SECRET_KEY_ENV} must be canonical Base64.`,
-		),
+	const decoded = decodeStrictBase64(
+		value,
+		() => new ConnectionSecretBootstrapError(`${CONNECTION_SECRET_KEY_ENV} must be canonical Base64.`),
 	);
 	if (decoded.length !== CONNECTION_SECRET_KEY_BYTES) {
 		throw new ConnectionSecretBootstrapError(
@@ -95,10 +81,7 @@ function decodeConnectionSecretKey(value: string): Uint8Array {
 	return decoded;
 }
 
-const createResult = (
-	bytes: Uint8Array,
-	source: ConnectionSecretKeySource,
-): ConnectionSecretKeyBootstrapResult => ({
+const createResult = (bytes: Uint8Array, source: ConnectionSecretKeySource): ConnectionSecretKeyBootstrapResult => ({
 	bytes: new Uint8Array(bytes),
 	encoded: encodeBase64(bytes),
 	source,
@@ -109,21 +92,14 @@ const readEnvFile = (path: string): EnvFileContents => {
 	try {
 		contents = readFileSync(path, "utf8");
 	} catch (error) {
-		const code =
-			error instanceof Error && "code" in error
-				? error.code
-				: undefined;
+		const code = error instanceof Error && "code" in error ? error.code : undefined;
 		if (code === "ENOENT") return { contents: "" };
-		throw new ConnectionSecretBootstrapError(
-			`Unable to bootstrap ${CONNECTION_SECRET_KEY_ENV}: cannot read the local configuration file.`,
-		);
+		throw new ConnectionSecretBootstrapError(`Unable to bootstrap ${CONNECTION_SECRET_KEY_ENV}: cannot read the local configuration file.`);
 	}
 
 	let key: string | undefined;
 	for (const line of contents.split(/\r?\n/)) {
-		const match = line.match(
-			/^\s*(?:export\s+)?CONNECTION_SECRET_KEY\s*=(.*)$/,
-		);
+		const match = line.match(/^\s*(?:export\s+)?CONNECTION_SECRET_KEY\s*=(.*)$/);
 		if (!match) continue;
 		if (key !== undefined) {
 			throw new ConnectionSecretBootstrapError(
@@ -138,10 +114,7 @@ const readEnvFile = (path: string): EnvFileContents => {
 
 const unquoteEnvValue = (value: string): string => {
 	const trimmed = value.trim();
-	if (
-		(trimmed.startsWith("\"") && trimmed.endsWith("\"")) ||
-		(trimmed.startsWith("'") && trimmed.endsWith("'"))
-	) {
+	if ((trimmed.startsWith('"') && trimmed.endsWith('"')) || (trimmed.startsWith("'") && trimmed.endsWith("'"))) {
 		return trimmed.slice(1, -1);
 	}
 	return trimmed;

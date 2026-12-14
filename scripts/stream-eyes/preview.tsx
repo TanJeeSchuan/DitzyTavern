@@ -77,11 +77,24 @@ function Preview() {
 					</div>
 					<div className="field">
 						<label htmlFor="latency">First token after {latency} ms</label>
-						<input id="latency" type="range" min={0} max={5000} step={100} value={latency} onChange={(event) => setLatency(+event.target.value)} />
+						<input
+							id="latency"
+							type="range"
+							min={0}
+							max={5000}
+							step={100}
+							value={latency}
+							onChange={(event) => setLatency(+event.target.value)}
+						/>
 					</div>
 					<div className="field">
 						<label htmlFor="theme">Theme</label>
-						<select id="theme" className="field-input" value={theme} onChange={(event) => setTheme(event.target.value === "evening" ? "evening" : "daylight")}>
+						<select
+							id="theme"
+							className="field-input"
+							value={theme}
+							onChange={(event) => setTheme(event.target.value === "evening" ? "evening" : "daylight")}
+						>
 							<option value="daylight">Daylight</option>
 							<option value="evening">Evening</option>
 						</select>
@@ -89,14 +102,22 @@ function Preview() {
 					<div className="field">
 						<label htmlFor="prose">Reply</label>
 						<textarea id="prose" rows={14} value={prose} onChange={(event) => setProse(event.target.value)} />
-						<small>{streamed} of {prose.length} characters streamed</small>
+						<small>
+							{streamed} of {prose.length} characters streamed
+						</small>
 					</div>
 					<div className="panel-action-footer">
-						<button className="primary-button" type="button" onClick={() => {
-							// A fresh Message id per run, so Prose sees a new streamed Message the way the app does.
-							setRun((value) => value + 1);
-							setStreamed(0);
-						}}>Replay</button>
+						<button
+							className="primary-button"
+							type="button"
+							onClick={() => {
+								// A fresh Message id per run, so Prose sees a new streamed Message the way the app does.
+								setRun((value) => value + 1);
+								setStreamed(0);
+							}}
+						>
+							Replay
+						</button>
 						<button className="secondary-button" type="button" disabled={!generating} onClick={() => setPaused((value) => !value)}>
 							{paused ? "Resume" : "Pause"}
 						</button>
@@ -109,7 +130,7 @@ function Preview() {
 					<div className="story-content">
 						{messages.map((entry) => (
 							<StoryMessageView
-				historyRevision={1}
+								historyRevision={1}
 								key={entry.id}
 								conversationId={1}
 								message={entry}
@@ -129,13 +150,10 @@ function Preview() {
 								onCloseDraft={() => {}}
 								onSaveDraft={async () => false}
 								onFork={() => {}}
-								generationControls={entry.id === reply.id && generating && (
-									<GenerationControls
-										showStopAll={false}
-										onStopAll={() => {}}
-										onInspect={() => {}}
-									/>
-								)}
+								generationControls={
+									entry.id === reply.id &&
+									generating && <GenerationControls showStopAll={false} onStopAll={() => {}} onInspect={() => {}} />
+								}
 							/>
 						))}
 					</div>

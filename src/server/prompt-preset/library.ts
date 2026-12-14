@@ -1,11 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { asc, count, eq, or } from "drizzle-orm";
-import {
-	conversationPromptPresetTable,
-	promptPresetBlockTable,
-	promptPresetTable,
-} from "../database/schema";
+import { conversationPromptPresetTable, promptPresetBlockTable, promptPresetTable } from "../database/schema";
 import {
 	nativePromptPreset,
 	repeatedSingleUseReference,
@@ -33,32 +29,21 @@ import {
 	promptPresetBlockSelection,
 	type PromptPresetDatabase,
 } from "./recipe";
-import {
-	convertSillyTavernPromptPreset,
-} from "./sillytavern";
+import { convertSillyTavernPromptPreset } from "./sillytavern";
 
 // @approved
 //  The Prompt Preset library is a Character Library sibling: one
 // revisioned list of named recipes whose deletion impact (the
 // affected-Conversation count) rides every authoritative read. The Default
 // preset is an ordinary entry except that deleting it is refused.
-export const listPromptPresets = (database: Database): PromptPresetSummary[] =>
-	listPresetSummaries(connect(database));
+export const listPromptPresets = (database: Database): PromptPresetSummary[] => listPresetSummaries(connect(database));
 
 const connect = (database: Database): PromptPresetDatabase => drizzle(database);
 
 /** @approved Insert one library header row and return its id; the failure message
  * names the command that could not complete. */
-const insertPresetHeader = (
-	db: PromptPresetDatabase,
-	name: string,
-	verb: "created" | "duplicated",
-): number => {
-	const inserted = db
-		.insert(promptPresetTable)
-		.values({ name })
-		.returning({ id: promptPresetTable.id })
-		.get();
+const insertPresetHeader = (db: PromptPresetDatabase, name: string, verb: "created" | "duplicated"): number => {
+	const inserted = db.insert(promptPresetTable).values({ name }).returning({ id: promptPresetTable.id }).get();
 	if (inserted === undefined) throw new Error(`The Prompt Preset could not be ${verb}.`);
 	return inserted.id;
 };
@@ -87,14 +72,24 @@ const summaryOf = (
 });
 
 const listPresetSummaries = (db: PromptPresetDatabase): PromptPresetSummary[] => {
-	const presets = db
-		.select(presetHeaderSelection)
-		.from(promptPresetTable)
-		.orderBy(asc(promptPresetTable.id))
-		.all();
-	const selections = db.select({ presetId: conversationPromptPresetTable.prompt_preset_id, conversationId: conversationPromptPresetTable.conversation_id }).from(conversationPromptPresetTable)
-		.union(db.select({ presetId: conversationPromptPresetTable.paint_preset_id, conversationId: conversationPromptPresetTable.conversation_id }).from(conversationPromptPresetTable)).as("selections");
-	const totals = new Map(db.select({ presetId: selections.presetId, total: count() }).from(selections).groupBy(selections.presetId).all().map(({ presetId, total }) => [presetId, total]));
+	const presets = db.select(presetHeaderSelection).from(promptPresetTable).orderBy(asc(promptPresetTable.id)).all();
+	const selections = db
+		.select({ presetId: conversationPromptPresetTable.prompt_preset_id, conversationId: conversationPromptPresetTable.conversation_id })
+		.from(conversationPromptPresetTable)
+		.union(
+			db
+				.select({ presetId: conversationPromptPresetTable.paint_preset_id, conversationId: conversationPromptPresetTable.conversation_id })
+				.from(conversationPromptPresetTable),
+		)
+		.as("selections");
+	const totals = new Map(
+		db
+			.select({ presetId: selections.presetId, total: count() })
+			.from(selections)
+			.groupBy(selections.presetId)
+			.all()
+			.map(({ presetId, total }) => [presetId, total]),
+	);
 	return presets.map((preset) => summaryOf(preset, totals.get(preset.id) ?? 0));
 };
 
@@ -103,11 +98,7 @@ const listPresetSummaries = (db: PromptPresetDatabase): PromptPresetSummary[] =>
 // Conversation selections currently pointing at it) inside the caller's
 // transaction, so conflicts and results name exactly what a command saw.
 const requireSummary = (db: PromptPresetDatabase, presetId: number): PromptPresetSummary => {
-	const preset = db
-		.select(presetHeaderSelection)
-		.from(promptPresetTable)
-		.where(eq(promptPresetTable.id, presetId))
-		.get();
+	const preset = db.select(presetHeaderSelection).from(promptPresetTable).where(eq(promptPresetTable.id, presetId)).get();
 	if (preset === undefined) throw new PromptPresetNotFoundError(presetId);
 	const selection = db
 		.select({ total: count() })
@@ -130,10 +121,7 @@ const requireCommandName = (name: string): string => {
 // Conversation. Occurrence ids are local database identity and are omitted so
 // reimport always creates fresh independent rows; referenced slots carry no
 // resolved Participant or history content.
-export const readNativePromptPreset = (
-	database: Database,
-	presetId: number,
-): NativePromptPreset | undefined => {
+export const readNativePromptPreset = (database: Database, presetId: number): NativePromptPreset | undefined => {
 	const recipe = readPromptPresetRecipe(database, presetId);
 	if (recipe === undefined) return undefined;
 	// @approved
@@ -154,10 +142,7 @@ export const readNativePromptPreset = (
 //  Native import validates the complete recipe before the transaction
 // begins, then inserts a new non-Default library row and fresh occurrence rows
 // together. No source identity or Conversation selection is carried across.
-export const importNativePromptPreset = (
-	database: Database,
-	native: NativePromptPreset,
-): PromptPresetSummary => {
+export const importNativePromptPreset = (database: Database, native: NativePromptPreset): PromptPresetSummary => {
 	if (!Value.Check(nativePromptPreset, native)) {
 		throw new InvalidPromptPresetCommandError("The native Prompt Preset JSON is invalid.");
 	}
@@ -167,7 +152,8 @@ export const importNativePromptPreset = (
 		if (refusal !== undefined) throw new InvalidPromptPresetCommandError(refusal);
 	}
 	const repeated = repeatedSingleUseReference(native.slots.map((slot) => slot.reference));
-	if (repeated !== undefined) throw new InvalidPromptPresetCommandError(`A Prompt Preset may contain at most one ${singleUseReferenceLabel(repeated)} block.`);
+	if (repeated !== undefined)
+		throw new InvalidPromptPresetCommandError(`A Prompt Preset may contain at most one ${singleUseReferenceLabel(repeated)} block.`);
 	const db = connect(database);
 	const execute = database.transaction(() => {
 		const insertedId = insertPresetHeader(db, name, "created");
@@ -187,9 +173,7 @@ export const importNativePromptPreset = (
 				if ("content" in slot) row.content = slot.content;
 				return row;
 			});
-			db.insert(promptPresetBlockTable)
-				.values(rows)
-				.run();
+			db.insert(promptPresetBlockTable).values(rows).run();
 		}
 		return requireSummary(db, insertedId);
 	});
@@ -219,14 +203,9 @@ export const importSillyTavernPromptPreset = (
 // deletion reassigns story selections to Default and Paint selections to Default (Paint) in
 // the same transaction before the preset row (and its blocks) goes away, so no
 // selection is ever left dangling.
-type PromptPresetCommandResult =
-	| { kind: "preset"; preset: PromptPresetSummary }
-	| { kind: "deleted"; result: PromptPresetDeletionResult };
+type PromptPresetCommandResult = { kind: "preset"; preset: PromptPresetSummary } | { kind: "deleted"; result: PromptPresetDeletionResult };
 
-export function executePromptPresetCommand(
-	database: Database,
-	command: PromptPresetCommand,
-): PromptPresetCommandResult {
+export function executePromptPresetCommand(database: Database, command: PromptPresetCommand): PromptPresetCommandResult {
 	// @approved
 	//  One drizzle handle and one transaction serve every command this
 	// executor accepts; the create path has no guarded source, so it is the
@@ -247,10 +226,7 @@ export function executePromptPresetCommand(
 			// authoritative count in the same transaction that reassigns selections,
 			// so a count the author never saw can never be deleted.
 			if (preset.conversationCount !== command.expectedConversationCount) {
-				throw new PromptPresetDeletionImpactChangedError(
-					command.expectedConversationCount,
-					preset,
-				);
+				throw new PromptPresetDeletionImpactChangedError(command.expectedConversationCount, preset);
 			}
 			const defaultId = readDefaultPromptPresetId(db);
 			const reassigned = db
@@ -259,10 +235,12 @@ export function executePromptPresetCommand(
 				.where(eq(conversationPromptPresetTable.prompt_preset_id, preset.id))
 				.returning({ conversation_id: conversationPromptPresetTable.conversation_id })
 				.all();
-			const painting = db.update(conversationPromptPresetTable)
+			const painting = db
+				.update(conversationPromptPresetTable)
 				.set({ paint_preset_id: readDefaultPaintPresetId(db) })
 				.where(eq(conversationPromptPresetTable.paint_preset_id, preset.id))
-				.returning({ conversation_id: conversationPromptPresetTable.conversation_id }).all();
+				.returning({ conversation_id: conversationPromptPresetTable.conversation_id })
+				.all();
 			db.delete(promptPresetTable).where(eq(promptPresetTable.id, preset.id)).run();
 			return {
 				kind: "deleted",

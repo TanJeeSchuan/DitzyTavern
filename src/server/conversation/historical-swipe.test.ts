@@ -1,5 +1,10 @@
 import { emptyPromptChannels } from "../../shared/definition";
-import { type TestConversationSnapshot, readTestConversationSnapshot, createConversationWithHistory, participantDefinition } from "../test-fixtures/conversation";
+import {
+	type TestConversationSnapshot,
+	readTestConversationSnapshot,
+	createConversationWithHistory,
+	participantDefinition,
+} from "../test-fixtures/conversation";
 import { executeConversationCommand, acceptGeneration, resolveConversationGeneration } from ".";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
@@ -21,9 +26,7 @@ import { openObservedDatabase, requireSnapshot } from "../test-fixtures/conversa
 // from its captured historical Control pair — never from current Control —
 // and is surfaced on the snapshot with the typed reason for ineligibility.
 
-const prompt = (
-	overrides: Partial<ParticipantDefinition["prompt"]> = {},
-): ParticipantDefinition["prompt"] => ({
+const prompt = (overrides: Partial<ParticipantDefinition["prompt"]> = {}): ParticipantDefinition["prompt"] => ({
 	...emptyPromptChannels(),
 	identity: "I am {{self}}, speaking to {{other}}.",
 	...overrides,
@@ -39,10 +42,7 @@ const setup = (database: Database) => {
 	const module = database;
 	const snapshot = createConversationWithHistory(module, {
 		name: "Swipe Chat",
-		participants: [
-			{ definition: adHoc("Writer") },
-			{ definition: adHoc("Maren Voss", ["The lamp turns above you."]) },
-		],
+		participants: [{ definition: adHoc("Writer") }, { definition: adHoc("Maren Voss", ["The lamp turns above you."]) }],
 		control: { human: 0, model: 1 },
 	});
 	return {
@@ -76,7 +76,8 @@ describe("Per-Message targeted Swipe eligibility", () => {
 		});
 		expect(greeting.swipe).toEqual({ eligible: true, reason: null });
 
-		const committed = await generateTerminalTailFixture(database, {connection: null,
+		const committed = await generateTerminalTailFixture(database, {
+			connection: null,
 			conversationId: snapshot.id,
 			modelClient: createFakeModelClient(() => "The fog answers."),
 		});
@@ -88,10 +89,7 @@ describe("Per-Message targeted Swipe eligibility", () => {
 		const module = database;
 		const imported = createConversationWithHistory(module, {
 			name: "Mixed Chat",
-			participants: [
-				{ definition: adHoc("Writer") },
-				{ definition: adHoc("Maren Voss") },
-			],
+			participants: [{ definition: adHoc("Writer") }, { definition: adHoc("Maren Voss") }],
 			control: { human: 0, model: 1 },
 			messages: [
 				{
@@ -171,28 +169,31 @@ describe("Sibling Generation acceptance and resolution", () => {
 		return { humanId, modelId, modelName };
 	};
 
-	const acceptSibling = (
-		module: Database,
-		input: ReturnType<typeof siblingInput>,
-		control: ReturnType<typeof seats>,
-	) =>
-		acceptGeneration(module, {
-			seed: "test-generation-seed",
-			...input,
-			humanParticipantId: control.humanId,
-			modelParticipantId: control.modelId,
-			capturedHumanName: "Writer",
-			capturedModelName: control.modelName,
-			promptPlan: { blocks: [], warnings: [], images: [] },
-			modelId: "fixture-model",
-			promptInspection: { tokenEstimate: 0, responseBudget: 64, safetyAllowance: 0, contextLimit: 128, totalRequiredTokens: 64, omittedContext: [] },
-		}, { kind: "sibling", messageId: input.messageId });
+	const acceptSibling = (module: Database, input: ReturnType<typeof siblingInput>, control: ReturnType<typeof seats>) =>
+		acceptGeneration(
+			module,
+			{
+				seed: "test-generation-seed",
+				...input,
+				humanParticipantId: control.humanId,
+				modelParticipantId: control.modelId,
+				capturedHumanName: "Writer",
+				capturedModelName: control.modelName,
+				promptPlan: { blocks: [], warnings: [], images: [] },
+				modelId: "fixture-model",
+				promptInspection: {
+					tokenEstimate: 0,
+					responseBudget: 64,
+					safetyAllowance: 0,
+					contextLimit: 128,
+					totalRequiredTokens: 64,
+					omittedContext: [],
+				},
+			},
+			{ kind: "sibling", messageId: input.messageId },
+		);
 
-	const resolveSibling = (
-		module: Database,
-		input: ReturnType<typeof siblingInput>,
-		generationId: number,
-	) => {
+	const resolveSibling = (module: Database, input: ReturnType<typeof siblingInput>, generationId: number) => {
 		resolveConversationGeneration(module, {
 			conversationId: input.conversationId,
 			generationId,
@@ -210,25 +211,12 @@ describe("Sibling Generation acceptance and resolution", () => {
 		const originalControl = snapshot.control;
 		const control = seats(snapshot);
 
-		const accepted = acceptSibling(
-			module,
-			siblingInput(snapshot.id, greeting.id),
-			control,
-		);
-		const committed = resolveSibling(
-			module,
-			siblingInput(snapshot.id, greeting.id),
-			accepted.generationId,
-		);
+		const accepted = acceptSibling(module, siblingInput(snapshot.id, greeting.id), control);
+		const committed = resolveSibling(module, siblingInput(snapshot.id, greeting.id), accepted.generationId);
 
-		const message = committed.messages.find(
-			(candidate) => candidate.id === greeting.id,
-		);
+		const message = committed.messages.find((candidate) => candidate.id === greeting.id);
 		expect(message?.variants.map((variant) => variant.position)).toEqual([1, 2]);
-		expect(message?.variants.map((variant) => variant.content)).toEqual([
-			"The lamp turns above you.",
-			"Another lamp turn.",
-		]);
+		expect(message?.variants.map((variant) => variant.content)).toEqual(["The lamp turns above you.", "Another lamp turn."]);
 		expect(message?.variants[1]?.selected).toBe(true);
 		expect(message?.variants[0]?.selected).toBe(false);
 		expect(message?.variants[1]?.timestamp).toBe("2026-08-20T14:00:00Z");
@@ -238,9 +226,7 @@ describe("Sibling Generation acceptance and resolution", () => {
 			modelParticipantId: control.modelId,
 		});
 		expect(committed.control).toEqual(originalControl);
-		expect(committed.messages.map((candidate) => candidate.id)).toEqual([
-			greeting.id,
-		]);
+		expect(committed.messages.map((candidate) => candidate.id)).toEqual([greeting.id]);
 		// Acceptance and resolution each advance the revision exactly once.
 		expect(committed.revision).toBe(2);
 	});
@@ -266,8 +252,7 @@ describe("Sibling Generation acceptance and resolution", () => {
 		const first = resolveSibling(
 			module,
 			siblingInput(snapshot.id, greeting.id),
-			acceptSibling(module, siblingInput(snapshot.id, greeting.id), control)
-				.generationId,
+			acceptSibling(module, siblingInput(snapshot.id, greeting.id), control).generationId,
 		);
 		const second = resolveSibling(
 			module,
@@ -285,9 +270,7 @@ describe("Sibling Generation acceptance and resolution", () => {
 			).generationId,
 		);
 
-		const message = second.messages.find(
-			(candidate) => candidate.id === greeting.id,
-		);
+		const message = second.messages.find((candidate) => candidate.id === greeting.id);
 		expect(message?.variants.map((variant) => variant.position)).toEqual([1, 2, 3]);
 		expect(message?.variants[2]?.selected).toBe(true);
 		expect(message?.author).toEqual(greeting.author);
@@ -318,8 +301,7 @@ describe("Sibling Generation acceptance and resolution", () => {
 		const committed = resolveSibling(
 			module,
 			siblingInput(snapshot.id, greeting.id),
-			acceptSibling(module, siblingInput(snapshot.id, greeting.id), control)
-				.generationId,
+			acceptSibling(module, siblingInput(snapshot.id, greeting.id), control).generationId,
 		);
 		// The edit (1), the acceptance (2), and the resolution (3) each land.
 		expect(committed.revision).toBe(3);
@@ -333,23 +315,16 @@ describe("Sibling Generation acceptance and resolution", () => {
 	test("rejects a missing Conversation and a Message outside the Conversation with typed results", () => {
 		const { module, snapshot } = setup(database);
 		const control = seats(snapshot);
-		expect(() =>
-			acceptSibling(module, siblingInput(424242, 1), control),
-		).toThrow(ConversationNotFoundError);
+		expect(() => acceptSibling(module, siblingInput(424242, 1), control)).toThrow(ConversationNotFoundError);
 
-		expect(() =>
-			acceptSibling(module, siblingInput(snapshot.id, 424242), control),
-		).toThrow(InvalidConversationCommandError);
+		expect(() => acceptSibling(module, siblingInput(snapshot.id, 424242), control)).toThrow(InvalidConversationCommandError);
 	});
 
 	test("denies sibling acceptance in an incomplete Conversation with the typed playability result", () => {
 		const module = database;
 		const incomplete = createConversationWithHistory(module, {
 			name: "Incomplete Import",
-			participants: [
-				{ definition: adHoc("Writer") },
-				{ definition: adHoc("Maren Voss") },
-			],
+			participants: [{ definition: adHoc("Writer") }, { definition: adHoc("Maren Voss") }],
 			messages: [
 				{
 					timestamp: "2026-08-20T10:00:00Z",
@@ -369,13 +344,7 @@ describe("Sibling Generation acceptance and resolution", () => {
 
 		// Acceptance re-derives eligibility; an incomplete Conversation cannot
 		// gain a sibling by bypassing the workflow's pre-transport gate.
-		expect(() =>
-			acceptSibling(
-				module,
-				siblingInput(incomplete.id, message.id),
-				control,
-			),
-		).toThrow(ConversationNotPlayableError);
+		expect(() => acceptSibling(module, siblingInput(incomplete.id, message.id), control)).toThrow(ConversationNotPlayableError);
 		expect(readTestConversationSnapshot(module, incomplete.id)?.revision).toBe(0);
 		expect(readTestConversationSnapshot(module, incomplete.id)?.messages[0]?.variants).toHaveLength(1);
 	});
@@ -384,10 +353,7 @@ describe("Sibling Generation acceptance and resolution", () => {
 		const module = database;
 		const imported = createConversationWithHistory(module, {
 			name: "Mixed Chat",
-			participants: [
-				{ definition: adHoc("Writer") },
-				{ definition: adHoc("Maren Voss") },
-			],
+			participants: [{ definition: adHoc("Writer") }, { definition: adHoc("Maren Voss") }],
 			control: { human: 0, model: 1 },
 			messages: [
 				{
@@ -407,8 +373,7 @@ describe("Sibling Generation acceptance and resolution", () => {
 		if (message === undefined) throw new Error("Message missing.");
 		const control = seats(imported);
 
-		const denial = () =>
-			acceptSibling(module, siblingInput(imported.id, message.id), control);
+		const denial = () => acceptSibling(module, siblingInput(imported.id, message.id), control);
 		try {
 			denial();
 			throw new Error("Expected the sibling to be denied.");
@@ -432,21 +397,30 @@ describe("Sibling Generation acceptance and resolution", () => {
 		if (target === undefined) throw new Error("Message missing.");
 
 		expect(() =>
-			acceptGeneration(module, {
-				seed: "test-generation-seed",
-				conversationId: snapshot.id,
-				timestamp: "2026-08-20T14:00:00Z",
-				humanParticipantId: modelId,
-				modelParticipantId: humanId,
-				capturedHumanName: "Maren",
-				capturedModelName: "Writer",
-				promptPlan: { blocks: [], warnings: [], images: [] },
-				modelId: "fixture-model",
-				promptInspection: { tokenEstimate: 0, responseBudget: 64, safetyAllowance: 0, contextLimit: 128, totalRequiredTokens: 64, omittedContext: [] },
-			}, { kind: "sibling", messageId: target.id }),
-		).toThrow(
-			"The captured historical Control pair does not match the target Message.",
-		);
+			acceptGeneration(
+				module,
+				{
+					seed: "test-generation-seed",
+					conversationId: snapshot.id,
+					timestamp: "2026-08-20T14:00:00Z",
+					humanParticipantId: modelId,
+					modelParticipantId: humanId,
+					capturedHumanName: "Maren",
+					capturedModelName: "Writer",
+					promptPlan: { blocks: [], warnings: [], images: [] },
+					modelId: "fixture-model",
+					promptInspection: {
+						tokenEstimate: 0,
+						responseBudget: 64,
+						safetyAllowance: 0,
+						contextLimit: 128,
+						totalRequiredTokens: 64,
+						omittedContext: [],
+					},
+				},
+				{ kind: "sibling", messageId: target.id },
+			),
+		).toThrow("The captured historical Control pair does not match the target Message.");
 		expect(readTestConversationSnapshot(module, snapshot.id)?.revision).toBe(snapshot.revision);
 	});
 
@@ -467,13 +441,9 @@ describe("Sibling Generation acceptance and resolution", () => {
 			action: { type: "assign-control", seat: "model", participantId: withJuno.cast[2]?.id ?? 0 },
 		});
 
-		drizzle(database)
-			.delete(participantPromptTable)
-			.where(eq(participantPromptTable.participant_id, control.modelId))
-			.run();
+		drizzle(database).delete(participantPromptTable).where(eq(participantPromptTable.participant_id, control.modelId)).run();
 
-		const denial = () =>
-			acceptSibling(module, siblingInput(snapshot.id, greeting.id), control);
+		const denial = () => acceptSibling(module, siblingInput(snapshot.id, greeting.id), control);
 		try {
 			denial();
 			throw new Error("Expected the sibling to be denied.");

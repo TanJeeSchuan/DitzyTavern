@@ -24,14 +24,15 @@ const blockEstimates = new Map<string, number>();
 // only the text it has not seen before instead of rescanning megabytes.
 // The sum differs from one whole-transcript scan by a few tokens at block
 // boundaries, which this estimate, an approximation anyway, accepts.
-export const promptPlanEstimator: TokenEstimator = (transcript) => transcript.split(BLOCK).reduce((total, part) => {
-	let estimate = blockEstimates.get(part);
-	if (estimate === undefined) estimate = estimateTokenCount(part);
-	else blockEstimates.delete(part);
-	blockEstimates.set(part, estimate);
-	if (blockEstimates.size > ESTIMATE_CACHE_ENTRIES) blockEstimates.delete(blockEstimates.keys().next().value!); // @approved The cache is over its bound, so it holds a first key.
-	return total + estimate;
-}, 0);
+export const promptPlanEstimator: TokenEstimator = (transcript) =>
+	transcript.split(BLOCK).reduce((total, part) => {
+		let estimate = blockEstimates.get(part);
+		if (estimate === undefined) estimate = estimateTokenCount(part);
+		else blockEstimates.delete(part);
+		blockEstimates.set(part, estimate);
+		if (blockEstimates.size > ESTIMATE_CACHE_ENTRIES) blockEstimates.delete(blockEstimates.keys().next().value!); // @approved The cache is over its bound, so it holds a first key.
+		return total + estimate;
+	}, 0);
 
 export interface PromptBudgetBreakdown {
 	contextLimit: number;
@@ -95,32 +96,19 @@ export function toEstimationTranscript(plan: PromptPlan): string {
 		// history blocks carry no presentation role of their own, only a
 		// speaker name.
 		const role = block.kind === "history" ? "none" : block.role;
-		const speaker = block.kind === "history" ? block.speakerName ?? "none" : "none";
-		return [
-			`${BLOCK}${block.kind}`,
-			`\u001eROLE\u001f${role}`,
-			`\u001eSPEAKER\u001f${speaker}`,
-			"\u001eCONTENT\u001f",
-			block.content,
-		].join("\n");
+		const speaker = block.kind === "history" ? (block.speakerName ?? "none") : "none";
+		return [`${BLOCK}${block.kind}`, `\u001eROLE\u001f${role}`, `\u001eSPEAKER\u001f${speaker}`, "\u001eCONTENT\u001f", block.content].join(
+			"\n",
+		);
 	});
-	const intent = plan.intent === undefined
-		? []
-		: plan.intent.type === "sibling"
-			? ["\u001eINTENT\u001fsibling"]
-		: plan.intent.strategy === "instruction"
-			? [
-					"\u001eINTENT\u001fcontinuation",
-					"\u001eSTRATEGY\u001finstruction",
-					"\u001eINSTRUCTION\u001f",
-					plan.intent.instruction,
-				]
-			: [
-					"\u001eINTENT\u001fcontinuation",
-					"\u001eSTRATEGY\u001fassistant-prefill",
-					"\u001eSUFFIX\u001f",
-					plan.intent.suffix,
-				];
+	const intent =
+		plan.intent === undefined
+			? []
+			: plan.intent.type === "sibling"
+				? ["\u001eINTENT\u001fsibling"]
+				: plan.intent.strategy === "instruction"
+					? ["\u001eINTENT\u001fcontinuation", "\u001eSTRATEGY\u001finstruction", "\u001eINSTRUCTION\u001f", plan.intent.instruction]
+					: ["\u001eINTENT\u001fcontinuation", "\u001eSTRATEGY\u001fassistant-prefill", "\u001eSUFFIX\u001f", plan.intent.suffix];
 	return projectImageAnchors(["ditzytavern-estimation-transcript-v3", ...blocks, ...intent].join("\n"));
 }
 
@@ -128,10 +116,7 @@ export function budgetPromptPlan(input: PromptBudgetInput) {
 	validateBudgetFields(input.contextLimit, input.responseBudget, input.safetyAllowance);
 
 	const protectedHistoryIndex = input.protectedHistoryIndex ?? findLatestHumanIndex(input.context);
-	if (
-		protectedHistoryIndex !== undefined &&
-		(protectedHistoryIndex < 0 || protectedHistoryIndex >= input.context.length)
-	) {
+	if (protectedHistoryIndex !== undefined && (protectedHistoryIndex < 0 || protectedHistoryIndex >= input.context.length)) {
 		throw new Error("The protected Prompt history index is outside the candidate history.");
 	}
 
@@ -140,9 +125,7 @@ export function budgetPromptPlan(input: PromptBudgetInput) {
 	const removableIndexes = allIndexes.filter((index) => index !== protectedHistoryIndex);
 	const candidateAfterRemoving = (count: number) => {
 		const removed = new Set(removableIndexes.slice(0, count));
-		const promptPlan = count === 0
-			? input.plan
-			: input.compile(input.context.filter((_, index) => !removed.has(index)));
+		const promptPlan = count === 0 ? input.plan : input.compile(input.context.filter((_, index) => !removed.has(index)));
 		return {
 			removed,
 			promptPlan,
@@ -153,9 +136,7 @@ export function budgetPromptPlan(input: PromptBudgetInput) {
 				safetyAllowance: input.safetyAllowance,
 				estimator,
 				protectedHistory: protectedHistoryIndex !== undefined,
-				protectedHistoryCharacters: protectedHistoryIndex === undefined
-					? 0
-					: input.context[protectedHistoryIndex]?.content.length ?? 0,
+				protectedHistoryCharacters: protectedHistoryIndex === undefined ? 0 : (input.context[protectedHistoryIndex]?.content.length ?? 0),
 			}),
 		};
 	};
@@ -182,8 +163,16 @@ export function budgetPromptPlan(input: PromptBudgetInput) {
 		if (fitting === undefined) candidate = candidateAfterRemoving(removableIndexes.length);
 		else {
 			// Each history entry's part of the first candidate's transcript, the key the block estimates are cached by.
-			const parts = toEstimationTranscript(input.plan).split(BLOCK).slice(1).filter((_, block) => input.plan.blocks[block]!.kind === "history");
-			const count = stableRemovalCount(fitting.count, removableIndexes.map((index) => parts[index]!), input.contextLimit, estimator);
+			const parts = toEstimationTranscript(input.plan)
+				.split(BLOCK)
+				.slice(1)
+				.filter((_, block) => input.plan.blocks[block]!.kind === "history");
+			const count = stableRemovalCount(
+				fitting.count,
+				removableIndexes.map((index) => parts[index]!),
+				input.contextLimit,
+				estimator,
+			);
 			candidate = count === fitting.count ? fitting.candidate : candidateAfterRemoving(count);
 		}
 	}
@@ -204,22 +193,22 @@ export function budgetPromptPlan(input: PromptBudgetInput) {
 export function measurePromptPlan(input: PromptBudgetMeasurementInput): PromptBudgetMeasurement {
 	validateBudgetFields(input.contextLimit, input.responseBudget, input.safetyAllowance);
 	const tokenEstimate = estimateCandidate(input.estimator ?? promptPlanEstimator, input.plan);
-	const breakdown = createBreakdown({
-		contextLimit: input.contextLimit,
-		responseBudget: input.responseBudget,
-		safetyAllowance: input.safetyAllowance,
-		protectedHistoryCharacters: input.protectedHistoryCharacters ?? 0,
-	}, input.plan, tokenEstimate);
+	const breakdown = createBreakdown(
+		{
+			contextLimit: input.contextLimit,
+			responseBudget: input.responseBudget,
+			safetyAllowance: input.safetyAllowance,
+			protectedHistoryCharacters: input.protectedHistoryCharacters ?? 0,
+		},
+		input.plan,
+		tokenEstimate,
+	);
 	return breakdown.totalRequiredTokens <= input.contextLimit
 		? { fits: true, breakdown, failure: null }
 		: { fits: false, breakdown, failure: input.protectedHistory === true ? "protected-history-too-large" : "fixed-prompt-too-large" };
 }
 
-const validateBudgetFields = (
-	contextLimit: number,
-	responseBudget: number,
-	safetyAllowance: number,
-): void => {
+const validateBudgetFields = (contextLimit: number, responseBudget: number, safetyAllowance: number): void => {
 	if (!Number.isInteger(contextLimit) || contextLimit <= 0) {
 		throw new Error("Prompt context limit must be a positive whole number.");
 	}
@@ -262,9 +251,7 @@ function stableRemovalCount(minimum: number, removable: readonly string[], conte
 	return removed >= line ? count : minimum;
 }
 
-function findLatestHumanIndex(
-	context: readonly PromptContextEntry[],
-): number | undefined {
+function findLatestHumanIndex(context: readonly PromptContextEntry[]): number | undefined {
 	for (let index = context.length - 1; index >= 0; index -= 1) {
 		if (context[index]?.role === "human") return index;
 	}
@@ -286,12 +273,11 @@ function createBreakdown(
 	plan: PromptPlan,
 	tokenEstimate: number,
 ): PromptBudgetBreakdown {
-	const fixedPromptCharacters = plan.blocks
-		.filter((block) => block.kind !== "history")
-		.reduce((total, block) => total + block.content.length, 0) +
+	const fixedPromptCharacters =
+		plan.blocks.filter((block) => block.kind !== "history").reduce((total, block) => total + block.content.length, 0) +
 		(plan.intent === undefined
 			? 0
-		: plan.intent.type === "sibling"
+			: plan.intent.type === "sibling"
 				? 0
 				: plan.intent.strategy === "instruction"
 					? plan.intent.instruction.length

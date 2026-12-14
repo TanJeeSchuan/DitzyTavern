@@ -10,7 +10,10 @@ const MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
 export type EmbeddingFailureKind = "authentication" | "endpoint" | "timeout" | "malformed-response";
 
 export class EmbeddingServiceError extends Error {
-	constructor(readonly kind: EmbeddingFailureKind, message: string) {
+	constructor(
+		readonly kind: EmbeddingFailureKind,
+		message: string,
+	) {
 		super(message);
 		this.name = "EmbeddingServiceError";
 	}
@@ -31,31 +34,50 @@ export async function requestEmbeddings(
 ): Promise<readonly (readonly number[])[]> {
 	if (input.length === 0) return [];
 	try {
-		return await fetchWithTimeout(options.fetch ?? fetch, options.endpoint, {
-			method: "POST",
-			headers: authenticatedHeaders({ "content-type": "application/json" }, options.secrets?.credential ?? null, options.secrets?.headers ?? {}),
-			body: JSON.stringify({ model: options.model, input }),
-			signal: options.signal,
-		}, options.timeoutMs, async (response, signal) => {
-			if (response.status >= 300 && response.status < 400) throw new EmbeddingServiceError("endpoint", "The embedding endpoint redirected the credentialed request.");
-			if (response.status === 401 || response.status === 403) throw new EmbeddingServiceError("authentication", "The embedding endpoint rejected the credential.");
-			if (!response.ok) throw new EmbeddingServiceError("endpoint", "The embedding endpoint rejected the request.");
-			const bounded = await readBoundedResponse(response, MAX_RESPONSE_BYTES, signal);
-			if (bounded.truncated) throw new EmbeddingServiceError("malformed-response", "The embedding response is too large to read safely.");
-			let parsed: unknown;
-			try {
-				parsed = JSON.parse(new TextDecoder().decode(bounded.bytes));
-			} catch { throw new EmbeddingServiceError("malformed-response", "The embedding endpoint returned invalid JSON."); }
-			const vectors = Value.Check(embeddingResponse, parsed) ? parseEmbeddingResponse(parsed) : null;
-			if (vectors === null || vectors.length !== input.length) throw new EmbeddingServiceError("malformed-response", "The embedding endpoint returned an unusable vector list.");
-			return vectors;
-		});
+		return await fetchWithTimeout(
+			options.fetch ?? fetch,
+			options.endpoint,
+			{
+				method: "POST",
+				headers: authenticatedHeaders(
+					{ "content-type": "application/json" },
+					options.secrets?.credential ?? null,
+					options.secrets?.headers ?? {},
+				),
+				body: JSON.stringify({ model: options.model, input }),
+				signal: options.signal,
+			},
+			options.timeoutMs,
+			async (response, signal) => {
+				if (response.status >= 300 && response.status < 400)
+					throw new EmbeddingServiceError("endpoint", "The embedding endpoint redirected the credentialed request.");
+				if (response.status === 401 || response.status === 403)
+					throw new EmbeddingServiceError("authentication", "The embedding endpoint rejected the credential.");
+				if (!response.ok) throw new EmbeddingServiceError("endpoint", "The embedding endpoint rejected the request.");
+				const bounded = await readBoundedResponse(response, MAX_RESPONSE_BYTES, signal);
+				if (bounded.truncated) throw new EmbeddingServiceError("malformed-response", "The embedding response is too large to read safely.");
+				let parsed: unknown;
+				try {
+					parsed = JSON.parse(new TextDecoder().decode(bounded.bytes));
+				} catch {
+					throw new EmbeddingServiceError("malformed-response", "The embedding endpoint returned invalid JSON.");
+				}
+				const vectors = Value.Check(embeddingResponse, parsed) ? parseEmbeddingResponse(parsed) : null;
+				if (vectors === null || vectors.length !== input.length)
+					throw new EmbeddingServiceError("malformed-response", "The embedding endpoint returned an unusable vector list.");
+				return vectors;
+			},
+		);
 	} catch (error) {
 		if (error instanceof EmbeddingServiceError) throw error;
-		if (error instanceof ModelFetchTimeoutError || (error instanceof Error && (error.name === "AbortError" || /timeout/i.test(error.message)))) {
+		if (
+			error instanceof ModelFetchTimeoutError ||
+			(error instanceof Error && (error.name === "AbortError" || /timeout/i.test(error.message)))
+		) {
 			throw new EmbeddingServiceError("timeout", "The embedding endpoint did not respond in time.");
 		}
-		if (error instanceof Error && /redirect/i.test(error.message)) throw new EmbeddingServiceError("endpoint", "The embedding endpoint redirected the credentialed request.");
+		if (error instanceof Error && /redirect/i.test(error.message))
+			throw new EmbeddingServiceError("endpoint", "The embedding endpoint redirected the credentialed request.");
 		throw new EmbeddingServiceError("endpoint", "The embedding endpoint could not be reached.");
 	}
 }

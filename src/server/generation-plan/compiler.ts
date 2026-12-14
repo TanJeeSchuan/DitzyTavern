@@ -25,12 +25,7 @@ import {
 import type { CanonicalGenerationSettings } from "../../shared/contract/generation-settings";
 import { hasEnabledLoreSlot } from "../../shared/contract/prompt-preset";
 import type { GenerationJsonValue } from "../../shared/contract/json-value";
-import type {
-	CompileGenerationPlanInput,
-	EffectiveGenerationSettings,
-	GenerationConnectionFacts,
-	GenerationPlan,
-} from "./types";
+import type { CompileGenerationPlanInput, EffectiveGenerationSettings, GenerationConnectionFacts, GenerationPlan } from "./types";
 import type { BoxTrace, BoxTraces } from "../../shared/contract/box-generation";
 import { admitDynamicBlocks, type LoreBudgetDecision } from "./admission";
 import type { BoxItems, BoxResults } from "../box/registry";
@@ -41,19 +36,18 @@ import type { BoxItems, BoxResults } from "../box/registry";
  * Continuations carry the closed Prefill suffix; the other operand never
  * applies. Inspection exposes this exact intent for the selected strategy.
  */
-export const continuationIntentFor = (
-	settings: CanonicalGenerationSettings,
-): Extract<GenerationIntent, { type: "continuation" }> => settings.continuationStrategy === "instruction"
-	? {
-		type: "continuation",
-		strategy: "instruction",
-		instruction: settings.continuationInstruction,
-	}
-	: {
-		type: "continuation",
-		strategy: "assistant-prefill",
-		suffix: settings.continuationPrefillSuffix,
-	};
+export const continuationIntentFor = (settings: CanonicalGenerationSettings): Extract<GenerationIntent, { type: "continuation" }> =>
+	settings.continuationStrategy === "instruction"
+		? {
+				type: "continuation",
+				strategy: "instruction",
+				instruction: settings.continuationInstruction,
+			}
+		: {
+				type: "continuation",
+				strategy: "assistant-prefill",
+				suffix: settings.continuationPrefillSuffix,
+			};
 
 // @approved
 //  The applicable Continuation operands for one attempt. Tail and Sibling
@@ -62,10 +56,7 @@ export const continuationIntentFor = (
 // inapplicable operand participated.
 const continuationOperands = (
 	intent: GenerationIntent | undefined,
-): Pick<
-	EffectiveGenerationSettings,
-	"continuationStrategy" | "continuationInstruction" | "continuationPrefillSuffix"
-> => {
+): Pick<EffectiveGenerationSettings, "continuationStrategy" | "continuationInstruction" | "continuationPrefillSuffix"> => {
 	if (intent === undefined || intent.type === "sibling") {
 		return {
 			continuationStrategy: null,
@@ -75,15 +66,15 @@ const continuationOperands = (
 	}
 	return intent.strategy === "instruction"
 		? {
-			continuationStrategy: "instruction",
-			continuationInstruction: intent.instruction,
-			continuationPrefillSuffix: null,
-		}
+				continuationStrategy: "instruction",
+				continuationInstruction: intent.instruction,
+				continuationPrefillSuffix: null,
+			}
 		: {
-			continuationStrategy: "assistant-prefill",
-			continuationInstruction: null,
-			continuationPrefillSuffix: intent.suffix,
-		};
+				continuationStrategy: "assistant-prefill",
+				continuationInstruction: null,
+				continuationPrefillSuffix: intent.suffix,
+			};
 };
 
 // @approved
@@ -114,9 +105,7 @@ const effectiveGenerationSettingsFor = (
 	//  Only the namespace matching the selected Connection Profile's format is
 	// merged into a request; the other namespaces stay editable and are never
 	// transmitted. Without a selected Profile no namespace applies.
-	requestOverrides: connection === null
-		? {}
-		: settings.requestOverrides[connection.apiFormat],
+	requestOverrides: connection === null ? {} : settings.requestOverrides[connection.apiFormat],
 });
 
 /** @approved
@@ -125,14 +114,13 @@ const effectiveGenerationSettingsFor = (
  * plan that cannot fit carries its failure inside the budget decision
  * instead of throwing, so read-only inspection can report it.
  */
-export const compileGenerationPlan = (
-	input: CompileGenerationPlanInput,
-): GenerationPlan => {
+export const compileGenerationPlan = (input: CompileGenerationPlanInput): GenerationPlan => {
 	const { attempt, intent, loreAllowance } = input;
 	const systemPlacement = input.connection?.systemPlacement ?? "none";
-	const placedIntent = intent?.type === "continuation" && intent.strategy === "instruction" && systemPlacement === "strict"
-		? { ...intent, demoted: true as const }
-		: intent;
+	const placedIntent =
+		intent?.type === "continuation" && intent.strategy === "instruction" && systemPlacement === "strict"
+			? { ...intent, demoted: true as const }
+			: intent;
 	// @approved
 	//  Every budget candidate recompiles through the internal Prompt Compiler
 	// with the attempt's intent attached, so an omitted-history candidate
@@ -142,12 +130,10 @@ export const compileGenerationPlan = (
 	if (!Number.isInteger(loreAllowance) || loreAllowance < 0) {
 		throw new Error("Lore allowance must be a non-negative whole number.");
 	}
-	const alwaysRender = new Set(Object.entries(input.boxes).flatMap(([reference, result]) => result?.alwaysRender === true ? [reference] : []));
-	const compileWith = (
-		context: readonly PromptContextEntry[],
-		lore: readonly PromptLoreEntry[],
-		boxes: BoxItems,
-	): PromptPlan => {
+	const alwaysRender = new Set(
+		Object.entries(input.boxes).flatMap(([reference, result]) => (result?.alwaysRender === true ? [reference] : [])),
+	);
+	const compileWith = (context: readonly PromptContextEntry[], lore: readonly PromptLoreEntry[], boxes: BoxItems): PromptPlan => {
 		const compiled = compilePrompt({
 			boxes,
 			alwaysRender,
@@ -170,18 +156,13 @@ export const compileGenerationPlan = (
 	// every other intent protects the latest human entry by default. A prefill
 	// intent without preceding model history has no prefix to continue from,
 	// so the compilation fails clearly instead of misreporting a budget index.
-	const protectedHistoryIndex = intent?.type === "continuation" &&
-			intent.strategy === "assistant-prefill"
-		? input.context.length - 1
-		: undefined;
+	const protectedHistoryIndex =
+		intent?.type === "continuation" && intent.strategy === "assistant-prefill" ? input.context.length - 1 : undefined;
 	if (protectedHistoryIndex !== undefined && protectedHistoryIndex < 0) {
-		throw new Error(
-			"An assistant-prefill Continuation requires preceding model history to prefill from.",
-		);
+		throw new Error("An assistant-prefill Continuation requires preceding model history to prefill from.");
 	}
-	const loreProtected = protectedHistoryIndex === undefined
-		? input.context.findLast(({ role }) => role === "human")
-		: input.context[protectedHistoryIndex];
+	const loreProtected =
+		protectedHistoryIndex === undefined ? input.context.findLast(({ role }) => role === "human") : input.context[protectedHistoryIndex];
 	const protectedContext = loreProtected === undefined ? [] : [loreProtected];
 	const admissions = admitDynamicBlocks({
 		recipe: input.recipe,
@@ -196,8 +177,7 @@ export const compileGenerationPlan = (
 		safetyAllowance: input.settings.safetyAllowance,
 		estimator: input.estimator ?? promptPlanEstimator,
 	});
-	const compile = (context: readonly PromptContextEntry[]): PromptPlan =>
-		compileWith(context, admissions.lore.selected, admissions.boxes);
+	const compile = (context: readonly PromptContextEntry[]): PromptPlan => compileWith(context, admissions.lore.selected, admissions.boxes);
 	const budgeted = budgetPromptPlan({
 		plan: compile(input.context),
 		compile,
@@ -210,15 +190,12 @@ export const compileGenerationPlan = (
 	});
 	return {
 		...budgeted,
-		loreActivation: input.loreActivation === undefined || input.loreActivation === null
-			? null
-			: withLoreBudgetEvidence(input.loreActivation, candidates, admissions.lore.decisions, loreAllowance),
+		loreActivation:
+			input.loreActivation === undefined || input.loreActivation === null
+				? null
+				: withLoreBudgetEvidence(input.loreActivation, candidates, admissions.lore.decisions, loreAllowance),
 		boxTraces: boxBudgetEvidence(input.boxes, admissions.decisions, budgeted.promptPlan),
-		effectiveSettings: effectiveGenerationSettingsFor(
-			input.settings,
-			intent,
-			input.connection,
-		),
+		effectiveSettings: effectiveGenerationSettingsFor(input.settings, intent, input.connection),
 	};
 };
 
@@ -228,9 +205,7 @@ const withLoreBudgetEvidence = (
 	decisions: readonly LoreBudgetDecision[],
 	allowance: number,
 ): NonNullable<CompileGenerationPlanInput["loreActivation"]> => {
-	const evidence = Array.isArray(record.evidence)
-		? [...record.evidence]
-		: [record.evidence];
+	const evidence = Array.isArray(record.evidence) ? [...record.evidence] : [record.evidence];
 	const admissionEvidence: GenerationJsonValue = {
 		budget: {
 			allowance,
@@ -249,25 +224,32 @@ const withLoreBudgetEvidence = (
 //  Each captured Box's trace beside the host's admission of its items and its
 // block's budgeted text; the text as sent starts the same.
 const boxBudgetEvidence = (boxes: BoxResults, decisions: ReturnType<typeof admitDynamicBlocks>["decisions"], plan: PromptPlan): BoxTraces =>
-	Object.fromEntries(Object.entries(boxes).flatMap(([reference, result]) => {
-		const admissions = decisions[reference];
-		if (result === undefined || admissions === undefined) return [];
-		const text = plan.blocks.find((block) => block.kind === reference)?.content ?? "";
-		/** @approved Admission decides each of a Box's items, so it holds one decision per item, in order. */
-		const trace: BoxTrace = { items: result.items.map((item, index) => ({ text: item.text, admission: admissions[index]! })), automaticText: text, finalText: text };
-		if (result.trace !== undefined) trace.trace = result.trace;
-		if (result.allowance !== undefined) trace.allowance = result.allowance;
-		return [[reference, trace]];
-	}));
+	Object.fromEntries(
+		Object.entries(boxes).flatMap(([reference, result]) => {
+			const admissions = decisions[reference];
+			if (result === undefined || admissions === undefined) return [];
+			const text = plan.blocks.find((block) => block.kind === reference)?.content ?? "";
+			/** @approved Admission decides each of a Box's items, so it holds one decision per item, in order. */
+			const trace: BoxTrace = {
+				items: result.items.map((item, index) => ({ text: item.text, admission: admissions[index]! })),
+				automaticText: text,
+				finalText: text,
+			};
+			if (result.trace !== undefined) trace.trace = result.trace;
+			if (result.allowance !== undefined) trace.allowance = result.allowance;
+			return [[reference, trace]];
+		}),
+	);
 
-const orderedLore = (entries: readonly PromptLoreEntry[]): PromptLoreEntry[] => [...entries].sort((left, right) => {
-	if (left.always !== right.always) return left.always === true ? -1 : 1;
-	const priority = (right.priority ?? 0) - (left.priority ?? 0);
-	if (priority !== 0) return priority;
-	const book = (left.bookOrder ?? 0) - (right.bookOrder ?? 0);
-	if (book !== 0) return book;
-	return (left.entryOrder ?? 0) - (right.entryOrder ?? 0);
-});
+const orderedLore = (entries: readonly PromptLoreEntry[]): PromptLoreEntry[] =>
+	[...entries].sort((left, right) => {
+		if (left.always !== right.always) return left.always === true ? -1 : 1;
+		const priority = (right.priority ?? 0) - (left.priority ?? 0);
+		if (priority !== 0) return priority;
+		const book = (left.bookOrder ?? 0) - (right.bookOrder ?? 0);
+		if (book !== 0) return book;
+		return (left.entryOrder ?? 0) - (right.entryOrder ?? 0);
+	});
 
 /** @approved
  * Enforces the budget decision before an attempt executes. Inspection

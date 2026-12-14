@@ -11,7 +11,13 @@ import type { ConversationSummary } from "../conversation";
 const headerItemLook = "max-w-56 rounded-xl text-[0.78rem] font-semibold text-muted-foreground tabular-nums";
 const offHeaderItemLook = "max-w-56 rounded-xl text-[0.78rem] font-normal text-[var(--text-faint)] tabular-nums opacity-75";
 
-function HeaderItem({ conversation, box, icon: Icon, Status, onOpen }: {
+function HeaderItem({
+	conversation,
+	box,
+	icon: Icon,
+	Status,
+	onOpen,
+}: {
 	conversation: ConversationSummary;
 	box: BoxId;
 	icon: LucideIcon;
@@ -20,11 +26,24 @@ function HeaderItem({ conversation, box, icon: Icon, Status, onOpen }: {
 }) {
 	const label = boxMetadata(box).label;
 	const off = conversation.boxes[box] === "disabled";
-	return <Button type="button" variant="ghost" size="lg" className={off ? offHeaderItemLook : headerItemLook} title={off ? `${label} is off in this Chat` : `Open ${label}`} onClick={() => onOpen(box)}>
-		<BoxIcon box={box} icon={Icon} />
-		<span className="sr-only">{label}: </span>
-		<span className="truncate"><BoxBoundary box={box}><Status conversation={conversation} /></BoxBoundary></span>
-	</Button>;
+	return (
+		<Button
+			type="button"
+			variant="ghost"
+			size="lg"
+			className={off ? offHeaderItemLook : headerItemLook}
+			title={off ? `${label} is off in this Chat` : `Open ${label}`}
+			onClick={() => onOpen(box)}
+		>
+			<BoxIcon box={box} icon={Icon} />
+			<span className="sr-only">{label}: </span>
+			<span className="truncate">
+				<BoxBoundary box={box}>
+					<Status conversation={conversation} />
+				</BoxBoundary>
+			</span>
+		</Button>
+	);
 }
 
 export function StoryHeader({
@@ -46,11 +65,35 @@ export function StoryHeader({
 	onOpenInspector: (box: BoxId, focus: { messageId: number } | null) => void;
 	onOpenWindow: (box: BoxId) => void;
 }) {
-	const headerItems = conversation === null ? [] : boxClients().flatMap(([id, client]) => client.header !== true || client.Status === undefined || !boxPresent(conversation, id) ? []
-		: [<HeaderItem key={id} conversation={conversation} box={id} icon={client.icon} Status={client.Status} onOpen={onOpenWindow} />]);
-	const inspectorItems = conversation === null ? [] : boxClients().map(([id, { icon, Inspector }]) => Inspector !== undefined && boxPresent(conversation, id) && <button key={id} type="button" className="icon-button" aria-label={Inspector.label} onClick={() => onOpenInspector(id, null)}>
-		<BoxIcon box={id} icon={icon} />
-	</button>);
+	const headerItems =
+		conversation === null
+			? []
+			: boxClients().flatMap(([id, client]) =>
+					client.header !== true || client.Status === undefined || !boxPresent(conversation, id)
+						? []
+						: [
+								<HeaderItem
+									key={id}
+									conversation={conversation}
+									box={id}
+									icon={client.icon}
+									Status={client.Status}
+									onOpen={onOpenWindow}
+								/>,
+							],
+				);
+	const inspectorItems =
+		conversation === null
+			? []
+			: boxClients().map(
+					([id, { icon, Inspector }]) =>
+						Inspector !== undefined &&
+						boxPresent(conversation, id) && (
+							<button key={id} type="button" className="icon-button" aria-label={Inspector.label} onClick={() => onOpenInspector(id, null)}>
+								<BoxIcon box={id} icon={icon} />
+							</button>
+						),
+				);
 	return (
 		<header className="story-header">
 			<button className="brand-mark navigation-button" type="button" onClick={onOpenNavigation} aria-label="Open navigation">
@@ -66,18 +109,33 @@ export function StoryHeader({
 						</DropdownMenuTrigger>
 					</h1>
 					<DropdownMenuContent align="start" className="w-48">
-						<DropdownMenuItem onSelect={onOpenInfo}><Info aria-hidden="true" /> Chat information</DropdownMenuItem>
-						<DropdownMenuItem onSelect={onOpenVariables}><Variable aria-hidden="true" /> Macro Variables</DropdownMenuItem>
-						{conversation !== null && boxClients().map(([id, { icon, Inspector }]) => Inspector && boxPresent(conversation, id) && (
-							<DropdownMenuItem key={id} onSelect={() => onOpenInspector(id, null)}><BoxIcon box={id} icon={icon} /> {Inspector.label}</DropdownMenuItem>
-						))}
+						<DropdownMenuItem onSelect={onOpenInfo}>
+							<Info aria-hidden="true" /> Chat information
+						</DropdownMenuItem>
+						<DropdownMenuItem onSelect={onOpenVariables}>
+							<Variable aria-hidden="true" /> Macro Variables
+						</DropdownMenuItem>
+						{conversation !== null &&
+							boxClients().map(
+								([id, { icon, Inspector }]) =>
+									Inspector &&
+									boxPresent(conversation, id) && (
+										<DropdownMenuItem key={id} onSelect={() => onOpenInspector(id, null)}>
+											<BoxIcon box={id} icon={icon} /> {Inspector.label}
+										</DropdownMenuItem>
+									),
+							)}
 					</DropdownMenuContent>
 				</DropdownMenu>
 			</div>
 			<div className="story-header-tools" role="group" aria-label="Chat tools">
 				{headerItems}
-				<button className="icon-button chat-info-button" type="button" onClick={onOpenInfo} aria-label="Chat information"><Info aria-hidden="true" /></button>
-				<button className="icon-button" type="button" onClick={onOpenVariables} aria-label="Macro Variables"><Variable aria-hidden="true" /></button>
+				<button className="icon-button chat-info-button" type="button" onClick={onOpenInfo} aria-label="Chat information">
+					<Info aria-hidden="true" />
+				</button>
+				<button className="icon-button" type="button" onClick={onOpenVariables} aria-label="Macro Variables">
+					<Variable aria-hidden="true" />
+				</button>
 				{inspectorItems}
 			</div>
 			<button className="cast-control" type="button" onClick={onOpenCast} aria-label="Cast">

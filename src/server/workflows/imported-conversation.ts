@@ -7,46 +7,35 @@ import { createConversation } from "../conversation";
 
 import type { Database } from "bun:sqlite";
 import { createCharacterLibraryModule } from "../character-library";
-import type {
-	ConversationCreationInput,
-	ConversationParticipantSeed,
-	ConversationSummary,
-} from "../conversation";
+import type { ConversationCreationInput, ConversationParticipantSeed, ConversationSummary } from "../conversation";
 
-interface ImportedConversationParticipantSeed
-	extends ConversationParticipantSeed {
+interface ImportedConversationParticipantSeed extends ConversationParticipantSeed {
 	createCharacter?: boolean | undefined;
 }
 
-export interface CreateImportedConversationInput
-	extends Omit<ConversationCreationInput, "participants"> {
+export interface CreateImportedConversationInput extends Omit<ConversationCreationInput, "participants"> {
 	participants: readonly ImportedConversationParticipantSeed[];
 }
 
-export function createImportedConversation(
-	database: Database,
-	input: CreateImportedConversationInput,
-): ConversationSummary {
+export function createImportedConversation(database: Database, input: CreateImportedConversationInput): ConversationSummary {
 	const create = database.transaction(() => {
-		const participants: ConversationParticipantSeed[] = input.participants.map(
-			(participant) => {
-				if (participant.createCharacter !== true) {
-					return {
-						definition: participant.definition,
-						sourceCharacterId: participant.sourceCharacterId,
-					};
-				}
-
-				const character = createCharacterLibraryModule(database).execute({
-					type: "create",
-					definition: participant.definition,
-				});
+		const participants: ConversationParticipantSeed[] = input.participants.map((participant) => {
+			if (participant.createCharacter !== true) {
 				return {
 					definition: participant.definition,
-					sourceCharacterId: character.id,
+					sourceCharacterId: participant.sourceCharacterId,
 				};
-			},
-		);
+			}
+
+			const character = createCharacterLibraryModule(database).execute({
+				type: "create",
+				definition: participant.definition,
+			});
+			return {
+				definition: participant.definition,
+				sourceCharacterId: character.id,
+			};
+		});
 		const { participants: _participants, ...conversationInput } = input;
 		return createConversation(database, {
 			...conversationInput,

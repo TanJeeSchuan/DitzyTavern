@@ -2,17 +2,7 @@ import { AppIcon } from "../AppIcon";
 import { BoxIcon } from "../box-windows/BoxBoundary";
 import { boxClients } from "../box-windows/registry";
 import { boxMetadata } from "../../shared/contract/box";
-import {
-	BookMarked,
-	Boxes,
-	Cable,
-	Images,
-	ListOrdered,
-	MessageSquare,
-	Settings,
-	SlidersHorizontal,
-	Users,
-} from "lucide-react";
+import { BookMarked, Boxes, Cable, Images, ListOrdered, MessageSquare, Settings, SlidersHorizontal, Users } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { useState, type ReactNode } from "react";
 import type { PrimaryPanel, PrimaryPanelName } from "./types";
@@ -30,12 +20,7 @@ export function NavigationRail({
 		<nav className="navigation-rail" aria-label="Workspace">
 			<AppIcon className="brand-mark" alt="DitzyTavern" />
 			<div className="rail-actions">
-				<RailButton
-					disabled={inspecting}
-					label="Chats"
-					active={activePanel === "chats"}
-					onClick={() => onOpenPanel("chats")}
-				>
+				<RailButton disabled={inspecting} label="Chats" active={activePanel === "chats"} onClick={() => onOpenPanel("chats")}>
 					<MessageSquare aria-hidden="true" />
 				</RailButton>
 				<RailButton
@@ -46,28 +31,13 @@ export function NavigationRail({
 				>
 					<Users aria-hidden="true" />
 				</RailButton>
-				<RailButton
-					disabled={inspecting}
-					label="Lorebooks"
-					active={activePanel === "lorebooks"}
-					onClick={() => onOpenPanel("lorebooks")}
-				>
+				<RailButton disabled={inspecting} label="Lorebooks" active={activePanel === "lorebooks"} onClick={() => onOpenPanel("lorebooks")}>
 					<BookMarked aria-hidden="true" />
 				</RailButton>
-				<RailButton
-					disabled={inspecting}
-					label="Gallery"
-					active={activePanel === "gallery"}
-					onClick={() => onOpenPanel("gallery")}
-				>
+				<RailButton disabled={inspecting} label="Gallery" active={activePanel === "gallery"} onClick={() => onOpenPanel("gallery")}>
 					<Images aria-hidden="true" />
 				</RailButton>
-				<RailButton
-					disabled={inspecting}
-					label="Prompt Presets"
-					active={activePanel === "prompts"}
-					onClick={() => onOpenPanel("prompts")}
-				>
+				<RailButton disabled={inspecting} label="Prompt Presets" active={activePanel === "prompts"} onClick={() => onOpenPanel("prompts")}>
 					<ListOrdered aria-hidden="true" />
 				</RailButton>
 				<RailButton
@@ -86,25 +56,25 @@ export function NavigationRail({
 				>
 					<SlidersHorizontal aria-hidden="true" />
 				</RailButton>
-				<RailButton
-					disabled={inspecting}
-					label="Boxes"
-					active={activePanel === "boxes"}
-					onClick={() => onOpenPanel("boxes")}
-				>
+				<RailButton disabled={inspecting} label="Boxes" active={activePanel === "boxes"} onClick={() => onOpenPanel("boxes")}>
 					<Boxes aria-hidden="true" />
 				</RailButton>
-				{boxClients().map(([id, { icon, Settings }]) => Settings && (
-					<RailButton key={id} disabled={inspecting} label={boxMetadata(id).label} active={activePanel === `box-settings:${id}`} onClick={() => onOpenPanel(`box-settings:${id}`)}>
-						<BoxIcon box={id} icon={icon} />
-					</RailButton>
-				))}
+				{boxClients().map(
+					([id, { icon, Settings }]) =>
+						Settings && (
+							<RailButton
+								key={id}
+								disabled={inspecting}
+								label={boxMetadata(id).label}
+								active={activePanel === `box-settings:${id}`}
+								onClick={() => onOpenPanel(`box-settings:${id}`)}
+							>
+								<BoxIcon box={id} icon={icon} />
+							</RailButton>
+						),
+				)}
 			</div>
-			<RailButton
-				label="Settings"
-				active={activePanel === "settings"}
-				onClick={() => onOpenPanel("settings")}
-			>
+			<RailButton label="Settings" active={activePanel === "settings"} onClick={() => onOpenPanel("settings")}>
 				<Settings aria-hidden="true" />
 			</RailButton>
 		</nav>
@@ -168,7 +138,10 @@ function RailButton({
 			aria-pressed={active}
 			data-tooltip-suppressed={tooltipSuppressed}
 			disabled={disabled}
-			onClick={() => { setTooltipSuppressed(true); onClick?.(); }}
+			onClick={() => {
+				setTooltipSuppressed(true);
+				onClick?.();
+			}}
 			onPointerLeave={() => setTooltipSuppressed(false)}
 		>
 			{children}

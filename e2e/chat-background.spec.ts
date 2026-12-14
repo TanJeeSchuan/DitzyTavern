@@ -4,7 +4,9 @@ import { test, expect, story } from "./fixtures";
 // Chat information looks up Import Details, which a Chat made in DitzyTavern does not have.
 test.use({ allowedBrowserErrors: /status of 404/ });
 
-test("a Chat background is set from Chat information, keeps its GIF bytes, animates unless motion is reduced, and clears", async ({ page }) => {
+test("a Chat background is set from Chat information, keeps its GIF bytes, animates unless motion is reduced, and clears", async ({
+	page,
+}) => {
 	const gif = gifFixture();
 	const { activeChatId } = await (await page.request.get("/api/workspace")).json();
 	const background = async () => (await (await page.request.get(`/api/conversations/${activeChatId}`)).json()).background;

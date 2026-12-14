@@ -15,11 +15,23 @@ const answers: (() => Committed)[] = [];
 let onRead: (view: RaceView, frame: Frame) => void = () => undefined;
 let onEvent: (event: Event) => void = () => undefined;
 const raceHost = {
-	onRead: (handler: typeof onRead) => { onRead = handler; },
-	onEvent: (handler: typeof onEvent) => { onEvent = handler; },
-	render: () => undefined, stageMoves: () => undefined, image: (hash: string) => hash, setDirty: () => undefined, onSave: () => undefined, onDiscard: () => undefined,
+	onRead: (handler: typeof onRead) => {
+		onRead = handler;
+	},
+	onEvent: (handler: typeof onEvent) => {
+		onEvent = handler;
+	},
+	render: () => undefined,
+	stageMoves: () => undefined,
+	image: (hash: string) => hash,
+	setDirty: () => undefined,
+	onSave: () => undefined,
+	onDiscard: () => undefined,
 	uploadImage: async () => ({ outcome: "uploaded", hash: "a".repeat(64) }),
-	commit: async (commit: Commit) => { commits.push(commit); return answers.shift()?.() ?? { outcome: "applied" }; },
+	commit: async (commit: Commit) => {
+		commits.push(commit);
+		return answers.shift()?.() ?? { outcome: "applied" };
+	},
 };
 let originalHost: PropertyDescriptor | undefined;
 beforeEach(async () => {
@@ -36,10 +48,17 @@ afterEach(() => {
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 const view = (surface: "turf" | "dirt", characterRevision: number): RaceView => ({
-	setup: { ...initialRaceSetup, course: { ...initialRaceSetup.course, surface } }, phase: { kind: "setup" }, replay: null, human: null, avatars: {}, castStats: [],
-	cast: [{ id: 7, name: "Maren Voss", portrait: null, character: { id: 3, name: "Maren Voss" } }], characterStatsRevisions: { 3: characterRevision },
+	setup: { ...initialRaceSetup, course: { ...initialRaceSetup.course, surface } },
+	phase: { kind: "setup" },
+	replay: null,
+	human: null,
+	avatars: {},
+	castStats: [],
+	cast: [{ id: 7, name: "Maren Voss", portrait: null, character: { id: 3, name: "Maren Voss" } }],
+	characterStatsRevisions: { 3: characterRevision },
 });
-const read = (snapshot: number, surface: "turf" | "dirt", characterRevision = 1) => onRead(view(surface, characterRevision), { moves: null, disabled: false, stale: false, snapshot });
+const read = (snapshot: number, surface: "turf" | "dirt", characterRevision = 1) =>
+	onRead(view(surface, characterRevision), { moves: null, disabled: false, stale: false, snapshot });
 const click = (name: string, data: Record<string, string> = {}) => onEvent({ type: "click", name, data });
 
 // @approved
@@ -56,7 +75,10 @@ test("a setup draft saves against the revision it started from, and against the 
 	await settled();
 	click("save");
 	await settled();
-	expect(commits.map(({ snapshot, setup }) => [snapshot, setup?.course.surface, setup?.course.distance])).toEqual([[10, "turf", 1600], [11, "turf", 1600]]);
+	expect(commits.map(({ snapshot, setup }) => [snapshot, setup?.course.surface, setup?.course.distance])).toEqual([
+		[10, "turf", 1600],
+		[11, "turf", 1600],
+	]);
 });
 
 // @approved
@@ -88,5 +110,8 @@ test("an avatar's conflict leaves the setup draft's revision alone", async () =>
 	await settled();
 	click("save");
 	await settled();
-	expect(commits.map(({ snapshot, setup }) => [snapshot, setup?.course.surface])).toEqual([[31, undefined], [30, "turf"]]);
+	expect(commits.map(({ snapshot, setup }) => [snapshot, setup?.course.surface])).toEqual([
+		[31, undefined],
+		[30, "turf"],
+	]);
 });

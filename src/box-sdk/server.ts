@@ -1,8 +1,25 @@
 // @approved
 //  What a Box's server files may use from the host, beside the shared entry.
-export type { AdvanceResult, Box, BoxContext, BoxExport, BoxExports, BoxWindowRead, CaptureRead, DigestContext, DigestWindow, ExportsOf } from "../server/box/contract";
+export type {
+	AdvanceResult,
+	Box,
+	BoxContext,
+	BoxExport,
+	BoxExports,
+	BoxWindowRead,
+	CaptureRead,
+	DigestContext,
+	DigestWindow,
+	ExportsOf,
+} from "../server/box/contract";
 export {
-	InvalidConversationCommandError, conversationExists, readActiveVariantIds, readChatVariants, readConversationRevision, readExistingSources, readMessageAuthors,
+	InvalidConversationCommandError,
+	conversationExists,
+	readActiveVariantIds,
+	readChatVariants,
+	readConversationRevision,
+	readExistingSources,
+	readMessageAuthors,
 	readParticipants,
 } from "../server/conversation";
 export { readMessageMoves } from "../server/box/moves";
@@ -10,7 +27,14 @@ export { effectiveRecord, readRecordSlots, slotStatus } from "../server/box/reco
 export { readBoxLifecycles } from "../server/box/setup";
 export { readBoxCatchUp } from "../server/box/digest";
 export { readBoxDecision, readBoxDecisionSettings } from "../server/box/decision-settings";
-export { codeAgentUnavailable, runCodeAgent, type CodeAgentCall, type CodeAgentFunction, type CodeAgentGlobal, type CodeAgentValue } from "../server/box/code-agent";
+export {
+	codeAgentUnavailable,
+	runCodeAgent,
+	type CodeAgentCall,
+	type CodeAgentFunction,
+	type CodeAgentGlobal,
+	type CodeAgentValue,
+} from "../server/box/code-agent";
 export type { CodeAgentActivity } from "../shared/contract/code-agent";
 export { putChatValue, putLibraryValue, readChatValue, readLibraryValue } from "../server/box/stored-value";
 export { readProfileApiFormat } from "../server/connection-settings/persistence";

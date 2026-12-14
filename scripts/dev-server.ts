@@ -9,7 +9,10 @@ import { watch } from "node:fs";
 const start = () => Bun.spawn(["bun", "--watch", "src/server/index.ts"], { stdio: ["inherit", "inherit", "inherit"] });
 let server = start();
 let restarting = false;
-const follow = () => void server.exited.then((code) => { if (!restarting) process.exit(code); });
+const follow = () =>
+	void server.exited.then((code) => {
+		if (!restarting) process.exit(code);
+	});
 follow();
 let pending: ReturnType<typeof setTimeout> | undefined;
 watch("src/boxes", { recursive: true }, () => {

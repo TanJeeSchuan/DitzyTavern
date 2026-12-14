@@ -2,11 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-	CONNECTION_SECRET_KEY_ENV,
-	bootstrapConnectionSecretKey,
-	ConnectionSecretBootstrapError,
-} from ".";
+import { CONNECTION_SECRET_KEY_ENV, bootstrapConnectionSecretKey, ConnectionSecretBootstrapError } from ".";
 
 const generatedKey = Uint8Array.from({ length: 32 }, (_, index) => index + 1);
 
@@ -37,8 +33,8 @@ describe("Connection Secret master-key bootstrap", () => {
 			envFilePath,
 			randomBytes: () => {
 				randomCalls += 1;
-			return generatedKey;
-		},
+				return generatedKey;
+			},
 		});
 
 		expect(result.source).toBe("environment");
@@ -97,18 +93,17 @@ describe("Connection Secret master-key bootstrap", () => {
 		expect(result.source).toBe("generated");
 		expect(result.bytes).toEqual(generatedKey);
 		expect(contents.startsWith(existing)).toBe(true);
-		expect(
-			contents
-				.split(/\r?\n/)
-				.filter((line) => line.startsWith(`${CONNECTION_SECRET_KEY_ENV}=`)),
-		).toEqual([`${CONNECTION_SECRET_KEY_ENV}=${result.encoded}`]);
+		expect(contents.split(/\r?\n/).filter((line) => line.startsWith(`${CONNECTION_SECRET_KEY_ENV}=`))).toEqual([
+			`${CONNECTION_SECRET_KEY_ENV}=${result.encoded}`,
+		]);
 	});
 
 	test("refuses to generate a key while the database holds secrets a new key cannot read", () => {
 		const envFilePath = join(temporaryDirectory(), ".env");
 
-		expect(() => bootstrapConnectionSecretKey({ environment: {}, envFilePath, randomBytes: () => generatedKey, secretsStored: true }))
-			.toThrow("Restore the key that encrypted them");
+		expect(() =>
+			bootstrapConnectionSecretKey({ environment: {}, envFilePath, randomBytes: () => generatedKey, secretsStored: true }),
+		).toThrow("Restore the key that encrypted them");
 		expect(() => readFileSync(envFilePath)).toThrow();
 	});
 
@@ -116,11 +111,7 @@ describe("Connection Secret master-key bootstrap", () => {
 		const directory = temporaryDirectory();
 		const envFilePath = join(directory, ".env");
 		const encoded = Buffer.from(generatedKey).toString("base64");
-		writeFileSync(
-			envFilePath,
-			`APP_MODE=local\n${CONNECTION_SECRET_KEY_ENV}=${encoded}\n`,
-			"utf8",
-		);
+		writeFileSync(envFilePath, `APP_MODE=local\n${CONNECTION_SECRET_KEY_ENV}=${encoded}\n`, "utf8");
 
 		const result = bootstrapConnectionSecretKey({
 			environment: {},
@@ -132,9 +123,7 @@ describe("Connection Secret master-key bootstrap", () => {
 
 		expect(result.source).toBe("env-file");
 		expect(result.encoded).toBe(encoded);
-		expect(readFileSync(envFilePath, "utf8")).toBe(
-			`APP_MODE=local\n${CONNECTION_SECRET_KEY_ENV}=${encoded}\n`,
-		);
+		expect(readFileSync(envFilePath, "utf8")).toBe(`APP_MODE=local\n${CONNECTION_SECRET_KEY_ENV}=${encoded}\n`);
 	});
 
 	test("fails fast when the generated key cannot be durably written", () => {

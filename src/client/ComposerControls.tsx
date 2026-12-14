@@ -6,9 +6,7 @@ import { boxMetadata, type BoxId, type PromptBoxReference } from "../shared/cont
 import { boxClients, boxOpening } from "./box-windows/registry";
 import { BoxIcon } from "./box-windows/BoxBoundary";
 import { controlChangeDescription } from "./cast";
-import {
-	type ConversationSummary,
-} from "./conversation";
+import { type ConversationSummary } from "./conversation";
 import { CONVERSATION_UNREACHABLE_NOTICE, runConversationCommand } from "./conversation-command-runner";
 import { ModelSelector } from "./ModelSelector";
 
@@ -76,18 +74,22 @@ export function ComposerControlSelectors({
 		setPending(true);
 		setNotice(null);
 		try {
-			await runConversationCommand(surface, {
-				type: "assign-control",
-				seat,
-				participantId,
-			}, {
-				notices: {
-					conflict: "The Conversation changed elsewhere; the current seats were reloaded.",
-					notFound: CONVERSATION_UNREACHABLE_NOTICE,
-					unreachable: CONVERSATION_UNREACHABLE_NOTICE,
+			await runConversationCommand(
+				surface,
+				{
+					type: "assign-control",
+					seat,
+					participantId,
 				},
-				onApplied: () => onControlChange(description.notice),
-			});
+				{
+					notices: {
+						conflict: "The Conversation changed elsewhere; the current seats were reloaded.",
+						notFound: CONVERSATION_UNREACHABLE_NOTICE,
+						unreachable: CONVERSATION_UNREACHABLE_NOTICE,
+					},
+					onApplied: () => onControlChange(description.notice),
+				},
+			);
 		} finally {
 			setPending(false);
 		}
@@ -99,7 +101,9 @@ export function ComposerControlSelectors({
 		const opposite = seat === "human" ? conversation.control.modelParticipantId : conversation.control.humanParticipantId;
 		return (
 			<>
-				<label htmlFor={id} className="sr-only">{label}</label>
+				<label htmlFor={id} className="sr-only">
+					{label}
+				</label>
 				<Select
 					value={seated === null ? undefined : String(seated)}
 					disabled={disabled || pending}
@@ -108,13 +112,28 @@ export function ComposerControlSelectors({
 					<SelectTrigger id={id} className="control-select-trigger focus-visible:ring-0">
 						{icon}
 						<SelectValue placeholder="No one assigned" />
-						{suffix !== undefined && <span className="control-select-suffix" aria-hidden="true">{suffix}</span>}
+						{suffix !== undefined && (
+							<span className="control-select-suffix" aria-hidden="true">
+								{suffix}
+							</span>
+						)}
 					</SelectTrigger>
-					<SelectContent position="popper" side="top" align="start" sideOffset={-1} className="control-select-menu shadow-none ring-0 data-[side=top]:translate-y-0">
+					<SelectContent
+						position="popper"
+						side="top"
+						align="start"
+						sideOffset={-1}
+						className="control-select-menu shadow-none ring-0 data-[side=top]:translate-y-0"
+					>
 						{options.map((option) => (
 							<SelectItem key={option.value} value={String(option.value)}>
 								{option.label}
-								{option.value === opposite && <span className="control-select-swap" title="Swap seats"><span aria-hidden="true">⇄</span><span className="sr-only">swap seats</span></span>}
+								{option.value === opposite && (
+									<span className="control-select-swap" title="Swap seats">
+										<span aria-hidden="true">⇄</span>
+										<span className="sr-only">swap seats</span>
+									</span>
+								)}
 							</SelectItem>
 						))}
 					</SelectContent>
@@ -126,7 +145,21 @@ export function ComposerControlSelectors({
 	return (
 		<div className="composer-controls">
 			{children}
-			{launchers.map(({ box, label, icon, open }) => <Button key={box} type="button" variant="ghost" size="icon-sm" className="pointer-coarse:h-8" aria-label={label} title={label} disabled={disabled} onClick={open}><BoxIcon box={box} icon={icon} /></Button>)}
+			{launchers.map(({ box, label, icon, open }) => (
+				<Button
+					key={box}
+					type="button"
+					variant="ghost"
+					size="icon-sm"
+					className="pointer-coarse:h-8"
+					aria-label={label}
+					title={label}
+					disabled={disabled}
+					onClick={open}
+				>
+					<BoxIcon box={box} icon={icon} />
+				</Button>
+			))}
 			{seatSelect("human", "Writing as", <UserRound aria-hidden="true" />)}
 			<ModelSelector
 				conversation={conversation}
@@ -135,7 +168,11 @@ export function ComposerControlSelectors({
 				onConversationChange={onConversationChange}
 			/>
 			{seatSelect("model", "Responding as", <Sparkles aria-hidden="true" />, "replies")}
-			{notice !== null && <p className="composer-control-note is-error" role="alert">{notice}</p>}
+			{notice !== null && (
+				<p className="composer-control-note is-error" role="alert">
+					{notice}
+				</p>
+			)}
 		</div>
 	);
 }

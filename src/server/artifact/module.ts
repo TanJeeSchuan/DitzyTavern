@@ -3,17 +3,8 @@ import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { artifactTable } from "../database/schema";
 import type { ArtifactRow } from "./rows";
-import {
-	attachmentDisposition,
-	readStoredArtifact,
-	verifyStoredArtifact,
-} from "./store";
-import type {
-	ArtifactInspection,
-	ArtifactMetadata,
-	ArtifactModule,
-	ArtifactReadResult,
-} from "./types";
+import { attachmentDisposition, readStoredArtifact, verifyStoredArtifact } from "./store";
+import type { ArtifactInspection, ArtifactMetadata, ArtifactModule, ArtifactReadResult } from "./types";
 
 export interface ArtifactModuleOptions {
 	// @approved
@@ -33,45 +24,22 @@ const toMetadata = (row: ArtifactRow): ArtifactMetadata => ({
 	sha256: row.sha256,
 });
 
-export function createArtifactModule(
-	database: Database,
-	options: ArtifactModuleOptions,
-): ArtifactModule {
-	const findRow = (
-		conversationId: number,
-		namespace: string,
-		key: string,
-	): ArtifactRow | undefined =>
+export function createArtifactModule(database: Database, options: ArtifactModuleOptions): ArtifactModule {
+	const findRow = (conversationId: number, namespace: string, key: string): ArtifactRow | undefined =>
 		drizzle(database)
 			.select()
 			.from(artifactTable)
-			.where(
-				and(
-					eq(artifactTable.conversation_id, conversationId),
-					eq(artifactTable.namespace, namespace),
-					eq(artifactTable.key, key),
-				),
-			)
+			.where(and(eq(artifactTable.conversation_id, conversationId), eq(artifactTable.namespace, namespace), eq(artifactTable.key, key)))
 			.get();
 
 	const inspectRow = (row: ArtifactRow): ArtifactInspection => ({
 		...toMetadata(row),
-		availability: verifyStoredArtifact(
-			options.directory,
-			row.relative_path,
-			row.byte_length,
-			row.sha256,
-		),
+		availability: verifyStoredArtifact(options.directory, row.relative_path, row.byte_length, row.sha256),
 	});
 
 	const readRow = (row: ArtifactRow): ArtifactReadResult => {
 		const metadata = toMetadata(row);
-		const stored = readStoredArtifact(
-			options.directory,
-			row.relative_path,
-			row.byte_length,
-			row.sha256,
-		);
+		const stored = readStoredArtifact(options.directory, row.relative_path, row.byte_length, row.sha256);
 		return stored.status === "available"
 			? { status: "available", artifact: metadata, bytes: stored.bytes }
 			: { status: "cleaned-up", artifact: metadata, reason: stored.reason };

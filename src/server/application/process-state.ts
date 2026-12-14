@@ -1,10 +1,7 @@
 import { createProvisionalPaintings } from "../painting/provisional";
 import type { Database } from "bun:sqlite";
 import { GenerationRuntimeRegistry } from "../workflows/generation-runtime";
-import {
-	createGenerationPreviewStore,
-	type GenerationPreviewStore,
-} from "../workflows/generation-preview";
+import { createGenerationPreviewStore, type GenerationPreviewStore } from "../workflows/generation-preview";
 import { createStagedImportStore, type StagedImportStore } from "../sillytavern/staged";
 
 // @approved
@@ -61,7 +58,12 @@ const createProcessState = (database: Database): ProcessState => {
 		states.delete(database);
 	};
 	const sweep = (now: number = Date.now()): void => {
-		try { void database.inTransaction; } catch { dispose(); return; }
+		try {
+			void database.inTransaction;
+		} catch {
+			dispose();
+			return;
+		}
 		generationRuntimes.cleanup(now);
 		generationPreviews.sweep(now);
 		stagedImports.sweep(now);

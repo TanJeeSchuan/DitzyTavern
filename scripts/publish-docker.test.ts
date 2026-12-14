@@ -22,7 +22,10 @@ function registry() {
 			const tag = url.pathname.split("/").at(-1)!;
 			const manifest = tags.get(tag);
 			return manifest
-				? Response.json({ schemaVersion: 2, mediaType: "application/vnd.oci.image.index.v1+json", annotations: manifest.annotations }, { headers: { "docker-content-digest": manifest.digest } })
+				? Response.json(
+						{ schemaVersion: 2, mediaType: "application/vnd.oci.image.index.v1+json", annotations: manifest.annotations },
+						{ headers: { "docker-content-digest": manifest.digest } },
+					)
 				: Response.json({ errors: [{ code: "MANIFEST_UNKNOWN" }] }, { status: 404 });
 		},
 		run: async (command: string[]) => {
@@ -39,7 +42,7 @@ function registry() {
 			}
 			if (command.includes("create")) {
 				const source = command.at(-1)!.split("@")[1];
-				const existing = [...tags.values()].find(manifest => manifest.digest === source);
+				const existing = [...tags.values()].find((manifest) => manifest.digest === source);
 				if (!existing || command.length !== 7) throw new Error("Promotion must copy one existing index digest without transformations");
 				tags.set("latest", existing);
 			}
@@ -63,7 +66,7 @@ test("reruns reuse the immutable numbered index without building", async () => {
 	await publishDockerBuild(build, remote);
 	expect(remote.tags.get("build-10")?.digest).toBe(original);
 	expect(remote.tags.get("latest")?.digest).toBe(original);
-	expect(remote.commands.some(command => command.includes("build"))).toBe(false);
+	expect(remote.commands.some((command) => command.includes("build"))).toBe(false);
 });
 
 test("out-of-order publication leaves the greater latest build untouched", async () => {
@@ -87,22 +90,29 @@ test("lookup failures never authorize a numbered overwrite or latest promotion",
 		for (const status of [401, 403, 404, 500]) {
 			const remote = registry();
 			const fetchRegistry = remote.fetch;
-			remote.fetch = async (input, init) => String(input).endsWith(`/manifests/${tag}`)
-				? Response.json({ errors: [{ code: "DENIED" }] }, { status })
-				: fetchRegistry(input, init);
+			remote.fetch = async (input, init) =>
+				String(input).endsWith(`/manifests/${tag}`)
+					? Response.json({ errors: [{ code: "DENIED" }] }, { status })
+					: fetchRegistry(input, init);
 			await expect(publishDockerBuild(build, remote)).rejects.toThrow("lookup");
-			expect(remote.commands.some(command => command.includes("create"))).toBe(false);
+			expect(remote.commands.some((command) => command.includes("create"))).toBe(false);
 			if (tag === "build-10") expect(remote.commands).toEqual([]);
 		}
 	}
 });
 
 test("unnumbered or malformed indexes fail rather than invent an ordering", async () => {
-	for (const metadata of [{}, { ...annotations(10), "io.ditzytavern.build-number": "0" }, { ...annotations(10), "io.ditzytavern.build-number": "10x" }, { ...annotations(10), "io.ditzytavern.distribution": "custom" }, { ...annotations(10), "org.opencontainers.image.revision": "short" }]) {
+	for (const metadata of [
+		{},
+		{ ...annotations(10), "io.ditzytavern.build-number": "0" },
+		{ ...annotations(10), "io.ditzytavern.build-number": "10x" },
+		{ ...annotations(10), "io.ditzytavern.distribution": "custom" },
+		{ ...annotations(10), "org.opencontainers.image.revision": "short" },
+	]) {
 		const remote = registry();
 		remote.tags.set("latest", { digest: digest10, annotations: metadata });
 		await expect(publishDockerBuild(build, remote)).rejects.toThrow("metadata");
-		expect(remote.commands.some(command => command.includes("create"))).toBe(false);
+		expect(remote.commands.some((command) => command.includes("create"))).toBe(false);
 	}
 });
 
@@ -123,7 +133,7 @@ test("missing or unsupported index schema versions prevent publication", async (
 			remote.fetch = async (input, init) => {
 				const response = await fetchRegistry(input, init);
 				return String(input).endsWith(`/manifests/${tag}`)
-					? Response.json({ ...await response.json(), schemaVersion }, { headers: response.headers })
+					? Response.json({ ...(await response.json()), schemaVersion }, { headers: response.headers })
 					: response;
 			};
 			await expect(publishDockerBuild(build, remote)).rejects.toThrow("metadata");
@@ -134,9 +144,14 @@ test("missing or unsupported index schema versions prevent publication", async (
 });
 
 test("PR and tag execution performs no Docker work or registry requests", async () => {
-	for (const event of [{ eventName: "pull_request", ref: "refs/pull/1/merge" }, { eventName: "push", ref: "refs/tags/v1" }]) {
+	for (const event of [
+		{ eventName: "pull_request", ref: "refs/pull/1/merge" },
+		{ eventName: "push", ref: "refs/tags/v1" },
+	]) {
 		const remote = registry();
-		remote.fetch = async () => { throw new Error("Unexpected registry request"); };
+		remote.fetch = async () => {
+			throw new Error("Unexpected registry request");
+		};
 		await publishDockerBuild({ ...build, ...event }, remote);
 		expect(remote.commands).toEqual([]);
 	}
@@ -146,7 +161,7 @@ test("an interrupted promotion fails and rerunning repairs its existing numbered
 	const remote = registry();
 	remote.tags.set("latest", { digest: `sha256:${"9".repeat(64)}`, annotations: annotations(9) });
 	const runCommand = remote.run;
-	remote.run = async command => {
+	remote.run = async (command) => {
 		if (command.includes("create")) throw new Error("Interrupted promotion");
 		await runCommand(command);
 	};
@@ -157,20 +172,22 @@ test("an interrupted promotion fails and rerunning repairs its existing numbered
 	remote.run = runCommand;
 	await publishDockerBuild(build, remote);
 	expect(remote.tags.get("latest")?.digest).toBe(digest10);
-	expect(remote.commands.some(command => command.includes("build"))).toBe(false);
+	expect(remote.commands.some((command) => command.includes("build"))).toBe(false);
 });
 
 test("unverified alias promotion is a failed publication", async () => {
 	const remote = registry();
 	const runCommand = remote.run;
-	remote.run = async command => { if (!command.includes("create")) await runCommand(command); };
+	remote.run = async (command) => {
+		if (!command.includes("create")) await runCommand(command);
+	};
 	await expect(publishDockerBuild(build, remote)).rejects.toThrow("digest mismatch");
 });
 
 test("master smoke failure prevents numbered publication", async () => {
 	const remote = registry();
 	const runCommand = remote.run;
-	remote.run = async command => {
+	remote.run = async (command) => {
 		if (command[0] === "bash") throw new Error("Smoke check failed");
 		await runCommand(command);
 	};
@@ -187,7 +204,9 @@ test("numeric ordering promotes build 10 over build 9 even at the same revision"
 
 test("network and authentication failures perform no Docker work", async () => {
 	const remote = registry();
-	remote.fetch = async () => { throw new Error("Network offline"); };
+	remote.fetch = async () => {
+		throw new Error("Network offline");
+	};
 	await expect(publishDockerBuild(build, remote)).rejects.toThrow("Network offline");
 	expect(remote.commands).toEqual([]);
 	remote.fetch = async () => new Response("Unauthorized", { status: 401 });

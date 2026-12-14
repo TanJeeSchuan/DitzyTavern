@@ -1,10 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { ConnectionProfile } from "../connection-settings/types";
-import {
-	collectModelClientGeneration,
-	createModelClient,
-	ModelClientTransportError,
-} from ".";
+import { collectModelClientGeneration, createModelClient, ModelClientTransportError } from ".";
 
 const profile: ConnectionProfile = {
 	id: 9,
@@ -39,33 +35,41 @@ interface CapturedBody {
 	stream?: boolean;
 }
 
-const streamResponse = () => new Response([
-	`data: ${JSON.stringify({
-		id: "gen-openrouter",
-		choices: [{
-			index: 0,
-			delta: {
-				reasoning_details: [{ type: "reasoning.text", text: "Plan first. " }],
-				content: "OpenRouter ",
-			},
-			finish_reason: null,
-		}],
-	})}\n\n`,
-	`data: ${JSON.stringify({
-		id: "gen-openrouter",
-		choices: [{
-			index: 0,
-			delta: { content: "reply." },
-			finish_reason: null,
-		}],
-	})}\n\n`,
-	`data: ${JSON.stringify({
-		id: "gen-openrouter",
-		choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
-		usage: { prompt_tokens: 7, completion_tokens: 3, total_tokens: 10 },
-	})}\n\n`,
-	"data: [DONE]\n\n",
-].join(""), { headers: { "content-type": "text/event-stream" } });
+const streamResponse = () =>
+	new Response(
+		[
+			`data: ${JSON.stringify({
+				id: "gen-openrouter",
+				choices: [
+					{
+						index: 0,
+						delta: {
+							reasoning_details: [{ type: "reasoning.text", text: "Plan first. " }],
+							content: "OpenRouter ",
+						},
+						finish_reason: null,
+					},
+				],
+			})}\n\n`,
+			`data: ${JSON.stringify({
+				id: "gen-openrouter",
+				choices: [
+					{
+						index: 0,
+						delta: { content: "reply." },
+						finish_reason: null,
+					},
+				],
+			})}\n\n`,
+			`data: ${JSON.stringify({
+				id: "gen-openrouter",
+				choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+				usage: { prompt_tokens: 7, completion_tokens: 3, total_tokens: 10 },
+			})}\n\n`,
+			"data: [DONE]\n\n",
+		].join(""),
+		{ headers: { "content-type": "text/event-stream" } },
+	);
 
 describe("OpenRouter Model Client", () => {
 	test("uses the dedicated adapter with the resolved endpoint and normalizes content, reasoning, finish, and usage", async () => {
@@ -93,7 +97,8 @@ describe("OpenRouter Model Client", () => {
 		const result = await collectModelClientGeneration(client, {
 			promptPlan: {
 				blocks: [{ kind: "system-instruction", role: "system", content: "Answer." }],
-				warnings: [], images: [],
+				warnings: [],
+				images: [],
 			},
 			modelId: "deepseek/deepseek-v4-flash",
 			generationSettings,
@@ -127,7 +132,8 @@ describe("OpenRouter Model Client", () => {
 	};
 
 	test("marks the end of history, and nothing else, as Claude's cache breakpoint", async () => {
-		expect(await sentMessages({
+		expect(
+			await sentMessages({
 				blocks: [
 					{ kind: "system-instruction", role: "system", content: "Answer." },
 					{ kind: "history", role: "human", speakerName: "Writer", content: "I knock." },
@@ -135,8 +141,10 @@ describe("OpenRouter Model Client", () => {
 					{ kind: "history", role: "human", speakerName: "Writer", content: "I try the handle." },
 					{ kind: "post-history-instruction", role: "system", content: "Stay in the scene." },
 				],
-				warnings: [], images: [],
-		})).toEqual([
+				warnings: [],
+				images: [],
+			}),
+		).toEqual([
 			{ role: "system", content: [{ type: "text", text: "Answer." }] },
 			{ role: "user", content: "I knock." },
 			{ role: "assistant", content: "Nobody answers." },
@@ -146,14 +154,17 @@ describe("OpenRouter Model Client", () => {
 	});
 
 	test("an assistant-prefill Continue of the only history message still carries the breakpoint", async () => {
-		expect(await sentMessages({
-			blocks: [
-				{ kind: "system-instruction", role: "system", content: "Answer." },
-				{ kind: "history", role: "model", speakerName: "Maren", content: "Nobody answers." },
-			],
-			warnings: [], images: [],
-			intent: { type: "continuation", strategy: "assistant-prefill", suffix: "\n" },
-		})).toEqual([
+		expect(
+			await sentMessages({
+				blocks: [
+					{ kind: "system-instruction", role: "system", content: "Answer." },
+					{ kind: "history", role: "model", speakerName: "Maren", content: "Nobody answers." },
+				],
+				warnings: [],
+				images: [],
+				intent: { type: "continuation", strategy: "assistant-prefill", suffix: "\n" },
+			}),
+		).toEqual([
 			{ role: "system", content: [{ type: "text", text: "Answer." }] },
 			{ role: "assistant", content: "Nobody answers.\n", cache_control: { type: "ephemeral" } },
 		]);
@@ -165,16 +176,21 @@ describe("OpenRouter Model Client", () => {
 		const client = createModelClient({
 			profile,
 			secrets: { credential, headers: { "X-Route": headerValue } },
-			fetch: async () => new Response(JSON.stringify({
-				error: { message: `The route rejected ${credential} via ${headerValue}.` },
-			}), { status: 429, headers: { "content-type": "application/json" } }),
+			fetch: async () =>
+				new Response(
+					JSON.stringify({
+						error: { message: `The route rejected ${credential} via ${headerValue}.` },
+					}),
+					{ status: 429, headers: { "content-type": "application/json" } },
+				),
 		});
 
 		try {
 			for await (const _event of client.generate({
 				promptPlan: {
 					blocks: [{ kind: "system-instruction", role: "system", content: "Answer." }],
-					warnings: [], images: [],
+					warnings: [],
+					images: [],
 				},
 				modelId: "deepseek/deepseek-v4-flash",
 				generationSettings,

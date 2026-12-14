@@ -25,17 +25,13 @@ export interface RemovalConfirmationCopy {
 
 // @approved
 //  The derived count phrase: singular Message versus many.
-const generationCountPhrase = (count: number) =>
-	count === 1 ? "1 Message will" : `${count} Messages will`;
+const generationCountPhrase = (count: number) => (count === 1 ? "1 Message will" : `${count} Messages will`);
 
 // @approved
 //  Words the confirmation for one Participant from the snapshot-derived
 // removal eligibility. Seated Participants describe the required Control
 // change instead of an impact.
-export const removalConfirmationCopy = (
-	participantLabel: string,
-	removal: CastParticipant["removal"],
-): RemovalConfirmationCopy => {
+export const removalConfirmationCopy = (participantLabel: string, removal: CastParticipant["removal"]): RemovalConfirmationCopy => {
 	if (!removal.eligible || removal.deletionMode === null) {
 		return {
 			title: `${participantLabel} cannot be removed`,

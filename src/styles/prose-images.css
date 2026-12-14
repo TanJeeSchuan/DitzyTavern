@@ -9,7 +9,9 @@
 	background: var(--surface-muted);
 	vertical-align: bottom;
 	cursor: zoom-in;
-	transition: border-color 150ms ease, box-shadow 150ms ease;
+	transition:
+		border-color 150ms ease,
+		box-shadow 150ms ease;
 }
 
 .prose-image:hover {
@@ -49,7 +51,6 @@
 	display: inline;
 	font-size: 0.9em;
 }
-
 
 .illustration-row {
 	--illustration-actions-height: 2.75rem;

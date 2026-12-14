@@ -4,10 +4,7 @@ import {
 	conversationLorebookAttachmentTable,
 	participantLorebookAttachmentTable,
 } from "../../database/schema";
-import {
-	InvalidConversationCommandError,
-	ParticipantNotFoundError,
-} from "../errors";
+import { InvalidConversationCommandError, ParticipantNotFoundError } from "../errors";
 import { type ConversationDatabase, findActiveParticipant } from "../internal";
 
 // @approved
@@ -16,11 +13,7 @@ import { type ConversationDatabase, findActiveParticipant } from "../internal";
 // mutations executed through the shared command seam. They touch no Variant,
 // so they report no write change.
 
-const requireConversationLoreParticipant = (
-	db: ConversationDatabase,
-	conversationId: number,
-	participantId: number,
-): void => {
+const requireConversationLoreParticipant = (db: ConversationDatabase, conversationId: number, participantId: number): void => {
 	if (findActiveParticipant(db, conversationId, participantId) === undefined) {
 		throw new ParticipantNotFoundError(conversationId, participantId);
 	}
@@ -43,10 +36,7 @@ export const attachConversationLorebook = (
 		.run();
 };
 
-export const detachConversationLorebook = (
-	db: ConversationDatabase,
-	input: { conversationId: number; bookId: number },
-): void => {
+export const detachConversationLorebook = (db: ConversationDatabase, input: { conversationId: number; bookId: number }): void => {
 	db.delete(conversationLorebookAttachmentTable)
 		.where(
 			and(
@@ -59,7 +49,13 @@ export const detachConversationLorebook = (
 
 export const attachParticipantLorebook = (
 	db: ConversationDatabase,
-	input: { conversationId: number; participantId: number; bookId: number; scope: "controlled-participant" | "cast"; enabled?: boolean | undefined },
+	input: {
+		conversationId: number;
+		participantId: number;
+		bookId: number;
+		scope: "controlled-participant" | "cast";
+		enabled?: boolean | undefined;
+	},
 ): void => {
 	requireConversationLoreParticipant(db, input.conversationId, input.participantId);
 	db.insert(participantLorebookAttachmentTable)
@@ -70,7 +66,11 @@ export const attachParticipantLorebook = (
 			enabled: input.enabled ?? true,
 		})
 		.onConflictDoUpdate({
-			target: [participantLorebookAttachmentTable.participant_id, participantLorebookAttachmentTable.lorebook_id, participantLorebookAttachmentTable.scope],
+			target: [
+				participantLorebookAttachmentTable.participant_id,
+				participantLorebookAttachmentTable.lorebook_id,
+				participantLorebookAttachmentTable.scope,
+			],
 			set: { enabled: input.enabled ?? true },
 		})
 		.run();

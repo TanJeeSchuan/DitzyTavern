@@ -11,21 +11,77 @@ import { mergeMemoryLabels, readConversationMemories } from "./server-memories";
 import { sha256 } from "../../server/hash";
 import { writeAutomaticRecord } from "../../server/box/records";
 import { readBoxLifecycles } from "../../server/box/setup";
-import { conversationMemories, memoryLabelsConflict, memoryLabelsMerged, type MemoryCandidateJudgment, type MemoryIdentity } from "./contract";
+import {
+	conversationMemories,
+	memoryLabelsConflict,
+	memoryLabelsMerged,
+	type MemoryCandidateJudgment,
+	type MemoryIdentity,
+} from "./contract";
 
-const claim = (messageId: number, people: string[]): MemoryCandidateJudgment => ({ claim: "Maren promised a key.", attribution: "Narrated event", people, evidence: [{ messageId, excerpt: "I promised a key." }], judgment: { support: "supported", attribution: "correct", usefulness: "retain", probabilities: {}, confidence: {} } });
-const source = (database: Database, conversationId: number, position: number, author: { id: number; name: string }, people?: string[], selected = true) => {
+const claim = (messageId: number, people: string[]): MemoryCandidateJudgment => ({
+	claim: "Maren promised a key.",
+	attribution: "Narrated event",
+	people,
+	evidence: [{ messageId, excerpt: "I promised a key." }],
+	judgment: { support: "supported", attribution: "correct", usefulness: "retain", probabilities: {}, confidence: {} },
+});
+const source = (
+	database: Database,
+	conversationId: number,
+	position: number,
+	author: { id: number; name: string },
+	people?: string[],
+	selected = true,
+) => {
 	const db = drizzle(database);
-	const message = db.insert(messageTable).values({ conversation_id: conversationId, position, timestamp: "2026-10-07T00:00:00Z", author_participant_id: author.id, author_name: author.name }).returning().get();
-	const variant = db.insert(messageVariantTable).values({ message_id: message.id, position: 0, timestamp: message.timestamp, content: "I promised a key.", selected }).returning().get();
-	if (people) writeAutomaticRecord(db, boxDescriptor("memory"), readBoxLifecycles(db, conversationId).memory!.instance, variant.id, { claims: [claim(message.id, people)] }, sha256(variant.content));
+	const message = db
+		.insert(messageTable)
+		.values({
+			conversation_id: conversationId,
+			position,
+			timestamp: "2026-10-07T00:00:00Z",
+			author_participant_id: author.id,
+			author_name: author.name,
+		})
+		.returning()
+		.get();
+	const variant = db
+		.insert(messageVariantTable)
+		.values({ message_id: message.id, position: 0, timestamp: message.timestamp, content: "I promised a key.", selected })
+		.returning()
+		.get();
+	if (people)
+		writeAutomaticRecord(
+			db,
+			boxDescriptor("memory"),
+			readBoxLifecycles(db, conversationId).memory!.instance,
+			variant.id,
+			{ claims: [claim(message.id, people)] },
+			sha256(variant.content),
+		);
 	return { messageId: message.id, variantId: variant.id };
 };
-const save = (database: Database, conversationId: number, participantId: number, identity: MemoryIdentity, expectedRevision = readConversationMemories(database, conversationId).labelRevision) => memoryRoutes(database).handle(new Request(`http://localhost/conversations/${conversationId}/memories/identity`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ participantId, identity, expectedRevision }) }));
+const save = (
+	database: Database,
+	conversationId: number,
+	participantId: number,
+	identity: MemoryIdentity,
+	expectedRevision = readConversationMemories(database, conversationId).labelRevision,
+) =>
+	memoryRoutes(database).handle(
+		new Request(`http://localhost/conversations/${conversationId}/memories/identity`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ participantId, identity, expectedRevision }),
+		}),
+	);
 
 describe("Cast Memory identities", () => {
 	let database: Database;
-	beforeEach(() => { database = openInitializedDatabase({ path: ":memory:" }); });
+	beforeEach(() => {
+		database = openInitializedDatabase({ path: ":memory:" });
+	});
 	afterEach(() => database.close());
 
 	test("exposes current and captured Memory names in first-seen order for each participant", async () => {
@@ -40,7 +96,10 @@ describe("Cast Memory identities", () => {
 		database.run("UPDATE messages SET author_name = NULL WHERE id = ?", [unknown.messageId]);
 		const response = await memoryRoutes(database).handle(new Request(`http://localhost/conversations/${chat.id}/memories`));
 		expect(response.status).toBe(200);
-		expect(Value.Parse(conversationMemories, await response.json()).cast).toEqual([{ id: writer.id, names: ["Director", "Guide", "Writer"] }, { id: chat.cast[1]!.id, names: ["Maren"] }]);
+		expect(Value.Parse(conversationMemories, await response.json()).cast).toEqual([
+			{ id: writer.id, names: ["Director", "Guide", "Writer"] },
+			{ id: chat.cast[1]!.id, names: ["Maren"] },
+		]);
 	});
 
 	test("an author who is not in the story leaves the read, Swipes included, and returns with every claim intact", async () => {
@@ -74,6 +133,8 @@ describe("Cast Memory identities", () => {
 		expect((await save(database, chat.id, other.cast[0]!.id, { kind: "excluded" })).status).toBe(422);
 		expect(readConversationMemories(database, chat.id)).toEqual(before);
 		expect((await save(database, chat.id, writer.id, { kind: "excluded" })).status).toBe(200);
-		expect(() => mergeMemoryLabels(database, chat.id, { expectedRevision: staleLabels, labels: ["Mary"], destination: "Maren" })).toThrow("The Memory value changed since it was read.");
+		expect(() => mergeMemoryLabels(database, chat.id, { expectedRevision: staleLabels, labels: ["Mary"], destination: "Maren" })).toThrow(
+			"The Memory value changed since it was read.",
+		);
 	});
 });

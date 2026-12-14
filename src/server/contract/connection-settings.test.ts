@@ -10,7 +10,13 @@ import { connectionPresetsResponse } from "../../shared/contract/connection-sett
 
 const key = new Uint8Array(32).fill(11);
 
-const deepSeekProfile = { ...chatProfile, requestUrl: "https://api.deepseek.com/", modelsUrl: "https://api.deepseek.com/models", systemPlacement: "strict", pinnedModels: ["deepseek-v4-flash", "deepseek-v4-pro"] } satisfies typeof chatProfile;
+const deepSeekProfile = {
+	...chatProfile,
+	requestUrl: "https://api.deepseek.com/",
+	modelsUrl: "https://api.deepseek.com/models",
+	systemPlacement: "strict",
+	pinnedModels: ["deepseek-v4-flash", "deepseek-v4-pro"],
+} satisfies typeof chatProfile;
 
 type ConnectionCommandPayload =
 	| { type: "create-profile"; expectedRevision: number; profile: ConnectionProfileDraft; credential?: string | null }
@@ -80,9 +86,7 @@ describe("Connection Settings transport adapter", () => {
 		expect(JSON.stringify(body)).not.toContain("secret-value-never-returned");
 
 		const reread = await get("/api/connection-settings");
-		expect(JSON.stringify(await reread.json())).not.toContain(
-			"secret-value-never-returned",
-		);
+		expect(JSON.stringify(await reread.json())).not.toContain("secret-value-never-returned");
 	});
 
 	test("maps structural errors and keeps the complete draft local to the caller", async () => {
@@ -141,20 +145,24 @@ describe("Connection Settings transport adapter", () => {
 		});
 		const createdBody = await created.json();
 		const profileId = createdBody.settings.profiles[0].id;
-		const successful = await discover(profileId, async () =>
-			new Response(JSON.stringify({ data: [{ id: "kept-model" }] }), {
-				status: 200,
-				headers: { "content-type": "application/json" },
-			}),
+		const successful = await discover(
+			profileId,
+			async () =>
+				new Response(JSON.stringify({ data: [{ id: "kept-model" }] }), {
+					status: 200,
+					headers: { "content-type": "application/json" },
+				}),
 		);
 		expect(successful.status).toBe(200);
 		const afterSuccess = await successful.json();
 
-		const failed = await discover(profileId, async () =>
-			new Response(JSON.stringify({ message: "temporary outage" }), {
-				status: 503,
-				headers: { "content-type": "application/json" },
-			}),
+		const failed = await discover(
+			profileId,
+			async () =>
+				new Response(JSON.stringify({ message: "temporary outage" }), {
+					status: 503,
+					headers: { "content-type": "application/json" },
+				}),
 		);
 		expect(failed.status).toBe(200);
 		expect(await failed.json()).toMatchObject({ outcome: "failure", kind: "endpoint" });
@@ -183,8 +191,12 @@ describe("Connection Settings transport adapter", () => {
 		const profileId = createdBody.settings.profiles[0].id;
 		let releaseFetch!: () => void;
 		let fetchStarted!: () => void;
-		const fetchReady = new Promise<void>((resolve) => { fetchStarted = resolve; });
-		const fetchRelease = new Promise<void>((resolve) => { releaseFetch = resolve; });
+		const fetchReady = new Promise<void>((resolve) => {
+			fetchStarted = resolve;
+		});
+		const fetchRelease = new Promise<void>((resolve) => {
+			releaseFetch = resolve;
+		});
 		const pendingDiscovery = createConnectionSettingsRoutes(database, {
 			masterKey: key,
 			fetch: async () => {
@@ -195,11 +207,13 @@ describe("Connection Settings transport adapter", () => {
 					headers: { "content-type": "application/json" },
 				});
 			},
-		}).handle(new Request("http://localhost/api/connection-settings/discovery", {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ profileId }),
-		}));
+		}).handle(
+			new Request("http://localhost/api/connection-settings/discovery", {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ profileId }),
+			}),
+		);
 		await fetchReady;
 
 		const applied = await post({
@@ -244,7 +258,10 @@ describe("Connection Settings transport adapter", () => {
 			profileId: secondId,
 		});
 		expect(deleted.status).toBe(200);
-		expect((await deleted.json()).settings).toEqual({ revision: secondBody.settings.revision + 1, profiles: [firstBody.settings.profiles[0]] });
+		expect((await deleted.json()).settings).toEqual({
+			revision: secondBody.settings.revision + 1,
+			profiles: [firstBody.settings.profiles[0]],
+		});
 	});
 
 	test("uses a saved credential only with its saved request URL", async () => {
@@ -267,14 +284,17 @@ describe("Connection Settings transport adapter", () => {
 				// and the test only reads the three invariant fields below.
 				body: JSON.parse(String(init?.body)) as CapturedRequestBody,
 			});
-			return new Response(JSON.stringify({
-				id: "test",
-				object: "chat.completion",
-				created: 1,
-				model: "deepseek-chat",
-				choices: [{ index: 0, message: { role: "assistant", content: "OK" }, finish_reason: "stop" }],
-				usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
-			}), { status: 200, headers: { "content-type": "application/json" } });
+			return new Response(
+				JSON.stringify({
+					id: "test",
+					object: "chat.completion",
+					created: 1,
+					model: "deepseek-chat",
+					choices: [{ index: 0, message: { role: "assistant", content: "OK" }, finish_reason: "stop" }],
+					usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+				}),
+				{ status: 200, headers: { "content-type": "application/json" } },
+			);
 		};
 		const testApp = createConnectionSettingsRoutes(database, { masterKey: key, fetch: fakeFetch });
 		const test = (requestUrl: string) => {
@@ -283,11 +303,13 @@ describe("Connection Settings transport adapter", () => {
 				profile: { ...deepSeekProfile, requestUrl },
 				modelId: "deepseek-chat",
 			};
-			return testApp.handle(new Request("http://localhost/api/connection-settings/test-connection", {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify(body),
-		}));
+			return testApp.handle(
+				new Request("http://localhost/api/connection-settings/test-connection", {
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify(body),
+				}),
+			);
 		};
 
 		const kept = await test(deepSeekProfile.requestUrl);
@@ -311,28 +333,33 @@ describe("Connection Settings transport adapter", () => {
 			const headers = new Headers(init?.headers);
 			expect(headers.get("authorization")).toBe("Custom auth never returned");
 			expect(headers.get("x-route")).toBe("route secret never returned");
-			return new Response(JSON.stringify({
-				choices: [{ index: 0, message: { role: "assistant", content: "OK" }, finish_reason: "stop" }],
-			}), { status: 200, headers: { "content-type": "application/json" } });
+			return new Response(
+				JSON.stringify({
+					choices: [{ index: 0, message: { role: "assistant", content: "OK" }, finish_reason: "stop" }],
+				}),
+				{ status: 200, headers: { "content-type": "application/json" } },
+			);
 		};
 		const testApp = createConnectionSettingsRoutes(database, { masterKey: key, fetch: fakeFetch });
-		const response = await testApp.handle(new Request("http://localhost/api/connection-settings/test-connection", {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify({
-				profile: {
-					...deepSeekProfile,
-					displayName: "Local",
-					adapter: "openai-compatible",
-					requestUrl: "http://127.0.0.1:43127/generate",
-				},
-				modelId: "local-model",
-				headers: [
-					{ name: "Authorization", operation: "replace", value: "Custom auth never returned" },
-					{ name: "X-Route", operation: "replace", value: "route secret never returned" },
-				],
+		const response = await testApp.handle(
+			new Request("http://localhost/api/connection-settings/test-connection", {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({
+					profile: {
+						...deepSeekProfile,
+						displayName: "Local",
+						adapter: "openai-compatible",
+						requestUrl: "http://127.0.0.1:43127/generate",
+					},
+					modelId: "local-model",
+					headers: [
+						{ name: "Authorization", operation: "replace", value: "Custom auth never returned" },
+						{ name: "X-Route", operation: "replace", value: "route secret never returned" },
+					],
+				}),
 			}),
-		}));
+		);
 		expect(response.status).toBe(200);
 		expect(JSON.stringify(await response.json())).not.toContain("never returned");
 	});

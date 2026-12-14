@@ -13,17 +13,30 @@ export const BOX_VERSION_NAMESPACE = "box-version";
 
 /** @approved The version each versioned Box this Chat ever held is pinned to, by Box id. */
 export const readBoxVersions = (db: BunSQLiteDatabase, conversationId: number): Readonly<Record<BoxId, string>> =>
-	Object.fromEntries(db.select({ key: conversationDataTable.key, value: conversationDataTable.value }).from(conversationDataTable)
-		.where(and(eq(conversationDataTable.conversation_id, conversationId), eq(conversationDataTable.namespace, BOX_VERSION_NAMESPACE)))
-		.all().map(({ key, value }) => [key, value]));
+	Object.fromEntries(
+		db
+			.select({ key: conversationDataTable.key, value: conversationDataTable.value })
+			.from(conversationDataTable)
+			.where(and(eq(conversationDataTable.conversation_id, conversationId), eq(conversationDataTable.namespace, BOX_VERSION_NAMESPACE)))
+			.all()
+			.map(({ key, value }) => [key, value]),
+	);
 
 /** @approved Pins `version` for a Chat's first insertion of the Box; a Chat that already pins one keeps it. */
 export const pinFirstBoxVersion = (db: BunSQLiteDatabase, conversationId: number, id: BoxId, version: string): void => {
-	db.insert(conversationDataTable).values({ conversation_id: conversationId, namespace: BOX_VERSION_NAMESPACE, key: id, value: version }).onConflictDoNothing().run();
+	db.insert(conversationDataTable)
+		.values({ conversation_id: conversationId, namespace: BOX_VERSION_NAMESPACE, key: id, value: version })
+		.onConflictDoNothing()
+		.run();
 };
 
 /** @approved Pins `version` in place of any earlier pin, which only a passing upgrade does. */
 export const pinBoxVersion = (db: BunSQLiteDatabase, conversationId: number, id: BoxId, version: string): void => {
-	db.insert(conversationDataTable).values({ conversation_id: conversationId, namespace: BOX_VERSION_NAMESPACE, key: id, value: version })
-		.onConflictDoUpdate({ target: [conversationDataTable.conversation_id, conversationDataTable.namespace, conversationDataTable.key], set: { value: version } }).run();
+	db.insert(conversationDataTable)
+		.values({ conversation_id: conversationId, namespace: BOX_VERSION_NAMESPACE, key: id, value: version })
+		.onConflictDoUpdate({
+			target: [conversationDataTable.conversation_id, conversationDataTable.namespace, conversationDataTable.key],
+			set: { value: version },
+		})
+		.run();
 };

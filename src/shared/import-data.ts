@@ -19,9 +19,6 @@ export const IMPORT_NAMESPACE = "import.sillytavern";
 // immutable parsed source values preserved at commit.
 export const ARCHIVE_NAMESPACE = "archive";
 
-
-
-
 const importOwnedDataNamespaces = [IMPORT_NAMESPACE, ARCHIVE_NAMESPACE] as const;
 const serverOwnedDataNamespaces = [
 	...importOwnedDataNamespaces,
@@ -40,9 +37,6 @@ export const isImportOwnedDataNamespace = (namespace: string): boolean =>
 export const isServerOwnedDataNamespace = (namespace: string): boolean =>
 	serverOwnedDataNamespaces.some((ownedNamespace) => ownedNamespace === namespace);
 
-const escapeRegExp = (value: string) =>
-	value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-export const genericDataNamespacePattern = `^(?!(?:${serverOwnedDataNamespaces
-	.map(escapeRegExp)
-	.join("|")})$).*`;
+export const genericDataNamespacePattern = `^(?!(?:${serverOwnedDataNamespaces.map(escapeRegExp).join("|")})$).*`;

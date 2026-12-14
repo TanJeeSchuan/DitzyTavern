@@ -12,27 +12,49 @@ const linkStylesheet = `await new Promise((resolve, reject) => document.head.app
 })));`;
 
 // A selector's classes, elements, pseudo-classes and combinators, enough to find it in the source.
-const printed = (selector: Selector): string => selector.map((part) => {
-	if (part.type === "pseudo-class") return part.kind === "is" || part.kind === "where" ? `:${part.kind}(${part.selectors.map(printed).join(", ")})` : `:${part.kind}`;
-	return part.type === "class" ? `.${part.name}` : part.type === "type" ? part.name : part.type === "universal" ? "*" : part.type === "combinator" ? " " : "";
-}).join("");
+const printed = (selector: Selector): string =>
+	selector
+		.map((part) => {
+			if (part.type === "pseudo-class")
+				return part.kind === "is" || part.kind === "where" ? `:${part.kind}(${part.selectors.map(printed).join(", ")})` : `:${part.kind}`;
+			return part.type === "class"
+				? `.${part.name}`
+				: part.type === "type"
+					? part.name
+					: part.type === "universal"
+						? "*"
+						: part.type === "combinator"
+							? " "
+							: "";
+		})
+		.join("");
 
 // Whether a selector names one of the Box's classes, `<id>` or `<id>-…`,
 // directly or in every alternative of an `:is()` or `:where()`.
-const owned = (selector: Selector, id: string): boolean => selector.some((part) => part.type === "class"
-	? part.name === id || part.name.startsWith(`${id}-`)
-	: part.type === "pseudo-class" && (part.kind === "is" || part.kind === "where") && part.selectors.every((inner) => owned(inner, id)));
+const owned = (selector: Selector, id: string): boolean =>
+	selector.some((part) =>
+		part.type === "class"
+			? part.name === id || part.name.startsWith(`${id}-`)
+			: part.type === "pseudo-class" && (part.kind === "is" || part.kind === "where") && part.selectors.every((inner) => owned(inner, id)),
+	);
 
 // The selectors in a Box's stylesheet that name none of its classes, and so
 // could match the host's elements or another Box's. The build has already
 // flattened nesting. Tailwind's `properties` layer only sets its variables'
 // defaults everywhere; a `@scope` root doesn't own the rules inside it.
-const strays = (rules: readonly Rule[], id: string): string[] => rules.flatMap((rule) => {
-	if (rule.type === "style") return rule.value.selectors.filter((selector) => !owned(selector, id)).map(printed);
-	if (rule.type === "layer-block" && rule.value.name?.join(".") === "properties") return [];
-	const grouping = rule.type === "media" || rule.type === "supports" || rule.type === "container" || rule.type === "layer-block" || rule.type === "starting-style" || rule.type === "scope";
-	return grouping ? strays(rule.value.rules, id) : [];
-});
+const strays = (rules: readonly Rule[], id: string): string[] =>
+	rules.flatMap((rule) => {
+		if (rule.type === "style") return rule.value.selectors.filter((selector) => !owned(selector, id)).map(printed);
+		if (rule.type === "layer-block" && rule.value.name?.join(".") === "properties") return [];
+		const grouping =
+			rule.type === "media" ||
+			rule.type === "supports" ||
+			rule.type === "container" ||
+			rule.type === "layer-block" ||
+			rule.type === "starting-style" ||
+			rule.type === "scope";
+		return grouping ? strays(rule.value.rules, id) : [];
+	});
 
 // A Box's client module, `client.js`, built from its folder's `client.tsx`
 // alone, a built-in's and a plugin's alike: the host modules stay imports the
@@ -63,8 +85,13 @@ export const buildBoxClient = async (folder: string, outDir: string): Promise<vo
 	if (!existsSync(join(outDir, "client.css"))) return;
 	const id = basename(folder);
 	let found: string[] = [];
-	transform({ filename: "client.css", code: readFileSync(join(outDir, "client.css")), visitor: { StyleSheet: (sheet) => void (found = strays(sheet.rules, id)) } });
-	if (found.length > 0) throw new Error(`The ${id} Box's stylesheet has selectors that name none of its classes, ${id} and ${id}-…: ${found.join(", ")}`);
+	transform({
+		filename: "client.css",
+		code: readFileSync(join(outDir, "client.css")),
+		visitor: { StyleSheet: (sheet) => void (found = strays(sheet.rules, id)) },
+	});
+	if (found.length > 0)
+		throw new Error(`The ${id} Box's stylesheet has selectors that name none of its classes, ${id} and ${id}-…: ${found.join(", ")}`);
 	const module = join(outDir, "client.js");
 	writeFileSync(module, `${linkStylesheet}\n${readFileSync(module, "utf8")}`);
 };

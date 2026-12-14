@@ -1,22 +1,20 @@
 import { emptyPromptChannels } from "../../shared/definition";
-import { type TestConversationSnapshot, readTestConversationSnapshot, createConversationWithHistory, participantDefinition } from "../test-fixtures/conversation";
+import {
+	type TestConversationSnapshot,
+	readTestConversationSnapshot,
+	createConversationWithHistory,
+	participantDefinition,
+} from "../test-fixtures/conversation";
 import { executeConversationCommand, readVariantDetails } from "../conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { participantPromptTable } from "../database/schema";
-import {
-	ConversationNotPlayableError,
-	SiblingVariantUnavailableError,
-	type ParticipantDefinition,
-} from "../conversation";
+import { ConversationNotPlayableError, SiblingVariantUnavailableError, type ParticipantDefinition } from "../conversation";
 import type { PromptPlan } from "../prompt-compiler";
 import { createFakeModelClient } from "../test-fixtures/model-client";
-import {
-	runGenerationLifecycle,
-	startServerOwnedGeneration,
-} from ".";
+import { runGenerationLifecycle, startServerOwnedGeneration } from ".";
 import { generateTerminalTailFixture } from "./test-fixtures";
 import { openObservedDatabase, applyCommand, requireSnapshot } from "../test-fixtures/conversation";
 
@@ -26,9 +24,7 @@ import { openObservedDatabase, applyCommand, requireSnapshot } from "../test-fix
 // and the selected history strictly preceding the target — without changing
 // current Control or the Message's Author Stamp.
 
-const prompt = (
-	overrides: Partial<ParticipantDefinition["prompt"]> = {},
-): ParticipantDefinition["prompt"] => ({
+const prompt = (overrides: Partial<ParticipantDefinition["prompt"]> = {}): ParticipantDefinition["prompt"] => ({
 	...emptyPromptChannels(),
 	systemInstruction: "Keep the reply literary.",
 	identity: "I am {{self}}, speaking to {{other}}.",
@@ -43,9 +39,7 @@ const adHoc = (
 	promptOverrides: Partial<ParticipantDefinition["prompt"]> = {},
 ): ParticipantDefinition => participantDefinition(name, { prompt: prompt(promptOverrides), openings });
 
-const fakeModelClient = (
-    response: (plan: PromptPlan) => string | Promise<string>,
-) =>
+const fakeModelClient = (response: (plan: PromptPlan) => string | Promise<string>) =>
 	createFakeModelClient(({ promptPlan }) => response(promptPlan));
 
 describe("Historical sibling Variant generation", () => {
@@ -58,10 +52,7 @@ describe("Historical sibling Variant generation", () => {
 		database = openObservedDatabase();
 		const snapshot = createConversationWithHistory(database, {
 			name: "Sibling Chat",
-			participants: [
-				{ definition: adHoc("Writer") },
-				{ definition: adHoc("Maren Voss", ["The lamp turns above you."]) },
-			],
+			participants: [{ definition: adHoc("Writer") }, { definition: adHoc("Maren Voss", ["The lamp turns above you."]) }],
 			control: { human: 0, model: 1 },
 		});
 		conversation = snapshot;
@@ -83,11 +74,10 @@ describe("Historical sibling Variant generation", () => {
 	const generateOnce = async (contents: string[], timestamp?: string) => {
 		const plans: PromptPlan[] = [];
 		for (const [index, content] of contents.entries()) {
-			conversation = await generateTerminalTailFixture(database, {connection: null,
+			conversation = await generateTerminalTailFixture(database, {
+				connection: null,
 				conversationId: conversation.id,
-				timestamp:
-					timestamp ??
-					new Date(Date.UTC(2026, 7, 20, 13, index, 0)).toISOString(),
+				timestamp: timestamp ?? new Date(Date.UTC(2026, 7, 20, 13, index, 0)).toISOString(),
 				modelClient: fakeModelClient((plan) => {
 					plans.push(plan);
 					return content;
@@ -115,12 +105,9 @@ describe("Historical sibling Variant generation", () => {
 		return junoId;
 	};
 
-	const sibling = async (
-		messageId: number,
-		content: string,
-		options: { timestamp?: string; capture: (plan: PromptPlan) => void },
-	) => {
-		await runGenerationLifecycle(database, {connection: null,
+	const sibling = async (messageId: number, content: string, options: { timestamp?: string; capture: (plan: PromptPlan) => void }) => {
+		await runGenerationLifecycle(database, {
+			connection: null,
 			conversationId: conversation.id,
 			target: { kind: "sibling", messageId: messageId },
 			timestamp: options.timestamp ?? "2026-08-20T14:00:00Z",
@@ -152,16 +139,10 @@ describe("Historical sibling Variant generation", () => {
 		expect(conversation.control.modelParticipantId).toBe(junoId);
 
 		const plans: PromptPlan[] = [];
-		const committed = await sibling(
-			generated.id,
-			"Alternative to the first reply.",
-			{ capture: captureInto(plans) },
-		);
+		const committed = await sibling(generated.id, "Alternative to the first reply.", { capture: captureInto(plans) });
 
 		// The plan comes from the historical pair, never from Juno.
-		const identities = plans[0]?.blocks.filter(
-			(block) => block.kind === "identity",
-		);
+		const identities = plans[0]?.blocks.filter((block) => block.kind === "identity");
 		expect(identities).toEqual([
 			{
 				kind: "identity",
@@ -178,13 +159,8 @@ describe("Historical sibling Variant generation", () => {
 		expect(JSON.stringify(plans[0]?.blocks.filter((block) => block.kind !== "box:phone"))).not.toContain("Juno");
 
 		// The sibling lands on the target Message; Control stays on Juno.
-		const message = committed.messages.find(
-			(candidate) => candidate.id === generated.id,
-		);
-		expect(message?.variants.map((variant) => variant.content)).toEqual([
-			"First reply.",
-			"Alternative to the first reply.",
-		]);
+		const message = committed.messages.find((candidate) => candidate.id === generated.id);
+		expect(message?.variants.map((variant) => variant.content)).toEqual(["First reply.", "Alternative to the first reply."]);
 		expect(message?.variants[1]?.selected).toBe(true);
 		expect(message?.author).toEqual(originalAuthor);
 		expect(message?.author).toEqual(generated.author);
@@ -231,30 +207,19 @@ describe("Historical sibling Variant generation", () => {
 		});
 
 		const plans: PromptPlan[] = [];
-		const committed = await sibling(
-			greeting.id,
-			"A renewed opening.",
-			{ capture: captureInto(plans) },
-		);
+		const committed = await sibling(greeting.id, "A renewed opening.", { capture: captureInto(plans) });
 
-		expect(
-			plans[0]?.blocks.find(
-				(block) => block.kind === "identity" && block.role === "model",
-			)?.content,
-		).toBe("I am the keeper of Writer's light.");
-		// The Message continues displaying the captured author name.
-		const message = committed.messages.find(
-			(candidate) => candidate.id === greeting.id,
+		expect(plans[0]?.blocks.find((block) => block.kind === "identity" && block.role === "model")?.content).toBe(
+			"I am the keeper of Writer's light.",
 		);
+		// The Message continues displaying the captured author name.
+		const message = committed.messages.find((candidate) => candidate.id === greeting.id);
 		expect(message?.author).toEqual({
 			participantId: modelId,
 			capturedName: "Maren Voss",
 			inCast: true,
 		});
-		expect(message?.variants.map((variant) => variant.content)).toEqual([
-			"The lamp turns above you.",
-			"A renewed opening.",
-		]);
+		expect(message?.variants.map((variant) => variant.content)).toEqual(["The lamp turns above you.", "A renewed opening."]);
 	});
 
 	test("an opening Message generates an additional Variant after its configured openings, preserving their native order and shared authorship", async () => {
@@ -263,24 +228,13 @@ describe("Historical sibling Variant generation", () => {
 		const controlBefore = conversation.control;
 
 		const plans: PromptPlan[] = [];
-		const committed = await sibling(
-			greeting.id,
-			"Another way the lamp turns.",
-			{ capture: captureInto(plans) },
-		);
+		const committed = await sibling(greeting.id, "Another way the lamp turns.", { capture: captureInto(plans) });
 
 		// No history precedes the opening Message.
-		expect(plans[0]?.blocks.filter((block) => block.kind === "history")).toEqual(
-			[],
-		);
+		expect(plans[0]?.blocks.filter((block) => block.kind === "history")).toEqual([]);
 
-		const message = committed.messages.find(
-			(candidate) => candidate.id === greeting.id,
-		);
-		expect(message?.variants.map((variant) => variant.content)).toEqual([
-			"The lamp turns above you.",
-			"Another way the lamp turns.",
-		]);
+		const message = committed.messages.find((candidate) => candidate.id === greeting.id);
+		expect(message?.variants.map((variant) => variant.content)).toEqual(["The lamp turns above you.", "Another way the lamp turns."]);
 		expect(message?.variants[0]?.selected).toBe(false);
 		expect(message?.variants[1]?.selected).toBe(true);
 		expect(message?.author).toEqual(greeting.author);
@@ -319,14 +273,9 @@ describe("Historical sibling Variant generation", () => {
 		});
 
 		const historyOf = (plan: PromptPlan | undefined) =>
-			plan?.blocks
-				.filter((block) => block.kind === "history")
-				.map((entry) => entry.content) ?? [];
+			plan?.blocks.filter((block) => block.kind === "history").map((entry) => entry.content) ?? [];
 
-		expect(historyOf(laterPlans[0])).toEqual([
-			"The lamp turns above you.",
-			"First reply.",
-		]);
+		expect(historyOf(laterPlans[0])).toEqual(["The lamp turns above you.", "First reply."]);
 		expect(historyOf(middlePlans[0])).toEqual(["The lamp turns above you."]);
 
 		// Selecting a different Variant of the preceding Message changes the
@@ -347,19 +296,13 @@ describe("Historical sibling Variant generation", () => {
 		await sibling(second.id, "After the selection.", {
 			capture: captureInto(afterSelection),
 		});
-		expect(historyOf(afterSelection[0])).toEqual([
-			"The lamp turns above you.",
-			"Selected alternative.",
-		]);
+		expect(historyOf(afterSelection[0])).toEqual(["The lamp turns above you.", "Selected alternative."]);
 	});
 
 	test("missing historical context denies new sibling generation with the typed reason before the transport", async () => {
 		const imported = createConversationWithHistory(module(), {
 			name: "Mixed Chat",
-			participants: [
-				{ definition: adHoc("Writer") },
-				{ definition: adHoc("Maren Voss") },
-			],
+			participants: [{ definition: adHoc("Writer") }, { definition: adHoc("Maren Voss") }],
 			control: { human: 0, model: 1 },
 			messages: [
 				{
@@ -379,7 +322,8 @@ describe("Historical sibling Variant generation", () => {
 
 		let contacted = false;
 		await expect(
-			runGenerationLifecycle(database, {connection: null,
+			runGenerationLifecycle(database, {
+				connection: null,
 				conversationId: imported.id,
 				target: { kind: "sibling", messageId: message.id },
 				modelClient: fakeModelClient(() => {
@@ -399,14 +343,12 @@ describe("Historical sibling Variant generation", () => {
 
 		// Strip the historical model Participant's Definition; its base row
 		// still satisfies the structural reference from Message history.
-		drizzle(database)
-			.delete(participantPromptTable)
-			.where(eq(participantPromptTable.participant_id, modelId))
-			.run();
+		drizzle(database).delete(participantPromptTable).where(eq(participantPromptTable.participant_id, modelId)).run();
 
 		let contacted = false;
 		await expect(
-			runGenerationLifecycle(database, {connection: null,
+			runGenerationLifecycle(database, {
+				connection: null,
 				conversationId: conversation.id,
 				target: { kind: "sibling", messageId: greeting.id },
 				modelClient: fakeModelClient(() => {
@@ -439,7 +381,8 @@ describe("Historical sibling Variant generation", () => {
 
 		let contacted = false;
 		await expect(
-			runGenerationLifecycle(database, {connection: null,
+			runGenerationLifecycle(database, {
+				connection: null,
 				conversationId: incomplete.id,
 				target: { kind: "sibling", messageId: message.id },
 				modelClient: fakeModelClient(() => {
@@ -458,7 +401,8 @@ describe("Historical sibling Variant generation", () => {
 		if (before === undefined) throw new Error("Snapshot missing.");
 
 		await expect(
-			runGenerationLifecycle(database, {connection: null,
+			runGenerationLifecycle(database, {
+				connection: null,
 				conversationId: conversation.id,
 				target: { kind: "sibling", messageId: greeting.id },
 				modelClient: fakeModelClient(() => {
@@ -503,36 +447,33 @@ describe("Historical sibling Variant generation", () => {
 				},
 			},
 		});
-		const { messageId: targetId } = await runGenerationLifecycle(
-			database,
-			{connection: null,
-				conversationId: conversation.id,
-				expectedRevision: configured.revision,
-				target: { kind: "send", content: "Human context before target." },
-				modelClient: fakeModelClient(() => "Target model output."),
-			},
-		);
-		const siblingResult = await runGenerationLifecycle(database, {connection: null,
+		const { messageId: targetId } = await runGenerationLifecycle(database, {
+			connection: null,
+			conversationId: conversation.id,
+			expectedRevision: configured.revision,
+			target: { kind: "send", content: "Human context before target." },
+			modelClient: fakeModelClient(() => "Target model output."),
+		});
+		const siblingResult = await runGenerationLifecycle(database, {
+			connection: null,
 			conversationId: conversation.id,
 			target: { kind: "sibling", messageId: targetId },
 			modelClient: fakeModelClient(() => "Sibling model output."),
 		});
-		expect(siblingResult).toEqual(expect.objectContaining({
-			generationId: expect.any(Number),
-			messageId: targetId,
-			provisionalVariantId: expect.any(Number),
-		}));
+		expect(siblingResult).toEqual(
+			expect.objectContaining({
+				generationId: expect.any(Number),
+				messageId: targetId,
+				provisionalVariantId: expect.any(Number),
+			}),
+		);
 		const sibling = requireSnapshot(module, conversation.id);
 		const target = sibling.messages.find((message) => message.id === targetId);
 		const variant = target?.variants.at(-1);
 		if (target === undefined || variant === undefined) throw new Error("Variant missing.");
 		// A Sibling attempt never continues anything: the Continuation group is
 		// absent from its provenance even though the settings configured one.
-		expect(readVariantDetails(module,
-			conversation.id,
-			target.id,
-			variant.id,
-		)?.provenance?.generationSettings).toMatchObject({
+		expect(readVariantDetails(module, conversation.id, target.id, variant.id)?.provenance?.generationSettings).toMatchObject({
 			continuationStrategy: null,
 			continuationInstruction: null,
 			continuationPrefillSuffix: null,
@@ -544,7 +485,8 @@ describe("Historical sibling Variant generation", () => {
 		const greeting = conversation.messages[0];
 		if (greeting === undefined) throw new Error("Greeting missing.");
 
-		await runGenerationLifecycle(database, {connection: null,
+		await runGenerationLifecycle(database, {
+			connection: null,
 			conversationId: conversation.id,
 			target: { kind: "sibling", messageId: greeting.id },
 			modelClient: createFakeModelClient(() => [
@@ -555,15 +497,14 @@ describe("Historical sibling Variant generation", () => {
 		conversation = requireSnapshot(module(), conversation.id);
 
 		const message = conversation.messages.find((candidate) => candidate.id === greeting.id);
-		expect(message?.variants.map((variant) => variant.content)).toEqual([
-			"The lamp turns above you.",
-			"Partial sibling.",
-		]);
+		expect(message?.variants.map((variant) => variant.content)).toEqual(["The lamp turns above you.", "Partial sibling."]);
 		expect(message?.variants[1]?.selected).toBe(true);
-		expect(message?.variants[1]?.data).toEqual(expect.arrayContaining([
-			{ namespace: "generation", key: "outcome", value: "interrupted" },
-			{ namespace: "generation", key: "error", value: "Connection dropped." },
-		]));
+		expect(message?.variants[1]?.data).toEqual(
+			expect.arrayContaining([
+				{ namespace: "generation", key: "outcome", value: "interrupted" },
+				{ namespace: "generation", key: "error", value: "Connection dropped." },
+			]),
+		);
 	});
 
 	test("parallel siblings reserve distinct active targets at one response position", async () => {
@@ -571,46 +512,56 @@ describe("Historical sibling Variant generation", () => {
 		if (greeting === undefined) throw new Error("Greeting missing.");
 		let releaseFirst!: () => void;
 		let releaseSecond!: () => void;
-		const firstGate = new Promise<void>((resolve) => { releaseFirst = resolve; });
-		const secondGate = new Promise<void>((resolve) => { releaseSecond = resolve; });
-		const held = (text: string, gate: Promise<void>) => createFakeModelClient(() => (async function* () {
-			yield { type: "content" as const, text };
-			await gate;
-			yield { type: "finished" as const, finishReason: "stop" as const };
-		})());
+		const firstGate = new Promise<void>((resolve) => {
+			releaseFirst = resolve;
+		});
+		const secondGate = new Promise<void>((resolve) => {
+			releaseSecond = resolve;
+		});
+		const held = (text: string, gate: Promise<void>) =>
+			createFakeModelClient(() =>
+				(async function* () {
+					yield { type: "content" as const, text };
+					await gate;
+					yield { type: "finished" as const, finishReason: "stop" as const };
+				})(),
+			);
 
-		const first = startServerOwnedGeneration(database, {connection: null,
+		const first = startServerOwnedGeneration(database, {
+			connection: null,
 			conversationId: conversation.id,
 			target: { kind: "sibling", messageId: greeting.id },
 			modelClient: held("First sibling", firstGate),
 		});
 		const firstAccepted = await first.accepted;
-		const second = startServerOwnedGeneration(database, {connection: null,
+		const second = startServerOwnedGeneration(database, {
+			connection: null,
 			conversationId: conversation.id,
 			target: { kind: "sibling", messageId: greeting.id },
 			modelClient: held("Second sibling", secondGate),
 		});
 		const secondAccepted = await second.accepted;
 		const active = readTestConversationSnapshot(database, conversation.id);
-		expect(active?.activeGenerations.map((entry) => entry.generationId)).toEqual([
-			firstAccepted.generationId,
-			secondAccepted.generationId,
-		]);
+		expect(active?.activeGenerations.map((entry) => entry.generationId)).toEqual([firstAccepted.generationId, secondAccepted.generationId]);
 		expect(firstAccepted.provisionalVariantId).not.toBe(secondAccepted.provisionalVariantId);
 
 		releaseFirst();
 		releaseSecond();
 		const [firstResult, secondResult] = await Promise.all([first.result, second.result]);
-		expect(firstResult).toEqual(expect.objectContaining({
-			generationId: firstAccepted.generationId,
-			messageId: greeting.id,
-			provisionalVariantId: firstAccepted.provisionalVariantId,
-		}));
-		expect(secondResult).toEqual(expect.objectContaining({
-			generationId: secondAccepted.generationId,
-			messageId: greeting.id,
-			provisionalVariantId: secondAccepted.provisionalVariantId,
-		}));
+		expect(firstResult).toEqual(
+			expect.objectContaining({
+				generationId: firstAccepted.generationId,
+				messageId: greeting.id,
+				provisionalVariantId: firstAccepted.provisionalVariantId,
+			}),
+		);
+		expect(secondResult).toEqual(
+			expect.objectContaining({
+				generationId: secondAccepted.generationId,
+				messageId: greeting.id,
+				provisionalVariantId: secondAccepted.provisionalVariantId,
+			}),
+		);
 		const settled = requireSnapshot(database, conversation.id);
 		const variants = settled.messages.find(({ id }) => id === greeting.id)?.variants ?? [];
 		expect(variants.map(({ content }) => content)).toEqual(["The lamp turns above you.", "First sibling", "Second sibling"]);

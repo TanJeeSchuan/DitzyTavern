@@ -29,9 +29,7 @@ import type {
 	PromptPlan,
 	VariantDetails as SharedVariantDetails,
 } from "../../shared/contract/conversation-schema";
-import type {
-	CanonicalGenerationSettings,
-} from "../../shared/contract/generation-settings";
+import type { CanonicalGenerationSettings } from "../../shared/contract/generation-settings";
 import type { MacroVariableWrite } from "../../shared/contract/macro-variables";
 import type { GenerationFormattingContext } from "../../shared/contract/conversation-schema";
 import type { LoreActivationRecord } from "../../shared/contract/lore-activation";
@@ -60,9 +58,7 @@ export type ConversationJsonValue = GenerationJsonValue;
 // wire format.
 export type ConversationGenerationSettings = SharedConversationGenerationSettings;
 
-export type {
-	GenerationJsonObject as GenerationRequestOverrides,
-} from "../../shared/contract/json-value";
+export type { GenerationJsonObject as GenerationRequestOverrides } from "../../shared/contract/json-value";
 
 // Suffixes are intentionally a closed set. They are request-time formatting
 // choices, not authored Conversation content. The domain alias stays derived
@@ -136,8 +132,7 @@ export type CastParticipantSnapshot = SharedCastParticipant;
 // cannot drift.
 export type ParticipantRemovalEligibility = CastParticipantSnapshot["removal"];
 
-export type ParticipantRemovalBlockReason =
-	NonNullable<ParticipantRemovalEligibility["reason"]>;
+export type ParticipantRemovalBlockReason = NonNullable<ParticipantRemovalEligibility["reason"]>;
 
 // Derived, never stored. A Conversation is playable only when two distinct
 // Cast Participants occupy the human and model seats; Control validity is
@@ -149,8 +144,7 @@ export type ConversationControlSnapshot = SharedConversationControl;
 
 export type ConversationControlValidity = SharedConversationControlValidity;
 
-export type ControlValidityReason =
-	NonNullable<ConversationControlValidity["reason"]>;
+export type ControlValidityReason = NonNullable<ConversationControlValidity["reason"]>;
 
 // Derived, never stored. Play-gated capabilities derive from the canonical
 // wire schemas (ADR-0032) so a new capability or block reason changes both
@@ -168,8 +162,7 @@ export type ConversationCapabilities = SharedConversationCapabilities;
 // for an ineligible Message (or a reason for an eligible one).
 export type MessageSwipeEligibility = SharedMessageSwipeEligibility;
 
-export type MessageSwipeBlockReason =
-	Extract<MessageSwipeEligibility, { eligible: false }>["reason"];
+export type MessageSwipeBlockReason = Extract<MessageSwipeEligibility, { eligible: false }>["reason"];
 
 // Derived at snapshot time, never stored: whether the authoring Participant
 // is still an active Cast member. Historical Messages keep displaying the
@@ -278,8 +271,12 @@ export interface GenerationAcceptanceCapture {
 }
 
 export type CapturedGenerationTarget =
-	| Extract<GenerationTarget, { kind: "send" }> & { readonly reuseHumanMessageId?: number | undefined }
-	| Extract<GenerationTarget, { kind: "continuation" }> & { readonly precedingMessageId: number; readonly precedingVariantId: number; readonly intent: Extract<StoredGenerationIntent, { type: "continuation" }> }
+	| (Extract<GenerationTarget, { kind: "send" }> & { readonly reuseHumanMessageId?: number | undefined })
+	| (Extract<GenerationTarget, { kind: "continuation" }> & {
+			readonly precedingMessageId: number;
+			readonly precedingVariantId: number;
+			readonly intent: Extract<StoredGenerationIntent, { type: "continuation" }>;
+	  })
 	| Extract<GenerationTarget, { kind: "sibling" }>;
 
 export type GenerationAcceptanceTarget =

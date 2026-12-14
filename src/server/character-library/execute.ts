@@ -1,31 +1,15 @@
 import { portraitRow } from "../image";
 import type { Database } from "bun:sqlite";
 import { and, eq } from "drizzle-orm";
-import {
-	characterLorebookAttachmentTable,
-	characterOpeningTable,
-	characterPromptTable,
-	characterTable,
-} from "../database/schema";
+import { characterLorebookAttachmentTable, characterOpeningTable, characterPromptTable, characterTable } from "../database/schema";
 import { toPromptChannelRow } from "./prompt-rows";
 import { createCharacter } from "./create";
 import { tombstone } from "./tombstone";
-import {
-	CharacterNotFoundError,
-} from "./errors";
-import {
-	connectCharacterLibraryDatabase,
-	requireActiveCharacter,
-	requireCommandName,
-	requireCommandOpenings,
-} from "./internal";
+import { CharacterNotFoundError } from "./errors";
+import { connectCharacterLibraryDatabase, requireActiveCharacter, requireCommandName, requireCommandOpenings } from "./internal";
 import { readCharacterSnapshot } from "./snapshot";
 import { guardRevision } from "../revision";
-import type {
-	CharacterDeletionResult,
-	CharacterCommand,
-	CharacterSnapshot,
-} from "./types";
+import type { CharacterDeletionResult, CharacterCommand, CharacterSnapshot } from "./types";
 
 // @approved
 //  Executes one revisioned Character command atomically. Every mutation
@@ -35,10 +19,7 @@ import type {
 // the typed deletion result instead of a snapshot: an unreferenced
 // Character is hard-deleted, a referenced one becomes a hidden
 // nonrestorable tombstone, and neither remains readable through the seam.
-export function executeCharacterCommand(
-	database: Database,
-	command: CharacterCommand,
-): CharacterSnapshot | CharacterDeletionResult {
+export function executeCharacterCommand(database: Database, command: CharacterCommand): CharacterSnapshot | CharacterDeletionResult {
 	if (command.type === "create") {
 		return createCharacter(database, command.definition);
 	}
@@ -64,19 +45,25 @@ export function executeCharacterCommand(
 				const name = requireCommandName(command.definition.name);
 				const openings = requireCommandOpenings(command.definition.openings);
 				db.update(characterTable).set({ name }).where(eq(characterTable.id, character.id)).run();
-				const promptRow = { ...toPromptChannelRow(command.definition.prompt), send_appearance_images: command.definition.sendAppearanceImages, ...portraitRow(db, command.definition.portrait) };
-				db.insert(characterPromptTable).values({ character_id: character.id, ...promptRow })
-					.onConflictDoUpdate({ target: characterPromptTable.character_id, set: promptRow }).run();
+				const promptRow = {
+					...toPromptChannelRow(command.definition.prompt),
+					send_appearance_images: command.definition.sendAppearanceImages,
+					...portraitRow(db, command.definition.portrait),
+				};
+				db.insert(characterPromptTable)
+					.values({ character_id: character.id, ...promptRow })
+					.onConflictDoUpdate({ target: characterPromptTable.character_id, set: promptRow })
+					.run();
 				db.delete(characterOpeningTable).where(eq(characterOpeningTable.character_id, character.id)).run();
-				if (openings.length > 0) db.insert(characterOpeningTable).values(openings.map((content, index) => ({ character_id: character.id, position: index + 1, content }))).run();
+				if (openings.length > 0)
+					db.insert(characterOpeningTable)
+						.values(openings.map((content, index) => ({ character_id: character.id, position: index + 1, content })))
+						.run();
 				break;
 			}
 			case "rename": {
 				const name = requireCommandName(command.name);
-				db.update(characterTable)
-					.set({ name })
-					.where(eq(characterTable.id, character.id))
-					.run();
+				db.update(characterTable).set({ name }).where(eq(characterTable.id, character.id)).run();
 				break;
 			}
 			case "replace-prompt": {
@@ -95,9 +82,7 @@ export function executeCharacterCommand(
 			}
 			case "replace-openings": {
 				const openings = requireCommandOpenings(command.openings);
-				db.delete(characterOpeningTable)
-					.where(eq(characterOpeningTable.character_id, character.id))
-					.run();
+				db.delete(characterOpeningTable).where(eq(characterOpeningTable.character_id, character.id)).run();
 				if (openings.length > 0) {
 					db.insert(characterOpeningTable)
 						.values(
@@ -112,10 +97,7 @@ export function executeCharacterCommand(
 				break;
 			}
 			case "set-pinned": {
-				db.update(characterTable)
-					.set({ pinned: command.pinned })
-					.where(eq(characterTable.id, character.id))
-					.run();
+				db.update(characterTable).set({ pinned: command.pinned }).where(eq(characterTable.id, character.id)).run();
 				break;
 			}
 			case "attach-lorebook": {
@@ -123,18 +105,26 @@ export function executeCharacterCommand(
 				db.insert(characterLorebookAttachmentTable)
 					.values({ character_id: character.id, lorebook_id: command.bookId, scope: command.scope, enabled })
 					.onConflictDoUpdate({
-						target: [characterLorebookAttachmentTable.character_id, characterLorebookAttachmentTable.lorebook_id, characterLorebookAttachmentTable.scope],
+						target: [
+							characterLorebookAttachmentTable.character_id,
+							characterLorebookAttachmentTable.lorebook_id,
+							characterLorebookAttachmentTable.scope,
+						],
 						set: { enabled },
 					})
 					.run();
 				break;
 			}
 			case "detach-lorebook":
-				db.delete(characterLorebookAttachmentTable).where(and(
-					eq(characterLorebookAttachmentTable.character_id, character.id),
-					eq(characterLorebookAttachmentTable.lorebook_id, command.bookId),
-					eq(characterLorebookAttachmentTable.scope, command.scope),
-				)).run();
+				db.delete(characterLorebookAttachmentTable)
+					.where(
+						and(
+							eq(characterLorebookAttachmentTable.character_id, character.id),
+							eq(characterLorebookAttachmentTable.lorebook_id, command.bookId),
+							eq(characterLorebookAttachmentTable.scope, command.scope),
+						),
+					)
+					.run();
 				break;
 			default: {
 				const _exhaustive: never = command;
