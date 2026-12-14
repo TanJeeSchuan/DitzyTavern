@@ -1,4 +1,4 @@
-import { Output, streamText, type LanguageModelUsage } from "ai";
+import { Output, StreamProviderError, streamText, type LanguageModelUsage } from "ai";
 import { getErrorMessage } from "@ai-sdk/provider";
 import type {
 	ConnectionProfile,
@@ -216,7 +216,10 @@ async function* generateOpenAICompatibleStream(options: {
 				case "error":
 					if (part.error instanceof ModelClientTransportError) throw part.error;
 					throw new ModelClientTransportError(
-						redactProviderDiagnostic(getErrorMessage(part.error), [options.credential, ...Object.values(options.customHeaders)]),
+						redactProviderDiagnostic(
+							StreamProviderError.isInstance(part.error) ? part.error.message : getErrorMessage(part.error),
+							[options.credential, ...Object.values(options.customHeaders)],
+						),
 						"provider",
 					);
 				default:

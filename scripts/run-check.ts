@@ -17,7 +17,7 @@ const commands = {
 		"bun run test",
 		"bun run test:e2e:harness",
 	].join(" && "),
-	e2e: "bunx --no-install playwright test",
+	e2e: "bun run --bun playwright test",
 };
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 const command = [commands[task], ...args.map(quote)].join(" ");

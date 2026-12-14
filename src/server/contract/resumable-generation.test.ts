@@ -141,7 +141,7 @@ describe("Resumable generation transport", () => {
 		const encoder = new TextEncoder();
 		let emitted = 0;
 		let providerSignal: AbortSignal | undefined;
-		const app = new Elysia()
+		const app = new Elysia({ systemRouter: false })
 			.get("/probe", () => ({ ok: true }))
 			.use(createConversationRoutes(database, {
 				masterKey: new Uint8Array(32).fill(7),

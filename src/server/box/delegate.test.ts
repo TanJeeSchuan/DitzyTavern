@@ -313,7 +313,12 @@ test("catch-up queues only tagged passages without a record, and the retry route
 });
 
 test("a turn that applies a batch but is cut off before it ends commits nothing", async () => {
-	expect(await failure([{ apply: { operations: [{ kind: "place", prop: "lantern" }] } }, { text: "And then", finish: "length" }])).toBe("The delegate's model request failed: OutputTruncated");
+	expect(await failure([
+		{ apply: { operations: [{ kind: "place", prop: "lantern" }] } },
+		{ text: "And then", finish: "length" },
+		{ text: "And then", finish: "length" },
+		{ text: "And then", finish: "length" },
+	])).toBe("The delegate's turn ended without finishing (max_output_tokens).");
 });
 
 test("a dropped job keeps its Chat and Box's lane until it settles, so its replacement never runs beside it", async () => {
