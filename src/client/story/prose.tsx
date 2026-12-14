@@ -22,7 +22,7 @@ md.inline.ruler.at("text", (state, silent) => {
 
 md.inline.ruler.before("emphasis", "dialogue", (state, silent) => {
 	const char = state.src[state.pos];
-	if (silent || (char !== "\"" && char !== "“" && char !== "”")) return false;
+	if (silent || (char !== '"' && char !== "“" && char !== "”")) return false;
 	const { can_open, can_close } = state.scanDelims(state.pos, false);
 	state.push("text", "", 0).content = char;
 	state.delimiters.push({
@@ -30,8 +30,8 @@ md.inline.ruler.before("emphasis", "dialogue", (state, silent) => {
 		length: 0,
 		token: state.tokens.length - 1,
 		end: -1,
-		open: char === "“" || (char === "\"" && can_open),
-		close: char === "”" || (char === "\"" && can_close),
+		open: char === "“" || (char === '"' && can_open),
+		close: char === "”" || (char === '"' && can_close),
 	});
 	state.pos++;
 	return true;
@@ -111,7 +111,8 @@ const EDGE_CHARS = 12;
 // @approved
 // A Latin sentence ends at a stop followed by whitespace, or at the end of the text once the
 // stream has stalled. A CJK full stop needs no space after it.
-const sentenceEnd = (settled: boolean) => new RegExp(String.raw`[.!?…]+["”')\]*_~]*(?=\s${settled ? "|$" : ""})|[。！？]+[」』”’）)\]*_~]*`, "g");
+const sentenceEnd = (settled: boolean) =>
+	new RegExp(String.raw`[.!?…]+["”')\]*_~]*(?=\s${settled ? "|$" : ""})|[。！？]+[」』”’）)\]*_~]*`, "g");
 
 const lineStart = (text: string, line: number) => {
 	let offset = 0;
@@ -173,7 +174,15 @@ function wipeTextAfter(root: HTMLElement, offset: number) {
 // block wipes in from where it previously ended. History that never streamed stays still.
 // Memoized because React rewrites dangerouslySetInnerHTML on every render, which would drop
 // the wipe spans of a block whose html did not change.
-const ProseBlock = memo(function ProseBlock({ html, fade, openImageAt }: { html: string; fade: boolean; openImageAt: (target: EventTarget) => void }) {
+const ProseBlock = memo(function ProseBlock({
+	html,
+	fade,
+	openImageAt,
+}: {
+	html: string;
+	fade: boolean;
+	openImageAt: (target: EventTarget) => void;
+}) {
 	const ref = useRef<HTMLDivElement>(null);
 	const shownLength = useRef(fade ? 0 : undefined);
 	useLayoutEffect(() => {

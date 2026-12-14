@@ -13,34 +13,20 @@ export interface CreateMessageInput {
 	authorParticipantId: number;
 }
 
-export function createMessage(
-	db: ConversationDatabase,
-	input: CreateMessageInput,
-): ConversationWriteChange | void {
+export function createMessage(db: ConversationDatabase, input: CreateMessageInput): ConversationWriteChange | void {
 	if (input.variantContents.length === 0) {
-		throw new InvalidConversationCommandError(
-			"A Message must have at least one Variant.",
-		);
+		throw new InvalidConversationCommandError("A Message must have at least one Variant.");
 	}
 
 	const selectedVariantIndex = input.selectedVariantIndex ?? 0;
-	if (
-		selectedVariantIndex < 0 ||
-		selectedVariantIndex >= input.variantContents.length
-	) {
-		throw new InvalidConversationCommandError(
-			"The selected Variant index is out of range.",
-		);
+	if (selectedVariantIndex < 0 || selectedVariantIndex >= input.variantContents.length) {
+		throw new InvalidConversationCommandError("The selected Variant index is out of range.");
 	}
 
 	// @approved
 	//  The Author Stamp captures the Participant identity plus its current
 	// name at Message creation; clients never submit the name.
-	const author = requireParticipant(
-		db,
-		input.conversationId,
-		input.authorParticipantId,
-	);
+	const author = requireParticipant(db, input.conversationId, input.authorParticipantId);
 
 	const latestPosition = db
 		.select({ value: max(messageTable.position) })

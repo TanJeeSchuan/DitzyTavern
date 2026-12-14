@@ -2,10 +2,7 @@ import { sharedConnectionProfileValidationError } from "../shared/connection-pro
 import type { ConnectionProfileDraft } from "./connection-settings";
 import type { HeaderEditorData } from "./connection-settings-state";
 
-export function connectionDraftValidationError(
-	draft: ConnectionProfileDraft,
-	headerEditorData: HeaderEditorData,
-): string | null {
+export function connectionDraftValidationError(draft: ConnectionProfileDraft, headerEditorData: HeaderEditorData): string | null {
 	if (draft.displayName.trim().length === 0) {
 		return "A Connection Profile display name is required.";
 	}

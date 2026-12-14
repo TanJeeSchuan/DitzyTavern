@@ -4,7 +4,14 @@ import { expect, test } from "bun:test";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { initializeDatabase, openDatabase } from "./database";
 import { builtInBoxes, loadBoxes } from "../box/registry";
-import { observeConversationWrites, readActiveGenerationDetails, readConversationGenerationSettings, readConversationSummary, readVariantData, type ConversationGenerationSettings } from "../conversation";
+import {
+	observeConversationWrites,
+	readActiveGenerationDetails,
+	readConversationGenerationSettings,
+	readConversationSummary,
+	readVariantData,
+	type ConversationGenerationSettings,
+} from "../conversation";
 import { recoverActiveGenerations } from "../workflows/generation-recovery";
 import { readBoxDecisionSettings } from "../box/decision-settings";
 import { readRecordSlots } from "../box/records";
@@ -23,10 +30,16 @@ test("0041 adds Appearance after each Default Identity with its role when upgrad
 		`);
 
 	await migrateThrough(database, 41);
-	expect(database.query(`
+	expect(
+		database
+			.query(
+				`
 			SELECT b.reference, b.role FROM prompt_preset_block b
 			JOIN prompt_preset p ON p.id = b.preset_id WHERE p.is_default = 1 ORDER BY b.position
-		`).all()).toEqual([
+		`,
+			)
+			.all(),
+	).toEqual([
 		{ reference: "model-system-instruction", role: "system" },
 		{ reference: "human-identity", role: "assistant" },
 		{ reference: "human-appearance", role: "assistant" },
@@ -56,10 +69,15 @@ test.each([true, false])("preserves pre-Box chats and Memory when globally enabl
 			VALUES (1, 20480, 'Keep the secret.', '{"1":{"kind":"excluded"}}', '[{"from":"Old","to":"New"}]');
 			INSERT INTO participant (id, conversation_id, name, position) VALUES (1, 1, 'Writer', 0);
 		`);
-		const claims: MemoryRecord["claims"] = [{
-			claim: "A kept fact", attribution: "Narrator", people: [], evidence: [],
-			judgment: { support: "supported", attribution: "correct", usefulness: "retain", probabilities: {}, confidence: {} },
-		}];
+		const claims: MemoryRecord["claims"] = [
+			{
+				claim: "A kept fact",
+				attribution: "Narrator",
+				people: [],
+				evidence: [],
+				judgment: { support: "supported", attribution: "correct", usefulness: "retain", probabilities: {}, confidence: {} },
+			},
+		];
 		const cases = [
 			{ ownership: "automatic", status: "complete", claims },
 			{ ownership: "writer", status: "complete", claims: [] },
@@ -69,11 +87,25 @@ test.each([true, false])("preserves pre-Box chats and Memory when globally enabl
 		for (const [index, entry] of cases.entries()) {
 			const id = index + 1;
 			database.query("INSERT INTO messages (id, conversation_id, position, timestamp) VALUES (?, 1, ?, '2026-10-01')").run(id, index);
-			database.query("INSERT INTO message_variant (id, message_id, position, content, timestamp, selected) VALUES (?, ?, 0, 'Source', '2026-10-01', 1)").run(id, id);
-			database.query(`INSERT INTO memory_collection (variant_id, conversation_id, message_id, source_hash, ownership, status, claims_json, source_snapshot_json, error, updated_at)
-				VALUES (?, 1, ?, ?, ?, ?, ?, '{}', ?, '2026-10-01')`).run(
-				id, id, sha256("Source"), entry.ownership, entry.status, JSON.stringify(entry.claims), entry.status === "failed" ? "Provider failed" : null,
-			);
+			database
+				.query(
+					"INSERT INTO message_variant (id, message_id, position, content, timestamp, selected) VALUES (?, ?, 0, 'Source', '2026-10-01', 1)",
+				)
+				.run(id, id);
+			database
+				.query(
+					`INSERT INTO memory_collection (variant_id, conversation_id, message_id, source_hash, ownership, status, claims_json, source_snapshot_json, error, updated_at)
+				VALUES (?, 1, ?, ?, ?, ?, ?, '{}', ?, '2026-10-01')`,
+				)
+				.run(
+					id,
+					id,
+					sha256("Source"),
+					entry.ownership,
+					entry.status,
+					JSON.stringify(entry.claims),
+					entry.status === "failed" ? "Provider failed" : null,
+				);
 		}
 		database.exec(`
 			INSERT INTO memory_catchup_run (conversation_id, created_at) VALUES (1, '2026-10-01');
@@ -89,9 +121,16 @@ test.each([true, false])("preserves pre-Box chats and Memory when globally enabl
 		});
 		expect(readConversationSummary(database, 2)?.boxes["author-note"]).toBe("enabled");
 		expect(createMemorySettingsModule(database).get()).toMatchObject({ extractionProfileId: 1, extractionModel: "extractor" });
-		expect(readBoxDecisionSettings(database, "memory")).toMatchObject({ decisionProfileId: 1, decisionModel: "judge", decisionStateTokenLimit: 8192 });
+		expect(readBoxDecisionSettings(database, "memory")).toMatchObject({
+			decisionProfileId: 1,
+			decisionModel: "judge",
+			decisionStateTokenLimit: 8192,
+		});
 		expect(readMemoryChatSettings(database, 1)).toMatchObject({ allowance: 20480, note: "Keep the secret." });
-		expect(readMemoryLabelState(database, 1)).toMatchObject({ identities: { "1": { kind: "excluded" } }, merges: [{ from: "Old", to: "New" }] });
+		expect(readMemoryLabelState(database, 1)).toMatchObject({
+			identities: { "1": { kind: "excluded" } },
+			merges: [{ from: "Old", to: "New" }],
+		});
 		const instance = readBoxLifecycles(drizzle(database), 1).memory?.instance;
 		const slots = readRecordSlots(drizzle(database), "memory", memoryRecord, instance, [1, 2, 3, 4]);
 		expect(slots.get(1)).toEqual({ automatic: { claims }, source: sha256("Source") });
@@ -112,7 +151,9 @@ test.each([true, false])("preserves pre-Box chats and Memory when globally enabl
 test("upgrades Request Overrides namespaces without replacing authored overrides", async () => {
 	const database = new Database(":memory:");
 	try {
-		database.exec("CREATE TABLE conversation_generation_settings (conversation_id INTEGER PRIMARY KEY, request_overrides_json TEXT NOT NULL)");
+		database.exec(
+			"CREATE TABLE conversation_generation_settings (conversation_id INTEGER PRIMARY KEY, request_overrides_json TEXT NOT NULL)",
+		);
 		const overrides = [
 			{},
 			{ "chat-completions": { stop: ["END"], nested: { enabled: true } } },
@@ -125,8 +166,14 @@ test("upgrades Request Overrides namespaces without replacing authored overrides
 		const migration = await Bun.file(new URL("./migrations/0029_request_override_namespaces.sql", import.meta.url)).text();
 		for (let run = 0; run < 2; run++) {
 			database.exec(migration);
-			expect(database.query<{ request_overrides_json: string }, []>("SELECT request_overrides_json FROM conversation_generation_settings ORDER BY conversation_id").all()
-				.map((row) => JSON.parse(row.request_overrides_json))).toEqual([
+			expect(
+				database
+					.query<{ request_overrides_json: string }, []>(
+						"SELECT request_overrides_json FROM conversation_generation_settings ORDER BY conversation_id",
+					)
+					.all()
+					.map((row) => JSON.parse(row.request_overrides_json)),
+			).toEqual([
 				{ "chat-completions": {}, responses: {}, "anthropic-messages": {} },
 				{ "chat-completions": { stop: ["END"], nested: { enabled: true } }, responses: {}, "anthropic-messages": {} },
 				overrides[2],
@@ -187,12 +234,29 @@ test("0045 preserves each Chat's Generation Settings when migrating the stored c
 				continuation_instruction, continuation_prefill_suffix, repeated_image_placement, request_overrides_json
 			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		`);
-	const chats = [[1, custom], [2, provider]] as const;
+	const chats = [
+		[1, custom],
+		[2, provider],
+	] as const;
 	for (const [id, settings] of chats) {
-		insertLegacySettings.run(id, settings.connectionProfileId, settings.modelId, settings.temperature, settings.topP,
-			settings.frequencyPenalty, settings.presencePenalty, settings.contextLimit, settings.responseBudget, settings.safetyAllowance,
-			settings.siblingGenerationLimit, settings.continuationStrategy, settings.continuationInstruction, settings.continuationPrefillSuffix,
-			settings.repeatedImagePlacement, JSON.stringify(settings.requestOverrides));
+		insertLegacySettings.run(
+			id,
+			settings.connectionProfileId,
+			settings.modelId,
+			settings.temperature,
+			settings.topP,
+			settings.frequencyPenalty,
+			settings.presencePenalty,
+			settings.contextLimit,
+			settings.responseBudget,
+			settings.safetyAllowance,
+			settings.siblingGenerationLimit,
+			settings.continuationStrategy,
+			settings.continuationInstruction,
+			settings.continuationPrefillSuffix,
+			settings.repeatedImagePlacement,
+			JSON.stringify(settings.requestOverrides),
+		);
 	}
 
 	initializeDatabase(database);
@@ -214,7 +278,9 @@ test("an Active Generation interrupted by the checkpoint-delta upgrade still rec
 	initializeDatabase(database);
 	observeConversationWrites(database, () => () => {});
 	expect(recoverActiveGenerations(database)).toMatchObject({ interrupted: 1, removed: 0, failed: 0 });
-	expect(database.query<{ content: string }, []>("SELECT content FROM message_variant WHERE id = 1").get()?.content).toBe("The tide turns.");
+	expect(database.query<{ content: string }, []>("SELECT content FROM message_variant WHERE id = 1").get()?.content).toBe(
+		"The tide turns.",
+	);
 	expect(readVariantData(drizzle(database), [1], ["reasoning"]).get(1)?.reasoning).toBe("Watch the pier.");
 });
 
@@ -229,8 +295,21 @@ test("a Generation capture stored before inspection kept its model is cleared ra
 				generation_settings_json, connection_json)
 			VALUES (1, 1, 1, 1, 1, 2, 'Maren', '2026-11-01', '{}', 'null');
 		`);
-	const oldCapture = { promptPlan: { blocks: [], warnings: [], images: [] }, promptInspection: { tokenEstimate: 0, responseBudget: 64, safetyAllowance: 0, contextLimit: 128, totalRequiredTokens: 64, omittedContext: [] }, promptContext: [] };
-	database.query("INSERT INTO generation_capture (generation_id, capture, image_references) VALUES (1, ?, '')").run(Bun.zstdCompressSync(JSON.stringify(oldCapture)));
+	const oldCapture = {
+		promptPlan: { blocks: [], warnings: [], images: [] },
+		promptInspection: {
+			tokenEstimate: 0,
+			responseBudget: 64,
+			safetyAllowance: 0,
+			contextLimit: 128,
+			totalRequiredTokens: 64,
+			omittedContext: [],
+		},
+		promptContext: [],
+	};
+	database
+		.query("INSERT INTO generation_capture (generation_id, capture, image_references) VALUES (1, ?, '')")
+		.run(Bun.zstdCompressSync(JSON.stringify(oldCapture)));
 	initializeDatabase(database);
 	expect(readActiveGenerationDetails(database, 1, 1)).toBeUndefined();
 });
@@ -251,28 +330,54 @@ test("the sandboxed Race upgrade clears the Race's old records, Writer overrides
 				box_records_json)
 			VALUES (1, 1, 1, 1, 1, 2, 'Maren', '2026-11-03', '{"race":{"instance":"a","record":${oldRecord}},"world-clock":{"instance":"b","record":{"minutes":5,"weather":null}}}');
 		`);
-	const slot = (namespace: string, key: string, value: string) => database.query("INSERT INTO message_variant_data (message_variant_id, namespace, key, value) VALUES (1, ?, ?, ?)").run(namespace, key, value);
+	const slot = (namespace: string, key: string, value: string) =>
+		database
+			.query("INSERT INTO message_variant_data (message_variant_id, namespace, key, value) VALUES (1, ?, ?, ?)")
+			.run(namespace, key, value);
 	slot("box:race", "record:a", JSON.stringify({ automatic: JSON.parse(oldRecord), writer: JSON.parse(oldRecord) }));
 	slot("box:race", "notes", "kept");
 	slot("box:world-clock", "record:b", JSON.stringify({ writer: { minutes: 5, weather: null } }));
 	initializeDatabase(database);
-	expect(database.query("SELECT namespace, key FROM message_variant_data ORDER BY namespace").all()).toEqual([{ namespace: "box:race", key: "notes" }, { namespace: "box:world-clock", key: "record:b" }]);
-	expect(JSON.parse(database.query<{ records: string }, []>("SELECT box_records_json AS records FROM active_generation").get()!.records)).toEqual({ "world-clock": { instance: "b", record: { minutes: 5, weather: null } } });
-});
-
-test.each(["enabled", "disabled", "removed"] as const)("the cache-saving copy of Default moves Lore and Memory below history only when history is enabled (history %s)", async (history) => {
-	using database = await databaseAtMigration(39);
-	if (history === "disabled") database.exec("UPDATE prompt_preset_block SET enabled = 0 WHERE reference = 'history'");
-	if (history === "removed") database.exec("DELETE FROM prompt_preset_block WHERE reference = 'history'");
-	const order = (name: string) => database.query<{ reference: string }, [string]>(
-		"SELECT b.reference FROM prompt_preset_block b JOIN prompt_preset p ON p.id = b.preset_id WHERE p.name = ? ORDER BY b.position",
-	).all(name).map((row) => row.reference);
-	const before = order("Default");
-
-	database.exec(await Bun.file(new URL("./migrations/0040_cache_saving_default_preset.sql", import.meta.url)).text());
-	expect(order("Default")).toEqual(before);
-	expect(order("Default (cache-saving)")).toEqual(history !== "enabled" ? before : [
-		"model-system-instruction", "human-identity", "model-identity", "model-scenario", "model-example-dialogue",
-		"history", "lore", "box:memory", "model-post-history-instruction",
+	expect(database.query("SELECT namespace, key FROM message_variant_data ORDER BY namespace").all()).toEqual([
+		{ namespace: "box:race", key: "notes" },
+		{ namespace: "box:world-clock", key: "record:b" },
 	]);
+	expect(
+		JSON.parse(database.query<{ records: string }, []>("SELECT box_records_json AS records FROM active_generation").get()!.records),
+	).toEqual({ "world-clock": { instance: "b", record: { minutes: 5, weather: null } } });
 });
+
+test.each(["enabled", "disabled", "removed"] as const)(
+	"the cache-saving copy of Default moves Lore and Memory below history only when history is enabled (history %s)",
+	async (history) => {
+		using database = await databaseAtMigration(39);
+		if (history === "disabled") database.exec("UPDATE prompt_preset_block SET enabled = 0 WHERE reference = 'history'");
+		if (history === "removed") database.exec("DELETE FROM prompt_preset_block WHERE reference = 'history'");
+		const order = (name: string) =>
+			database
+				.query<{ reference: string }, [string]>(
+					"SELECT b.reference FROM prompt_preset_block b JOIN prompt_preset p ON p.id = b.preset_id WHERE p.name = ? ORDER BY b.position",
+				)
+				.all(name)
+				.map((row) => row.reference);
+		const before = order("Default");
+
+		database.exec(await Bun.file(new URL("./migrations/0040_cache_saving_default_preset.sql", import.meta.url)).text());
+		expect(order("Default")).toEqual(before);
+		expect(order("Default (cache-saving)")).toEqual(
+			history !== "enabled"
+				? before
+				: [
+						"model-system-instruction",
+						"human-identity",
+						"model-identity",
+						"model-scenario",
+						"model-example-dialogue",
+						"history",
+						"lore",
+						"box:memory",
+						"model-post-history-instruction",
+					],
+		);
+	},
+);

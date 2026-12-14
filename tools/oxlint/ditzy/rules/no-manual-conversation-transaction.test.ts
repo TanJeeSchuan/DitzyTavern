@@ -10,26 +10,22 @@ const tester = new RuleTester({
 	languageOptions: { parserOptions: { lang: "ts" } },
 });
 
-tester.run(
-	"no-manual-conversation-transaction",
-	noManualConversationTransactionRule,
-	{
-		valid: [
-			{
-				filename: "src/server/conversation/commands/rename.ts",
-				code: "return runConversationTransaction(database, (db) => rename(db));",
-			},
-			{
-				filename: "src/server/conversation/commands/transaction.ts",
-				code: "return database.transaction(() => work()).immediate();",
-			},
-		],
-		invalid: [
-			{
-				filename: "src/server/conversation/commands/new-command.ts",
-				code: "return database.transaction(() => connectConversationDatabase(database)).immediate();",
-				errors: [{ messageId: "manualTransaction" }],
-			},
-		],
-	},
-);
+tester.run("no-manual-conversation-transaction", noManualConversationTransactionRule, {
+	valid: [
+		{
+			filename: "src/server/conversation/commands/rename.ts",
+			code: "return runConversationTransaction(database, (db) => rename(db));",
+		},
+		{
+			filename: "src/server/conversation/commands/transaction.ts",
+			code: "return database.transaction(() => work()).immediate();",
+		},
+	],
+	invalid: [
+		{
+			filename: "src/server/conversation/commands/new-command.ts",
+			code: "return database.transaction(() => connectConversationDatabase(database)).immediate();",
+			errors: [{ messageId: "manualTransaction" }],
+		},
+	],
+});

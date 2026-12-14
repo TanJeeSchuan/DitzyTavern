@@ -16,10 +16,7 @@ import { promptChannelOrder } from "../../shared/definition";
 import { tombstone } from "../character-library/tombstone";
 import { readCharacterSnapshot } from "../character-library/snapshot";
 import { openInitializedDatabase } from "./database";
-import {
-	characterTable,
-	conversationTable,
-} from "./schema";
+import { characterTable, conversationTable } from "./schema";
 import { characters, conversations } from "./seed";
 
 export function teardown(databasePath?: string) {
@@ -50,9 +47,7 @@ export function teardown(databasePath?: string) {
 				: [];
 
 		if (seededChatIds.length > 0) {
-			db.delete(conversationTable)
-				.where(inArray(conversationTable.id, seededChatIds))
-				.run();
+			db.delete(conversationTable).where(inArray(conversationTable.id, seededChatIds)).run();
 		}
 		log(`removed ${seededChatIds.length} conversation rows with their Casts and history`);
 
@@ -63,9 +58,7 @@ export function teardown(databasePath?: string) {
 			const candidates = db
 				.select({ id: characterTable.id })
 				.from(characterTable)
-				.where(
-					and(eq(characterTable.name, character.name), isActive(characterTable)),
-				)
+				.where(and(eq(characterTable.name, character.name), isActive(characterTable)))
 				.all();
 
 			const matchingIds: number[] = [];
@@ -74,20 +67,18 @@ export function teardown(databasePath?: string) {
 				if (
 					snapshot !== undefined &&
 					snapshot.sendAppearanceImages === character.sendAppearanceImages &&
-					promptChannelOrder.every(
-						(channel) => snapshot.prompt[channel] === character.prompt[channel],
-					) &&
+					promptChannelOrder.every((channel) => snapshot.prompt[channel] === character.prompt[channel]) &&
 					snapshot.openings.length === character.openings.length &&
-					snapshot.openings.every(
-						(content, index) => content === character.openings[index],
-					)
+					snapshot.openings.every((content, index) => content === character.openings[index])
 				) {
 					matchingIds.push(candidate.id);
 				}
 			}
 
 			if (matchingIds.length > 0) {
-				database.transaction(() => { for (const id of matchingIds) tombstone(db, id); })();
+				database.transaction(() => {
+					for (const id of matchingIds) tombstone(db, id);
+				})();
 				removedCharacters += matchingIds.length;
 			}
 		}

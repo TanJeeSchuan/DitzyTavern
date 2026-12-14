@@ -2,10 +2,7 @@ import { presentDomainError } from "./domain-error";
 import type { Database } from "bun:sqlite";
 import { Elysia } from "elysia";
 
-import {
-	createChatImportModule,
-	createChatImportDetailsModule,
-} from "../sillytavern";
+import { createChatImportModule, createChatImportDetailsModule } from "../sillytavern";
 
 import { toConversationSummary } from "./projections";
 import {
@@ -27,16 +24,12 @@ import { conversationIdParams } from "../../shared/contract/conversation-schema"
 // request stream untouched so the module can stream the uploaded bytes into
 // managed temporary storage exactly once instead of buffering the artifact.
 // The preview and discard routes stay tiny mappings of typed outcomes.
-export const createChatImportRoutes = (
-	database: Database,
-	artifactDirectory: string,
-) =>
+export const createChatImportRoutes = (database: Database, artifactDirectory: string) =>
 	new Elysia({ tags: ["Chat import"] })
 		.post(
 			"/api/imports/chats/stage",
 			async ({ request, status }) => {
-				const originalFilename =
-					request.headers.get("x-import-filename") ?? "";
+				const originalFilename = request.headers.get("x-import-filename") ?? "";
 				if (originalFilename === "") {
 					return status(422, {
 						outcome: "invalid" as const,
@@ -52,9 +45,9 @@ export const createChatImportRoutes = (
 				}
 				try {
 					const result = await createChatImportModule(database, { artifactDirectory: artifactDirectory }).stageFile({
-								bytes: body,
-								originalFilename,
-							});
+						bytes: body,
+						originalFilename,
+					});
 					return { outcome: "staged" as const, ...result };
 				} catch (error) {
 					return presentDomainError(error, chatImportStageResponse);
@@ -85,11 +78,11 @@ export const createChatImportRoutes = (
 			({ params, body }) => {
 				try {
 					const result = createChatImportModule(database, { artifactDirectory: artifactDirectory }).commit(params.token, {
-								sha256: body.sha256,
-								title: body.title,
-								duplicateConfirmed: body.duplicateConfirmed,
-								participants: body.participants,
-							});
+						sha256: body.sha256,
+						title: body.title,
+						duplicateConfirmed: body.duplicateConfirmed,
+						participants: body.participants,
+					});
 					return {
 						outcome: "committed" as const,
 						conversation: toConversationSummary(result.conversation),

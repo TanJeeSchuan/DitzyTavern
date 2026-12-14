@@ -6,17 +6,10 @@ import {
 	connectionProfileTextOnlyModelTable,
 	conversationGenerationSettingsTable,
 } from "../database/schema";
-import {
-	getConnectionSecretKey,
-} from "../connection-secrets";
+import { getConnectionSecretKey } from "../connection-secrets";
 import { guardRevision, StaleRevisionError } from "../revision";
-import {
-	ConnectionCredentialConfirmationError,
-	InvalidConnectionProfileError,
-} from "./errors";
-import {
-	listConnectionPresets,
-} from "./presets";
+import { ConnectionCredentialConfirmationError, InvalidConnectionProfileError } from "./errors";
+import { listConnectionPresets } from "./presets";
 import { connectionProfileDraftOf } from "../../shared/contract/connection-settings";
 import type { ModelClientConnectionSnapshot } from "../model-client/types";
 import {
@@ -32,11 +25,7 @@ import {
 	writePinnedModels,
 	writeSecretState,
 } from "./persistence";
-import type {
-	ConnectionProfileRow,
-	ConnectionSettingsDb,
-	ConnectionSettingsRow,
-} from "./persistence";
+import type { ConnectionProfileRow, ConnectionSettingsDb, ConnectionSettingsRow } from "./persistence";
 import {
 	applyConnectionHeaderOperations,
 	applyHeaderOperations,
@@ -83,11 +72,9 @@ export interface ConnectionSettingsModuleOptions {
  * persisted for generation inspection. Both paths use this constructor so
  * their provenance cannot disagree about the selected Profile or revision.
  */
-export function connectionSnapshotOf(
-	settings: ConnectionSettingsSnapshot,
-	profile: ConnectionProfile,
-): ModelClientConnectionSnapshot {
-	if (profile.apiFormat === "images" || profile.apiFormat === "embeddings" || profile.apiFormat === "system-one") throw new Error(`${profile.displayName} is not a chat connection. Choose a chat model instead.`);
+export function connectionSnapshotOf(settings: ConnectionSettingsSnapshot, profile: ConnectionProfile): ModelClientConnectionSnapshot {
+	if (profile.apiFormat === "images" || profile.apiFormat === "embeddings" || profile.apiFormat === "system-one")
+		throw new Error(`${profile.displayName} is not a chat connection. Choose a chat model instead.`);
 	return {
 		profileId: profile.id,
 		settingsRevision: settings.revision,
@@ -103,9 +90,7 @@ export function createConnectionSettingsModule(
 	database: Database,
 	options: ConnectionSettingsModuleOptions = {},
 ): ConnectionSettingsModule {
-	const masterKey = options.masterKey === undefined
-		? undefined
-		: new Uint8Array(options.masterKey);
+	const masterKey = options.masterKey === undefined ? undefined : new Uint8Array(options.masterKey);
 
 	const getKey = () => masterKey ?? getConnectionSecretKey();
 
@@ -139,12 +124,10 @@ export function createConnectionSettingsModule(
 	//  One seam owns connect, read, revision check, mutate, and the
 	// revision advance, so every successful write bumps the revision exactly
 	// once by construction rather than by caller discipline.
-	function revisionedWrite(
-		input: {
-			readonly expectedRevision: number;
-			readonly mutate: (tx: RevisionedWriteTx) => RevisionedWriteOutcome;
-		},
-	): ConnectionSettingsSnapshot {
+	function revisionedWrite(input: {
+		readonly expectedRevision: number;
+		readonly mutate: (tx: RevisionedWriteTx) => RevisionedWriteOutcome;
+	}): ConnectionSettingsSnapshot {
 		const write = database.transaction(() => {
 			const db = connect(database);
 			const settings = readSettingsRow(db);
@@ -156,13 +139,11 @@ export function createConnectionSettingsModule(
 		return write.immediate();
 	}
 
-	function revisionedProfileWrite(
-		input: {
-			readonly expectedRevision: number;
-			readonly profileId: number;
-			readonly mutate: (tx: RevisionedProfileWriteTx) => RevisionedWriteOutcome;
-		},
-	): ConnectionSettingsSnapshot {
+	function revisionedProfileWrite(input: {
+		readonly expectedRevision: number;
+		readonly profileId: number;
+		readonly mutate: (tx: RevisionedProfileWriteTx) => RevisionedWriteOutcome;
+	}): ConnectionSettingsSnapshot {
 		return revisionedWrite({
 			expectedRevision: input.expectedRevision,
 			mutate: (tx) => {
@@ -172,15 +153,17 @@ export function createConnectionSettingsModule(
 		});
 	}
 
-	const writeCredentialKeepingHeaders = (
-		tx: RevisionedProfileWriteTx,
-		credential: string | null,
-	): void => {
+	const writeCredentialKeepingHeaders = (tx: RevisionedProfileWriteTx, credential: string | null): void => {
 		const currentSecret = readSecretState(tx.db, tx.profile.id, getKey());
-		writeSecretState(tx.db, tx.profile.id, {
-			credential,
-			headers: currentSecret === "unreadable" ? {} : currentSecret?.headers ?? {},
-		}, getKey());
+		writeSecretState(
+			tx.db,
+			tx.profile.id,
+			{
+				credential,
+				headers: currentSecret === "unreadable" ? {} : (currentSecret?.headers ?? {}),
+			},
+			getKey(),
+		);
 	};
 
 	const createProfile = (input: CreateConnectionProfileInput) => {
@@ -192,24 +175,26 @@ export function createConnectionSettingsModule(
 			mutate: ({ db }) => {
 				ensureProfileNameAvailable(db, profile.displayName);
 
-				const inserted = db
-					.insert(connectionProfileTable)
-					.values(toProfileRow(profile))
-					.returning({ id: connectionProfileTable.id })
-					.get();
+				const inserted = db.insert(connectionProfileTable).values(toProfileRow(profile)).returning({ id: connectionProfileTable.id }).get();
 				if (inserted === undefined) {
 					throw new Error("Connection Profile creation did not return an identifier.");
 				}
 
 				writePinnedModels(db, inserted.id, profile.pinnedModels);
-				if (profile.apiFormat === "chat-completions") db.update(conversationGenerationSettingsTable)
-					.set({ connection_profile_id: inserted.id })
-					.where(isNull(conversationGenerationSettingsTable.connection_profile_id))
-					.run();
-				writeSecretState(db, inserted.id, {
-					credential,
-					headers: applyHeaderOperations({}, headerOperations),
-				}, getKey());
+				if (profile.apiFormat === "chat-completions")
+					db.update(conversationGenerationSettingsTable)
+						.set({ connection_profile_id: inserted.id })
+						.where(isNull(conversationGenerationSettingsTable.connection_profile_id))
+						.run();
+				writeSecretState(
+					db,
+					inserted.id,
+					{
+						credential,
+						headers: applyHeaderOperations({}, headerOperations),
+					},
+					getKey(),
+				);
 
 				return { kind: "advanced" };
 			},
@@ -218,7 +203,8 @@ export function createConnectionSettingsModule(
 
 	const applyProfile = (input: ApplyConnectionProfileInput) => {
 		const profile = validateConnectionProfileDraft(input.profile);
-		if (input.credential !== undefined && input.credential.trim().length === 0) throw new InvalidConnectionProfileError("A Connection Credential is required.");
+		if (input.credential !== undefined && input.credential.trim().length === 0)
+			throw new InvalidConnectionProfileError("A Connection Credential is required.");
 		const credential = input.credential === undefined ? undefined : normalizeCredential(input.credential);
 		const headerOperations = validateHeaderOperations(input.headers ?? []);
 		return revisionedProfileWrite({
@@ -229,21 +215,22 @@ export function createConnectionSettingsModule(
 				const currentSecret = readSecretState(db, input.profileId, getKey());
 				const discoveryEndpointChanged = current.models_url !== profile.modelsUrl || current.request_url !== profile.requestUrl;
 
-				db.update(connectionProfileTable)
-					.set(toProfileRow(profile))
-					.where(eq(connectionProfileTable.id, input.profileId))
-					.run();
+				db.update(connectionProfileTable).set(toProfileRow(profile)).where(eq(connectionProfileTable.id, input.profileId)).run();
 				writePinnedModels(db, input.profileId, profile.pinnedModels);
 				if (discoveryEndpointChanged) {
-					db.delete(connectionProfileDiscoveryModelTable)
-						.where(eq(connectionProfileDiscoveryModelTable.profile_id, input.profileId))
-						.run();
+					db.delete(connectionProfileDiscoveryModelTable).where(eq(connectionProfileDiscoveryModelTable.profile_id, input.profileId)).run();
 				}
 				const readable = currentSecret === "unreadable" ? null : currentSecret;
-				if (currentSecret !== "unreadable" || credential !== undefined || headerOperations.length > 0) writeSecretState(db, input.profileId, {
-					credential: credential === undefined ? readable?.credential ?? null : credential,
-					headers: applyHeaderOperations(readable?.headers ?? {}, headerOperations),
-				}, getKey());
+				if (currentSecret !== "unreadable" || credential !== undefined || headerOperations.length > 0)
+					writeSecretState(
+						db,
+						input.profileId,
+						{
+							credential: credential === undefined ? (readable?.credential ?? null) : credential,
+							headers: applyHeaderOperations(readable?.headers ?? {}, headerOperations),
+						},
+						getKey(),
+					);
 				return { kind: "advanced" };
 			},
 		});
@@ -254,16 +241,13 @@ export function createConnectionSettingsModule(
 			expectedRevision: input.expectedRevision,
 			profileId: input.profileId,
 			mutate: ({ db }) => {
-
 				// @approved
 				//  The row is deleted before the seam advances: when the deleted
 				// Profile holds the active seat, the foreign key nulls the selection
 				// (PRAGMA foreign_keys is ON), and the seam then writes the returned
 				// replacement id — the same final state, still one immediate
 				// transaction.
-				db.delete(connectionProfileTable)
-					.where(eq(connectionProfileTable.id, input.profileId))
-					.run();
+				db.delete(connectionProfileTable).where(eq(connectionProfileTable.id, input.profileId)).run();
 				return { kind: "advanced" };
 			},
 		});
@@ -294,26 +278,16 @@ export function createConnectionSettingsModule(
 		});
 	};
 
-	const replaceDiscoveryCatalog = (
-		profileId: number,
-		models: readonly string[],
-		expectedRevision: number,
-		expectedModelsUrl: string,
-	) => {
+	const replaceDiscoveryCatalog = (profileId: number, models: readonly string[], expectedRevision: number, expectedModelsUrl: string) => {
 		const catalog = normalizeDiscoveryCatalog(models);
 		const replace = database.transaction(() => {
 			const db = connect(database);
 			const settings = readSettingsRow(db);
 			const profile = requireProfile(db, profileId);
-			if (
-				settings.revision !== expectedRevision ||
-				profile.models_url !== expectedModelsUrl
-			) {
+			if (settings.revision !== expectedRevision || profile.models_url !== expectedModelsUrl) {
 				throw new StaleRevisionError("settings", expectedRevision, settings.revision, read());
 			}
-			db.delete(connectionProfileDiscoveryModelTable)
-				.where(eq(connectionProfileDiscoveryModelTable.profile_id, profileId))
-				.run();
+			db.delete(connectionProfileDiscoveryModelTable).where(eq(connectionProfileDiscoveryModelTable.profile_id, profileId)).run();
 			if (catalog.length > 0) {
 				db.insert(connectionProfileDiscoveryModelTable)
 					.values(catalog.map((modelId) => ({ profile_id: profileId, model_id: modelId })))
@@ -334,16 +308,12 @@ export function createConnectionSettingsModule(
 			const db = connect(database);
 			const profile = requireProfile(db, input.profileId);
 			if (input.textOnly) {
-				db.insert(connectionProfileTextOnlyModelTable)
-					.values({ profile_id: profile.id, model_id: modelId })
-					.onConflictDoNothing()
-					.run();
+				db.insert(connectionProfileTextOnlyModelTable).values({ profile_id: profile.id, model_id: modelId }).onConflictDoNothing().run();
 			} else {
 				db.delete(connectionProfileTextOnlyModelTable)
-					.where(and(
-						eq(connectionProfileTextOnlyModelTable.profile_id, profile.id),
-						eq(connectionProfileTextOnlyModelTable.model_id, modelId),
-					))
+					.where(
+						and(eq(connectionProfileTextOnlyModelTable.profile_id, profile.id), eq(connectionProfileTextOnlyModelTable.model_id, modelId)),
+					)
 					.run();
 			}
 			return read();
@@ -366,10 +336,11 @@ export function createConnectionSettingsModule(
 	return {
 		get: read,
 		getProfileSecrets,
-		listPresets: () => listConnectionPresets().map((preset) => ({
-			...preset,
-			profile: connectionProfileDraftOf(preset.profile),
-		})),
+		listPresets: () =>
+			listConnectionPresets().map((preset) => ({
+				...preset,
+				profile: connectionProfileDraftOf(preset.profile),
+			})),
 		createProfile,
 		applyProfile,
 		deleteProfile,
@@ -381,13 +352,7 @@ export function createConnectionSettingsModule(
 	};
 }
 
-
-
-export {
-	applyConnectionHeaderOperations,
-	InvalidConnectionProfileError,
-	validateConnectionProfileDraft,
-};
+export { applyConnectionHeaderOperations, InvalidConnectionProfileError, validateConnectionProfileDraft };
 export type {
 	ConnectionPreset,
 	ConnectionProfile,

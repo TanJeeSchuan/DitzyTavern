@@ -17,5 +17,11 @@ const scenarios = await readScenarios(files);
 const box = resolve(folder);
 const results = [];
 for (const scenario of scenarios) results.push(await runScenario(box, basename(box), new Set(), scenario, AbortSignal.timeout(60_000)));
-console.log(JSON.stringify(results.map((result, index) => ({ scenario: files[index], ...result })), null, 2));
+console.log(
+	JSON.stringify(
+		results.map((result, index) => ({ scenario: files[index], ...result })),
+		null,
+		2,
+	),
+);
 process.exit(results.every(({ ok }) => ok) ? 0 : 1);

@@ -11,7 +11,10 @@ const statements = new Set(["query", "prepare", "run", "exec"]);
 export const noInterpolatedSqlRule = defineRule({
 	meta: {
 		type: "problem",
-		messages: { interpolated: "Bind values as parameters (`?` or Drizzle's sql`${value}`) instead of building SQL text: strict parameter binding is the rule (ADR-0005, ADR-0024)." },
+		messages: {
+			interpolated:
+				"Bind values as parameters (`?` or Drizzle's sql`${value}`) instead of building SQL text: strict parameter binding is the rule (ADR-0005, ADR-0024).",
+		},
 	},
 	create(context) {
 		const path = repositoryPath(context.filename);

@@ -23,11 +23,30 @@ export function ImageDialogProvider({ children, actions }: { children: ReactNode
 	return (
 		<ImageDialogContext value={openImageAt}>
 			{children}
-			<Dialog open={opened !== null} onOpenChange={(open) => { if (!open) { setOpened(null); } }}>
-				<DialogContent onCloseAutoFocus={(event) => { event.preventDefault(); opener.current?.focus({ preventScroll: true }); }} className="flex max-h-[calc(100dvh-2rem)] w-fit max-w-[calc(100%-2rem)] flex-col gap-2 sm:max-w-[min(56rem,calc(100%-2rem))]">
+			<Dialog
+				open={opened !== null}
+				onOpenChange={(open) => {
+					if (!open) {
+						setOpened(null);
+					}
+				}}
+			>
+				<DialogContent
+					onCloseAutoFocus={(event) => {
+						event.preventDefault();
+						opener.current?.focus({ preventScroll: true });
+					}}
+					className="flex max-h-[calc(100dvh-2rem)] w-fit max-w-[calc(100%-2rem)] flex-col gap-2 sm:max-w-[min(56rem,calc(100%-2rem))]"
+				>
 					<DialogTitle className="truncate pr-8">{opened?.name}</DialogTitle>
 					<DialogDescription className="sr-only">Full size image</DialogDescription>
-					{opened !== null && <img src={imageSrc(opened.hash)} alt={opened.name} className="min-h-0 max-h-[78dvh] max-w-full flex-1 rounded-lg object-contain" />}
+					{opened !== null && (
+						<img
+							src={imageSrc(opened.hash)}
+							alt={opened.name}
+							className="min-h-0 max-h-[78dvh] max-w-full flex-1 rounded-lg object-contain"
+						/>
+					)}
 					{opened !== null && actions?.(opened)}
 				</DialogContent>
 			</Dialog>

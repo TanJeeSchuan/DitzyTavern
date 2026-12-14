@@ -10,8 +10,7 @@ const { requestOutcome } = await import("./request-route-outcome");
 
 // The macro-variables read is a stand-in route: its 200 payload is an object
 // schema and its modeled errors are the shared not-found/invalid envelopes.
-const macroVariablesRequest = () =>
-	api.api.conversations({ id: 3 })["macro-variables"].get({ query: {} });
+const macroVariablesRequest = () => api.api.conversations({ id: 3 })["macro-variables"].get({ query: {} });
 
 const json = (body: WirePayload, status: number): Response =>
 	new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -22,14 +21,19 @@ afterEach(() => {
 
 describe("requestOutcome", () => {
 	test("a 200 payload that satisfies the contract is available with its decoded value", async () => {
-		installFetch(async () => json({
-			conversationId: 3,
-			promptPresetId: 5,
-			promptPresetName: "Default",
-			position: 0,
-			target: { type: "initial" },
-			variables: [],
-		}, 200));
+		installFetch(async () =>
+			json(
+				{
+					conversationId: 3,
+					promptPresetId: 5,
+					promptPresetName: "Default",
+					position: 0,
+					target: { type: "initial" },
+					variables: [],
+				},
+				200,
+			),
+		);
 		expect(await requestOutcome(macroVariablesRequest(), macroVariablesReadResponse)).toEqual({
 			outcome: "available",
 			value: {
@@ -114,14 +118,19 @@ describe("requestOutcome", () => {
 
 describe("requestData", () => {
 	test("a 200 payload that satisfies the contract is the decoded value", async () => {
-		installFetch(async () => json({
-			conversationId: 3,
-			promptPresetId: 5,
-			promptPresetName: "Default",
-			position: 0,
-			target: { type: "initial" },
-			variables: [],
-		}, 200));
+		installFetch(async () =>
+			json(
+				{
+					conversationId: 3,
+					promptPresetId: 5,
+					promptPresetName: "Default",
+					position: 0,
+					target: { type: "initial" },
+					variables: [],
+				},
+				200,
+			),
+		);
 		expect(await requestData(macroVariablesRequest(), macroVariablesReadResponse[200])).toEqual({
 			conversationId: 3,
 			promptPresetId: 5,
@@ -133,7 +142,9 @@ describe("requestData", () => {
 	});
 
 	test("a rejected request is the retryable NetworkError with the unreachable notice", async () => {
-		installFetch(async () => { throw new TypeError("fetch failed"); });
+		installFetch(async () => {
+			throw new TypeError("fetch failed");
+		});
 		await expect(requestData(macroVariablesRequest(), macroVariablesReadResponse[200])).rejects.toThrow(SERVER_UNREACHABLE_NOTICE);
 		await expect(requestData(macroVariablesRequest(), macroVariablesReadResponse[200])).rejects.toBeInstanceOf(NetworkError);
 	});

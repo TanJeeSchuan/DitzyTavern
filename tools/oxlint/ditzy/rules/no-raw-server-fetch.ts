@@ -5,8 +5,11 @@ import { referenceOf } from "../scope.ts";
 
 const isGlobalRead = (source: SourceCode, node: Extract<ESTree.Node, { type: "Identifier" }>): boolean => {
 	const reference = referenceOf(source, node);
-	return reference !== undefined && reference.isRead() && (reference.resolved === null ||
-		(reference.resolved.scope.type === "global" && reference.resolved.defs.length === 0));
+	return (
+		reference !== undefined &&
+		reference.isRead() &&
+		(reference.resolved === null || (reference.resolved.scope.type === "global" && reference.resolved.defs.length === 0))
+	);
 };
 
 const guardedFetchFiles = new Set([
@@ -38,8 +41,12 @@ export const noRawServerFetchRule = defineRule({
 			},
 			MemberExpression(node) {
 				const root = unwrapExpression(node.object);
-				if (root.type === "Identifier" && (root.name === "globalThis" || root.name === "global") &&
-					memberName(node) === "fetch" && isGlobalRead(context.sourceCode, root)) {
+				if (
+					root.type === "Identifier" &&
+					(root.name === "globalThis" || root.name === "global") &&
+					memberName(node) === "fetch" &&
+					isGlobalRead(context.sourceCode, root)
+				) {
 					context.report({ node, messageId: "rawFetch" });
 				}
 			},

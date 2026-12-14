@@ -27,7 +27,7 @@ export const isVersioned = (home: string): boolean => existsSync(join(home, "ver
 // host builds through them could lead out of the plugin folder.
 export const assertPlainHome = async (home: string): Promise<void> => {
 	const plain = async (path: string, name: string, kind: "folder" | "file") => {
-		const stats = await lstat(path).catch((error: NodeJS.ErrnoException) => error.code === "ENOENT" ? undefined : Promise.reject(error));
+		const stats = await lstat(path).catch((error: NodeJS.ErrnoException) => (error.code === "ENOENT" ? undefined : Promise.reject(error)));
 		if (stats === undefined) return;
 		const ok = !stats.isSymbolicLink() && (kind === "folder" ? stats.isDirectory() : stats.isFile() && stats.nlink === 1);
 		if (!ok) throw new Error(`A versioned Box's ${name} is not a plain ${kind}; a link or anything else could lead out of its folder.`);
@@ -42,7 +42,8 @@ export const versionFolder = (home: string, version: string): string => join(hom
 /** @approved A version's name: the sha256 of its source files and `deps.lock.json`, by sorted path; packages and bundles are built from them. */
 export const versionHash = (files: SandboxedFiles): string => {
 	const hash = createHash("sha256");
-	for (const [path, text] of [...files].filter(([path]) => !isBuildOutput(path)).sort(([a], [b]) => a.localeCompare(b))) hash.update(`${path}\0${text}\0`);
+	for (const [path, text] of [...files].filter(([path]) => !isBuildOutput(path)).sort(([a], [b]) => a.localeCompare(b)))
+		hash.update(`${path}\0${text}\0`);
 	return hash.digest("hex");
 };
 
@@ -50,7 +51,7 @@ export const versionHash = (files: SandboxedFiles): string => {
 export const readLatest = async (home: string): Promise<string | undefined> => {
 	await assertPlainHome(home);
 	const file = Bun.file(join(home, "latest"));
-	if (!await file.exists()) return undefined;
+	if (!(await file.exists())) return undefined;
 	const version = (await file.text()).trim();
 	if (!VERSION_PATTERN.test(version)) throw new Error("Its latest file names no version.");
 	return version;
@@ -58,7 +59,9 @@ export const readLatest = async (home: string): Promise<string | undefined> => {
 /** @approved The version `latest` names when its folder is there as a plain folder, so the Box is installed, else undefined; a folder that isn't a versioned Box's is undefined too. */
 export const installedLatest = async (home: string): Promise<string | undefined> => {
 	const latest = await readLatest(home).catch(() => undefined);
-	return latest !== undefined && lstatSync(versionFolder(home, latest), { throwIfNoEntry: false })?.isDirectory() === true ? latest : undefined;
+	return latest !== undefined && lstatSync(versionFolder(home, latest), { throwIfNoEntry: false })?.isDirectory() === true
+		? latest
+		: undefined;
 };
 export const writeLatest = async (home: string, version: string): Promise<void> => {
 	await assertPlainHome(home);
@@ -86,7 +89,8 @@ export const createVersion = async (home: string, source: string, id: BoxId, see
 		try {
 			const version = versionHash(await sandboxedFolder(staging, id));
 			const target = versionFolder(home, version);
-			if (!existsSync(target)) await rename(staging, target).catch((error: Error) => existsSync(target) ? undefined : Promise.reject(error));
+			if (!existsSync(target))
+				await rename(staging, target).catch((error: Error) => (existsSync(target) ? undefined : Promise.reject(error)));
 			return { version, checked };
 		} catch (error) {
 			checked.dispose();
@@ -113,7 +117,9 @@ export const passedCheck = async (home: string, version: string): Promise<boolea
 	await assertPlainHome(home);
 	const names = (await readdir(join(home, "checks")).catch(() => [])).filter((name) => name.startsWith(`${version}-`));
 	for (const name of names) {
-		const parsed: unknown = await Bun.file(join(home, "checks", name)).json().catch(() => undefined);
+		const parsed: unknown = await Bun.file(join(home, "checks", name))
+			.json()
+			.catch(() => undefined);
 		if (Value.Check(cachedScenarioCheck, parsed) && parsed.result.ok) return true;
 	}
 	return false;

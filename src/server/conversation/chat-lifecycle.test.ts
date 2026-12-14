@@ -1,5 +1,11 @@
 import { emptyPromptChannels } from "../../shared/definition";
-import { type TestConversationSnapshot, readTestConversationSnapshot, createConversationWithHistory, participantSeed, acceptTestGeneration } from "../test-fixtures/conversation";
+import {
+	type TestConversationSnapshot,
+	readTestConversationSnapshot,
+	createConversationWithHistory,
+	participantSeed,
+	acceptTestGeneration,
+} from "../test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { eq } from "drizzle-orm";
@@ -24,10 +30,7 @@ describe("Chat rename and deletion", () => {
 	const createChat = (name: string) =>
 		createConversationWithHistory(module, {
 			name,
-			participants: [
-				participantSeed("Writer"),
-				participantSeed("Maren", { openings: ["The lamp turns."] }),
-			],
+			participants: [participantSeed("Writer"), participantSeed("Maren", { openings: ["The lamp turns."] })],
 			control: { human: 0, model: 1 },
 		});
 
@@ -59,7 +62,12 @@ describe("Chat rename and deletion", () => {
 		const composed = applyCommand(module, {
 			conversationId: doomed.id,
 			expectedRevision: doomed.revision,
-			action: { type: "create-message", timestamp: "2026-09-26T10:00:00Z", variantContents: ["First", "Second"], authorParticipantId: writerId },
+			action: {
+				type: "create-message",
+				timestamp: "2026-09-26T10:00:00Z",
+				variantContents: ["First", "Second"],
+				authorParticipantId: writerId,
+			},
 		});
 		const withThird = applyCommand(module, {
 			conversationId: doomed.id,
@@ -90,7 +98,12 @@ describe("Chat rename and deletion", () => {
 		const app = createConversationRoutes(database);
 		const idle = createChat("Idle");
 		const busy = createChat("Busy");
-		acceptTestGeneration(database, busy, { kind: "send", expectedRevision: busy.revision, content: "Keep going." }, { timestamp: "2026-09-26T10:00:00.000Z" });
+		acceptTestGeneration(
+			database,
+			busy,
+			{ kind: "send", expectedRevision: busy.revision, content: "Keep going." },
+			{ timestamp: "2026-09-26T10:00:00.000Z" },
+		);
 		const remove = (id: number) => app.handle(new Request(`http://localhost/api/conversations/${id}`, { method: "DELETE" }));
 
 		const deleted = await remove(idle.id);

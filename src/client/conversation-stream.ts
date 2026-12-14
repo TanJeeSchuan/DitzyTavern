@@ -121,12 +121,14 @@ export async function subscribeConversationGeneration(
 	try {
 		let response: Response;
 		try {
-			response = await fetch(
-				`/api/conversations/${conversationId}/generations/${generationId}/events${suffix}`,
-				{ method: "GET", signal: input.signal === undefined ? silence.signal : AbortSignal.any([input.signal, silence.signal]) },
-			);
+			response = await fetch(`/api/conversations/${conversationId}/generations/${generationId}/events${suffix}`, {
+				method: "GET",
+				signal: input.signal === undefined ? silence.signal : AbortSignal.any([input.signal, silence.signal]),
+			});
 		} catch (error) {
-			return interrupted(silence.signal.aborted ? `got no response for ${seconds(STREAM_SILENCE_MS)}` : `request failed (${String(error)})`);
+			return interrupted(
+				silence.signal.aborted ? `got no response for ${seconds(STREAM_SILENCE_MS)}` : `request failed (${String(error)})`,
+			);
 		}
 		if (!response.ok) {
 			// @approved
@@ -137,15 +139,15 @@ export async function subscribeConversationGeneration(
 			// Only a whole body can be a typed answer; a preview cut short is evidence, not an outcome.
 			const declared = body?.ended === true ? decodeWirePayload(generationSubscriptionFailurePayload, parseStreamPayload(body.text)) : null;
 			if (declared !== null) {
-				return declared.outcome === "not-found"
-					? { outcome: "not-found" }
-					: { outcome: declared.outcome, reason: declared.reason };
+				return declared.outcome === "not-found" ? { outcome: "not-found" } : { outcome: declared.outcome, reason: declared.reason };
 			}
 			return interrupted(`could not open: HTTP ${response.status} ${response.statusText} (${describeResponse(response, body)})`);
 		}
 		// A proxy's sign-in or error page can answer 200; it is not a stream to parse.
 		if (response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== "text/event-stream") {
-			return interrupted(`opened as something other than an event stream: HTTP ${response.status} (${describeResponse(response, await readBody(response))})`);
+			return interrupted(
+				`opened as something other than an event stream: HTTP ${response.status} (${describeResponse(response, await readBody(response))})`,
+			);
 		}
 		if (response.body === null) return interrupted("opened without a body");
 		reader = response.body.getReader();
@@ -170,11 +172,16 @@ const describeResponse = (response: Response, body: BodyPreview | null) => {
 	const text = body?.text.replace(/\s+/g, " ").trim();
 	return [
 		response.headers.get("content-type") ?? "no content-type",
-		...["server", "via"].flatMap((name) => response.headers.has(name) ? [`${name} ${response.headers.get(name)}`] : []),
-		body === null ? "body unreadable"
-			: body.bytes === 0 ? (body.ended ? "empty body" : `no body within ${seconds(PREVIEW_MS)}`)
-			: text === "" ? `${body.bytes} blank bytes`
-			: `body "${text!.slice(0, 160)}${body.ended && text!.length <= 160 ? "" : "…"}"`,
+		...["server", "via"].flatMap((name) => (response.headers.has(name) ? [`${name} ${response.headers.get(name)}`] : [])),
+		body === null
+			? "body unreadable"
+			: body.bytes === 0
+				? body.ended
+					? "empty body"
+					: `no body within ${seconds(PREVIEW_MS)}`
+				: text === ""
+					? `${body.bytes} blank bytes`
+					: `body "${text!.slice(0, 160)}${body.ended && text!.length <= 160 ? "" : "…"}"`,
 	].join(", ");
 };
 
@@ -182,7 +189,13 @@ const describeResponse = (response: Response, body: BodyPreview | null) => {
 const drain = (reader: ReadableStreamDefaultReader<Uint8Array>) => {
 	const cutoff = setTimeout(() => void reader.cancel().catch(() => undefined), 1_000);
 	void (async () => {
-		try { while (!(await reader.read()).done); } catch { /* the cutoff or a dropped connection ends it */ } finally { clearTimeout(cutoff); }
+		try {
+			while (!(await reader.read()).done);
+		} catch {
+			/* the cutoff or a dropped connection ends it */
+		} finally {
+			clearTimeout(cutoff);
+		}
 	})();
 };
 
@@ -195,11 +208,18 @@ const readBody = async (response: Response): Promise<BodyPreview | null> => {
 	if (response.body === null) return { text: "", ended: true, bytes: 0 };
 	const reader = response.body.getReader();
 	let timedOut = false;
-	const deadline = setTimeout(() => { timedOut = true; void reader.cancel().catch(() => undefined); }, PREVIEW_MS);
+	const deadline = setTimeout(() => {
+		timedOut = true;
+		void reader.cancel().catch(() => undefined);
+	}, PREVIEW_MS);
 	// One byte past the preview tells a body that ended at 1 KiB from one that went on.
 	const kept = new Uint8Array(1_025);
 	let bytes = 0;
-	const preview = (ended: boolean): BodyPreview => ({ text: new TextDecoder().decode(kept.subarray(0, Math.min(bytes, 1_024))), ended, bytes });
+	const preview = (ended: boolean): BodyPreview => ({
+		text: new TextDecoder().decode(kept.subarray(0, Math.min(bytes, 1_024))),
+		ended,
+		bytes,
+	});
 	try {
 		while (bytes < kept.length) {
 			const next = await reader.read();
@@ -251,54 +271,56 @@ async function consumeGenerationStream(
 	let frames = 0;
 	let lastData = performance.now();
 	const progress = () => `${frames} frames, last event ${lastEventId}, last data ${seconds(performance.now() - lastData)} before`;
-	const parser = createParser({ onEvent: ({ event: eventType, id, data }) => {
-		// The first validated terminal frame is final, even mid-chunk.
-		if (result !== null) return;
-		frames += 1;
-		const frameId = id === undefined ? undefined : Number(id);
-		if (frameId !== undefined && (!Number.isSafeInteger(frameId) || frameId < 1)) return;
-		const payload = parseStreamPayload(data);
-		if (payload === null) return;
-		if (eventType === "generation") {
-			const event = decodeWirePayload(generationEvent, payload);
-			if (event === null) return;
-			// @approved
-			// The route numbers every generation frame; a frame without a usable
-			//  position cannot join the ordered stream the session machine tracks.
-			if (frameId === undefined || frameId <= lastEventId) return;
-			lastEventId = frameId;
-			input.onDelta(event, lastEventId);
-			return;
-		}
-		if (eventType === "state") {
-			const state = decodeWirePayload(generationStatePayload, payload);
-			if (state === null || !matchesGenerationAttemptTarget(input.target, state)) return;
-			lastEventId = Math.max(lastEventId, state.latestEventId);
-			input.onState?.(state);
-			return;
-		}
-		if (eventType === "complete") {
-			const applied = decodeWirePayload(generationAppliedPayload, payload);
-			if (applied !== null && matchesGenerationAttemptTarget(input.target, applied)) {
-				result = { outcome: "applied" };
+	const parser = createParser({
+		onEvent: ({ event: eventType, id, data }) => {
+			// The first validated terminal frame is final, even mid-chunk.
+			if (result !== null) return;
+			frames += 1;
+			const frameId = id === undefined ? undefined : Number(id);
+			if (frameId !== undefined && (!Number.isSafeInteger(frameId) || frameId < 1)) return;
+			const payload = parseStreamPayload(data);
+			if (payload === null) return;
+			if (eventType === "generation") {
+				const event = decodeWirePayload(generationEvent, payload);
+				if (event === null) return;
+				// @approved
+				// The route numbers every generation frame; a frame without a usable
+				//  position cannot join the ordered stream the session machine tracks.
+				if (frameId === undefined || frameId <= lastEventId) return;
+				lastEventId = frameId;
+				input.onDelta(event, lastEventId);
+				return;
 			}
-			return;
-		}
-		if (eventType === "stopped") {
-			const stopped = decodeWirePayload(generationStoppedPayload, payload);
-			if (stopped !== null && matchesGenerationAttemptTarget(input.target, stopped)) {
-				result = { outcome: "stopped", generationId: stopped.generationId };
+			if (eventType === "state") {
+				const state = decodeWirePayload(generationStatePayload, payload);
+				if (state === null || !matchesGenerationAttemptTarget(input.target, state)) return;
+				lastEventId = Math.max(lastEventId, state.latestEventId);
+				input.onState?.(state);
+				return;
 			}
-			return;
-		}
-		if (eventType === "error") {
-			const failure = decodeWirePayload(generationFailurePayload, payload);
-			if (failure === null || !matchesGenerationAttemptTarget(input.target, failure)) return;
-			if (failure.outcome === "not-found") result = { outcome: "not-found" };
-			else if (failure.outcome === "failed") result = { outcome: "failed", reason: failure.reason, imageModel: failure.imageModel };
-			else result = { outcome: failure.outcome, reason: failure.reason };
-		}
-	} });
+			if (eventType === "complete") {
+				const applied = decodeWirePayload(generationAppliedPayload, payload);
+				if (applied !== null && matchesGenerationAttemptTarget(input.target, applied)) {
+					result = { outcome: "applied" };
+				}
+				return;
+			}
+			if (eventType === "stopped") {
+				const stopped = decodeWirePayload(generationStoppedPayload, payload);
+				if (stopped !== null && matchesGenerationAttemptTarget(input.target, stopped)) {
+					result = { outcome: "stopped", generationId: stopped.generationId };
+				}
+				return;
+			}
+			if (eventType === "error") {
+				const failure = decodeWirePayload(generationFailurePayload, payload);
+				if (failure === null || !matchesGenerationAttemptTarget(input.target, failure)) return;
+				if (failure.outcome === "not-found") result = { outcome: "not-found" };
+				else if (failure.outcome === "failed") result = { outcome: "failed", reason: failure.reason, imageModel: failure.imageModel };
+				else result = { outcome: failure.outcome, reason: failure.reason };
+			}
+		},
+	});
 	try {
 		while (true) {
 			const next = await reader.read();
@@ -346,9 +368,14 @@ export const generationStreamAdapter: GenerationStreamAdapter = {
 					pending.push({ eventId, event });
 					timer ??= setTimeout(flush, 16);
 				},
-				onState: (state) => { flush(); request.onState(state); },
+				onState: (state) => {
+					flush();
+					request.onState(state);
+				},
 			});
-		} finally { flush(); }
+		} finally {
+			flush();
+		}
 	},
 };
 

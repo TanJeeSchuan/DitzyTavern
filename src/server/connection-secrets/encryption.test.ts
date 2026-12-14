@@ -10,7 +10,7 @@ const masterKey = Uint8Array.from({ length: 32 }, (_, index) => index + 1);
 const payload = {
 	credential: "sk-test-credential",
 	headers: {
-	"X-Workspace-Token": "header-secret",
+		"X-Workspace-Token": "header-secret",
 	},
 };
 
@@ -41,31 +41,23 @@ describe("Connection Secret authenticated encryption", () => {
 		const encrypted = encryptConnectionSecretSync(masterKey, "profile-7", payload);
 		const wrongKey = Uint8Array.from(masterKey, (byte) => byte ^ 0xff);
 
-		expect(() => decryptConnectionSecretSync(wrongKey, "profile-7", encrypted))
-			.toThrow(ConnectionSecretDecryptionError);
-		expect(() => decryptConnectionSecretSync(masterKey, "profile-8", encrypted))
-			.toThrow(ConnectionSecretDecryptionError);
+		expect(() => decryptConnectionSecretSync(wrongKey, "profile-7", encrypted)).toThrow(ConnectionSecretDecryptionError);
+		expect(() => decryptConnectionSecretSync(masterKey, "profile-8", encrypted)).toThrow(ConnectionSecretDecryptionError);
 
 		const modifiedCiphertext = {
 			...encrypted,
 			ciphertext: Buffer.from(
-				Uint8Array.from(Buffer.from(encrypted.ciphertext, "base64"), (byte, index) =>
-					index === 0 ? byte ^ 0xff : byte,
-				),
+				Uint8Array.from(Buffer.from(encrypted.ciphertext, "base64"), (byte, index) => (index === 0 ? byte ^ 0xff : byte)),
 			).toString("base64"),
 		};
-		expect(() => decryptConnectionSecretSync(masterKey, "profile-7", modifiedCiphertext))
-			.toThrow(ConnectionSecretDecryptionError);
+		expect(() => decryptConnectionSecretSync(masterKey, "profile-7", modifiedCiphertext)).toThrow(ConnectionSecretDecryptionError);
 
 		const modifiedTag = {
 			...encrypted,
-			tag: Buffer.from(
-				Uint8Array.from(Buffer.from(encrypted.tag, "base64"), (byte, index) =>
-					index === 0 ? byte ^ 0xff : byte,
-				),
-			).toString("base64"),
+			tag: Buffer.from(Uint8Array.from(Buffer.from(encrypted.tag, "base64"), (byte, index) => (index === 0 ? byte ^ 0xff : byte))).toString(
+				"base64",
+			),
 		};
-		expect(() => decryptConnectionSecretSync(masterKey, "profile-7", modifiedTag))
-			.toThrow(ConnectionSecretDecryptionError);
+		expect(() => decryptConnectionSecretSync(masterKey, "profile-7", modifiedTag)).toThrow(ConnectionSecretDecryptionError);
 	});
 });

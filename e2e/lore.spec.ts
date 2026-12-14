@@ -3,23 +3,43 @@ import { test, expect, enableDecisionModels, send, story } from "./fixtures";
 import { firstCall, isChatModelCall, isDecisionModelCall } from "./protocol";
 
 const entry = (title: string, content: string, keywords: string[], semanticTriggers: string[]) => ({
-	title, content, keywords, semanticTriggers,
-	matchOperator: "or", always: false, requireAny: [], requireAll: [], excludeAny: [], excludeAll: [],
-	caseSensitive: false, wholeWord: true, keywordMode: "literal", regexFlags: "", priority: 0, enabled: true,
+	title,
+	content,
+	keywords,
+	semanticTriggers,
+	matchOperator: "or",
+	always: false,
+	requireAny: [],
+	requireAll: [],
+	excludeAny: [],
+	excludeAll: [],
+	caseSensitive: false,
+	wholeWord: true,
+	keywordMode: "literal",
+	regexFlags: "",
+	priority: 0,
+	enabled: true,
 });
 
 const attachLorebook = async (request: APIRequestContext) => {
-	const { book } = await (await request.post("/api/lorebooks/import", { data: {
-		name: "Observatory secrets", description: "",
-		entries: [
-			entry("Lighthouse", "LORE-LIGHTHOUSE: the lamp has been dark since spring.", ["lighthouse"], []),
-			entry("Alibi", "LORE-ALIBI: nobody saw the night desk leave.", [], ["Someone claims to have been somewhere they were not"]),
-			entry("Dragon", "LORE-DRAGON: a dragon sleeps under the dome.", [], ["A dragon appears"]),
-		],
-	} })).json();
+	const { book } = await (
+		await request.post("/api/lorebooks/import", {
+			data: {
+				name: "Observatory secrets",
+				description: "",
+				entries: [
+					entry("Lighthouse", "LORE-LIGHTHOUSE: the lamp has been dark since spring.", ["lighthouse"], []),
+					entry("Alibi", "LORE-ALIBI: nobody saw the night desk leave.", [], ["Someone claims to have been somewhere they were not"]),
+					entry("Dragon", "LORE-DRAGON: a dragon sleeps under the dome.", [], ["A dragon appears"]),
+				],
+			},
+		})
+	).json();
 	const { activeChatId } = await (await request.get("/api/workspace")).json();
 	const { revision } = await (await request.get(`/api/lorebooks/attachments?conversationId=${activeChatId}`)).json();
-	const attached = await request.post(`/api/conversations/${activeChatId}/commands`, { data: { expectedRevision: revision, action: { type: "attach-chat", bookId: book.id } } });
+	const attached = await request.post(`/api/conversations/${activeChatId}/commands`, {
+		data: { expectedRevision: revision, action: { type: "attach-chat", bookId: book.id } },
+	});
 	await expect(attached).toBeOK();
 	await enableDecisionModels(request);
 };
@@ -58,14 +78,18 @@ test("Lore falls back to keywords when the Decision Model is unreachable", async
 
 const importBook = async (request: APIRequestContext, name: string) => {
 	// SAFETY: these tests address only the imported book's id; the rest of the import response is out of their contract.
-	const { book } = (await (await request.post("/api/lorebooks/import", { data: { name, description: "", entries: [] } })).json()) as { book: { id: number } };
+	const { book } = (await (await request.post("/api/lorebooks/import", { data: { name, description: "", entries: [] } })).json()) as {
+		book: { id: number };
+	};
 	return book;
 };
 
 // Another surface edits the Chat while a Lore surface holds its stale revision.
 const renameChat = async (request: APIRequestContext, conversationId: number) => {
 	const { revision } = await (await request.get(`/api/conversations/${conversationId}`)).json();
-	await request.post(`/api/conversations/${conversationId}/commands`, { data: { expectedRevision: revision, action: { type: "rename-conversation", name: "The Renamed House" } } });
+	await request.post(`/api/conversations/${conversationId}/commands`, {
+		data: { expectedRevision: revision, action: { type: "rename-conversation", name: "The Renamed House" } },
+	});
 };
 
 test.describe("stale Lore conflicts reload their surface", () => {
@@ -96,7 +120,10 @@ test.describe("stale Lore conflicts reload their surface", () => {
 		await page.goto("/");
 		await page.getByRole("button", { name: "Characters" }).click();
 		// The Cast row button precedes its row menu, so first() opens the editor.
-		await page.getByRole("button", { name: /Theodora Kline maps coastlines/ }).first().click();
+		await page
+			.getByRole("button", { name: /Theodora Kline maps coastlines/ })
+			.first()
+			.click();
 		await page.getByRole("combobox", { name: "Lorebook to attach" }).click();
 		await page.getByRole("option", { name: "Harbor" }).click();
 		await page.getByRole("button", { name: "Attach", exact: true }).click();

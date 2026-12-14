@@ -18,38 +18,18 @@ import { authorRoleOf, continuationEligibility } from "./continuation";
 
 import type { Database } from "bun:sqlite";
 import { and, asc, desc, eq, gt, inArray, sql } from "drizzle-orm";
-import {
-	conversationTable,
-	activeGenerationTable,
-	messageTable,
-	messageVariantTable,
-} from "../database/schema";
+import { conversationTable, activeGenerationTable, messageTable, messageVariantTable } from "../database/schema";
 import { requireConversationGenerationSettings } from "./generation-settings";
-import {
-	connectConversationDatabase,
-	groupRowsByNumber,
-	readActiveCast,
-	readControlAssignment,
-} from "./internal";
-import {
-	deriveControlValidity,
-	deriveMessageSwipeEligibility,
-} from "./snapshot";
-import {
-	toAuthorStamp,
-	toHistoricalContext,
-} from "./message-read-projection";
-import type {
-	ChatHistoryMessage,
-	ChatHistoryPage,
-	ChatHistoryPageRequest,
-	ChatHistoryVariant,
-	VariantText,
-} from "./types";
+import { connectConversationDatabase, groupRowsByNumber, readActiveCast, readControlAssignment } from "./internal";
+import { deriveControlValidity, deriveMessageSwipeEligibility } from "./snapshot";
+import { toAuthorStamp, toHistoricalContext } from "./message-read-projection";
+import type { ChatHistoryMessage, ChatHistoryPage, ChatHistoryPageRequest, ChatHistoryVariant, VariantText } from "./types";
 
 const { namespace: reasoningNamespace, key: reasoningKey } = variantDataCodecs.reasoning;
 const hasReasoningContent = sql<boolean>`exists (select 1 from message_variant_data d
-	where d.message_variant_id = "message_variant"."id" and d.namespace = ${reasoningNamespace} and d.key = ${reasoningKey} and d.value <> '')`.mapWith(Boolean);
+	where d.message_variant_id = "message_variant"."id" and d.namespace = ${reasoningNamespace} and d.key = ${reasoningKey} and d.value <> '')`.mapWith(
+	Boolean,
+);
 
 export const DEFAULT_HISTORY_PAGE_SIZE = 50;
 export const MAX_HISTORY_PAGE_SIZE = 200;
@@ -75,35 +55,35 @@ export function readChatHistory(
 	request: ChatHistoryPageRequest = {},
 ): ChatHistoryPage | undefined {
 	const db = connectConversationDatabase(database);
-	const conversation = db
-		.select()
-		.from(conversationTable)
-		.where(eq(conversationTable.id, conversationId))
-		.get();
+	const conversation = db.select().from(conversationTable).where(eq(conversationTable.id, conversationId)).get();
 	if (conversation === undefined) return undefined;
 	const { continuationStrategy } = requireConversationGenerationSettings(db, conversationId);
 
-	const totalMessages = db
-		.select({ count: sql<number>`count(*)` })
-		.from(messageTable)
-		.where(eq(messageTable.conversation_id, conversationId))
-		.get()?.count ?? 0;
+	const totalMessages =
+		db
+			.select({ count: sql<number>`count(*)` })
+			.from(messageTable)
+			.where(eq(messageTable.conversation_id, conversationId))
+			.get()?.count ?? 0;
 
 	const pageSize = boundedPageSize(request.pageSize);
 	const totalPages = Math.max(1, Math.ceil(totalMessages / pageSize));
 	let requested = request.page ?? 1;
 	if (request.aroundMessageId !== undefined) {
-		const target = db.select({ position: messageTable.position }).from(messageTable)
-			.where(and(eq(messageTable.conversation_id, conversationId), eq(messageTable.id, request.aroundMessageId))).get();
+		const target = db
+			.select({ position: messageTable.position })
+			.from(messageTable)
+			.where(and(eq(messageTable.conversation_id, conversationId), eq(messageTable.id, request.aroundMessageId)))
+			.get();
 		if (target === undefined) return undefined;
-		const newer = db.select({ count: sql<number>`count(*)` }).from(messageTable)
-			.where(and(eq(messageTable.conversation_id, conversationId), gt(messageTable.position, target.position))).get()!.count; // @approved count(*) always returns a row.
+		const newer = db
+			.select({ count: sql<number>`count(*)` })
+			.from(messageTable)
+			.where(and(eq(messageTable.conversation_id, conversationId), gt(messageTable.position, target.position)))
+			.get()!.count; // @approved count(*) always returns a row.
 		requested = Math.floor(newer / pageSize) + 1;
 	}
-	const pageIndex = Math.min(
-		totalPages,
-		Math.max(1, Number.isInteger(requested) ? requested : 1),
-	);
+	const pageIndex = Math.min(totalPages, Math.max(1, Number.isInteger(requested) ? requested : 1));
 	const offset = (pageIndex - 1) * pageSize;
 
 	// @approved
@@ -122,23 +102,38 @@ export function readChatHistory(
 		.reverse();
 	const messageIds = pageRows.map((message) => message.id);
 
-	const messageRows = messageIds.length === 0 ? [] : db.select().from(messageTable)
-		.where(and(eq(messageTable.conversation_id, conversationId), inArray(messageTable.id, messageIds)))
-		.orderBy(asc(messageTable.position)).all();
+	const messageRows =
+		messageIds.length === 0
+			? []
+			: db
+					.select()
+					.from(messageTable)
+					.where(and(eq(messageTable.conversation_id, conversationId), inArray(messageTable.id, messageIds)))
+					.orderBy(asc(messageTable.position))
+					.all();
 	// @approved
 	//  Only the selected or streaming Variant's text is served, so the others
 	// answer their empty and Reasoning flags in SQL instead of shipping text.
-	const variantRows = messageIds.length === 0 ? [] : db.select({
-		id: messageVariantTable.id,
-		message_id: messageVariantTable.message_id,
-		position: messageVariantTable.position,
-		timestamp: messageVariantTable.timestamp,
-		selected: messageVariantTable.selected,
-		empty: sql<boolean>`${liveVariantContent} = ''`.mapWith(Boolean),
-		hasReasoning: hasReasoningContent,
-		content: sql<string | null>`case when "message_variant"."selected" or exists (select 1 from active_generation a where a.variant_id = "message_variant"."id") then ${liveVariantContent} end`,
-	}).from(messageVariantTable).where(inArray(messageVariantTable.message_id, messageIds))
-		.orderBy(asc(messageVariantTable.message_id), asc(messageVariantTable.position)).all();
+	const variantRows =
+		messageIds.length === 0
+			? []
+			: db
+					.select({
+						id: messageVariantTable.id,
+						message_id: messageVariantTable.message_id,
+						position: messageVariantTable.position,
+						timestamp: messageVariantTable.timestamp,
+						selected: messageVariantTable.selected,
+						empty: sql<boolean>`${liveVariantContent} = ''`.mapWith(Boolean),
+						hasReasoning: hasReasoningContent,
+						content: sql<
+							string | null
+						>`case when "message_variant"."selected" or exists (select 1 from active_generation a where a.variant_id = "message_variant"."id") then ${liveVariantContent} end`,
+					})
+					.from(messageVariantTable)
+					.where(inArray(messageVariantTable.message_id, messageIds))
+					.orderBy(asc(messageVariantTable.message_id), asc(messageVariantTable.position))
+					.all();
 	const liveGenerationByVariant = new Map(
 		variantRows.length === 0
 			? []
@@ -151,17 +146,25 @@ export function readChatHistory(
 						reasoning: checkpointColumns.checkpoint_reasoning,
 					})
 					.from(activeGenerationTable)
-					.where(inArray(
-						activeGenerationTable.variant_id,
-						variantRows.map((variant) => variant.id),
-					))
+					.where(
+						inArray(
+							activeGenerationTable.variant_id,
+							variantRows.map((variant) => variant.id),
+						),
+					)
 					.all()
-					.map((row) => [row.variantId, {
-						generationId: row.generationId,
-						eventId: row.eventId,
-						content: row.content,
-						reasoning: row.reasoning,
-					}] as const),
+					.map(
+						(row) =>
+							[
+								row.variantId,
+								{
+									generationId: row.generationId,
+									eventId: row.eventId,
+									content: row.content,
+									reasoning: row.reasoning,
+								},
+							] as const,
+					),
 	);
 
 	const variantsByMessage = groupRowsByNumber(
@@ -194,13 +197,14 @@ export function readChatHistory(
 	// so the history seam can never disagree with the snapshot or the
 	// commands about sibling eligibility.
 	const control = readControlAssignment(db, conversationId);
-	const playable = deriveControlValidity(
-		control,
-		castIds,
-	).valid;
+	const playable = deriveControlValidity(control, castIds).valid;
 
 	const selectedByMessage = new Map(variantRows.filter((variant) => variant.selected).map((variant) => [variant.message_id, variant]));
-	const moves = readMessageMoves(db, conversationId, messageRows.map(({ id }) => id));
+	const moves = readMessageMoves(
+		db,
+		conversationId,
+		messageRows.map(({ id }) => id),
+	);
 	const messages: ChatHistoryMessage[] = messageRows.map((message) => {
 		const author = toAuthorStamp(message, castIdsSet);
 		const historicalContext = toHistoricalContext(message);
@@ -212,21 +216,21 @@ export function readChatHistory(
 			timestamp: message.timestamp,
 			authorRole,
 			author,
-			modelParticipantIdAtCreation:
-				message.context_model_participant_id ?? null,
-			continuable: selected !== undefined && continuationEligibility({
-				authorRole,
-				content: selected.content ?? "",
-				hasReasoning: selected.hasReasoning,
-			}, continuationStrategy) === null,
+			modelParticipantIdAtCreation: message.context_model_participant_id ?? null,
+			continuable:
+				selected !== undefined &&
+				continuationEligibility(
+					{
+						authorRole,
+						content: selected.content ?? "",
+						hasReasoning: selected.hasReasoning,
+					},
+					continuationStrategy,
+				) === null,
 			// @approved
 			//  Server-derived targeted Swipe eligibility from the canonical rule
 			// (ADR-0003): the client never reconstructs it from hints.
-			swipe: deriveMessageSwipeEligibility(
-				playable,
-				historicalContext,
-				castIds,
-			),
+			swipe: deriveMessageSwipeEligibility(playable, historicalContext, castIds),
 			variants: [...(variantsByMessage.get(message.id) ?? [])],
 			moves: moves.get(message.id) ?? {},
 		};

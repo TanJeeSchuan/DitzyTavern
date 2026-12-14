@@ -5,11 +5,7 @@ import { isSortableOperation } from "@dnd-kit/react/sortable";
 import { ChevronDown, Plus } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { Button } from "@/components/ui/button";
-import {
-	addPromptPresetInstruction,
-	addPromptPresetReference,
-	movePromptPresetBlock,
-} from "../../prompt-preset-library";
+import { addPromptPresetInstruction, addPromptPresetReference, movePromptPresetBlock } from "../../prompt-preset-library";
 import { isSingleUseReference, type ConversationPromptPreset, type PromptBlockReference } from "../../../shared/contract/prompt-preset";
 import { slotLabel } from "../../prompt-preset-presentation";
 import { boxReference, installedBoxes } from "../../../shared/contract/box";
@@ -29,7 +25,7 @@ const addableReferences = (): PromptBlockReference[] => [
 	"cast-appearance",
 	"lore",
 	"brief-instruction",
-	...[...installedBoxes().values()].flatMap(({ metadata }) => metadata.prompt === false ? [] : [boxReference(metadata.id)]),
+	...[...installedBoxes().values()].flatMap(({ metadata }) => (metadata.prompt === false ? [] : [boxReference(metadata.id)])),
 ];
 
 const AddBlockMenu = ({
@@ -47,7 +43,9 @@ const AddBlockMenu = ({
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger asChild>
 				<Button type="button" size="xs" variant="ghost" className="border-0 px-0 text-muted-foreground" disabled={disabled}>
-					<span className="flex items-center gap-1"><Plus aria-hidden="true" /> Add block</span>
+					<span className="flex items-center gap-1">
+						<Plus aria-hidden="true" /> Add block
+					</span>
 					<ChevronDown aria-hidden="true" />
 				</Button>
 			</DropdownMenu.Trigger>
@@ -62,15 +60,17 @@ const AddBlockMenu = ({
 					].join(" ")}
 				>
 					<DropdownMenu.Label className="px-2 py-1.5 text-xs font-medium text-muted-foreground">Reference</DropdownMenu.Label>
-					{addableReferences().filter((reference) => !(isSingleUseReference(reference) && existing.some((slot) => slot.reference === reference))).map((reference) => (
-						<DropdownMenu.Item
-							key={reference}
-							className="cursor-default pointer-coarse:min-h-10 rounded-md px-2 py-1.5 outline-none select-none focus:bg-muted"
-							onSelect={() => onAddReference(reference)}
-						>
-							{slotLabel(reference)}
-						</DropdownMenu.Item>
-					))}
+					{addableReferences()
+						.filter((reference) => !(isSingleUseReference(reference) && existing.some((slot) => slot.reference === reference)))
+						.map((reference) => (
+							<DropdownMenu.Item
+								key={reference}
+								className="cursor-default pointer-coarse:min-h-10 rounded-md px-2 py-1.5 outline-none select-none focus:bg-muted"
+								onSelect={() => onAddReference(reference)}
+							>
+								{slotLabel(reference)}
+							</DropdownMenu.Item>
+						))}
 					<DropdownMenu.Separator className="my-1 h-px bg-border" />
 					<DropdownMenu.Item
 						className="cursor-default pointer-coarse:min-h-10 rounded-md px-2 py-1.5 outline-none select-none focus:bg-muted"
@@ -135,66 +135,77 @@ export function PromptPresetRecipeEditor({
 		if (!pending) previousSlotCount.current = preset.slots.length;
 	}, [pending, preset.slots.length]);
 
-	return <section aria-label="Preset contents" className="flex flex-col gap-3 border-t border-border pt-5">
-		<div className="flex items-center justify-between gap-2">
-			<h2 className="whitespace-nowrap text-sm font-medium">Preset contents</h2>
-			<AddBlockMenu
-				disabled={pending}
-				existing={preset.slots}
-				onAddReference={(reference) => void onOperation(() => addPromptPresetReference(preset.id, reference))}
-				onAddInstruction={() => {
-					instructionIdsBeforeAdd.current = new Set(
-						preset.slots.filter((slot) => slot.reference === "instruction").map((slot) => slot.id),
-					);
-					void onOperation(() => addPromptPresetInstruction(preset.id));
-				}}
-			/>
-		</div>
-		<DragDropProvider
-			plugins={(defaults) => [...defaults, AutoScroller.configure({
-				acceleration: 8,
-				threshold: { x: 0, y: 0.05 },
-			})]}
-			onDragEnd={(event) => {
-				if (event.canceled || pending || !isSortableOperation(event.operation)) return;
-				const { source } = event.operation;
-				if (source === null) return;
-				// @approved
-				//  SAFETY: Every sortable in this provider receives its numeric prompt block ID.
-				const sourceId = source.id as number;
-				if (source.initialIndex === source.index) return;
-				const index = source.index;
-				setMove({ id: sourceId, index });
-				void onOperation(() => movePromptPresetBlock(preset.id, sourceId, index + 1)).finally(() => setMove(null));
-			}}
-		>
-		<ol ref={slotListRef} className="divide-y divide-border border-b border-border">
-			{orderedSlots.map((slot, index) => (
-				<PromptPresetRecipeRow
-					key={slot.id}
-					presetId={preset.id}
-					slot={slot}
-					index={index}
-					slotCount={orderedSlots.length}
-					historyIndex={historyIndex}
-					draft={drafts[slot.id]}
-					pending={pending}
-					editingDisabled={editingDisabled}
-					autoOpenEditor={newInstructionEditorId === slot.id}
-					onAutoOpenEditorHandled={() => setNewInstructionEditorId(null)}
-					onDraftChange={onDraftChange}
-					onEnabledChange={onEnabledChange}
-					onDraftCancel={onDraftCancel}
-					onOperation={onOperation}
+	return (
+		<section aria-label="Preset contents" className="flex flex-col gap-3 border-t border-border pt-5">
+			<div className="flex items-center justify-between gap-2">
+				<h2 className="whitespace-nowrap text-sm font-medium">Preset contents</h2>
+				<AddBlockMenu
+					disabled={pending}
+					existing={preset.slots}
+					onAddReference={(reference) => void onOperation(() => addPromptPresetReference(preset.id, reference))}
+					onAddInstruction={() => {
+						instructionIdsBeforeAdd.current = new Set(
+							preset.slots.filter((slot) => slot.reference === "instruction").map((slot) => slot.id),
+						);
+						void onOperation(() => addPromptPresetInstruction(preset.id));
+					}}
 				/>
-			))}
-			{orderedSlots.length === 0 && (
-				<li className="py-3">
-					<p className="text-muted-foreground">This recipe assembles no context yet. Add a slot below; the Chat still generates, but only from its own submitted writing.</p>
-				</li>
+			</div>
+			<DragDropProvider
+				plugins={(defaults) => [
+					...defaults,
+					AutoScroller.configure({
+						acceleration: 8,
+						threshold: { x: 0, y: 0.05 },
+					}),
+				]}
+				onDragEnd={(event) => {
+					if (event.canceled || pending || !isSortableOperation(event.operation)) return;
+					const { source } = event.operation;
+					if (source === null) return;
+					// @approved
+					//  SAFETY: Every sortable in this provider receives its numeric prompt block ID.
+					const sourceId = source.id as number;
+					if (source.initialIndex === source.index) return;
+					const index = source.index;
+					setMove({ id: sourceId, index });
+					void onOperation(() => movePromptPresetBlock(preset.id, sourceId, index + 1)).finally(() => setMove(null));
+				}}
+			>
+				<ol ref={slotListRef} className="divide-y divide-border border-b border-border">
+					{orderedSlots.map((slot, index) => (
+						<PromptPresetRecipeRow
+							key={slot.id}
+							presetId={preset.id}
+							slot={slot}
+							index={index}
+							slotCount={orderedSlots.length}
+							historyIndex={historyIndex}
+							draft={drafts[slot.id]}
+							pending={pending}
+							editingDisabled={editingDisabled}
+							autoOpenEditor={newInstructionEditorId === slot.id}
+							onAutoOpenEditorHandled={() => setNewInstructionEditorId(null)}
+							onDraftChange={onDraftChange}
+							onEnabledChange={onEnabledChange}
+							onDraftCancel={onDraftCancel}
+							onOperation={onOperation}
+						/>
+					))}
+					{orderedSlots.length === 0 && (
+						<li className="py-3">
+							<p className="text-muted-foreground">
+								This recipe assembles no context yet. Add a slot below; the Chat still generates, but only from its own submitted writing.
+							</p>
+						</li>
+					)}
+				</ol>
+			</DragDropProvider>
+			{problem !== null && (
+				<p className="text-destructive text-sm" role="alert">
+					{problem}
+				</p>
 			)}
-		</ol>
-		</DragDropProvider>
-		{problem !== null && <p className="text-destructive text-sm" role="alert">{problem}</p>}
-	</section>;
+		</section>
+	);
 }

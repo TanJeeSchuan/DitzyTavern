@@ -1,9 +1,6 @@
 import { catalogBody, modelCatalogEntry, type ModelCatalogEntry } from "../../shared/contract/provider-response";
 import { Value } from "@sinclair/typebox/value";
-import type {
-	ConnectionProfileDraft,
-	ConnectionProfileSecretSnapshot,
-} from "../connection-settings/types";
+import type { ConnectionProfileDraft, ConnectionProfileSecretSnapshot } from "../connection-settings/types";
 import { authenticatedHeaders } from "./authenticated-headers";
 import type { ModelFetch } from "./model-fetch";
 import { fetchWithTimeout, ModelFetchTimeoutError, readBoundedResponse } from "./model-fetch";
@@ -15,16 +12,10 @@ const DISCOVERY_TIMEOUT_MS = 10_000;
 const GOOGLE_AI_STUDIO_HOST = "generativelanguage.googleapis.com";
 const GOOGLE_MODEL_RESOURCE_PREFIX = "models/";
 
-type DiscoveryFailureKind =
-	| "authentication"
-	| "endpoint"
-	| "timeout"
-	| "redirect"
-	| "malformed-response";
+type DiscoveryFailureKind = "authentication" | "endpoint" | "timeout" | "redirect" | "malformed-response";
 
 export type DiscoveryResult =
-	| { outcome: "success"; catalog: string[] }
-	| { outcome: "failure"; kind: DiscoveryFailureKind; message: string };
+	{ outcome: "success"; catalog: string[] } | { outcome: "failure"; kind: DiscoveryFailureKind; message: string };
 
 export interface DiscoveryInput {
 	readonly profile: ConnectionProfileDraft;
@@ -40,10 +31,7 @@ export interface DiscoveryOptions {
  * intentionally uses one plain GET rather than an AI SDK provider so model
  * discovery remains common across all bundled adapters.
  */
-export async function discoverModels(
-	input: DiscoveryInput,
-	options: DiscoveryOptions = {},
-): Promise<DiscoveryResult> {
+export async function discoverModels(input: DiscoveryInput, options: DiscoveryOptions = {}): Promise<DiscoveryResult> {
 	const modelsUrl = input.profile.modelsUrl.trim();
 	if (modelsUrl.length === 0) {
 		return failure("endpoint", "Refresh requires an exact Models URL.");
@@ -66,47 +54,51 @@ export async function discoverModels(
 
 	const credential = input.secrets?.credential ?? null;
 	const customHeaders = { ...input.secrets?.headers };
-	const timeoutMs = input.profile.timeoutMs !== null && input.profile.timeoutMs > 0
-		? input.profile.timeoutMs
-		: DISCOVERY_TIMEOUT_MS;
+	const timeoutMs = input.profile.timeoutMs !== null && input.profile.timeoutMs > 0 ? input.profile.timeoutMs : DISCOVERY_TIMEOUT_MS;
 	try {
-		return await fetchWithTimeout(options.fetch ?? fetch, modelsUrl, {
-			method: "GET",
-			headers: authenticatedHeaders(undefined, credential, customHeaders),
-		}, timeoutMs, async (response, signal) => {
-			if (response.status >= 300 && response.status < 400) {
-				return failure("redirect", "The Models endpoint redirected the credentialed request, so it was not followed.");
-			}
-			if (!response.ok) {
-				const snapshot = await snapshotProviderResponse(response);
-				return failure(
-					response.status === 401 || response.status === 403 ? "authentication" : "endpoint",
-					formatProviderError(snapshot, "models"),
-				);
-			}
+		return await fetchWithTimeout(
+			options.fetch ?? fetch,
+			modelsUrl,
+			{
+				method: "GET",
+				headers: authenticatedHeaders(undefined, credential, customHeaders),
+			},
+			timeoutMs,
+			async (response, signal) => {
+				if (response.status >= 300 && response.status < 400) {
+					return failure("redirect", "The Models endpoint redirected the credentialed request, so it was not followed.");
+				}
+				if (!response.ok) {
+					const snapshot = await snapshotProviderResponse(response);
+					return failure(
+						response.status === 401 || response.status === 403 ? "authentication" : "endpoint",
+						formatProviderError(snapshot, "models"),
+					);
+				}
 
-			const bounded = await readBoundedResponse(response, MAX_DISCOVERY_RESPONSE_BYTES, signal);
-			if (bounded.truncated) {
-				return failure("malformed-response", "The Models response is too large to read safely.");
-			}
-			const bytes = bounded.bytes;
-			let parsed: unknown;
-			try {
-				parsed = JSON.parse(new TextDecoder().decode(bytes));
-			} catch {
-				return failure("malformed-response", "The Models endpoint returned invalid JSON.");
-			}
-			if (!Value.Check(catalogBody, parsed)) {
-				return failure("malformed-response", "The Models endpoint did not return a data array.");
-			}
-			return {
-				outcome: "success",
-				catalog: normalizeDiscoveryCatalog(
-					parsed.data.filter((entry): entry is ModelCatalogEntry => Value.Check(modelCatalogEntry, entry)),
-					googleEndpoint,
-				),
-			};
-		});
+				const bounded = await readBoundedResponse(response, MAX_DISCOVERY_RESPONSE_BYTES, signal);
+				if (bounded.truncated) {
+					return failure("malformed-response", "The Models response is too large to read safely.");
+				}
+				const bytes = bounded.bytes;
+				let parsed: unknown;
+				try {
+					parsed = JSON.parse(new TextDecoder().decode(bytes));
+				} catch {
+					return failure("malformed-response", "The Models endpoint returned invalid JSON.");
+				}
+				if (!Value.Check(catalogBody, parsed)) {
+					return failure("malformed-response", "The Models endpoint did not return a data array.");
+				}
+				return {
+					outcome: "success",
+					catalog: normalizeDiscoveryCatalog(
+						parsed.data.filter((entry): entry is ModelCatalogEntry => Value.Check(modelCatalogEntry, entry)),
+						googleEndpoint,
+					),
+				};
+			},
+		);
 	} catch (error) {
 		if (error instanceof ModelFetchTimeoutError) {
 			return failure("timeout", "The Models endpoint did not respond in time.");

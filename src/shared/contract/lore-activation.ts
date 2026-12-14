@@ -4,11 +4,7 @@ import { generationJsonValue, type GenerationJsonValue } from "./json-value";
 
 export const loreActivationRecord = Type.Object({
 	version: Type.Literal(1),
-	mode: Type.Union([
-		Type.Literal("semantic"),
-		Type.Literal("keyword-fallback"),
-		Type.Literal("none"),
-	]),
+	mode: Type.Union([Type.Literal("semantic"), Type.Literal("keyword-fallback"), Type.Literal("none")]),
 	scan: Type.Array(Type.Object({ id: Type.Union([Type.Number(), Type.Null()]), content: Type.String() })),
 	evidence: generationJsonValue,
 	automaticLoreText: Type.String(),

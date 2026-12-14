@@ -1,7 +1,4 @@
-import type {
-	AuthorStampSnapshot,
-	HistoricalControlSnapshot,
-} from "./types";
+import type { AuthorStampSnapshot, HistoricalControlSnapshot } from "./types";
 
 // @approved
 //  The read models all use the same projection of a Message's immutable author
@@ -15,20 +12,15 @@ export const toAuthorStamp = (
 		? {
 				participantId: row.author_participant_id,
 				capturedName: row.author_name,
-				inCast:
-					row.author_participant_id !== null &&
-					castIds.has(row.author_participant_id),
+				inCast: row.author_participant_id !== null && castIds.has(row.author_participant_id),
 			}
 		: null;
 
-export const toHistoricalContext = (
-	row: {
-		context_human_participant_id: number | null;
-		context_model_participant_id: number | null;
-	},
-): HistoricalControlSnapshot | null =>
-	row.context_human_participant_id !== null &&
-	row.context_model_participant_id !== null
+export const toHistoricalContext = (row: {
+	context_human_participant_id: number | null;
+	context_model_participant_id: number | null;
+}): HistoricalControlSnapshot | null =>
+	row.context_human_participant_id !== null && row.context_model_participant_id !== null
 		? {
 				humanParticipantId: row.context_human_participant_id,
 				modelParticipantId: row.context_model_participant_id,

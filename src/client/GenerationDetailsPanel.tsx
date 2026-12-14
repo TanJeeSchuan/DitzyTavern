@@ -36,49 +36,58 @@ export function GenerationDetailsPanel({
 		| { status: "variant"; details: VariantDetails }
 	>({ status: "loading" });
 
-	useAsyncEffect((isCancelled) => {
-		setState({ status: "loading" });
-		const showError = (outcome: "not-found" | "invalid" | "unusable" | "network", reason?: string) => {
-			if (isCancelled()) return;
-			setState({
-				status: "error",
-				message: outcome === "not-found"
-					? "These Generation details are no longer available."
-					: outcome === "invalid" || outcome === "unusable"
-						? reason ?? "Stored Generation details are invalid."
-						: "Generation details could not be loaded.",
-			});
-		};
-		if (target.type === "active") {
-			void loadActiveGenerationDetails(target.conversationId, target.generationId).then((outcome) => {
+	useAsyncEffect(
+		(isCancelled) => {
+			setState({ status: "loading" });
+			const showError = (outcome: "not-found" | "invalid" | "unusable" | "network", reason?: string) => {
 				if (isCancelled()) return;
-				if (outcome.outcome === "available") {
-					setState({ status: "inspection", details: outcome.value });
-					return;
-				}
-				showError(outcome.outcome, outcome.outcome === "invalid" || outcome.outcome === "unusable" ? outcome.reason : undefined);
-			});
-		} else {
-			void loadVariantDetails(target.conversationId, target.messageId, target.variantId).then((outcome) => {
-				if (isCancelled()) return;
-				if (outcome.outcome === "available") {
-					setState({ status: "variant", details: outcome.value });
-					return;
-				}
-				showError(outcome.outcome, outcome.outcome === "invalid" || outcome.outcome === "unusable" ? outcome.reason : undefined);
-			});
-		}
-	}, [target]);
+				setState({
+					status: "error",
+					message:
+						outcome === "not-found"
+							? "These Generation details are no longer available."
+							: outcome === "invalid" || outcome === "unusable"
+								? (reason ?? "Stored Generation details are invalid.")
+								: "Generation details could not be loaded.",
+				});
+			};
+			if (target.type === "active") {
+				void loadActiveGenerationDetails(target.conversationId, target.generationId).then((outcome) => {
+					if (isCancelled()) return;
+					if (outcome.outcome === "available") {
+						setState({ status: "inspection", details: outcome.value });
+						return;
+					}
+					showError(outcome.outcome, outcome.outcome === "invalid" || outcome.outcome === "unusable" ? outcome.reason : undefined);
+				});
+			} else {
+				void loadVariantDetails(target.conversationId, target.messageId, target.variantId).then((outcome) => {
+					if (isCancelled()) return;
+					if (outcome.outcome === "available") {
+						setState({ status: "variant", details: outcome.value });
+						return;
+					}
+					showError(outcome.outcome, outcome.outcome === "invalid" || outcome.outcome === "unusable" ? outcome.reason : undefined);
+				});
+			}
+		},
+		[target],
+	);
 
 	return (
 		<aside className="details-panel generation-details-panel" data-open="true" aria-label="Generation details">
-			<PanelHeader
-				title={target.type === "active" ? "Generation inspection" : "Generation details"}
-				onClose={onClose}
-			/>
+			<PanelHeader title={target.type === "active" ? "Generation inspection" : "Generation details"} onClose={onClose} />
 			<div className="panel-body generation-details-body">
-				{state.status === "loading" && <p className="panel-note" role="status">Loading Generation details…</p>}
-				{state.status === "error" && <p className="import-problem" role="alert">{state.message}</p>}
+				{state.status === "loading" && (
+					<p className="panel-note" role="status">
+						Loading Generation details…
+					</p>
+				)}
+				{state.status === "error" && (
+					<p className="import-problem" role="alert">
+						{state.message}
+					</p>
+				)}
 				{state.status === "inspection" && <GenerationInspectionDetails details={state.details} onNavigateSource={onNavigateSource} />}
 				{state.status === "variant" && <VariantDetailsView details={state.details} onNavigateSource={onNavigateSource} />}
 			</div>
@@ -86,27 +95,66 @@ export function GenerationDetailsPanel({
 	);
 }
 
-function GenerationInspectionDetails({ details, onNavigateSource }: { details: ActiveGenerationDetails; onNavigateSource?: (messageId: number) => void }) {
+function GenerationInspectionDetails({
+	details,
+	onNavigateSource,
+}: {
+	details: ActiveGenerationDetails;
+	onNavigateSource?: (messageId: number) => void;
+}) {
 	const intent = intentLabel(details.intent);
 	const omitted = details.budget.omittedContext;
 	return (
 		<>
-			<p className="generation-detail-status" role="status">{inspectionStatusLabel(details.status)} · Generation {details.generationId}</p>
+			<p className="generation-detail-status" role="status">
+				{inspectionStatusLabel(details.status)} · Generation {details.generationId}
+			</p>
 			<dl className="detail-list">
-				<div><dt>Target</dt><dd>Message {details.messageId} · Variant {details.variantId}</dd></div>
-				<div><dt>Intent</dt><dd>{intent}</dd></div>
-				<div><dt>Writing as</dt><dd>{details.participants.human.name}</dd></div>
-				<div><dt>Responding as</dt><dd>{details.participants.model.name}</dd></div>
-				<div><dt>Token estimate</dt><dd>{details.budget.tokenEstimate}</dd></div>
-				<div><dt>Response budget</dt><dd>{details.budget.responseBudget}</dd></div>
-				<div><dt>Safety allowance</dt><dd>{details.budget.safetyAllowance}</dd></div>
-				<div><dt>Context limit</dt><dd>{details.budget.contextLimit}</dd></div>
+				<div>
+					<dt>Target</dt>
+					<dd>
+						Message {details.messageId} · Variant {details.variantId}
+					</dd>
+				</div>
+				<div>
+					<dt>Intent</dt>
+					<dd>{intent}</dd>
+				</div>
+				<div>
+					<dt>Writing as</dt>
+					<dd>{details.participants.human.name}</dd>
+				</div>
+				<div>
+					<dt>Responding as</dt>
+					<dd>{details.participants.model.name}</dd>
+				</div>
+				<div>
+					<dt>Token estimate</dt>
+					<dd>{details.budget.tokenEstimate}</dd>
+				</div>
+				<div>
+					<dt>Response budget</dt>
+					<dd>{details.budget.responseBudget}</dd>
+				</div>
+				<div>
+					<dt>Safety allowance</dt>
+					<dd>{details.budget.safetyAllowance}</dd>
+				</div>
+				<div>
+					<dt>Context limit</dt>
+					<dd>{details.budget.contextLimit}</dd>
+				</div>
 			</dl>
 			{omitted.length > 0 && (
 				<section className="generation-detail-section">
 					<h3>Omitted history</h3>
 					<ul>
-						{omitted.map(({ speakerName, content }, index) => <li key={index}>{speakerName === null ? "" : `${speakerName}: `}{content}</li>)}
+						{omitted.map(({ speakerName, content }, index) => (
+							<li key={index}>
+								{speakerName === null ? "" : `${speakerName}: `}
+								{content}
+							</li>
+						))}
 					</ul>
 				</section>
 			)}
@@ -136,11 +184,18 @@ export function PromptImageList({ images }: { images: readonly DisplayImage[] })
 			<h3>Images</h3>
 			{missing.length > 0 && (
 				<p className="panel-note" role="alert">
-					{missing.length === 1 ? "An Image is missing and sends only its name" : `${missing.length} Images are missing and send only their names`}: {missing.map((image) => image.name).join(", ")}.
+					{missing.length === 1
+						? "An Image is missing and sends only its name"
+						: `${missing.length} Images are missing and send only their names`}
+					: {missing.map((image) => image.name).join(", ")}.
 				</p>
 			)}
 			<ul>
-				{images.map((image, index) => <li key={`${image.block}-${image.start}-${index}`}>{image.name} · {imageDispositionLabel(image)}</li>)}
+				{images.map((image, index) => (
+					<li key={`${image.block}-${image.start}-${index}`}>
+						{image.name} · {imageDispositionLabel(image)}
+					</li>
+				))}
 			</ul>
 		</section>
 	);
@@ -150,10 +205,16 @@ function PromptPlan({ plan: { blocks } }: { plan: CapturedPromptPlan }) {
 	return (
 		<details className="generation-detail-section generation-prompt-plan" open>
 			<summary>Captured Prompt Plan</summary>
-			{blocks.length === 0 ? <p className="panel-note">No Prompt Plan blocks are available.</p> : (
+			{blocks.length === 0 ? (
+				<p className="panel-note">No Prompt Plan blocks are available.</p>
+			) : (
 				<ol>
-					{blocks.map(({ kind, content }, index) =>
-						<li key={index}><span>{promptPlanBlockLabel(kind)}</span><p>{projectImageAnchors(content)}</p></li>)}
+					{blocks.map(({ kind, content }, index) => (
+						<li key={index}>
+							<span>{promptPlanBlockLabel(kind)}</span>
+							<p>{projectImageAnchors(content)}</p>
+						</li>
+					))}
 				</ol>
 			)}
 		</details>
@@ -164,18 +225,50 @@ function VariantDetailsView({ details, onNavigateSource }: { details: VariantDet
 	const provenance = details.provenance;
 	return (
 		<>
-			<p className="generation-detail-status">Message {details.messageId} · Variant {details.variantId}</p>
+			<p className="generation-detail-status">
+				Message {details.messageId} · Variant {details.variantId}
+			</p>
 			<dl className="detail-list">
-				<div><dt>Author</dt><dd>{details.author?.capturedName ?? "Unknown author"}</dd></div>
-				{provenance !== null && <>
-					<div><dt>Status</dt><dd>{statusLabel(provenance)}</dd></div>
-					<div><dt>Model</dt><dd>{provenance.modelId ?? "Unavailable"}</dd></div>
-					<div><dt>Connection Profile</dt><dd>{provenance.connectionProfileId ?? "Unavailable"} · revision {provenance.connectionSettingsRevision ?? "Unavailable"}</dd></div>
-					<div><dt>Backend</dt><dd>{provenance.modelBackend ?? "Unavailable"}</dd></div>
-					<div><dt>Adapter</dt><dd>{provenance.adapter ?? "Unavailable"}</dd></div>
-					<div><dt>Finish</dt><dd>{provenance.finishReason ?? "Unavailable"}</dd></div>
-					{provenance.interruptionCause !== null && <div><dt>Interruption</dt><dd>{provenance.interruptionCause}</dd></div>}
-				</>}
+				<div>
+					<dt>Author</dt>
+					<dd>{details.author?.capturedName ?? "Unknown author"}</dd>
+				</div>
+				{provenance !== null && (
+					<>
+						<div>
+							<dt>Status</dt>
+							<dd>{statusLabel(provenance)}</dd>
+						</div>
+						<div>
+							<dt>Model</dt>
+							<dd>{provenance.modelId ?? "Unavailable"}</dd>
+						</div>
+						<div>
+							<dt>Connection Profile</dt>
+							<dd>
+								{provenance.connectionProfileId ?? "Unavailable"} · revision {provenance.connectionSettingsRevision ?? "Unavailable"}
+							</dd>
+						</div>
+						<div>
+							<dt>Backend</dt>
+							<dd>{provenance.modelBackend ?? "Unavailable"}</dd>
+						</div>
+						<div>
+							<dt>Adapter</dt>
+							<dd>{provenance.adapter ?? "Unavailable"}</dd>
+						</div>
+						<div>
+							<dt>Finish</dt>
+							<dd>{provenance.finishReason ?? "Unavailable"}</dd>
+						</div>
+						{provenance.interruptionCause !== null && (
+							<div>
+								<dt>Interruption</dt>
+								<dd>{provenance.interruptionCause}</dd>
+							</div>
+						)}
+					</>
+				)}
 			</dl>
 			{provenance !== null && <ProvenanceSettings provenance={provenance} />}
 			{details.loreActivation !== null && <LoreActivationDetails record={details.loreActivation} />}
@@ -190,8 +283,14 @@ export function LoreActivationDetails({ record }: { record: LoreActivationRecord
 		<section className="generation-detail-section">
 			<h3>Lore activation</h3>
 			<dl className="detail-list compact-detail-list">
-				<div><dt>Evaluation</dt><dd>{record.mode}</dd></div>
-				<div><dt>Manual edit</dt><dd>{record.manuallyEdited ? "Yes" : "No"}</dd></div>
+				<div>
+					<dt>Evaluation</dt>
+					<dd>{record.mode}</dd>
+				</div>
+				<div>
+					<dt>Manual edit</dt>
+					<dd>{record.manuallyEdited ? "Yes" : "No"}</dd>
+				</div>
 			</dl>
 			<details>
 				<summary>Automatic activation evidence</summary>
@@ -213,11 +312,28 @@ function ProvenanceSettings({ provenance }: { provenance: GenerationProvenance }
 		<section className="generation-detail-section">
 			<h3>Generation Settings</h3>
 			<dl className="detail-list compact-detail-list">
-				<div><dt>Temperature</dt><dd>{settings.temperature ?? "Unset"}</dd></div>
-				<div><dt>Top P</dt><dd>{settings.topP ?? "Unset"}</dd></div>
-				<div><dt>Response budget</dt><dd>{settings.responseBudget ?? "Unavailable"}</dd></div>
-				<div><dt>Safety allowance</dt><dd>{settings.safetyAllowance ?? "Unavailable"}</dd></div>
-				{provenance.usage !== null && <div><dt>Usage</dt><dd>{formatUsage(provenance.usage)}</dd></div>}
+				<div>
+					<dt>Temperature</dt>
+					<dd>{settings.temperature ?? "Unset"}</dd>
+				</div>
+				<div>
+					<dt>Top P</dt>
+					<dd>{settings.topP ?? "Unset"}</dd>
+				</div>
+				<div>
+					<dt>Response budget</dt>
+					<dd>{settings.responseBudget ?? "Unavailable"}</dd>
+				</div>
+				<div>
+					<dt>Safety allowance</dt>
+					<dd>{settings.safetyAllowance ?? "Unavailable"}</dd>
+				</div>
+				{provenance.usage !== null && (
+					<div>
+						<dt>Usage</dt>
+						<dd>{formatUsage(provenance.usage)}</dd>
+					</div>
+				)}
 			</dl>
 		</section>
 	);
@@ -225,7 +341,8 @@ function ProvenanceSettings({ provenance }: { provenance: GenerationProvenance }
 
 function intentLabel(intent: ActiveGenerationDetails["intent"]): string {
 	if (intent.type === "sibling") return "Sibling";
-	if (intent.type === "continuation") return intent.strategy === "assistant-prefill" ? "Continuation · Assistant prefill" : "Continuation · Instruction";
+	if (intent.type === "continuation")
+		return intent.strategy === "assistant-prefill" ? "Continuation · Assistant prefill" : "Continuation · Instruction";
 	return "Tail";
 }
 
@@ -243,11 +360,15 @@ function inspectionStatusLabel(status: GenerationInspectionStatus): string {
 }
 
 function formatUsage({ inputTokens, outputTokens, totalTokens, cachedInputTokens }: GenerationUsage): string {
-	const cached = inputTokens === undefined || inputTokens === 0 || cachedInputTokens === undefined
-		? "" : ` (${Math.round(cachedInputTokens / inputTokens * 100)}% cached)`;
+	const cached =
+		inputTokens === undefined || inputTokens === 0 || cachedInputTokens === undefined
+			? ""
+			: ` (${Math.round((cachedInputTokens / inputTokens) * 100)}% cached)`;
 	return [
 		inputTokens === undefined ? undefined : `Input ${inputTokens.toLocaleString()}${cached}`,
 		outputTokens === undefined ? undefined : `Output ${outputTokens.toLocaleString()}`,
 		totalTokens === undefined ? undefined : `Total ${totalTokens.toLocaleString()}`,
-	].filter((part) => part !== undefined).join(" · ");
+	]
+		.filter((part) => part !== undefined)
+		.join(" · ");
 }

@@ -14,7 +14,9 @@ app.listen({ hostname: process.env.HOST ?? "127.0.0.1", port: Number(process.env
 const shutdown = () => {
 	process.off("SIGINT", shutdown);
 	process.off("SIGTERM", shutdown);
-	void close(async () => { await app.stop(); }).then(() => process.exit(0));
+	void close(async () => {
+		await app.stop();
+	}).then(() => process.exit(0));
 };
 
 process.once("SIGINT", shutdown);

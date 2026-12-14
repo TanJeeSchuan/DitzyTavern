@@ -36,15 +36,35 @@
 		"src/shared/contract/box-row-reference.ts": ["ParticipantId"], // Public Row Reference schema re-exported by the Box SDK.
 		"src/server/box/versions.ts": ["installedLatest"], // Production Box export and submission CLIs inspect installed versions.
 
-
 		// Existing tests import these live production seams to assert outcomes, identities and typed fixture inputs.
 		"src/server/artifact/index.ts": ["ArtifactStoreError", "attachmentDisposition", "ArtifactModule"], // Tests distinguish store failures and verify the HTTP download header.
-		"src/server/character-library/index.ts": ["CharacterNotFoundError", "InvalidCharacterCommandError", "InvalidCharacterDefinitionError", "CharacterCommand"], // Tests distinguish Character command failures and submit typed requests.
-		"src/server/connection-secrets/index.ts": ["bootstrapConnectionSecretKey", "ConnectionSecretBootstrapError", "CONNECTION_SECRET_KEY_ENV", "CONNECTION_SECRET_FORMAT_VERSION"], // Tests verify the persisted secret format and reject bootstrap misconfiguration.
+		"src/server/character-library/index.ts": [
+			"CharacterNotFoundError",
+			"InvalidCharacterCommandError",
+			"InvalidCharacterDefinitionError",
+			"CharacterCommand"
+		], // Tests distinguish Character command failures and submit typed requests.
+		"src/server/connection-secrets/index.ts": [
+			"bootstrapConnectionSecretKey",
+			"ConnectionSecretBootstrapError",
+			"CONNECTION_SECRET_KEY_ENV",
+			"CONNECTION_SECRET_FORMAT_VERSION"
+		], // Tests verify the persisted secret format and reject bootstrap misconfiguration.
 		"src/server/conversation/index.ts": [
-			"ConversationWriteObserverMissingError", "ContinuationUnavailableError", "InvalidConversationCreationError", "ParticipantNotRemovableError",
-			"SiblingVariantUnavailableError", "deriveMessageSwipeEligibility", "DEFAULT_HISTORY_PAGE_SIZE", "MAX_HISTORY_PAGE_SIZE", "readSelectedHistory",
-			"ContinuationUnavailableReason", "AuthorStampSnapshot", "ConversationArtifactSeed", "ConversationCommand", "MessageSwipeEligibility"
+			"ConversationWriteObserverMissingError",
+			"ContinuationUnavailableError",
+			"InvalidConversationCreationError",
+			"ParticipantNotRemovableError",
+			"SiblingVariantUnavailableError",
+			"deriveMessageSwipeEligibility",
+			"DEFAULT_HISTORY_PAGE_SIZE",
+			"MAX_HISTORY_PAGE_SIZE",
+			"readSelectedHistory",
+			"ContinuationUnavailableReason",
+			"AuthorStampSnapshot",
+			"ConversationArtifactSeed",
+			"ConversationCommand",
+			"MessageSwipeEligibility"
 		], // Keep the Conversation barrel as the one import path for command, capability and history assertions.
 		"src/server/prompt-compiler/index.ts": ["CompilePromptInput", "PromptBlock"], // Tests type their Prompt Plan and recipe fixtures against the live compiler.
 		"src/server/prompt-preset/index.ts": ["InvalidPromptPresetOperationError", "PromptPresetDeletionImpactChangedError"], // Tests distinguish invalid commands and stale deletion impact.
@@ -101,17 +121,28 @@
 		"src/client/NewChatPanel.tsx": ["openingsFromText"], // New Chat tests verify parsing writer-provided openings.
 		"src/client/import-chat.ts": ["discardImport"], // Import tests verify the staged discard path.
 		"src/client/connection-settings-state.ts": ["emptyConnectionProfileDraft", "headerEditorDataFor"], // Settings tests exercise profile drafts and header editing.
-		"src/client/conversation-stream.ts": ["subscribeConversationGeneration", "GenerationStreamDelta", "GenerationStreamState", "GenerationStreamSubscription"], // Stream tests consume the live SSE subscription and its contract.
+		"src/client/conversation-stream.ts": [
+			"subscribeConversationGeneration",
+			"GenerationStreamDelta",
+			"GenerationStreamState",
+			"GenerationStreamSubscription"
+		], // Stream tests consume the live SSE subscription and its contract.
 		"src/client/generation-sessions.ts": ["MAX_SESSION_RECONNECTS", "GenerationSessionTarget", "GenerationSessionTerminal"], // Generation tests construct sessions and verify bounded reconnects.
 		"src/client/prompt-preset-editor-state.ts": ["draftToPatch"], // Preset editor tests verify the actual draft conversion.
 
 		// Contract schemas the routes use; tests and the action profiler import them to type and check responses.
 		"src/shared/contract/authoring.ts": ["authoringEvent"], // Creator Mode session tests decode streamed events.
-		"src/shared/contract/conversation-schema.ts": ["activeGenerationDetails", "chatHistoryPage", "generationPreview", "generationAccepted", "generationConflictResponse"], // Box, workflow and error tests check Chat and Generation responses; profile-actions reads acceptances.
+		"src/shared/contract/conversation-schema.ts": [
+			"activeGenerationDetails",
+			"chatHistoryPage",
+			"generationPreview",
+			"generationAccepted",
+			"generationConflictResponse"
+		], // Box, workflow and error tests check Chat and Generation responses; profile-actions reads acceptances.
 		"src/shared/contract/prompt-preset.ts": ["SillyTavernImportApplied", "PromptPresetListResponse", "PromptPresetConflict"], // Prompt Preset route tests and fixtures type responses.
 		"src/shared/contract/macro-variables.ts": ["MacroVariablesEditBody", "macroVariables", "macroVariablesAppliedResponse"], // Macro Variable route tests type the edit body and responses.
 
 		// Server SDK and tested runtime limits.
-		"src/server/box/code-agent.ts": ["CODE_AGENT_STEPS", "CODE_AGENT_OUTPUT_BYTES", "CodeAgentFunction", "CodeAgentValue"], // Server SDK exports the call types and agent tests assert the production limits.
+		"src/server/box/code-agent.ts": ["CODE_AGENT_STEPS", "CODE_AGENT_OUTPUT_BYTES", "CodeAgentFunction", "CodeAgentValue"] // Server SDK exports the call types and agent tests assert the production limits.
 	}
 }

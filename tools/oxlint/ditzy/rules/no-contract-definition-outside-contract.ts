@@ -2,15 +2,7 @@ import { defineRule, type ESTree } from "@oxlint/plugins";
 
 import { layerOf, repositoryPath } from "../path.ts";
 
-const schemaConstructors = new Set([
-	"Object",
-	"Union",
-	"Intersect",
-	"Composite",
-	"Partial",
-	"Pick",
-	"Omit",
-]);
+const schemaConstructors = new Set(["Object", "Union", "Intersect", "Composite", "Partial", "Pick", "Omit"]);
 
 const isBoundaryModule = (filename: string): boolean => {
 	const layer = layerOf(repositoryPath(filename));
@@ -21,8 +13,7 @@ const schemaConstructor = (node: ESTree.CallExpression): boolean => {
 	if (node.callee.type !== "MemberExpression" || node.callee.computed) return false;
 	if (node.callee.object.type !== "Identifier") return false;
 	if (node.callee.object.name !== "Type" && node.callee.object.name !== "t") return false;
-	return node.callee.property.type === "Identifier" &&
-		schemaConstructors.has(node.callee.property.name);
+	return node.callee.property.type === "Identifier" && schemaConstructors.has(node.callee.property.name);
 };
 
 /** Keep wire-schema construction in the canonical shared contract directory. */

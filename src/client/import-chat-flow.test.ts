@@ -69,14 +69,10 @@ describe("reduceChatImportFlow", () => {
 			{ type: "stage-succeeded", stage },
 		);
 
-	const apply = (
-		state: ReturnType<typeof reduceChatImportFlow>,
-		...actions: ChatImportFlowAction[]
-	) => actions.reduce(reduceChatImportFlow, state);
+	const apply = (state: ReturnType<typeof reduceChatImportFlow>, ...actions: ChatImportFlowAction[]) =>
+		actions.reduce(reduceChatImportFlow, state);
 
-	const resolveBlankSegment = (
-		state: ReturnType<typeof reduceChatImportFlow>,
-	) =>
+	const resolveBlankSegment = (state: ReturnType<typeof reduceChatImportFlow>) =>
 		apply(
 			state,
 			{ type: "suggestion-approved", id: "group-0" },
@@ -169,11 +165,7 @@ describe("reduceChatImportFlow", () => {
 
 	test("blank captured names cannot commit until the name is confirmed or edited", () => {
 		let state = toPreview();
-		state = apply(
-			state,
-			{ type: "suggestion-approved", id: "group-0" },
-			{ type: "title-changed", title: "Lantern House" },
-		);
+		state = apply(state, { type: "suggestion-approved", id: "group-0" }, { type: "title-changed", title: "Lantern House" });
 		// The blank group carries the editable default but stays unconfirmed.
 		expect(state.groups[1]?.blankNameConfirmed).toBe(false);
 		expect(resolutionReady(state)).toBe(false);
@@ -267,15 +259,9 @@ describe("reduceChatImportFlow", () => {
 		// group's own name and the source segment's identity.
 		state = reduceChatImportFlow(state, { type: "undo-resolution" });
 		expect(state.history.length).toBe(0);
-		expect(state.groups.map((group) => group.id)).toEqual([
-			"group-0",
-			"group-1",
-			"group-2",
-		]);
+		expect(state.groups.map((group) => group.id)).toEqual(["group-0", "group-1", "group-2"]);
 		expect(state.groups[1]?.messages.map((message) => message.position)).toEqual([3]);
-		expect(state.groups[1]?.messages).toEqual([
-			{ position: 3, variantCount: 2, isBlankSource: false },
-		]);
+		expect(state.groups[1]?.messages).toEqual([{ position: 3, variantCount: 2, isBlankSource: false }]);
 	});
 
 	test("splits selected whole Messages into another Participant and undoes the split", () => {
@@ -510,16 +496,10 @@ describe("reduceChatImportFlow", () => {
 			id: "group-1",
 			outcome: { type: "new-character" },
 		});
-		expect(
-			deriveDuplicateNameWarnings(withNewCharacter, [
-				{ id: 3, name: UNKNOWN_NAME },
-			]),
-		).toEqual([
+		expect(deriveDuplicateNameWarnings(withNewCharacter, [{ id: 3, name: UNKNOWN_NAME }])).toEqual([
 			`A Character named "${UNKNOWN_NAME}" already exists; this import creates a new independent Character with the same name.`,
 		]);
-		expect(
-			deriveDuplicateNameWarnings(withNewCharacter, []),
-		).toEqual([]);
+		expect(deriveDuplicateNameWarnings(withNewCharacter, [])).toEqual([]);
 	});
 
 	test("cancel warns only before discarding an open flow and ends in closing", () => {
@@ -664,10 +644,7 @@ describe("reduceChatImportFlow", () => {
 		// The merged target keeps its identity and moves first; the remaining
 		// segments follow in their previous order. Merged position order is
 		// target-first, then each source's positions in order.
-		expect(state.groups.map((group) => group.messages.map((message) => message.position))).toEqual([
-			[3, 1],
-			[2],
-		]);
+		expect(state.groups.map((group) => group.messages.map((message) => message.position))).toEqual([[3, 1], [2]]);
 		expect(state.groups[0]?.id).toBe("group-2");
 		expect(state.groups[1]?.id).toBe("group-1");
 	});

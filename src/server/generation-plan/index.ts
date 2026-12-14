@@ -4,12 +4,5 @@
 // Generation intent, canonical Generation Settings, and the safe Connection
 // facts into the complete plan used by inspection and execution.
 
-export {
-	assertGenerationPlan,
-	compileGenerationPlan,
-	continuationIntentFor,
-} from "./compiler";
-export type {
-	EffectiveGenerationSettings,
-	GenerationPlan,
-} from "./types";
+export { assertGenerationPlan, compileGenerationPlan, continuationIntentFor } from "./compiler";
+export type { EffectiveGenerationSettings, GenerationPlan } from "./types";

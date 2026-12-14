@@ -13,10 +13,22 @@ export const uploadImage = async (database: Database, bytes: Uint8Array) => stor
 
 /** @approved Stores an ingested Image synchronously, so a caller can do it inside its own transaction. */
 export const storeImage = (database: Database, image: Awaited<ReturnType<typeof ingestImage>>) => {
-	drizzle(database).insert(imageTable).values({
-		hash: image.hash, bytes: image.bytes, media_type: image.mediaType,
-		byte_size: image.bytes.byteLength, width: image.width, height: image.height, orphaned_at: Date.now(),
-	}).onConflictDoUpdate({ target: imageTable.hash, set: { orphaned_at: sql`CASE WHEN ${imageTable.orphaned_at} IS NULL THEN NULL ELSE ${Date.now()} END` } }).run();
+	drizzle(database)
+		.insert(imageTable)
+		.values({
+			hash: image.hash,
+			bytes: image.bytes,
+			media_type: image.mediaType,
+			byte_size: image.bytes.byteLength,
+			width: image.width,
+			height: image.height,
+			orphaned_at: Date.now(),
+		})
+		.onConflictDoUpdate({
+			target: imageTable.hash,
+			set: { orphaned_at: sql`CASE WHEN ${imageTable.orphaned_at} IS NULL THEN NULL ELSE ${Date.now()} END` },
+		})
+		.run();
 	return { hash: image.hash };
 };
 
@@ -39,53 +51,61 @@ const NON_OWNER_TABLES = [
 	"__drizzle_migrations",
 ];
 
-export const sweepOrphanedImages = (database: Database, now = Date.now()) => database.transaction(() => {
-	const images = database.query<{ hash: string; orphaned_at: number | null }, []>("SELECT hash, orphaned_at FROM image").all();
-	if (images.length === 0) return { changes: 0, lastInsertRowid: 0 };
-	// @approved
-	// Every persisted TEXT value in an owning table is a potential owner:
-	// References are found by their `image:` scheme, and bare hash columns such
-	// as Portraits by holding exactly one hash. Over-matching only keeps an Image
-	// longer. Each table is scanned once across all its TEXT columns, and the
-	// scan stops as soon as every stored Image is accounted for.
-	const imageHashes = new Set(images.map(({ hash }) => hash));
-	const referenced = new Set<string>();
-	const reference = /image:([0-9a-f]{64})/g;
-	const exactHash = /^[0-9a-f]{64}$/;
-	const bareHash = `GLOB '${"[0-9a-f]".repeat(64)}'`;
-	const excluded = NON_OWNER_TABLES.map((name) => `'${name}'`).join(", ");
-	const textColumns = database.query<{ table: string; column: string }, []>(`
+export const sweepOrphanedImages = (database: Database, now = Date.now()) =>
+	database
+		.transaction(() => {
+			const images = database.query<{ hash: string; orphaned_at: number | null }, []>("SELECT hash, orphaned_at FROM image").all();
+			if (images.length === 0) return { changes: 0, lastInsertRowid: 0 };
+			// @approved
+			// Every persisted TEXT value in an owning table is a potential owner:
+			// References are found by their `image:` scheme, and bare hash columns such
+			// as Portraits by holding exactly one hash. Over-matching only keeps an Image
+			// longer. Each table is scanned once across all its TEXT columns, and the
+			// scan stops as soon as every stored Image is accounted for.
+			const imageHashes = new Set(images.map(({ hash }) => hash));
+			const referenced = new Set<string>();
+			const reference = /image:([0-9a-f]{64})/g;
+			const exactHash = /^[0-9a-f]{64}$/;
+			const bareHash = `GLOB '${"[0-9a-f]".repeat(64)}'`;
+			const excluded = NON_OWNER_TABLES.map((name) => `'${name}'`).join(", ");
+			const textColumns = database
+				.query<{ table: string; column: string }, []>(
+					`
 		SELECT m.name AS "table", c.name AS "column" FROM sqlite_schema m, pragma_table_info(m.name) c
-		WHERE m.type = 'table' AND m.name NOT IN (${excluded}) AND m.name NOT LIKE 'sqlite_%' AND upper(c.type) = 'TEXT'`).all();
-	for (const [table, entries] of Map.groupBy(textColumns, ({ table }) => table)) {
-		const columns = entries.map(({ column }) => `"${column}"`);
-		const predicate = columns.map((column) => `${column} LIKE '%image:%' OR ${column} ${bareHash}`).join(" OR ");
-		for (const row of database.query<Record<string, string | null>, []>(`SELECT ${columns.join(", ")} FROM "${table}" WHERE ${predicate}`).iterate()) {
-			for (const value of Object.values(row)) {
-				if (value === null) continue;
-				if (value.length === 64 && exactHash.test(value)) {
-					if (imageHashes.has(value)) referenced.add(value);
-				} else {
-					for (const match of value.matchAll(reference)) {
-						if (imageHashes.has(match[1]!)) referenced.add(match[1]!); // @approved `reference` always captures the hash.
+		WHERE m.type = 'table' AND m.name NOT IN (${excluded}) AND m.name NOT LIKE 'sqlite_%' AND upper(c.type) = 'TEXT'`,
+				)
+				.all();
+			for (const [table, entries] of Map.groupBy(textColumns, ({ table }) => table)) {
+				const columns = entries.map(({ column }) => `"${column}"`);
+				const predicate = columns.map((column) => `${column} LIKE '%image:%' OR ${column} ${bareHash}`).join(" OR ");
+				for (const row of database
+					.query<Record<string, string | null>, []>(`SELECT ${columns.join(", ")} FROM "${table}" WHERE ${predicate}`)
+					.iterate()) {
+					for (const value of Object.values(row)) {
+						if (value === null) continue;
+						if (value.length === 64 && exactHash.test(value)) {
+							if (imageHashes.has(value)) referenced.add(value);
+						} else {
+							for (const match of value.matchAll(reference)) {
+								if (imageHashes.has(match[1]!)) referenced.add(match[1]!); // @approved `reference` always captures the hash.
+							}
+						}
 					}
+					if (referenced.size === imageHashes.size) break;
 				}
+				if (referenced.size === imageHashes.size) break;
 			}
-			if (referenced.size === imageHashes.size) break;
-		}
-		if (referenced.size === imageHashes.size) break;
-	}
-	const update = database.query("UPDATE image SET orphaned_at = ? WHERE hash = ?");
-	for (const image of images) {
-		if (referenced.has(image.hash)) {
-			if (image.orphaned_at !== null) update.run(null, image.hash);
-		} else if (image.orphaned_at === null) update.run(now, image.hash);
-	}
-	return database.query("DELETE FROM image WHERE orphaned_at < ?").run(now - 24 * 60 * 60 * 1000);
-}).immediate();
+			const update = database.query("UPDATE image SET orphaned_at = ? WHERE hash = ?");
+			for (const image of images) {
+				if (referenced.has(image.hash)) {
+					if (image.orphaned_at !== null) update.run(null, image.hash);
+				} else if (image.orphaned_at === null) update.run(now, image.hash);
+			}
+			return database.query("DELETE FROM image WHERE orphaned_at < ?").run(now - 24 * 60 * 60 * 1000);
+		})
+		.immediate();
 
-export const readImage = (db: ImageDatabase, hash: string) =>
-	db.select().from(imageTable).where(eq(imageTable.hash, hash)).get();
+export const readImage = (db: ImageDatabase, hash: string) => db.select().from(imageTable).where(eq(imageTable.hash, hash)).get();
 export const portraitRow = (db: ImageDatabase, portrait: Portrait | undefined): PortraitColumnRow => {
 	if (portrait !== undefined && readImage(db, portrait.hash) === undefined) throw new InvalidImageError("The Portrait image is missing.");
 	return {
@@ -94,10 +114,12 @@ export const portraitRow = (db: ImageDatabase, portrait: Portrait | undefined): 
 		portrait_focal_y: portrait?.focalY ?? null,
 	};
 };
-export const imageLookup = (database: Database): ImageLookup => (hash) =>
-	database.query<{ width: number; height: number }, [string]>(
-		"SELECT width, height FROM image INDEXED BY image_metadata_index WHERE hash = ?",
-	).get(hash) ?? undefined;
+export const imageLookup =
+	(database: Database): ImageLookup =>
+	(hash) =>
+		database
+			.query<{ width: number; height: number }, [string]>("SELECT width, height FROM image INDEXED BY image_metadata_index WHERE hash = ?")
+			.get(hash) ?? undefined;
 export const imageLoader = (database: Database) => (hash: string) => {
 	const row = readImage(drizzle(database), hash);
 	return row === undefined ? undefined : { bytes: row.bytes, mediaType: row.media_type };

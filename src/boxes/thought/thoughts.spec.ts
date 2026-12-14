@@ -9,7 +9,10 @@ const generate = async (page: Page, text: string) => {
 	return page.getByRole("complementary", { name: "Prompt Plan preview" });
 };
 
-test("a thought in a reply moves from the prose to the Thoughts window, follows a swipe, and is taught only while the Box is enabled", async ({ page, llm }) => {
+test("a thought in a reply moves from the prose to the Thoughts window, follows a swipe, and is taught only while the Box is enabled", async ({
+	page,
+	llm,
+}) => {
 	await llm.chat(
 		{ chunks: ["Theodora smiles.\n<thought>He knows.</thought>\nShe pours the tea."] },
 		{ chunks: ["Theodora frowns.\n<thought>Stay calm.</thought>"] },

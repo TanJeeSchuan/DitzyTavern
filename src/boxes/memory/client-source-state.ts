@@ -1,6 +1,10 @@
 import type { MemorySourceView } from "./contract";
 
-export type MemorySourceState = { kind: "remembered" | "empty" | "unprocessed" | "failed" | "skipped"; text: string; needsAttention: boolean };
+export type MemorySourceState = {
+	kind: "remembered" | "empty" | "unprocessed" | "failed" | "skipped";
+	text: string;
+	needsAttention: boolean;
+};
 
 const state = (kind: MemorySourceState["kind"], text: string): MemorySourceState => ({ kind, text, needsAttention: kind === "failed" });
 

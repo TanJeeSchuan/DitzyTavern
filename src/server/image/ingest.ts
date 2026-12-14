@@ -60,7 +60,8 @@ const webpSize = (view: DataView): Size | undefined => {
 const readSize = (bytes: Uint8Array, mediaType: ImageMediaType): Size | undefined => {
 	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 	if (mediaType === "image/png") return view.byteLength < 24 ? undefined : { width: view.getUint32(16), height: view.getUint32(20) };
-	if (mediaType === "image/gif") return view.byteLength < 10 ? undefined : { width: view.getUint16(6, true), height: view.getUint16(8, true) };
+	if (mediaType === "image/gif")
+		return view.byteLength < 10 ? undefined : { width: view.getUint16(6, true), height: view.getUint16(8, true) };
 	return mediaType === "image/jpeg" ? jpegSize(view) : webpSize(view);
 };
 

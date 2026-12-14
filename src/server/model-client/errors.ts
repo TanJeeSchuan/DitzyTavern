@@ -4,11 +4,7 @@ export class ModelClientTransportError extends Error {
 	readonly kind: ModelClientFailureKind;
 	readonly responseBody?: string;
 
-	constructor(
-		message: string,
-		kind: ModelClientFailureKind = "transport",
-		options?: ErrorOptions & { responseBody?: string },
-	) {
+	constructor(message: string, kind: ModelClientFailureKind = "transport", options?: ErrorOptions & { responseBody?: string }) {
 		super(message, options);
 		this.name = "ModelClientTransportError";
 		this.kind = kind;
@@ -18,9 +14,7 @@ export class ModelClientTransportError extends Error {
 	}
 }
 
-export function toModelClientTransportError(
-	error: ErrorOptions["cause"],
-): ModelClientTransportError {
+export function toModelClientTransportError(error: ErrorOptions["cause"]): ModelClientTransportError {
 	let message = "The provider request failed.";
 	if (error instanceof Error) {
 		if (error.name === "AbortError") {

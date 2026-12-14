@@ -6,7 +6,9 @@ import { useVariantsText } from "./variant-text";
 import type { StoryVariant } from "../story";
 
 const originalFetch = globalThis.fetch;
-afterEach(() => { globalThis.fetch = originalFetch; });
+afterEach(() => {
+	globalThis.fetch = originalFetch;
+});
 
 test("a closed Swipe browser releases its query observers and reopens with loaded text", async () => {
 	let requests = 0;
@@ -21,7 +23,11 @@ test("a closed Swipe browser releases its query observers and reopens with loade
 	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 	let open = false;
 	const hook = await renderHook(() => useVariantsText(1, 1, variants, open), client);
-	const observers = () => client.getQueryCache().getAll().reduce((count, query) => count + query.getObserversCount(), 0);
+	const observers = () =>
+		client
+			.getQueryCache()
+			.getAll()
+			.reduce((count, query) => count + query.getObserversCount(), 0);
 	expect(observers()).toBe(0);
 	expect(requests).toBe(0);
 	open = true;

@@ -4,11 +4,15 @@ import { NetworkError } from "./lib/request-outcome";
 
 const originalFetch = globalThis.fetch;
 const { loadConversation } = await import("./conversation");
-afterEach(() => { globalThis.fetch = originalFetch; });
+afterEach(() => {
+	globalThis.fetch = originalFetch;
+});
 
 describe("Conversation refresh transport", () => {
 	test("marks a refused connection for recovery", async () => {
-		installFetch(async () => { throw new TypeError("Failed to fetch"); });
+		installFetch(async () => {
+			throw new TypeError("Failed to fetch");
+		});
 		await expect(loadConversation(42)).rejects.toBeInstanceOf(NetworkError);
 	});
 

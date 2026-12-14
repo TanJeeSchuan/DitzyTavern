@@ -44,8 +44,7 @@ describe("SillyTavern import artifacts", () => {
 		rmSync(directory, { recursive: true, force: true });
 	});
 
-	const exactArtifact = (chatId: number) =>
-		artifacts.getArtifact(chatId, EXACT_SOURCE_ARTIFACT_NAMESPACE, EXACT_SOURCE_ARTIFACT_KEY);
+	const exactArtifact = (chatId: number) => artifacts.getArtifact(chatId, EXACT_SOURCE_ARTIFACT_NAMESPACE, EXACT_SOURCE_ARTIFACT_KEY);
 	const downloadArtifact = (chatId: number) =>
 		artifacts.downloadArtifact(chatId, EXACT_SOURCE_ARTIFACT_NAMESPACE, EXACT_SOURCE_ARTIFACT_KEY);
 	const importData = (chatId: number, namespace: string, key: string) =>
@@ -56,7 +55,10 @@ describe("SillyTavern import artifacts", () => {
 		const variantA = `\uFEFF${escapedHeader}\r\n${JSON.stringify(first)}\r\n\r\n${JSON.stringify(second)}\r\n`;
 		const variantB = jsonl([header, first, second]);
 
-		for (const [filename, source] of [["bom-crlf.jsonl", variantA], ["clean.jsonl", variantB]] as const) {
+		for (const [filename, source] of [
+			["bom-crlf.jsonl", variantA],
+			["clean.jsonl", variantB],
+		] as const) {
 			const { conversation } = await importChatFixture(module, source, filename);
 			const bytes = Buffer.from(source, "utf8");
 			expect(downloadArtifact(conversation.id)).toMatchObject({

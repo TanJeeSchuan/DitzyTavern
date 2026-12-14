@@ -17,9 +17,20 @@ const inactive = async (input: string, init: RequestInit, ms: number) => {
 	};
 	reset();
 	try {
-		const response = await fetch(input, { ...init, signal: init.signal === undefined || init.signal === null ? idle.signal : AbortSignal.any([init.signal, idle.signal]) });
+		const response = await fetch(input, {
+			...init,
+			signal: init.signal === undefined || init.signal === null ? idle.signal : AbortSignal.any([init.signal, idle.signal]),
+		});
 		reset();
-		const body = response.body?.pipeThrough(new TransformStream({ transform: (chunk, controller) => { reset(); controller.enqueue(chunk); }, flush: () => clearTimeout(timer) }));
+		const body = response.body?.pipeThrough(
+			new TransformStream({
+				transform: (chunk, controller) => {
+					reset();
+					controller.enqueue(chunk);
+				},
+				flush: () => clearTimeout(timer),
+			}),
+		);
 		return new Response(body, response);
 	} catch (error) {
 		clearTimeout(timer);
@@ -44,15 +55,20 @@ const inactive = async (input: string, init: RequestInit, ms: number) => {
 //    Completions to OpenAI-compatible, DeepSeek and OpenRouter alike.
 // Anything that cannot be mapped is refused with the reason the writer sees.
 export const libfxProvider = (profile: ConnectionProfile, secrets: ConnectionProfileSecretSnapshot | null, choice: CodingModel) => {
-	const refused = (reason: string) => ({ outcome: "refused", reason } as const);
+	const refused = (reason: string) => ({ outcome: "refused", reason }) as const;
 	const name = profile.displayName;
 	if (profile.apiFormat !== "chat-completions") return refused(`${name} is not a Chat Completions connection; an agent needs one.`);
 	if (profile.credentialState === "unreadable") return refused(`${name}'s saved API key cannot be read. Save it again in Connections.`);
 	let url: URL;
-	try { url = new URL(resolveRequestUrl(profile.requestUrl, "chat-completions")); } catch (error) { return refused(`${name}'s request URL is not usable: ${error instanceof Error ? error.message : String(error)}`); }
+	try {
+		url = new URL(resolveRequestUrl(profile.requestUrl, "chat-completions"));
+	} catch (error) {
+		return refused(`${name}'s request URL is not usable: ${error instanceof Error ? error.message : String(error)}`);
+	}
 	if (!url.pathname.endsWith(requestPath)) return refused(`${name}'s request URL must end in ${requestPath} for an agent.`);
 	if (url.search !== "") return refused(`${name}'s request URL carries a query, which an agent cannot send.`);
-	if (url.protocol === "http:" && !loopback.has(url.hostname)) return refused(`${name} uses HTTP; an agent sends HTTP only to localhost, so use HTTPS.`);
+	if (url.protocol === "http:" && !loopback.has(url.hostname))
+		return refused(`${name} uses HTTP; an agent sends HTTP only to localhost, so use HTTPS.`);
 	const credential = secrets?.credential ?? null;
 	const headers = secrets?.headers ?? {};
 	const timeout = profile.timeoutMs;
@@ -60,7 +76,11 @@ export const libfxProvider = (profile: ConnectionProfile, secrets: ConnectionPro
 		outcome: "mapped",
 		options: {
 			model: choice.model,
-			provider: { name: "connection", baseUrl: url.href.slice(0, -requestPath.length), models: { [choice.model]: { supportsToolUse: true } } },
+			provider: {
+				name: "connection",
+				baseUrl: url.href.slice(0, -requestPath.length),
+				models: { [choice.model]: { supportsToolUse: true } },
+			},
 			fetch: (input: string, init: RequestInit) => {
 				const authorized: RequestInit = { ...init, redirect: "error", headers: authenticatedHeaders(init.headers, credential, headers) };
 				return timeout === null || timeout <= 0 ? fetch(input, authorized) : inactive(input, authorized, timeout);
@@ -77,11 +97,15 @@ export type LibfxOptions = Extract<ReturnType<typeof libfxProvider>, { outcome: 
 // Creator Mode's coding agent and every Box delegate resolve their choice
 // here.
 export const resolveLibfxProvider = (database: Database, choice: CodingModel) => {
-	const refused = (reason: string) => ({ outcome: "refused", reason } as const);
+	const refused = (reason: string) => ({ outcome: "refused", reason }) as const;
 	const connections = createConnectionSettingsModule(database);
 	const profile = connections.get().profiles.find(({ id }) => id === choice.profileId);
 	if (profile === undefined) return refused("That connection no longer exists.");
 	let secrets: ReturnType<typeof connections.getProfileSecrets>;
-	try { secrets = connections.getProfileSecrets(profile.id); } catch (error) { return refused(`${profile.displayName}'s saved credentials cannot be read: ${error instanceof Error ? error.message : String(error)}`); }
+	try {
+		secrets = connections.getProfileSecrets(profile.id);
+	} catch (error) {
+		return refused(`${profile.displayName}'s saved credentials cannot be read: ${error instanceof Error ? error.message : String(error)}`);
+	}
 	return libfxProvider(profile, secrets, choice);
 };

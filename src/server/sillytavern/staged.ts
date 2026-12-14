@@ -46,11 +46,7 @@ import {
 	inspectSillyTavernChatJsonl,
 	type SillyTavernChatInspection,
 } from "./adapter";
-import {
-	emptyImportedDefinition,
-	projectImport,
-	type ImportProjectionResolution,
-} from "./import-projection";
+import { emptyImportedDefinition, projectImport, type ImportProjectionResolution } from "./import-projection";
 import {
 	StagedChatImportDuplicateConfirmationError,
 	StagedChatImportExpiredError,
@@ -84,8 +80,7 @@ const chatNameFromFilename = (filename: string): string => parse(filename).name;
 // from its staging time, and the compact committed receipt kept for
 // idempotent retry from its commit.
 type StagedImportSession =
-	| { phase: "staged"; expiresAt: number; record: StagedRecord }
-	| { phase: "committed"; expiresAt: number; receipt: ChatImportReceipt };
+	{ phase: "staged"; expiresAt: number; record: StagedRecord } | { phase: "committed"; expiresAt: number; receipt: ChatImportReceipt };
 
 // @approved
 //  An interactive staging flow (upload, resolve Participants, confirm, commit)
@@ -129,10 +124,7 @@ const stagedImportStore = (database: Database): StagedImportStore => processStat
 // them in flight, so neither the HTTP boundary nor this module buffers the
 // complete artifact in memory. Node's pipeline owns backpressure and
 // propagates reader or writer failures to the call-site cleanup path.
-const streamToStagedFile = async (
-	path: string,
-	bytes: ReadableStream<Uint8Array>,
-): Promise<{ byteLength: number; sha256: string }> => {
+const streamToStagedFile = async (path: string, bytes: ReadableStream<Uint8Array>): Promise<{ byteLength: number; sha256: string }> => {
 	const hash = createHash("sha256");
 	let byteLength = 0;
 	const hashing = new Transform({
@@ -172,7 +164,6 @@ const readVerifiedStagedBytes = (record: StagedRecord): Buffer => {
 	return bytes;
 };
 
-
 interface ResolvedPlanParticipant {
 	plan: ChatImportResolvedParticipantPlan;
 	definition: ParticipantDefinition;
@@ -195,11 +186,7 @@ interface ResolvedPlanParticipant {
 // explicitly approved). The authoritative server invariant is that every
 // resulting Participant name is nonblank; the confirmation flags themselves
 // live in the client resolver and are not part of the wire contract.
-const validateResolutionPlan = (
-	record: StagedRecord,
-	messageCount: number,
-	input: ChatImportCommitInput,
-): void => {
+const validateResolutionPlan = (record: StagedRecord, messageCount: number, input: ChatImportCommitInput): void => {
 	if (input.title.trim() === "") {
 		throw new StagedChatImportPlanError("A nonblank Chat title is required.");
 	}
@@ -214,9 +201,7 @@ const validateResolutionPlan = (
 		const position = index + 1;
 		const displayName = participant.name.trim();
 		if (displayName === "") {
-			throw new StagedChatImportPlanError(
-				`Participant at position ${position} requires a nonblank native name.`,
-			);
+			throw new StagedChatImportPlanError(`Participant at position ${position} requires a nonblank native name.`);
 		}
 		if (participant.messagePositions.length === 0) {
 			throw new StagedChatImportPlanError(
@@ -224,29 +209,16 @@ const validateResolutionPlan = (
 			);
 		}
 		for (const messagePosition of participant.messagePositions) {
-			if (
-				!Number.isInteger(messagePosition) ||
-				messagePosition < 1 ||
-				messagePosition > messageCount
-			) {
-				throw new StagedChatImportPlanError(
-					`Participant "${displayName}" references an unknown Message position ${messagePosition}.`,
-				);
+			if (!Number.isInteger(messagePosition) || messagePosition < 1 || messagePosition > messageCount) {
+				throw new StagedChatImportPlanError(`Participant "${displayName}" references an unknown Message position ${messagePosition}.`);
 			}
 			if (seen.has(messagePosition)) {
-				throw new StagedChatImportPlanError(
-					`Message at position ${messagePosition} is assigned to more than one Participant.`,
-				);
+				throw new StagedChatImportPlanError(`Message at position ${messagePosition} is assigned to more than one Participant.`);
 			}
 			seen.add(messagePosition);
 		}
-		if (
-			participant.outcome.type === "fork" &&
-			!Number.isInteger(participant.outcome.characterId)
-		) {
-			throw new StagedChatImportPlanError(
-				`Participant "${displayName}" selected an invalid Character.`,
-			);
+		if (participant.outcome.type === "fork" && !Number.isInteger(participant.outcome.characterId)) {
+			throw new StagedChatImportPlanError(`Participant "${displayName}" selected an invalid Character.`);
 		}
 	});
 	if (seen.size !== messageCount) {
@@ -259,10 +231,7 @@ const validateResolutionPlan = (
 	//  Exact duplicates (matching raw-byte SHA-256) require the explicit
 	// Import another copy confirmation; related-source matches stay
 	// advisory and never gate the commit.
-	if (
-		record.preview.duplicates.exact.length > 0 &&
-		input.duplicateConfirmed !== true
-	) {
+	if (record.preview.duplicates.exact.length > 0 && input.duplicateConfirmed !== true) {
 		throw new StagedChatImportDuplicateConfirmationError();
 	}
 };
@@ -274,10 +243,7 @@ const validateResolutionPlan = (
 // Participants keep the user-confirmed nonblank name with the empty imported
 // Prompt. A fork whose Profile vanished since the preview is a recoverable
 // plan failure, not a database operation.
-const resolvePlanParticipants = (
-	database: Database,
-	input: ChatImportCommitInput,
-): ResolvedPlanParticipant[] => {
+const resolvePlanParticipants = (database: Database, input: ChatImportCommitInput): ResolvedPlanParticipant[] => {
 	const library = createCharacterLibraryModule(database);
 	return input.participants.map((plan) => {
 		const displayName = plan.name.trim();
@@ -308,9 +274,7 @@ const resolvePlanParticipants = (
 //  Maps each 1-based record position to the seed index of the Participant
 // that owns it. Plan validation guarantees a complete, non-overlapping
 // assignment, so every retained position resolves.
-const assignMessageOwners = (
-	participants: readonly ChatImportResolvedParticipantPlan[],
-): Map<number, number> => {
+const assignMessageOwners = (participants: readonly ChatImportResolvedParticipantPlan[]): Map<number, number> => {
 	const owners = new Map<number, number>();
 	participants.forEach((participant, index) => {
 		for (const position of participant.messagePositions) {
@@ -329,10 +293,7 @@ const assignMessageOwners = (
 // corrected retry from the same bytes, and the expiring sweep collects the
 // never-claimed path at expiry.
 
-export function createChatImportModule(
-	database: Database,
-	options: ChatImportModuleOptions,
-): ChatImportModule {
+export function createChatImportModule(database: Database, options: ChatImportModuleOptions): ChatImportModule {
 	const artifactDirectory = options.artifactDirectory;
 	mkdirSync(artifactDirectory, { recursive: true });
 
@@ -351,16 +312,12 @@ export function createChatImportModule(
 			} catch (error) {
 				rmSync(stagedPath, { force: true });
 				const detail = error instanceof Error ? error.message : String(error);
-				throw new SillyTavernImportError(
-					`Could not store the staged upload: ${detail}`,
-				);
+				throw new SillyTavernImportError(`Could not store the staged upload: ${detail}`);
 			}
 
 			let inspection: SillyTavernChatInspection;
 			try {
-				const sourceText = decodeSillyTavernSourceBytes(
-					readFileSync(stagedPath),
-				);
+				const sourceText = decodeSillyTavernSourceBytes(readFileSync(stagedPath));
 				inspection = inspectSillyTavernChatJsonl(sourceText, {
 					filename,
 					sha256: staged.sha256,
@@ -418,17 +375,13 @@ export function createChatImportModule(
 			// Conversation snapshot is re-read through the Conversation seam
 			// instead of retaining the full result in memory.
 			if (session !== undefined && session.phase === "committed") {
-				const conversation = readConversationSummary(database,
-					session.receipt.conversationId,
-				);
+				const conversation = readConversationSummary(database, session.receipt.conversationId);
 				if (conversation === undefined) {
 					// @approved
 					//  The committed Chat no longer exists, so the receipt can
 					// never be served again and is evicted with it.
 					stagedImportStore(database).sessions.delete(token);
-					throw new Error(
-						`The Chat committed by this import (Conversation ${session.receipt.conversationId}) no longer exists.`,
-					);
+					throw new Error(`The Chat committed by this import (Conversation ${session.receipt.conversationId}) no longer exists.`);
 				}
 				return { conversation, receipt: session.receipt };
 			}
@@ -511,8 +464,7 @@ export function createChatImportModule(
 					// committed Participant rather than the pre-commit plan.
 					name: conversation.cast[index]?.name ?? entry.definition.name,
 					outcome: entry.plan.outcome.type,
-					sourceCharacterId:
-						conversation.cast[index]?.sourceCharacterId ?? null,
+					sourceCharacterId: conversation.cast[index]?.sourceCharacterId ?? null,
 				})),
 				warnings: projected.report.warnings,
 				duplicates: {

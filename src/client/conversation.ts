@@ -42,14 +42,10 @@ export type {
 export type { MacroVariable, MacroVariables } from "../shared/contract/macro-variables";
 export type { GenerationPreview, GenerationPreviewBody } from "../shared/contract/conversation-schema";
 
-export async function loadConversation(
-	conversationId: number,
-	signal?: AbortSignal,
-): Promise<ConversationSummary | null> {
-	return foundOrNull(await requestOutcome(
-		api.api.conversations({ id: conversationId }).get({ fetch: { signal } }),
-		conversationReadResponse,
-	));
+export async function loadConversation(conversationId: number, signal?: AbortSignal): Promise<ConversationSummary | null> {
+	return foundOrNull(
+		await requestOutcome(api.api.conversations({ id: conversationId }).get({ fetch: { signal } }), conversationReadResponse),
+	);
 }
 
 // @approved
@@ -59,11 +55,7 @@ export async function loadConversation(
 // unusable fallback when the response could not be read.
 export type CommandOutcome = Awaited<ReturnType<typeof applyConversationCommand>>;
 
-export async function applyConversationCommand(
-	conversationId: number,
-	expectedRevision: number,
-	action: ConversationAction,
-) {
+export async function applyConversationCommand(conversationId: number, expectedRevision: number, action: ConversationAction) {
 	return requestOutcome(
 		api.api.conversations({ id: conversationId }).commands.post({
 			expectedRevision,
@@ -84,13 +76,11 @@ export async function addCharacterToCast(input: {
 	expectedCharacterRevision: number;
 }) {
 	return requestOutcome(
-		api.api
-			.conversations({ id: input.conversationId })
-			.cast.characters.post({
-				expectedConversationRevision: input.expectedConversationRevision,
-				characterId: input.characterId,
-				expectedCharacterRevision: input.expectedCharacterRevision,
-			}),
+		api.api.conversations({ id: input.conversationId }).cast.characters.post({
+			expectedConversationRevision: input.expectedConversationRevision,
+			characterId: input.characterId,
+			expectedCharacterRevision: input.expectedCharacterRevision,
+		}),
 		addCharacterToCastResponse,
 	);
 }
@@ -124,22 +114,16 @@ export async function loadConversationPromptPreset(
 	signal?: AbortSignal,
 	presetId?: number,
 ): Promise<ConversationPromptPreset | null> {
-	return foundOrNull(await requestOutcome(
-		api.api.conversations({ id: conversationId })["prompt-preset"].get({ query: { presetId }, fetch: { signal } }),
-		conversationPromptPresetResponse,
-	));
+	return foundOrNull(
+		await requestOutcome(
+			api.api.conversations({ id: conversationId })["prompt-preset"].get({ query: { presetId }, fetch: { signal } }),
+			conversationPromptPresetResponse,
+		),
+	);
 }
 
-export async function loadMacroVariables(
-	conversationId: number,
-	input: { position?: number; promptPresetId?: number } = {},
-) {
-	return requestOutcome(
-		api.api
-			.conversations({ id: conversationId })["macro-variables"]
-			.get({ query: input }),
-		macroVariablesReadResponse,
-	);
+export async function loadMacroVariables(conversationId: number, input: { position?: number; promptPresetId?: number } = {}) {
+	return requestOutcome(api.api.conversations({ id: conversationId })["macro-variables"].get({ query: input }), macroVariablesReadResponse);
 }
 
 export type MacroVariableEditResult = Awaited<ReturnType<typeof editMacroVariable>>;
@@ -152,47 +136,24 @@ export async function editMacroVariable(
 		position: number;
 	} & ({ operation: "set"; name: string; value: MacroValue } | { operation: "delete"; name: string }),
 ) {
-	return requestOutcome(
-		api.api
-			.conversations({ id: conversationId })["macro-variables"]
-			.post(input),
-		macroVariablesEditResponse,
-	);
+	return requestOutcome(api.api.conversations({ id: conversationId })["macro-variables"].post(input), macroVariablesEditResponse);
 }
 
-export async function loadActiveGenerationDetails(
-	conversationId: number,
-	generationId: number,
-) {
+export async function loadActiveGenerationDetails(conversationId: number, generationId: number) {
 	return requestOutcome(
-		api.api
-			.conversations({ id: conversationId })
-			.generations({ generationId })
-			.inspection.get(),
+		api.api.conversations({ id: conversationId }).generations({ generationId }).inspection.get(),
 		generationInspectionResponse,
 	);
 }
 
-export async function loadVariantDetails(
-	conversationId: number,
-	messageId: number,
-	variantId: number,
-) {
+export async function loadVariantDetails(conversationId: number, messageId: number, variantId: number) {
 	return requestOutcome(
-		api.api
-			.conversations({ id: conversationId })
-			.messages({ messageId })
-			.variants({ variantId })
-			.details.get(),
+		api.api.conversations({ id: conversationId }).messages({ messageId }).variants({ variantId }).details.get(),
 		variantDetailsResponse,
 	);
 }
 
-export async function previewConversationGeneration(
-	conversationId: number,
-	input: GenerationPreviewBody,
-	signal?: AbortSignal,
-) {
+export async function previewConversationGeneration(conversationId: number, input: GenerationPreviewBody, signal?: AbortSignal) {
 	return requestOutcome(
 		api.api.conversations({ id: conversationId }).generations.preview.post(input, { fetch: { signal } }),
 		generationPreviewResponse,
@@ -218,15 +179,9 @@ export async function startConversationGeneration(conversationId: number, input:
 export type GenerationStopResult = Awaited<ReturnType<typeof stopConversationGeneration | typeof stopAllConversationGenerations>>;
 
 export async function stopConversationGeneration(conversationId: number, generationId: number) {
-	return requestOutcome(
-		api.api.conversations({ id: conversationId }).generations({ generationId }).stop.post({}),
-		generationStopResponse,
-	);
+	return requestOutcome(api.api.conversations({ id: conversationId }).generations({ generationId }).stop.post({}), generationStopResponse);
 }
 
 export async function stopAllConversationGenerations(conversationId: number) {
-	return requestOutcome(
-		api.api.conversations({ id: conversationId }).generations["stop-all"].post({}),
-		generationsStopResponse,
-	);
+	return requestOutcome(api.api.conversations({ id: conversationId }).generations["stop-all"].post({}), generationsStopResponse);
 }

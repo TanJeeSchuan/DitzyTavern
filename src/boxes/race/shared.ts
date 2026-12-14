@@ -3,15 +3,19 @@
 // rules the logic and the window share. The host checks every value against
 // the descriptor, so a type here that drifts from it fails loudly.
 export const runningStyles = ["Front Runner", "Pace Chaser", "Late Surger", "End Closer"] as const;
-export type RunningStyle = typeof runningStyles[number];
+export type RunningStyle = (typeof runningStyles)[number];
 export type RaceCourse = { name: string; distance: number; surface: "turf" | "dirt"; direction: "left" | "right" };
 /** @approved A Runner's race stats, shared by Character data, Participant data, the stat sheet and the setup slot it produces. */
 export type RaceStats = { style: RunningStyle; speed: number; stamina: number; power: number; guts: number; wit: number };
 /** @approved `participantId` links a Cast Runner's gate back to the Cast for Portrait, stat sheet and withdrawal; roster Runners leave it unset. */
 export type RaceRunner = { name: string; participantId?: number } & RaceStats;
 export type RaceSetup = {
-	raceId: string; course: RaceCourse; metresPerStretch: number; slots: RaceRunner[];
-	auto: "off" | "on" | { until: number }; phase: "setup" | "running";
+	raceId: string;
+	course: RaceCourse;
+	metresPerStretch: number;
+	slots: RaceRunner[];
+	auto: "off" | "on" | { until: number };
+	phase: "setup" | "running";
 };
 export type RaceStanding = { name: string; distance: number; energy: number; time: number };
 export type RaceMoveKind = "overtake" | "conserve" | "spurt" | "hold";
@@ -38,9 +42,21 @@ export type RacePhase<State = RaceSpectatorState> =
 	| { readonly kind: "setup" }
 	| { readonly kind: "running" | "crossed"; readonly state: State; readonly auto: boolean }
 	| { readonly kind: "finished"; readonly state: State };
-export type RaceInput = { setup: RaceSetup; state: RaceState | null; seed: string; intent: "respond" | "continue"; withdrawn?: readonly string[]; moves: readonly RaceMove[] };
+export type RaceInput = {
+	setup: RaceSetup;
+	state: RaceState | null;
+	seed: string;
+	intent: "respond" | "continue";
+	withdrawn?: readonly string[];
+	moves: readonly RaceMove[];
+};
 export type RacePortrait = { hash: string; focalX: number; focalY: number };
-export type RaceCastMember = { id: number; name: string; portrait: RacePortrait | null; character: { id: number; name: string | null } | null };
+export type RaceCastMember = {
+	id: number;
+	name: string;
+	portrait: RacePortrait | null;
+	character: { id: number; name: string | null } | null;
+};
 
 // @approved
 //  What the window shows: the setup, the race as a spectator sees it, the
@@ -69,7 +85,8 @@ export const raceStatus = (setup: RaceSetup, phase: RacePhase, follows?: string)
 	return `🏇 ${metres}m · ${ordinal(Math.max(rank, 1))}`;
 };
 
-export const isRaceAutoValid = (setup: RaceSetup): boolean => setup.auto === "on" || setup.auto === "off" || setup.auto.until < setup.course.distance;
+export const isRaceAutoValid = (setup: RaceSetup): boolean =>
+	setup.auto === "on" || setup.auto === "off" || setup.auto.until < setup.course.distance;
 
 /** @approved Below this energy a Runner tires and loses pace, so no attack may spend into it. */
 export const FATIGUE_ENERGY = 0.35;
@@ -84,19 +101,41 @@ const MAX_RACE_MOVES = 12;
 //  ground per 0.01 energy, so Conserve banks what an attack later spends.
 export const raceMoveCatalog = {
 	overtake: {
-		icon: "⚡", label: "Overtake", cost: 0.08, pace: 0.15,
-		intent: (runner: string) => `${runner} tries to overtake.`, effect: (runner: string) => `${runner} surges for ${MOVE_METRES} m.`,
+		icon: "⚡",
+		label: "Overtake",
+		cost: 0.08,
+		pace: 0.15,
+		intent: (runner: string) => `${runner} tries to overtake.`,
+		effect: (runner: string) => `${runner} surges for ${MOVE_METRES} m.`,
 	},
 	conserve: {
-		icon: "⏳", label: "Conserve", cost: -0.06, pace: -0.06,
-		intent: (runner: string) => `${runner} conserves energy.`, effect: (runner: string) => `${runner} eases off for ${MOVE_METRES} m and recovers energy.`,
+		icon: "⏳",
+		label: "Conserve",
+		cost: -0.06,
+		pace: -0.06,
+		intent: (runner: string) => `${runner} conserves energy.`,
+		effect: (runner: string) => `${runner} eases off for ${MOVE_METRES} m and recovers energy.`,
 	},
 	spurt: {
-		icon: "🔥", label: "Spurt", cost: 0.12, pace: 0.2,
-		intent: (runner: string) => `${runner} launches a spurt.`, effect: (runner: string) => `${runner} kicks for ${MOVE_METRES} m.`,
+		icon: "🔥",
+		label: "Spurt",
+		cost: 0.12,
+		pace: 0.2,
+		intent: (runner: string) => `${runner} launches a spurt.`,
+		effect: (runner: string) => `${runner} kicks for ${MOVE_METRES} m.`,
 	},
-	hold: { icon: "✋", label: "Hold", cost: 0, pace: 0, intent: () => "The race holds for this turn.", effect: () => "The race does not advance this turn." },
-} as const satisfies Record<RaceMoveKind, { icon: string; label: string; cost: number; pace: number; intent(runner: string): string; effect(runner: string): string }>;
+	hold: {
+		icon: "✋",
+		label: "Hold",
+		cost: 0,
+		pace: 0,
+		intent: () => "The race holds for this turn.",
+		effect: () => "The race does not advance this turn.",
+	},
+} as const satisfies Record<
+	RaceMoveKind,
+	{ icon: string; label: string; cost: number; pace: number; intent(runner: string): string; effect(runner: string): string }
+>;
 
 export const raceMoveLabel = ({ kind, runner }: RaceMove): string => `${raceMoveCatalog[kind].label} · ${runner}`;
 
@@ -104,7 +143,8 @@ export const raceMoveLabel = ({ kind, runner }: RaceMove): string => `${raceMove
 export const spendEnergy = (energy: number, kind: RaceMoveKind): number => Math.min(1, Math.max(0, energy - raceMoveCatalog[kind].cost));
 
 export type RunnerMoveKind = Exclude<RaceMoveKind, "hold">;
-export type RaceMoveCheck = { readonly legal: true; readonly cost: number; readonly odds: number } | { readonly legal: false; readonly reason: string };
+export type RaceMoveCheck =
+	{ readonly legal: true; readonly cost: number; readonly odds: number } | { readonly legal: false; readonly reason: string };
 
 const clampOdds = (odds: number) => Math.round(Math.min(0.95, Math.max(0.05, odds)) * 100) / 100;
 const notRacing = (name: string): RaceMoveCheck => ({ legal: false, reason: `${name} is not racing.` });
@@ -120,19 +160,26 @@ export function checkRaceMove(setup: RaceSetup, phase: RacePhase, earlier: reado
 	if (runner === undefined || !state.standings.some(({ name }) => name === move.runner)) return notRacing(move.runner);
 	if (earlier.length >= MAX_RACE_MOVES) return { legal: false, reason: `A turn holds at most ${MAX_RACE_MOVES} Moves.` };
 	if (earlier.some(({ kind }) => kind === "hold")) return { legal: false, reason: "Hold skips this Stretch." };
-	if (move.kind === "hold") return earlier.length === 0 ? { legal: true, cost: 0, odds: 1 } : { legal: false, reason: "Hold must be the only Move." };
+	if (move.kind === "hold")
+		return earlier.length === 0 ? { legal: true, cost: 0, odds: 1 } : { legal: false, reason: "Hold must be the only Move." };
 	return checkRunnerMove(setup, state, earlier, runner, move.kind);
 }
 
 /** @approved The rule for one Runner's attack or easing, shared by the writer's Moves and the engine's own decisions. */
-export function checkRunnerMove(setup: RaceSetup, state: RaceSpectatorState, earlier: readonly RaceMove[], runner: RaceRunner, kind: RunnerMoveKind): RaceMoveCheck {
+export function checkRunnerMove(
+	setup: RaceSetup,
+	state: RaceSpectatorState,
+	earlier: readonly RaceMove[],
+	runner: RaceRunner,
+	kind: RunnerMoveKind,
+): RaceMoveCheck {
 	const { distance } = setup.course;
 	const { name } = runner;
 	const index = state.standings.findIndex((standing) => standing.name === name);
 	const standing = state.standings[index];
 	if (standing === undefined) return notRacing(name);
 	const own = earlier.filter((move) => move.runner === name);
-	if (own.some((move) => isAttack(kind) ? isAttack(move.kind) : move.kind === kind)) {
+	if (own.some((move) => (isAttack(kind) ? isAttack(move.kind) : move.kind === kind))) {
 		return { legal: false, reason: `${name} already ${isAttack(kind) ? "attacks" : "eases off"} this Stretch.` };
 	}
 	const energy = own.reduce((left, move) => spendEnergy(left, move.kind), standing.energy);
@@ -160,6 +207,10 @@ export function checkRunnerMove(setup: RaceSetup, state: RaceSpectatorState, ear
 //  Equality of two values as JSON, independent of key order, as setups are
 //  compared: a stored setup and a draft may list keys differently. Each
 //  object serializes with its keys sorted.
-const canonical = <T>(value: T) => JSON.stringify(value, (_key, inner) => inner instanceof Object && !Array.isArray(inner)
-	? Object.fromEntries(Object.entries(inner).sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)) : inner);
+const canonical = <T>(value: T) =>
+	JSON.stringify(value, (_key, inner) =>
+		inner instanceof Object && !Array.isArray(inner)
+			? Object.fromEntries(Object.entries(inner).sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)))
+			: inner,
+	);
 export const jsonEqual = <T>(left: T, right: T): boolean => canonical(left) === canonical(right);

@@ -6,7 +6,13 @@
 // seam. Transport stays out of this module so tests can import it without a
 // browser.
 
-import { isSingleUseReference, singleUseReferenceLabel, type PromptSingleUseReference, type PromptOutgoingRole, type PromptPresetBlockReference } from "../shared/contract/prompt-preset";
+import {
+	isSingleUseReference,
+	singleUseReferenceLabel,
+	type PromptSingleUseReference,
+	type PromptOutgoingRole,
+	type PromptPresetBlockReference,
+} from "../shared/contract/prompt-preset";
 
 // @approved
 //  One vocabulary for both the recipe editor and the SillyTavern import
@@ -42,21 +48,16 @@ export const promptPresetSelectClass =
 // @approved
 //  The typed narrowing every preset select reuses: a change value is accepted
 // only when it names one of the canonical labels, so no caller hand-rolls its own guard.
-export const isPromptOutgoingRole = (value: string): value is PromptOutgoingRole =>
-	Object.hasOwn(outgoingRoleLabels, value);
+export const isPromptOutgoingRole = (value: string): value is PromptOutgoingRole => Object.hasOwn(outgoingRoleLabels, value);
 
-type TitledSlot =
-	| { reference: "instruction"; name: string }
-	| { reference: Exclude<PromptPresetBlockReference, "instruction"> };
+type TitledSlot = { reference: "instruction"; name: string } | { reference: Exclude<PromptPresetBlockReference, "instruction"> };
 
 // @approved
 //  An authored instruction titles itself with its own name and falls back to
 // the reference label when that name is blank; every other slot shows the
 // reference label.
 export const slotTitle = (slot: TitledSlot): string =>
-	slot.reference === "instruction" && slot.name.trim() !== ""
-		? slot.name
-		: slotLabel(slot.reference);
+	slot.reference === "instruction" && slot.name.trim() !== "" ? slot.name : slotLabel(slot.reference);
 
 // @approved
 // Short human label for the affected-Conversation count presented on every
@@ -77,15 +78,11 @@ interface PresetDeletionConfirmationCopy {
 // @approved
 // Deletion resets affected story selections to Default and Paint selections
 // to Default (Paint) in the same operation. Neither built-in can be deleted.
-export function presetDeletionConfirmationCopy(
-	name: string,
-	conversationCount: number,
-): PresetDeletionConfirmationCopy {
+export function presetDeletionConfirmationCopy(name: string, conversationCount: number): PresetDeletionConfirmationCopy {
 	const title = `Delete ${name}?`;
 	return {
 		title,
-		impact:
-			`${affectedConversationsLabel(conversationCount)}. Deleting this preset removes it from the Library and resets selections using it to Default for story writing or Default (Paint) for painting. Nothing else in those Chats changes.`,
+		impact: `${affectedConversationsLabel(conversationCount)}. Deleting this preset removes it from the Library and resets selections using it to Default for story writing or Default (Paint) for painting. Nothing else in those Chats changes.`,
 		confirmLabel: "Yes, delete preset",
 	};
 }
@@ -94,10 +91,7 @@ export function presetDeletionConfirmationCopy(
 //  The notice after a deletion is rejected because the affected-Conversation
 // count changed: nothing was deleted, and the current impact is stated before
 // the author confirms again.
-export function presetDeletionImpactChangedNotice(
-	name: string,
-	conversationCount: number,
-): string {
+export function presetDeletionImpactChangedNotice(name: string, conversationCount: number): string {
 	return `Deletion impact changed: ${affectedConversationsLabel(conversationCount)}. Confirm deletion again to remove "${name}".`;
 }
 
@@ -105,15 +99,13 @@ export function presetDeletionImpactChangedNotice(
 // Success notice after a confirmed deletion. The typed result carries the
 //  derived reassignment, so the wording matches what the server
 // actually did: affected selections reset to their respective built-in presets.
-export function presetDeletionResultNotice(
-	name: string,
-	result: { reassignedConversationCount: number },
-): string {
-	const moved = result.reassignedConversationCount === 0
-		? "No Chat was using it."
-		: result.reassignedConversationCount === 1
-			? "Selections using it in 1 Chat reset to their built-in presets."
-			: `Selections using it in ${result.reassignedConversationCount} Chats reset to their built-in presets.`;
+export function presetDeletionResultNotice(name: string, result: { reassignedConversationCount: number }): string {
+	const moved =
+		result.reassignedConversationCount === 0
+			? "No Chat was using it."
+			: result.reassignedConversationCount === 1
+				? "Selections using it in 1 Chat reset to their built-in presets."
+				: `Selections using it in ${result.reassignedConversationCount} Chats reset to their built-in presets.`;
 	return `Deleted "${name}". ${moved}`;
 }
 

@@ -1,21 +1,13 @@
 import type { PromptChannels } from "../../shared/contract/prompt-schema";
 import type { PromptPresetSlot } from "../../shared/contract/prompt-preset";
-import type {
-	PromptHistoryRole,
-} from "../../shared/contract/conversation-schema";
+import type { PromptHistoryRole } from "../../shared/contract/conversation-schema";
 import type { AttemptEnvironment } from "../../shared/prompt-macro-engine";
 import type { PromptImageResolution } from "./images";
 import type { BoxItems } from "../box/registry";
 import type { SystemPlacement } from "../connection-settings/types";
 
 export type { MacroAttemptState } from "../../shared/prompt-macro-engine";
-export type {
-	GenerationIntent,
-	PromptBlock,
-	PromptImage,
-	PromptPlan,
-	PromptWarning,
-} from "../../shared/contract/conversation-schema";
+export type { GenerationIntent, PromptBlock, PromptImage, PromptPlan, PromptWarning } from "../../shared/contract/conversation-schema";
 
 // Provider-neutral Prompt Compiler contract. This module is pure: it never
 // touches SQLite, HTTP, credentials, or provider vocabulary. It consumes

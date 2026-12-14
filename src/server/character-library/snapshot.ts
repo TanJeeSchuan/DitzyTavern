@@ -1,19 +1,10 @@
 import { isActive } from "../database/is-active";
 import { and, asc, eq } from "drizzle-orm";
 import { promptPreview } from "../../shared/definition";
-import {
-	characterOpeningTable,
-	characterPromptTable,
-	characterTable,
-	participantTable,
-} from "../database/schema";
+import { characterOpeningTable, characterPromptTable, characterTable, participantTable } from "../database/schema";
 import { fromPortraitColumns, toPromptChannels } from "./prompt-rows";
 import type { CharacterDatabase } from "./internal";
-import type {
-	CharacterDeletionImpact,
-	CharacterSnapshot,
-	CharacterLibrarySummary,
-} from "./types";
+import type { CharacterDeletionImpact, CharacterSnapshot, CharacterLibrarySummary } from "./types";
 
 // @approved
 //  Alphabetical order for the library. Case and Unicode differences are
@@ -38,10 +29,7 @@ const compareByLibraryOrder = (a: CharacterLibrarySummary, b: CharacterLibrarySu
 // Conversation). This is the single reference-count rule shared by reads,
 // the confirmation presentation, and the delete command, so the presented
 // impact can never drift from the persisted behavior.
-export function readDeletionImpact(
-	db: CharacterDatabase,
-	characterId: number,
-): CharacterDeletionImpact {
+export function readDeletionImpact(db: CharacterDatabase, characterId: number): CharacterDeletionImpact {
 	const provenanceReferenceCount = db
 		.select({ id: participantTable.id })
 		.from(participantTable)
@@ -53,10 +41,7 @@ export function readDeletionImpact(
 	};
 }
 
-export function readCharacterSnapshot(
-	db: CharacterDatabase,
-	characterId: number,
-): CharacterSnapshot | undefined {
+export function readCharacterSnapshot(db: CharacterDatabase, characterId: number): CharacterSnapshot | undefined {
 	const character = db
 		.select()
 		.from(characterTable)
@@ -66,11 +51,7 @@ export function readCharacterSnapshot(
 		return undefined;
 	}
 
-	const promptRow = db
-		.select()
-		.from(characterPromptTable)
-		.where(eq(characterPromptTable.character_id, characterId))
-		.get();
+	const promptRow = db.select().from(characterPromptTable).where(eq(characterPromptTable.character_id, characterId)).get();
 	if (promptRow === undefined) throw new Error(`Active Character ${characterId} has no Prompt.`);
 	const openings = db
 		.select({ content: characterOpeningTable.content })
@@ -98,15 +79,9 @@ export function listCharacters(db: CharacterDatabase): CharacterLibrarySummary[]
 	//  One global projection of provenance references drives every summary's
 	// used count, so the list never issues a per-Character reference query.
 	const references = new Map<number, number>();
-	for (const row of db
-		.select({ sourceCharacterId: participantTable.source_character_id })
-		.from(participantTable)
-		.all()) {
+	for (const row of db.select({ sourceCharacterId: participantTable.source_character_id }).from(participantTable).all()) {
 		if (row.sourceCharacterId === null) continue;
-		references.set(
-			row.sourceCharacterId,
-			(references.get(row.sourceCharacterId) ?? 0) + 1,
-		);
+		references.set(row.sourceCharacterId, (references.get(row.sourceCharacterId) ?? 0) + 1);
 	}
 
 	const rows = db
@@ -121,10 +96,7 @@ export function listCharacters(db: CharacterDatabase): CharacterLibrarySummary[]
 			portrait_focal_y: characterPromptTable.portrait_focal_y,
 		})
 		.from(characterTable)
-		.innerJoin(
-			characterPromptTable,
-			eq(characterPromptTable.character_id, characterTable.id),
-		)
+		.innerJoin(characterPromptTable, eq(characterPromptTable.character_id, characterTable.id))
 		.where(isActive(characterTable))
 		.orderBy(asc(characterTable.id))
 		.all();

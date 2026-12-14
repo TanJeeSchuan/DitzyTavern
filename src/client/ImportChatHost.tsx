@@ -3,10 +3,7 @@ import { ChatsPanel } from "./ChatsPanel";
 import type { ConversationSummary } from "./conversation";
 import { ImportChatPanel } from "./ImportChatPanel";
 import { discardStagedImport } from "./import-chat";
-import {
-	createChatImportFlowState,
-	reduceChatImportFlow,
-} from "./import-chat-flow";
+import { createChatImportFlowState, reduceChatImportFlow } from "./import-chat-flow";
 import { PanelHeader } from "./PanelHeader";
 
 // @approved
@@ -43,11 +40,7 @@ export function ImportChatHost({
 	onActiveChatDeleted,
 }: ImportChatHostProps) {
 	const [chatsNested, setChatsNested] = useState<"list" | "import">("list");
-	const [importFlow, dispatchImportFlow] = useReducer(
-		reduceChatImportFlow,
-		undefined,
-		createChatImportFlowState,
-	);
+	const [importFlow, dispatchImportFlow] = useReducer(reduceChatImportFlow, undefined, createChatImportFlowState);
 
 	if (!open) return null;
 

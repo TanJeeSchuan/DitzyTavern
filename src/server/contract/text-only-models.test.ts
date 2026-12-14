@@ -1,10 +1,6 @@
 import { profile as chatProfile, sseReply } from "./prompt-preset-test-fixtures";
 import { readTestConversationSnapshot, pairChat } from "../test-fixtures/conversation";
-import {
-	executeConversationCommand,
-	readConversationGenerationSettings,
-	readConversationRevision,
-} from "../conversation";
+import { executeConversationCommand, readConversationGenerationSettings, readConversationRevision } from "../conversation";
 import { openObservedDatabase } from "../test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
@@ -17,8 +13,13 @@ import { uploadImage } from "../image";
 import { formatImageReference } from "../../shared/image-reference";
 
 const key = new Uint8Array(32).fill(29);
-const profile = { ...chatProfile, displayName: "Vision", requestUrl: "http://127.0.0.1:43127/v1/", adapter: "openai-compatible", systemPlacement: "strict" } satisfies typeof chatProfile;
-
+const profile = {
+	...chatProfile,
+	displayName: "Vision",
+	requestUrl: "http://127.0.0.1:43127/v1/",
+	adapter: "openai-compatible",
+	systemPlacement: "strict",
+} satisfies typeof chatProfile;
 
 type Wire = { model: string; messages: Array<{ role: string; content: string | Array<{ type: string; text?: string }> }> };
 
@@ -28,7 +29,9 @@ describe("Text-only Models", () => {
 	beforeEach(() => {
 		database = openObservedDatabase();
 	});
-	afterEach(() => { database.close(); });
+	afterEach(() => {
+		database.close();
+	});
 
 	const settings = () => createConnectionSettingsModule(database, { masterKey: key });
 	const createProfile = () => {
@@ -37,11 +40,13 @@ describe("Text-only Models", () => {
 	};
 
 	const mark = (profileId: number, modelId: string, textOnly: boolean) =>
-		createConnectionSettingsRoutes(database, { masterKey: key }).handle(new Request("http://localhost/api/connection-settings/text-only-model", {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ profileId, modelId, textOnly }),
-		}));
+		createConnectionSettingsRoutes(database, { masterKey: key }).handle(
+			new Request("http://localhost/api/connection-settings/text-only-model", {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ profileId, modelId, textOnly }),
+			}),
+		);
 
 	const chat = (modelId: string) => {
 		const conversation = pairChat(database, "Chat");
@@ -68,15 +73,19 @@ describe("Text-only Models", () => {
 			},
 		});
 		const revision = readConversationRevision(database, conversationId) ?? 0;
-		const response = await app.handle(new Request(`http://localhost/api/conversations/${conversationId}/generations`, {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ kind: "send",  expectedRevision: revision, content: `Look ${formatImageReference("map", hash)}` }),
-		}));
+		const response = await app.handle(
+			new Request(`http://localhost/api/conversations/${conversationId}/generations`, {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ kind: "send", expectedRevision: revision, content: `Look ${formatImageReference("map", hash)}` }),
+			}),
+		);
 		expect(response.status).toBe(200);
 		// SAFETY: the route's accepted response is this typed shape.
-		const accepted = await response.json() as { generationId: number };
-		await (await app.handle(new Request(`http://localhost/api/conversations/${conversationId}/generations/${accepted.generationId}/events`))).text();
+		const accepted = (await response.json()) as { generationId: number };
+		await (
+			await app.handle(new Request(`http://localhost/api/conversations/${conversationId}/generations/${accepted.generationId}/events`))
+		).text();
 		return requests;
 	};
 
@@ -86,7 +95,9 @@ describe("Text-only Models", () => {
 	};
 
 	const imageParts = (requests: Wire[]) =>
-		requests.flatMap((request) => request.messages).flatMap(({ content }) => Array.isArray(content) ? content.filter((part) => part.type === "image_url") : []);
+		requests
+			.flatMap((request) => request.messages)
+			.flatMap(({ content }) => (Array.isArray(content) ? content.filter((part) => part.type === "image_url") : []));
 
 	test("a mark set once applies to every Chat using the Profile and only to that model", async () => {
 		const created = createProfile();
@@ -120,14 +131,18 @@ describe("Text-only Models", () => {
 				fetch: async () => new Response(JSON.stringify({ error: { message: "no vision" } }), { status: 400 }),
 			});
 			const revision = readConversationRevision(database, conversationId) ?? 0;
-			const response = await app.handle(new Request(`http://localhost/api/conversations/${conversationId}/generations`, {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ kind: "send",  expectedRevision: revision, content }),
-			}));
+			const response = await app.handle(
+				new Request(`http://localhost/api/conversations/${conversationId}/generations`, {
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({ kind: "send", expectedRevision: revision, content }),
+				}),
+			);
 			// SAFETY: the route's accepted response is this typed shape.
-			const accepted = await response.json() as { generationId: number };
-			return (await app.handle(new Request(`http://localhost/api/conversations/${conversationId}/generations/${accepted.generationId}/events`))).text();
+			const accepted = (await response.json()) as { generationId: number };
+			return (
+				await app.handle(new Request(`http://localhost/api/conversations/${conversationId}/generations/${accepted.generationId}/events`))
+			).text();
 		};
 
 		const withImage = await failures(conversationId, `Look ${formatImageReference("map", art.hash)}`);
@@ -151,7 +166,10 @@ describe("Text-only Models", () => {
 		const response = Promise.withResolvers<Response>();
 		const coordinator = createGenerationCoordinator(database, {
 			masterKey: key,
-			fetch: () => { requested.resolve(); return response.promise; },
+			fetch: () => {
+				requested.resolve();
+				return response.promise;
+			},
 		});
 		const started = await coordinator.startGeneration({
 			conversationId,
@@ -195,8 +213,11 @@ describe("Text-only Models", () => {
 		let requests = 0;
 		const started = await createGenerationCoordinator(database, {
 			masterKey: key,
-			fetch: async () => { requests += 1; return sseReply([{ content: "Seen." }], { singleChunk: true }); },
-		}).startGeneration({target: { kind: "continuation" }, conversationId, expectedRevision: configured.revision });
+			fetch: async () => {
+				requests += 1;
+				return sseReply([{ content: "Seen." }], { singleChunk: true });
+			},
+		}).startGeneration({ target: { kind: "continuation" }, conversationId, expectedRevision: configured.revision });
 		await expect(started.result).rejects.toMatchObject({ kind: "protocol" });
 		expect(requests).toBe(0);
 		const state = started.runtime.state;

@@ -7,15 +7,9 @@
 // exactly the same rules as user-created data.
 
 import { drizzle } from "drizzle-orm/bun-sqlite";
-import {
-	type CharacterDefinition,
-	createCharacterLibraryModule,
-} from "../character-library";
+import { type CharacterDefinition, createCharacterLibraryModule } from "../character-library";
 import type { ParticipantDefinition } from "../conversation";
-import {
-	createNativeConversation,
-	type NewChatSeat,
-} from "../workflows";
+import { createNativeConversation, type NewChatSeat } from "../workflows";
 import { openInitializedDatabase } from "./database";
 import { loadBoxes } from "../box/registry";
 import { isActive } from "./is-active";
@@ -31,12 +25,10 @@ export const characters: SeedCharacter[] = [
 		pinned: true,
 		prompt: {
 			systemInstruction: "Keep responses literary and patient.",
-			identity:
-				"Maren Voss is a lighthouse archivist on the northern coast who catalogues shipwrecks and weather.",
+			identity: "Maren Voss is a lighthouse archivist on the northern coast who catalogues shipwrecks and weather.",
 			appearance: "Tall and lean, with grey eyes, wind-tangled dark hair and a navy wool coat.",
 			scenario: "A storm season has cut the lantern house off from town.",
-			exampleDialogue:
-				"<START>\n{{user}}: Who tends the light?\n{{char}}: I do, every night the fog lets me.",
+			exampleDialogue: "<START>\n{{user}}: Who tends the light?\n{{char}}: I do, every night the fog lets me.",
 			postHistoryInstruction: "",
 		},
 		sendAppearanceImages: true,
@@ -82,8 +74,7 @@ export const characters: SeedCharacter[] = [
 			identity: "Silas Mercer runs the last ferry that still crosses at night.",
 			appearance: "Broad shoulders, close-cropped grey hair and a weathered green raincoat.",
 			scenario: "The bridge upstream closed, and traffic found his boat again.",
-			exampleDialogue:
-				"<START>\n{{user}}: Is the river safe?\n{{char}}: The river is honest. The passengers rarely are.",
+			exampleDialogue: "<START>\n{{user}}: Is the river safe?\n{{char}}: The river is honest. The passengers rarely are.",
 			postHistoryInstruction: "",
 		},
 		sendAppearanceImages: true,
@@ -131,8 +122,7 @@ export const adHocPersonas = {
 		name: "Writer",
 		prompt: {
 			systemInstruction: "",
-			identity:
-				"The Writer guides the story from outside it and speaks only when needed.",
+			identity: "The Writer guides the story from outside it and speaks only when needed.",
 			appearance: "",
 			scenario: "",
 			exampleDialogue: "",
@@ -145,8 +135,7 @@ export const adHocPersonas = {
 		name: "Night Desk",
 		prompt: {
 			systemInstruction: "",
-			identity:
-				"The Night Desk keeps the observatory logs and asks careful questions.",
+			identity: "The Night Desk keeps the observatory logs and asks careful questions.",
 			appearance: "",
 			scenario: "",
 			exampleDialogue: "",
@@ -249,18 +238,13 @@ export function seed(databasePath?: string) {
 				expectedRevision: snapshot.revision,
 			};
 		};
-		const personaSeat = (
-			persona: keyof typeof adHocPersonas,
-		): NewChatSeat => ({
+		const personaSeat = (persona: keyof typeof adHocPersonas): NewChatSeat => ({
 			type: "adhoc",
 			definition: adHocPersonas[persona],
 		});
 
 		for (const conversation of conversations) {
-			const humanSeat =
-				"persona" in conversation.humanSeat
-					? personaSeat(conversation.humanSeat.persona)
-					: conversation.humanSeat;
+			const humanSeat = "persona" in conversation.humanSeat ? personaSeat(conversation.humanSeat.persona) : conversation.humanSeat;
 			createNativeConversation(database, {
 				name: conversation.name,
 				humanSeat,
@@ -269,9 +253,7 @@ export function seed(databasePath?: string) {
 			});
 		}
 
-		log(
-			`inserted ${characters.length} characters and ${conversations.length} playable Conversations`,
-		);
+		log(`inserted ${characters.length} characters and ${conversations.length} playable Conversations`);
 	} finally {
 		database.close();
 	}

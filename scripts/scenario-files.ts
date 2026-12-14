@@ -13,10 +13,18 @@ export function usageError(message: string): never {
 //  The scenario files the arguments name: a file as it is, and a folder as
 // each `.json` file in it, in natural order (`2.json` before `10.json`), so
 // a printed command needs no glob, which PowerShell doesn't expand.
-export const scenarioFiles = async (args: readonly string[]): Promise<string[]> => (await Promise.all(args.map(async (arg) => {
-	if (!(await stat(arg).catch(() => undefined))?.isDirectory()) return [arg];
-	return (await readdir(arg)).filter((name) => name.endsWith(".json")).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map((name) => join(arg, name));
-}))).flat();
+export const scenarioFiles = async (args: readonly string[]): Promise<string[]> =>
+	(
+		await Promise.all(
+			args.map(async (arg) => {
+				if (!(await stat(arg).catch(() => undefined))?.isDirectory()) return [arg];
+				return (await readdir(arg))
+					.filter((name) => name.endsWith(".json"))
+					.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+					.map((name) => join(arg, name));
+			}),
+		)
+	).flat();
 
 /** @approved Reads each scenario file, exiting 2 on the first that isn't readable JSON or isn't a scenario, naming its bad fields. */
 export const readScenarios = async (files: readonly string[]): Promise<ScenarioInput[]> => {

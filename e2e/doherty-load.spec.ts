@@ -2,8 +2,12 @@ import type { APIRequestContext } from "@playwright/test";
 import { test, expect, story, openBoxes, closeBoxes } from "./fixtures";
 
 const MESSAGES = 150;
-const passage = (position: number, take: number) => Array.from({ length: 6 }, (_, line) =>
-	`Take ${take} of passage ${position}, line ${line}: the lantern gutters as *rain* needles the shutters, and **someone** knocks twice before the bolt slides back.`).join("\n\n");
+const passage = (position: number, take: number) =>
+	Array.from(
+		{ length: 6 },
+		(_, line) =>
+			`Take ${take} of passage ${position}, line ${line}: the lantern gutters as *rain* needles the shutters, and **someone** knocks twice before the bolt slides back.`,
+	).join("\n\n");
 
 const writeLongChat = async (request: APIRequestContext) => {
 	const { activeChatId } = await (await request.get("/api/workspace")).json();
@@ -17,7 +21,9 @@ const writeLongChat = async (request: APIRequestContext) => {
 			authorParticipantId: human ? humanParticipantId : modelParticipantId,
 			variantContents: human ? [passage(position, 1)] : [1, 2, 3].map((take) => passage(position, take)),
 		};
-		const response = await request.post(`/api/conversations/${activeChatId}/commands`, { data: { expectedRevision: conversation.revision, action } });
+		const response = await request.post(`/api/conversations/${activeChatId}/commands`, {
+			data: { expectedRevision: conversation.revision, action },
+		});
 		expect(response.ok()).toBe(true);
 		({ conversation } = await response.json());
 	}
@@ -33,7 +39,11 @@ test("a long Chat answers every action within the Doherty Threshold on a 4x slow
 
 	await page.getByRole("textbox", { name: "Message draft" }).pressSequentially("The lantern gutters.");
 	const last = articles.last();
-	for (const [swipe, take] of [["Next Swipe", 2], ["Next Swipe", 3], ["Previous Swipe", 2]] as const) {
+	for (const [swipe, take] of [
+		["Next Swipe", 2],
+		["Next Swipe", 3],
+		["Previous Swipe", 2],
+	] as const) {
 		await last.getByRole("button", { name: swipe, exact: true }).click();
 		await expect(last.getByText(`Take ${take} of passage 150, line 0`, { exact: false })).toBeVisible();
 	}

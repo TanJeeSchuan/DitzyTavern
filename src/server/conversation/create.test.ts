@@ -1,5 +1,10 @@
 import { emptyPromptChannels } from "../../shared/definition";
-import { readTestConversationSnapshot, createConversationWithHistory, participantSeed, participantDefinition } from "../test-fixtures/conversation";
+import {
+	readTestConversationSnapshot,
+	createConversationWithHistory,
+	participantSeed,
+	participantDefinition,
+} from "../test-fixtures/conversation";
 import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { boxDescriptor } from "../../shared/contract/box";
@@ -33,14 +38,9 @@ const adHoc = (
 	promptOverrides: Partial<ParticipantDefinition["prompt"]> = {},
 ): ParticipantDefinition => participantDefinition(name, { prompt: prompt(promptOverrides), openings });
 
-const inputWith = (
-	overrides: Partial<ConversationCreationInput> = {},
-): ConversationCreationInput => ({
+const inputWith = (overrides: Partial<ConversationCreationInput> = {}): ConversationCreationInput => ({
 	name: "Native Conversation",
-	participants: [
-		{ definition: adHoc("Writer") },
-		{ definition: adHoc("Maren Voss", ["First greeting", "Second greeting"]) },
-	],
+	participants: [{ definition: adHoc("Writer") }, { definition: adHoc("Maren Voss", ["First greeting", "Second greeting"]) }],
 	control: { human: 0, model: 1 },
 	...overrides,
 });
@@ -67,7 +67,8 @@ describe("Conversation creation", () => {
 
 	test("creates a playable Conversation from two distinct ad-hoc Participants", () => {
 		const conversation = database;
-		const snapshot = createConversationWithHistory(conversation,
+		const snapshot = createConversationWithHistory(
+			conversation,
 			inputWith({
 				participants: [
 					{
@@ -106,7 +107,8 @@ describe("Conversation creation", () => {
 
 	test("converts the initial model Participant's openings into one Message of ordered sibling Variants with the first selected", () => {
 		const conversation = database;
-		const snapshot = createConversationWithHistory(conversation,
+		const snapshot = createConversationWithHistory(
+			conversation,
 			inputWith({
 				participants: [
 					{ definition: adHoc("Writer", ["Should never appear"]) },
@@ -118,16 +120,8 @@ describe("Conversation creation", () => {
 
 		expect(snapshot.messages).toHaveLength(1);
 		const greeting = snapshot.messages[0];
-		expect(greeting?.variants.map((variant) => variant.content)).toEqual([
-			"Greeting B",
-			"Greeting A",
-			"Greeting A",
-		]);
-		expect(greeting?.variants.map((variant) => variant.selected)).toEqual([
-			true,
-			false,
-			false,
-		]);
+		expect(greeting?.variants.map((variant) => variant.content)).toEqual(["Greeting B", "Greeting A", "Greeting A"]);
+		expect(greeting?.variants.map((variant) => variant.selected)).toEqual([true, false, false]);
 		expect(greeting?.author).toEqual({
 			participantId: snapshot.cast[1]?.id ?? null,
 			capturedName: "Maren Voss",
@@ -141,7 +135,8 @@ describe("Conversation creation", () => {
 
 	test("compiles greeting openings with owner-relative macros while storing them raw", () => {
 		const conversation = database;
-		const snapshot = createConversationWithHistory(conversation,
+		const snapshot = createConversationWithHistory(
+			conversation,
 			inputWith({
 				participants: [
 					{ definition: adHoc("Writer") },
@@ -179,12 +174,10 @@ describe("Conversation creation", () => {
 
 	test("creates no greeting Message when the model Participant has no openings", () => {
 		const conversation = database;
-		const snapshot = createConversationWithHistory(conversation,
+		const snapshot = createConversationWithHistory(
+			conversation,
 			inputWith({
-				participants: [
-					{ definition: adHoc("Writer") },
-					{ definition: adHoc("Maren Voss", []) },
-				],
+				participants: [{ definition: adHoc("Writer") }, { definition: adHoc("Maren Voss", []) }],
 			}),
 		);
 
@@ -205,7 +198,8 @@ describe("Conversation creation", () => {
 		});
 
 		const conversation = database;
-		const snapshot = createConversationWithHistory(conversation,
+		const snapshot = createConversationWithHistory(
+			conversation,
 			inputWith({
 				participants: [
 					participantSeed(source.name, { prompt: source.prompt, openings: source.openings, sourceCharacterId: source.id }),
@@ -238,7 +232,8 @@ describe("Conversation creation", () => {
 		});
 
 		const conversation = database;
-		const snapshot = createConversationWithHistory(conversation,
+		const snapshot = createConversationWithHistory(
+			conversation,
 			inputWith({
 				participants: [
 					{ definition: forkDefinition(), sourceCharacterId: source.id },
@@ -261,12 +256,10 @@ describe("Conversation creation", () => {
 
 	test("normalizes Participant names while preserving case and Unicode", () => {
 		const conversation = database;
-		const snapshot = createConversationWithHistory(conversation,
+		const snapshot = createConversationWithHistory(
+			conversation,
 			inputWith({
-				participants: [
-					{ definition: adHoc("  JUNO Åshfeld-灯台  ") },
-					{ definition: adHoc("Maren") },
-				],
+				participants: [{ definition: adHoc("  JUNO Åshfeld-灯台  ") }, { definition: adHoc("Maren") }],
 			}),
 		);
 		expect(snapshot.cast[0]?.name).toBe("JUNO Åshfeld-灯台");
@@ -275,19 +268,18 @@ describe("Conversation creation", () => {
 	test("rejects a blank Participant name or blank opening without partial writes", () => {
 		const conversation = database;
 		expect(() =>
-			createConversationWithHistory(conversation,
+			createConversationWithHistory(
+				conversation,
 				inputWith({
 					participants: [{ definition: adHoc("   ") }, { definition: adHoc("Maren") }],
 				}),
 			),
 		).toThrow(InvalidConversationCreationError);
 		expect(() =>
-			createConversationWithHistory(conversation,
+			createConversationWithHistory(
+				conversation,
 				inputWith({
-					participants: [
-						{ definition: adHoc("Writer") },
-						{ definition: adHoc("Maren", ["Fine", "  "]) },
-					],
+					participants: [{ definition: adHoc("Writer") }, { definition: adHoc("Maren", ["Fine", "  "]) }],
 				}),
 			),
 		).toThrow(InvalidConversationCreationError);
@@ -305,21 +297,19 @@ describe("Conversation creation", () => {
 
 		// Same instance in both seats.
 		expect(() =>
-			createConversationWithHistory(conversation,
+			createConversationWithHistory(
+				conversation,
 				inputWith({
-					participants: [
-						{ definition: adHoc("Solo") },
-						{ definition: adHoc("Other") },
-					],
+					participants: [{ definition: adHoc("Solo") }, { definition: adHoc("Other") }],
 					control: { human: 1, model: 1 },
 				}),
 			),
 		).toThrow(InvalidConversationCreationError);
 
 		// Seat referencing outside the Cast.
-		expect(() =>
-			createConversationWithHistory(conversation, inputWith({ control: { human: 0, model: 5 } })),
-		).toThrow(InvalidConversationCreationError);
+		expect(() => createConversationWithHistory(conversation, inputWith({ control: { human: 0, model: 5 } }))).toThrow(
+			InvalidConversationCreationError,
+		);
 
 		expect(countRows(conversationTable)).toBe(0);
 		expect(countRows(participantTable)).toBe(0);
@@ -334,9 +324,7 @@ describe("Conversation creation", () => {
 				{
 					timestamp: "2026-08-20T10:00:00Z",
 					data: [{ namespace: "import.sillytavern", key: "author.name", value: "Maren" }],
-					variants: [
-						{ content: "Reply", timestamp: "2026-08-20T10:00:00Z", selected: true },
-					],
+					variants: [{ content: "Reply", timestamp: "2026-08-20T10:00:00Z", selected: true }],
 				},
 			],
 		});
@@ -363,10 +351,13 @@ describe("Conversation creation", () => {
 	test("creates a Chat with no Box loaded, and one whose Boxes all start off", async () => {
 		const offFolder = resolve(".scratch", `create-${crypto.randomUUID()}`);
 		const boxRows = (conversationId: number) =>
-			database.query("SELECT namespace, key FROM conversation_data WHERE conversation_id = ? AND namespace LIKE 'box:%' ORDER BY namespace, key").all(conversationId);
+			database
+				.query("SELECT namespace, key FROM conversation_data WHERE conversation_id = ? AND namespace LIKE 'box:%' ORDER BY namespace, key")
+				.all(conversationId);
 		try {
 			writeBoxFiles(join(offFolder, "lantern"), {
-				"shared-descriptor.ts": 'export default { id: "lantern", sdk: 2, label: "Lantern", summary: "Hangs a lantern.", role: "system", startsEnabled: false, instructions: "" };',
+				"shared-descriptor.ts":
+					'export default { id: "lantern", sdk: 2, label: "Lantern", summary: "Hangs a lantern.", role: "system", startsEnabled: false, instructions: "" };',
 				"server.ts": "export default {};",
 			});
 			await loadTestBoxes([offFolder]);

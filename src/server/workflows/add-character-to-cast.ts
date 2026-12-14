@@ -23,16 +23,9 @@ export type AddCharacterToCastInput = Static<typeof addCharacterToCastBody> & {
 	conversationId: number;
 };
 
-export function addCharacterToCast(
-	database: Database,
-	input: AddCharacterToCastInput,
-): ConversationSummary {
+export function addCharacterToCast(database: Database, input: AddCharacterToCastInput): ConversationSummary {
 	const add = database.transaction(() => {
-		const fork = forkCharacter(
-			database,
-			input.characterId,
-			input.expectedCharacterRevision,
-		);
+		const fork = forkCharacter(database, input.characterId, input.expectedCharacterRevision);
 
 		// @approved
 		//  The deep Conversation command validates the destination revision

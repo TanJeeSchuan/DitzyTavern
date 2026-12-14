@@ -31,7 +31,8 @@ import {
 	withProfile,
 } from "./prompt-preset-test-fixtures";
 
-const phoneItem = "Write each text on its own line as <sms from=\"Maren\" to=\"Writer\">message</sms>, with the sender in from and the recipient in to. Narrate around a text; never restate it in the prose.\nWriter has a phone and can text Maren.";
+const phoneItem =
+	'Write each text on its own line as <sms from="Maren" to="Writer">message</sms>, with the sender in from and the recipient in to. Narrate around a text; never restate it in the prose.\nWriter has a phone and can text Maren.';
 
 // @approved
 //  The owning module guards a move target the transport schema cannot
@@ -46,9 +47,7 @@ describe("Prompt Preset move bounds", () => {
 
 	test("rejects a move to position 0 with the typed invalid outcome", () => {
 		createChat(database);
-		expect(() => movePromptPresetBlock(database, 1, 1, 0)).toThrow(
-			InvalidPromptPresetOperationError,
-		);
+		expect(() => movePromptPresetBlock(database, 1, 1, 0)).toThrow(InvalidPromptPresetOperationError);
 	});
 });
 
@@ -88,51 +87,58 @@ describe("Prompt Preset transport", () => {
 		// Definition of the Participant in that Control seat — including the
 		// authored macro text, which the preset never stores rendered — and the
 		// outgoing role the established assembly presents it with.
-		const slots = (reference: string) =>
-			preset.slots.filter((slot) => slot.reference === reference);
-		expect(slots("human-identity")).toEqual([{
-			id: expect.any(Number),
-			reference: "human-identity",
-			enabled: true,
-			role: "user",
-			sourceName: "Writer",
-			content: "I write as {{self}} opposite {{other}}.",
-		}]);
-		expect(slots("model-identity")).toEqual([{
-			id: expect.any(Number),
-			reference: "model-identity",
-			enabled: true,
-			role: "assistant",
-			sourceName: "Maren",
-			content: "I am {{self}}.",
-		}]);
-		expect(slots("model-system-instruction")).toEqual([{
-			id: expect.any(Number),
-			reference: "model-system-instruction",
-			enabled: true,
-			role: "system",
-			sourceName: "Maren",
-			content: "Answer briefly.",
-		}]);
-		expect(slots("lore")).toEqual([{
-			id: expect.any(Number),
-			reference: "lore",
-			enabled: true,
-			role: "system",
-		}]);
-		expect(slots("history")).toEqual([{
-			id: expect.any(Number),
-			reference: "history",
-			enabled: true,
-			entryCount: 0,
-		}]);
+		const slots = (reference: string) => preset.slots.filter((slot) => slot.reference === reference);
+		expect(slots("human-identity")).toEqual([
+			{
+				id: expect.any(Number),
+				reference: "human-identity",
+				enabled: true,
+				role: "user",
+				sourceName: "Writer",
+				content: "I write as {{self}} opposite {{other}}.",
+			},
+		]);
+		expect(slots("model-identity")).toEqual([
+			{
+				id: expect.any(Number),
+				reference: "model-identity",
+				enabled: true,
+				role: "assistant",
+				sourceName: "Maren",
+				content: "I am {{self}}.",
+			},
+		]);
+		expect(slots("model-system-instruction")).toEqual([
+			{
+				id: expect.any(Number),
+				reference: "model-system-instruction",
+				enabled: true,
+				role: "system",
+				sourceName: "Maren",
+				content: "Answer briefly.",
+			},
+		]);
+		expect(slots("lore")).toEqual([
+			{
+				id: expect.any(Number),
+				reference: "lore",
+				enabled: true,
+				role: "system",
+			},
+		]);
+		expect(slots("history")).toEqual([
+			{
+				id: expect.any(Number),
+				reference: "history",
+				enabled: true,
+				entryCount: 0,
+			},
+		]);
 	});
 
 	test("returns not-found for a Conversation that does not exist", async () => {
 		const app = createConversationRoutes(database);
-		const response = await app.handle(
-			new Request("http://localhost/api/conversations/424242/prompt-preset"),
-		);
+		const response = await app.handle(new Request("http://localhost/api/conversations/424242/prompt-preset"));
 		expect(response.status).toBe(404);
 	});
 
@@ -140,7 +146,9 @@ describe("Prompt Preset transport", () => {
 		const conversation = createChat(database);
 		withProfile(database);
 		let release = () => {};
-		const gate = new Promise<void>((resolve) => { release = resolve; });
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
 		const provider = captureModelFetch({ waitFor: gate });
 		const app = createConversationRoutes(database, {
 			masterKey: key,
@@ -196,23 +204,17 @@ describe("Prompt Preset transport", () => {
 
 		// Disable the Scenario occurrence: it must vanish from the request
 		// without being reinserted anywhere.
-		await readOperation(
-			toggleBlock(database, preset.id, scenario.id, false),
-		);
+		await readOperation(toggleBlock(database, preset.id, scenario.id, false));
 		const toggled = readStoredRecipe(database, preset.id);
 		expect(slotOf(toggled, "model-scenario")?.enabled).toBe(false);
 
 		// Move the Post-History Instruction ahead of everything else.
-		await readOperation(
-			moveBlock(database, preset.id, postHistory.id, 1),
-		);
+		await readOperation(moveBlock(database, preset.id, postHistory.id, 1));
 		const moved = readStoredRecipe(database, preset.id);
 		expect(moved.slots[0]?.reference).toBe("model-post-history-instruction");
 
 		// Deliberately repeat the history slot right after itself.
-		await readOperation(
-			duplicateBlock(database, preset.id, history.id),
-		);
+		await readOperation(duplicateBlock(database, preset.id, history.id));
 		const duplicated = readStoredRecipe(database, preset.id);
 		expect(duplicated.slots.map((slot) => slot.reference)).toEqual([
 			"model-post-history-instruction",
@@ -288,9 +290,7 @@ describe("Prompt Preset transport", () => {
 		// and the repeated history exactly where they were.
 		const addedForRemoval = added.slots.at(-1);
 		if (addedForRemoval === undefined) throw new Error("The added slot disappeared.");
-		await readOperation(
-			removeBlock(database, preset.id, addedForRemoval.id),
-		);
+		await readOperation(removeBlock(database, preset.id, addedForRemoval.id));
 		const removed = readStoredRecipe(database, preset.id);
 		expect(removed.slots.map((slot) => [slot.reference, slot.enabled])).toEqual([
 			["model-post-history-instruction", true],
@@ -323,27 +323,20 @@ describe("Prompt Preset transport", () => {
 		// The Scenario is presented as user content and the model Identity as
 		// system content. The role is presentation only: the source text and
 		// the Participant supplying it stay untouched.
-		await readOperation(
-			saveBlockRole(database, preset.id, scenario.id, "user"),
-		);
+		await readOperation(saveBlockRole(database, preset.id, scenario.id, "user"));
 		const withRoles = readStoredRecipe(database, preset.id);
-		await readOperation(
-			saveBlockRole(database, preset.id, identity.id, "system"),
-		);
+		await readOperation(saveBlockRole(database, preset.id, identity.id, "system"));
 		const afterIdentity = readStoredRecipe(database, preset.id);
 		expect(slotOf(withRoles, "model-scenario")?.role).toBe("user");
 		expect(slotOf(afterIdentity, "model-identity")?.role).toBe("system");
 
 		// The Participant Definition was never rewritten.
-		const summaryResponse = await app.handle(
-			new Request(`http://localhost/api/conversations/${conversation.id}`),
-		);
+		const summaryResponse = await app.handle(new Request(`http://localhost/api/conversations/${conversation.id}`));
 		// SAFETY: the route's response schema is the Conversation summary.
-		const summary = await summaryResponse.json() as {
+		const summary = (await summaryResponse.json()) as {
 			cast: { name: string; prompt: { identity: string; scenario: string } }[];
 		};
-		expect(summary.cast.find((participant) => participant.name === "Maren")?.prompt)
-			.toEqual(modelPrompt);
+		expect(summary.cast.find((participant) => participant.name === "Maren")?.prompt).toEqual(modelPrompt);
 
 		const provider = captureModelFetch();
 		const generating = createConversationRoutes(database, {
@@ -411,7 +404,7 @@ describe("Prompt Preset transport", () => {
 		const response = await saveBlockRole(database, preset.id, history.id, "user");
 		expect(response.status).toBe(422);
 		// SAFETY: the route's typed invalid outcome.
-		const outcome = await response.json() as { outcome: string; reason: string };
+		const outcome = (await response.json()) as { outcome: string; reason: string };
 		expect(outcome.outcome).toBe("invalid");
 		expect(outcome.reason).toContain("history");
 	});
@@ -513,7 +506,12 @@ describe("Prompt Preset block patch batch", () => {
 		expect(response.status).toBe(200);
 		const saved = readPromptPresetRecipe(database, 1);
 		expect(saved?.slots.find((slot) => slot.id === identity.id)).toMatchObject({ role: "assistant", enabled: false });
-		expect(saved?.slots.find((slot) => slot.id === instruction.id)).toMatchObject({ name: "Tone", content: "Be concise.", role: "user", enabled: false });
+		expect(saved?.slots.find((slot) => slot.id === instruction.id)).toMatchObject({
+			name: "Tone",
+			content: "Be concise.",
+			role: "user",
+			enabled: false,
+		});
 		expect(saved?.slots.find((slot) => slot.id === history.id)?.enabled).toBe(false);
 	});
 
@@ -546,7 +544,7 @@ describe("Prompt Preset block patch batch", () => {
 
 		expect(response.status).toBe(422);
 		// SAFETY: the recipe route's shared invalid envelope carries the reason.
-		const outcome = await response.json() as { outcome: string; reason: string };
+		const outcome = (await response.json()) as { outcome: string; reason: string };
 		expect(outcome.outcome).toBe("invalid");
 		expect(outcome.reason).toContain("does not belong");
 		expect(readPromptPresetRecipe(database, 1)).toEqual(stored);
@@ -562,7 +560,7 @@ describe("Prompt Preset block patch batch", () => {
 
 		expect(response.status).toBe(422);
 		// SAFETY: the recipe route's shared invalid envelope carries the reason.
-		const outcome = await response.json() as { outcome: string; reason: string };
+		const outcome = (await response.json()) as { outcome: string; reason: string };
 		expect(outcome.outcome).toBe("invalid");
 		expect(outcome.reason).toContain("more than once");
 		expect(readPromptPresetRecipe(database, 1)).toEqual(stored);
@@ -574,9 +572,7 @@ describe("Prompt Preset block patch batch", () => {
 		// SAFETY: the recipe route's shared not-found envelope.
 		expect(await empty.json()).toEqual({ outcome: "not-found" });
 
-		const nonempty = await saveBlockPatches(database, 424242, [
-			{ occurrenceId: 999999, type: "role", role: "system" },
-		]);
+		const nonempty = await saveBlockPatches(database, 424242, [{ occurrenceId: 999999, type: "role", role: "system" }]);
 		expect(nonempty.status).toBe(404);
 		expect(await nonempty.json()).toEqual({ outcome: "not-found" });
 	});
@@ -600,9 +596,7 @@ describe("Prompt Preset shared Default", () => {
 
 		// One shared recipe, two independent resolutions.
 		expect(firstPreset.id).toBe(secondPreset.id);
-		expect(firstPreset.slots.map((slot) => slot.id)).toEqual(
-			secondPreset.slots.map((slot) => slot.id),
-		);
+		expect(firstPreset.slots.map((slot) => slot.id)).toEqual(secondPreset.slots.map((slot) => slot.id));
 		expect(slotOf(firstPreset, "human-identity")?.sourceName).toBe("Rowan");
 		expect(slotOf(firstPreset, "model-identity")?.sourceName).toBe("Sable");
 		expect(slotOf(secondPreset, "human-identity")?.sourceName).toBe("Iris");

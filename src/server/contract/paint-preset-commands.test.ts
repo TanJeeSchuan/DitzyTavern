@@ -7,15 +7,23 @@ import { createPaintingRoutes } from "./painting";
 test("Paint Preset and Brief Message count writes require the current Chat revision", async () => {
 	using database = openObservedDatabase();
 	const chat = createConversationWithHistory(database, { name: "Paint" });
-	const preset = importNativePromptPreset(database, { name: "Charcoal", slots: [{ reference: "brief-instruction", enabled: true, role: "system", content: "Use charcoal." }] });
+	const preset = importNativePromptPreset(database, {
+		name: "Charcoal",
+		slots: [{ reference: "brief-instruction", enabled: true, role: "system", content: "Use charcoal." }],
+	});
 	const app = createConversationRoutes(database).use(createPaintingRoutes(database));
 	const url = `http://localhost/api/conversations/${chat.id}`;
 	const select = { type: "select-paint-preset", paintPresetId: preset.id };
 	const setCount = { type: "set-brief-message-count", briefMessageCount: 2 };
 	type Action = typeof select | typeof setCount;
-	const post = (path: string, body: Action | { expectedRevision: number; action: Action }) => app.handle(new Request(`${url}${path}`, {
-		method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
-	}));
+	const post = (path: string, body: Action | { expectedRevision: number; action: Action }) =>
+		app.handle(
+			new Request(`${url}${path}`, {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify(body),
+			}),
+		);
 
 	for (const action of [select, setCount]) {
 		expect((await post("/illustrations/commands", action)).status).toBe(422);
@@ -26,7 +34,12 @@ test("Paint Preset and Brief Message count writes require the current Chat revis
 
 	const stale = await post("/commands", { expectedRevision: chat.revision, action: setCount });
 	expect(stale.status).toBe(409);
-	expect(await stale.json()).toMatchObject({ outcome: "conflict", reason: "stale-revision", expectedRevision: chat.revision, actualRevision: chat.revision + 1 });
+	expect(await stale.json()).toMatchObject({
+		outcome: "conflict",
+		reason: "stale-revision",
+		expectedRevision: chat.revision,
+		actualRevision: chat.revision + 1,
+	});
 	const settings = async () => (await app.handle(new Request(`${url}/illustrations`))).json();
 	expect(await settings()).toMatchObject({ paintPresetId: preset.id, briefMessageCount: 5 });
 

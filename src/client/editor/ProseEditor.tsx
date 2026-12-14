@@ -21,7 +21,10 @@ const paragraphSeparator = (text: string, edge: "start" | "end"): string => {
 };
 
 class ImageChip extends WidgetType {
-	constructor(readonly name: string, readonly hash: string) {
+	constructor(
+		readonly name: string,
+		readonly hash: string,
+	) {
 		super();
 	}
 
@@ -78,15 +81,24 @@ const theme = EditorView.theme({
 	".cm-scroller": { fontFamily: "inherit", lineHeight: "inherit", overflow: "visible" },
 	".cm-content": { padding: "0" },
 	".cm-cursor": { borderLeftColor: "currentColor" },
-	"&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground": { background: "color-mix(in oklch, var(--accent) 28%, transparent)" },
+	"&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground": {
+		background: "color-mix(in oklch, var(--accent) 28%, transparent)",
+	},
 	".cm-line": { padding: "0" },
 });
 
-
-const editability = (disabled: boolean) => [EditorView.editable.of(!disabled), EditorView.contentAttributes.of({ "aria-disabled": String(disabled) })];
+const editability = (disabled: boolean) => [
+	EditorView.editable.of(!disabled),
+	EditorView.contentAttributes.of({ "aria-disabled": String(disabled) }),
+];
 
 const contentAttributes = (ariaLabel: string, placeholder: string) =>
-	EditorView.contentAttributes.of({ "aria-label": ariaLabel, "aria-placeholder": placeholder, "aria-multiline": "true", spellcheck: "true" });
+	EditorView.contentAttributes.of({
+		"aria-label": ariaLabel,
+		"aria-placeholder": placeholder,
+		"aria-multiline": "true",
+		spellcheck: "true",
+	});
 
 type ProseEditorProps = {
 	ref?: Ref<ProseEditorHandle>;
@@ -101,19 +113,16 @@ type ProseEditorProps = {
 };
 
 export function ProseEditor(props: ProseEditorProps) {
-	return props.imageActions === undefined ? <Editor {...props} /> : <ImageDialogProvider actions={props.imageActions}><Editor {...props} /></ImageDialogProvider>;
+	return props.imageActions === undefined ? (
+		<Editor {...props} />
+	) : (
+		<ImageDialogProvider actions={props.imageActions}>
+			<Editor {...props} />
+		</ImageDialogProvider>
+	);
 }
 
-function Editor({
-	ref,
-	value,
-	onChange,
-	placeholder = "",
-	disabled = false,
-	ariaLabel,
-	className,
-	autoFocus = false,
-}: ProseEditorProps) {
+function Editor({ ref, value, onChange, placeholder = "", disabled = false, ariaLabel, className, autoFocus = false }: ProseEditorProps) {
 	const host = useRef<HTMLDivElement>(null);
 	const picker = useRef<HTMLInputElement>(null);
 	const view = useRef<EditorView | null>(null);
@@ -159,22 +168,30 @@ function Editor({
 	const insertRef = useRef(insert);
 	insertRef.current = insert;
 
-	useImperativeHandle(ref, () => ({
-		focus: () => view.current?.focus(),
-		appendText: (text) => {
-			const editor = view.current;
-			if (editor === null || !editor.state.facet(EditorView.editable)) return;
-			editor.dispatch({ changes: { from: editor.state.doc.length, insert: `${paragraphSeparator(editor.state.doc.toString(), "end")}${text}` }, annotations: isolateHistory.of("full"), userEvent: "input" });
-		},
-		insertReference: (name, hash) => {
-			const editor = view.current;
-			if (editor === null || !editor.state.facet(EditorView.editable)) return;
-			const { from, to } = editor.state.selection.main;
-			const text = formatImageReference(name, hash);
-			editor.dispatch({ changes: { from, to, insert: text }, selection: EditorSelection.cursor(from + text.length) });
-			editor.focus();
-		},
-	}), []);
+	useImperativeHandle(
+		ref,
+		() => ({
+			focus: () => view.current?.focus(),
+			appendText: (text) => {
+				const editor = view.current;
+				if (editor === null || !editor.state.facet(EditorView.editable)) return;
+				editor.dispatch({
+					changes: { from: editor.state.doc.length, insert: `${paragraphSeparator(editor.state.doc.toString(), "end")}${text}` },
+					annotations: isolateHistory.of("full"),
+					userEvent: "input",
+				});
+			},
+			insertReference: (name, hash) => {
+				const editor = view.current;
+				if (editor === null || !editor.state.facet(EditorView.editable)) return;
+				const { from, to } = editor.state.selection.main;
+				const text = formatImageReference(name, hash);
+				editor.dispatch({ changes: { from, to, insert: text }, selection: EditorSelection.cursor(from + text.length) });
+				editor.focus();
+			},
+		}),
+		[],
+	);
 
 	useEffect(() => {
 		if (host.current === null) return;
@@ -199,13 +216,15 @@ function Editor({
 							for (const reference of openedReferences.current) {
 								const from = update.changes.mapPos(reference.range.from, 1);
 								const to = update.changes.mapPos(reference.range.to, -1);
-								if (from < to && update.state.doc.sliceString(from, to) === reference.text) reference.range = EditorSelection.range(from, to);
+								if (from < to && update.state.doc.sliceString(from, to) === reference.text)
+									reference.range = EditorSelection.range(from, to);
 								else openedReferences.current.delete(reference);
 							}
 							for (const pending of pendingInsertions.current) {
-								pending.range = !pending.range.empty && update.changes.touchesRange(pending.range.from, pending.range.to)
-									? EditorSelection.cursor(update.changes.mapPos(pending.range.to, 1))
-									: pending.range.map(update.changes, 1);
+								pending.range =
+									!pending.range.empty && update.changes.touchesRange(pending.range.from, pending.range.to)
+										? EditorSelection.cursor(update.changes.mapPos(pending.range.to, 1))
+										: pending.range.map(update.changes, 1);
 							}
 							onChangeRef.current(update.state.doc.toString());
 						}
@@ -237,13 +256,15 @@ function Editor({
 			const chipAt = (node: Node) => (node instanceof Element ? node : node.parentElement)?.closest(".image-chip") ?? null;
 			const start = chipAt(range.startContainer);
 			const end = chipAt(range.endContainer);
-			if (start === null && end === null || !editor.contentDOM.contains(range.commonAncestorContainer)) return;
+			if ((start === null && end === null) || !editor.contentDOM.contains(range.commonAncestorContainer)) return;
 			const backwards = selection.anchorNode === range.endContainer && selection.anchorOffset === range.endOffset;
 			if (start !== null) range.setStartBefore(start.parentNode!);
 			if (end !== null) range.setEndAfter(end.parentNode!);
 			selection.setBaseAndExtent(
-				backwards ? range.endContainer : range.startContainer, backwards ? range.endOffset : range.startOffset,
-				backwards ? range.startContainer : range.endContainer, backwards ? range.startOffset : range.endOffset,
+				backwards ? range.endContainer : range.startContainer,
+				backwards ? range.endOffset : range.startOffset,
+				backwards ? range.startContainer : range.endContainer,
+				backwards ? range.startOffset : range.endOffset,
 			);
 		};
 		document.addEventListener("selectionchange", selectImageChips, true);
@@ -281,15 +302,21 @@ function Editor({
 		const position = editor.posAtDOM(chip);
 		const reference = parseImageReferences(editor.state.doc.toString()).find(({ start }) => start === position);
 		if (reference === undefined) return openImageAt(target);
-		const tracked = [...openedReferences.current].find(({ range }) => range.from === reference.start && range.to === reference.end)
-			?? { range: EditorSelection.range(reference.start, reference.end), text: editor.state.doc.sliceString(reference.start, reference.end) };
+		const tracked = [...openedReferences.current].find(({ range }) => range.from === reference.start && range.to === reference.end) ?? {
+			range: EditorSelection.range(reference.start, reference.end),
+			text: editor.state.doc.sliceString(reference.start, reference.end),
+		};
 		openedReferences.current.add(tracked);
 		openImageAt(target, {
 			insertAfter: (text) => {
 				if (view.current !== editor || !editor.state.facet(EditorView.editable) || !openedReferences.current.has(tracked)) return false;
 				const after = editor.state.doc.sliceString(tracked.range.to);
 				const separators = paragraphSeparator(after, "start");
-				editor.dispatch({ changes: { from: tracked.range.to, insert: `\n\n${text}${separators}` }, annotations: isolateHistory.of("full"), userEvent: "input" });
+				editor.dispatch({
+					changes: { from: tracked.range.to, insert: `\n\n${text}${separators}` },
+					annotations: isolateHistory.of("full"),
+					userEvent: "input",
+				});
 				return true;
 			},
 		});
@@ -297,7 +324,14 @@ function Editor({
 	return (
 		<div className={cn("prose-editor", className)} data-disabled={disabled} onClick={(event) => openImage(event.target)}>
 			<div ref={host} className="prose-editor-host" data-placeholder={value === "" ? placeholder : undefined} />
-			<button type="button" className="prose-editor-add" aria-label="Add an image" title="Add an image" disabled={disabled} onClick={() => picker.current?.click()}>
+			<button
+				type="button"
+				className="prose-editor-add"
+				aria-label="Add an image"
+				title="Add an image"
+				disabled={disabled}
+				onClick={() => picker.current?.click()}
+			>
 				<ImagePlus aria-hidden="true" />
 			</button>
 			<input
@@ -313,7 +347,11 @@ function Editor({
 					event.target.value = "";
 				}}
 			/>
-			{error !== null && <p className="prose-editor-error" role="alert">{error}</p>}
+			{error !== null && (
+				<p className="prose-editor-error" role="alert">
+					{error}
+				</p>
+			)}
 		</div>
 	);
 }

@@ -16,24 +16,68 @@ import { readBoxLifecycles } from "../../server/box/setup";
 import { applyMemoryPeople } from "./shared";
 import { memoryLabelsMerged, type ConversationMemories, type MemoryCandidateJudgment } from "./contract";
 
-const memory = (messageId: number, people: string[]): MemoryCandidateJudgment => ({ claim: "Alice promised Bob a key.", attribution: "Alice said it.", people, evidence: [{ messageId, excerpt: "I promised Bob a key." }], judgment: { support: "supported", attribution: "correct", usefulness: "retain", probabilities: {}, confidence: { support: 1, attribution: 1, usefulness: 1 } } });
+const memory = (messageId: number, people: string[]): MemoryCandidateJudgment => ({
+	claim: "Alice promised Bob a key.",
+	attribution: "Alice said it.",
+	people,
+	evidence: [{ messageId, excerpt: "I promised Bob a key." }],
+	judgment: {
+		support: "supported",
+		attribution: "correct",
+		usefulness: "retain",
+		probabilities: {},
+		confidence: { support: 1, attribution: 1, usefulness: 1 },
+	},
+});
 
 const addSource = (database: Database, conversationId: number, position: number, people: string[], selected = true) => {
 	const db = drizzle(database);
-	const message = db.insert(messageTable).values({ conversation_id: conversationId, position, timestamp: "2026-09-29T00:00:00Z", author_name: "Alice" }).returning().get();
-	const variant = db.insert(messageVariantTable).values({ message_id: message.id, position: 0, timestamp: message.timestamp, content: "I promised Bob a key.", selected }).returning().get();
-	writeAutomaticRecord(db, boxDescriptor("memory"), readBoxLifecycles(db, conversationId).memory!.instance, variant.id, { claims: [memory(message.id, people)] }, sha256(variant.content));
+	const message = db
+		.insert(messageTable)
+		.values({ conversation_id: conversationId, position, timestamp: "2026-09-29T00:00:00Z", author_name: "Alice" })
+		.returning()
+		.get();
+	const variant = db
+		.insert(messageVariantTable)
+		.values({ message_id: message.id, position: 0, timestamp: message.timestamp, content: "I promised Bob a key.", selected })
+		.returning()
+		.get();
+	writeAutomaticRecord(
+		db,
+		boxDescriptor("memory"),
+		readBoxLifecycles(db, conversationId).memory!.instance,
+		variant.id,
+		{ claims: [memory(message.id, people)] },
+		sha256(variant.content),
+	);
 	return { messageId: message.id, variantId: variant.id };
 };
 
-const merge = (database: Database, conversationId: number, labels: string[], destination: string, expectedRevision = readConversationMemories(database, conversationId).labelRevision) =>
-	memoryRoutes(database).handle(new Request(`http://localhost/conversations/${conversationId}/memories/merge-labels`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ labels, destination, expectedRevision }) }));
+const merge = (
+	database: Database,
+	conversationId: number,
+	labels: string[],
+	destination: string,
+	expectedRevision = readConversationMemories(database, conversationId).labelRevision,
+) =>
+	memoryRoutes(database).handle(
+		new Request(`http://localhost/conversations/${conversationId}/memories/merge-labels`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ labels, destination, expectedRevision }),
+		}),
+	);
 
-const shown = (memories: ConversationMemories) => memories.sources.map((source) => source.claims?.map((claim) => applyMemoryPeople(claim.people, memories.cast, memories.identities, memories.labelMerges)));
+const shown = (memories: ConversationMemories) =>
+	memories.sources.map((source) =>
+		source.claims?.map((claim) => applyMemoryPeople(claim.people, memories.cast, memories.identities, memories.labelMerges)),
+	);
 
 describe("Memory label merging", () => {
 	let database: Database;
-	beforeEach(() => { database = openInitializedDatabase({ path: ":memory:" }); });
+	beforeEach(() => {
+		database = openInitializedDatabase({ path: ":memory:" });
+	});
 	afterEach(() => database.close());
 
 	test("a merge keeps the names extraction gave each claim and renames them wherever claims are shown", async () => {
@@ -89,18 +133,24 @@ describe("Memory label merging", () => {
 		try {
 			const chat = createChat(observed);
 			addSource(observed, chat.id, 1, ["assistant"]);
-			expect((await merge(observed, chat.id, ["assistant"], "Alice", readConversationMemories(observed, chat.id).labelRevision)).status).toBe(200);
+			expect(
+				(await merge(observed, chat.id, ["assistant"], "Alice", readConversationMemories(observed, chat.id).labelRevision)).status,
+			).toBe(200);
 			expect(readConversationMemories(observed, chat.id).labelMerges).toEqual([{ from: "assistant", to: "Alice" }]);
 			const stale = readConversationMemories(observed, chat.id).labelRevision;
 
 			setBoxState(observed, chat.id, "memory", "absent");
 			insertBox(observed, chat.id, "memory");
-			expect((await merge(observed, chat.id, ["Assistant"], "Bob", readConversationMemories(observed, chat.id).labelRevision)).status).toBe(200);
+			expect((await merge(observed, chat.id, ["Assistant"], "Bob", readConversationMemories(observed, chat.id).labelRevision)).status).toBe(
+				200,
+			);
 			const current = readConversationMemories(observed, chat.id).labelMerges;
 			expect(current).toEqual([{ from: "Assistant", to: "Bob" }]);
 
 			expect((await merge(observed, chat.id, ["Helper"], "Carol", stale)).status).toBe(409);
 			expect(readConversationMemories(observed, chat.id).labelMerges).toEqual(current);
-		} finally { observed.close(); }
+		} finally {
+			observed.close();
+		}
 	});
 });

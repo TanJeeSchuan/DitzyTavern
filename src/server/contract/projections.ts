@@ -19,9 +19,7 @@ export const toCharacterPayload = (character: CharacterSnapshot) => ({
 // The projection stays to drop the deliberate deep-only `messages` and
 // `data` reads (divergence (b)): heavy reads go through other seams and
 // must never ride on a summary response.
-export const toConversationSummary = (
-	conversation: ConversationSummary,
-) => ({
+export const toConversationSummary = (conversation: ConversationSummary) => ({
 	id: conversation.id,
 	boxSetups: conversation.boxSetups,
 	boxes: conversation.boxes,

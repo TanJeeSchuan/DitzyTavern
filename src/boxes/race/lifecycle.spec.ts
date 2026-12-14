@@ -28,7 +28,10 @@ test("removing the Race after a Stretch keeps the story and its Moves, which rea
 	const order = ui.getByRole("combobox", { name: "Order Runner" });
 	const runner = (await order.locator("option").nth(1).textContent())!; // @approved The field has eight gates, so the second option exists.
 	await order.selectOption({ index: 1 });
-	await ui.getByRole("region", { name: "Race Moves" }).getByRole("button", { name: /Overtake/ }).click();
+	await ui
+		.getByRole("region", { name: "Race Moves" })
+		.getByRole("button", { name: /Overtake/ })
+		.click();
 	await page.getByRole("button", { name: "Generate Variant" }).click();
 	await sendPlan(page, "Race passage 1.");
 	const human = story(page).locator("article").nth(-2);

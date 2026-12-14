@@ -10,11 +10,9 @@ type StoryViewportOptions = {
 
 const FOLLOW_DISTANCE = 48;
 
-const smooth = (): ScrollBehavior =>
-	matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+const smooth = (): ScrollBehavior => (matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth");
 
-const nearBottom = (root: HTMLElement) =>
-	root.scrollHeight - root.scrollTop - root.clientHeight < FOLLOW_DISTANCE;
+const nearBottom = (root: HTMLElement) => root.scrollHeight - root.scrollTop - root.clientHeight < FOLLOW_DISTANCE;
 
 const messageTop = (root: HTMLElement, messageId: number) => {
 	const message = root.querySelector(`.story-message[data-message-id="${messageId}"]`);
@@ -63,7 +61,10 @@ export function useStoryViewport({ messages, conversationId, hasNewer }: StoryVi
 
 	useLayoutEffect(() => {
 		detachedRef.current = hasNewer;
-		if (hasNewer) { followingRef.current = false; atLatest.set(false); }
+		if (hasNewer) {
+			followingRef.current = false;
+			atLatest.set(false);
+		}
 	}, [atLatest, hasNewer]);
 
 	useEffect(() => {
@@ -94,7 +95,10 @@ export function useStoryViewport({ messages, conversationId, hasNewer }: StoryVi
 		if (first && last && previous?.firstId === first.id && previous.lastId === last.id) return;
 		anchoredRef.current = first && last ? { firstId: first.id, lastId: last.id, firstTop: messageTop(root, first.id) } : null;
 		if (!first || !last) return;
-		if (hasNewer && (previous === null || !messages.some((message) => message.id === previous.lastId))) { follow(false); return; }
+		if (hasNewer && (previous === null || !messages.some((message) => message.id === previous.lastId))) {
+			follow(false);
+			return;
+		}
 
 		if (previous === null || !messages.some((message) => message.id === previous.lastId)) {
 			root.scrollTo({ top: root.scrollHeight, behavior: "instant" });

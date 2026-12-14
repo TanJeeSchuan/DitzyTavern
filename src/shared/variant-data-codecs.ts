@@ -1,8 +1,10 @@
 import { decodeGenerationIntent } from "./contract/generation-intent";
 import { Value } from "@sinclair/typebox/value";
 import {
-	generationProvenanceCodec, parseGenerationJson,
-	type GenerationJsonValue, type GenerationProvenanceDataEntry,
+	generationProvenanceCodec,
+	parseGenerationJson,
+	type GenerationJsonValue,
+	type GenerationProvenanceDataEntry,
 } from "./generation-provenance";
 import { loreActivationRecord, type LoreActivationRecord } from "./contract/lore-activation";
 import { boxTraces, type BoxTraces } from "./contract/box-generation";
@@ -47,14 +49,27 @@ class BoxTracesParseError extends Error {
 
 const parseBoxTraces = (serialized: string): BoxTraces => {
 	let parsed: unknown;
-	try { parsed = JSON.parse(serialized); } catch { throw new BoxTracesParseError("Persisted Box traces are not valid JSON."); }
-	try { return Value.Parse(boxTraces, parsed); } catch { throw new BoxTracesParseError("Persisted Box traces do not match their schema."); }
+	try {
+		parsed = JSON.parse(serialized);
+	} catch {
+		throw new BoxTracesParseError("Persisted Box traces are not valid JSON.");
+	}
+	try {
+		return Value.Parse(boxTraces, parsed);
+	} catch {
+		throw new BoxTracesParseError("Persisted Box traces do not match their schema.");
+	}
 };
 
 export const GENERATION_DATA_NAMESPACE = "generation";
 export const GENERATION_DATA_KEYS = {
-	reasoning: "reasoning", provenance: "provenance", intent: "intent",
-	outcome: "outcome", usage: "usage", finish: "finish", interruptionCause: "interruption-cause",
+	reasoning: "reasoning",
+	provenance: "provenance",
+	intent: "intent",
+	outcome: "outcome",
+	usage: "usage",
+	finish: "finish",
+	interruptionCause: "interruption-cause",
 } as const;
 
 export const LORE_ACTIVATION_NAMESPACE = "lore-activation";
@@ -80,33 +95,50 @@ const decodeMacroWrites = (serialized: string): MacroVariableWrite[] | undefined
 
 export const variantDataCodecs = {
 	reasoning: {
-		namespace: GENERATION_DATA_NAMESPACE, key: GENERATION_DATA_KEYS.reasoning,
+		namespace: GENERATION_DATA_NAMESPACE,
+		key: GENERATION_DATA_KEYS.reasoning,
 		keys: [GENERATION_DATA_KEYS.reasoning],
 		decode: (serialized: string): string => serialized,
 		encode: (value: string): string => value,
 	},
 	provenance: {
-		namespace: GENERATION_DATA_NAMESPACE, key: GENERATION_DATA_KEYS.provenance,
-		keys: [GENERATION_DATA_KEYS.provenance, GENERATION_DATA_KEYS.outcome, GENERATION_DATA_KEYS.usage, GENERATION_DATA_KEYS.finish, GENERATION_DATA_KEYS.interruptionCause],
+		namespace: GENERATION_DATA_NAMESPACE,
+		key: GENERATION_DATA_KEYS.provenance,
+		keys: [
+			GENERATION_DATA_KEYS.provenance,
+			GENERATION_DATA_KEYS.outcome,
+			GENERATION_DATA_KEYS.usage,
+			GENERATION_DATA_KEYS.finish,
+			GENERATION_DATA_KEYS.interruptionCause,
+		],
 		...generationProvenanceCodec,
 	},
 	intent: {
-		namespace: GENERATION_DATA_NAMESPACE, key: GENERATION_DATA_KEYS.intent, keys: [GENERATION_DATA_KEYS.intent],
+		namespace: GENERATION_DATA_NAMESPACE,
+		key: GENERATION_DATA_KEYS.intent,
+		keys: [GENERATION_DATA_KEYS.intent],
 		decode: decodeGenerationIntent,
 		encode: (value: GenerationJsonValue) => JSON.stringify(value),
 	},
 	loreActivation: {
-		namespace: LORE_ACTIVATION_NAMESPACE, key: LORE_ACTIVATION_KEY, keys: [LORE_ACTIVATION_KEY],
+		namespace: LORE_ACTIVATION_NAMESPACE,
+		key: LORE_ACTIVATION_KEY,
+		keys: [LORE_ACTIVATION_KEY],
 		decode: parseLoreActivationRecord,
 		encode: (value: LoreActivationRecord) => JSON.stringify(value),
 	},
 	boxTraces: {
-		namespace: BOX_TRACES_NAMESPACE, key: BOX_TRACES_KEY, keys: [BOX_TRACES_KEY],
+		namespace: BOX_TRACES_NAMESPACE,
+		key: BOX_TRACES_KEY,
+		keys: [BOX_TRACES_KEY],
 		decode: parseBoxTraces,
 		encode: (value: BoxTraces) => JSON.stringify(value),
 	},
 	macroWrites: {
-		namespace: MACRO_DATA_NAMESPACE, key: macroWritesKey, keys: [], keyPrefix: "write:",
+		namespace: MACRO_DATA_NAMESPACE,
+		key: macroWritesKey,
+		keys: [],
+		keyPrefix: "write:",
 		decode: (serialized: string): MacroVariableWrite[] => {
 			const writes = decodeMacroWrites(serialized);
 			if (writes === undefined) throw new Error(invalidMacroWrites);
@@ -125,7 +157,9 @@ export const variantDataCodecs = {
 export type VariantDataName = keyof typeof variantDataCodecs;
 
 export const toVariantDataEntry = (codec: { namespace: string; key: string }, value: string): GenerationProvenanceDataEntry => ({
-	namespace: codec.namespace, key: codec.key, value,
+	namespace: codec.namespace,
+	key: codec.key,
+	value,
 });
 
 export const PAINTING_NAMESPACE = "painting";

@@ -16,10 +16,7 @@ import { ProseEditor } from "./editor/ProseEditor";
 import { projectImageAnchors } from "../shared/image-reference";
 import { PanelHeader } from "./PanelHeader";
 
-type PanelState =
-	| { status: "loading" }
-	| { status: "ready"; variables: MacroVariables }
-	| { status: "error"; message: string };
+type PanelState = { status: "loading" } | { status: "ready"; variables: MacroVariables } | { status: "error"; message: string };
 
 type MacroVariablesReadOutcome = Exclude<Awaited<ReturnType<typeof loadMacroVariables>>, { outcome: "available" }>;
 
@@ -34,8 +31,7 @@ const errorText = (outcome: MacroVariablesReadOutcome) =>
 
 const isStringMacroValue = (value: MacroValue): value is string => typeof value === "string";
 
-const displayValue = (value: MacroVariable["value"]): string =>
-	isStringMacroValue(value) ? value : JSON.stringify(value) ?? "";
+const displayValue = (value: MacroVariable["value"]): string => (isStringMacroValue(value) ? value : (JSON.stringify(value) ?? ""));
 
 const sourceLabel = (variable: MacroVariable): string =>
 	variable.source.type === "initial"
@@ -80,33 +76,41 @@ export function MacroVariablesPanel({
 	onConversationChange: (conversation: ConversationSummary | null) => void;
 	onClose: () => void;
 }) {
-	const availablePositions = useMemo(
-		() => [...new Set([0, ...historyPositions])].sort((left, right) => left - right),
-		[historyPositions],
-	);
+	const availablePositions = useMemo(() => [...new Set([0, ...historyPositions])].sort((left, right) => left - right), [historyPositions]);
 	const [position, setPosition] = useState(() => Math.max(0, ...historyPositions));
 	const [state, setState] = useState<PanelState>({ status: "loading" });
 	const [notice, setNotice] = useState<string | null>(null);
 
-	useAsyncEffect((isCancelled) => {
-		setState({ status: "loading" });
-		setNotice(null);
-		void loadMacroVariables(conversationId, { position }).then((outcome) => {
-			if (isCancelled()) return;
-			if (outcome.outcome === "available") {
-				setState({ status: "ready", variables: outcome.value });
-				return;
-			}
-			setState({ status: "error", message: errorText(outcome) });
-		});
-	}, [conversationId, position]);
+	useAsyncEffect(
+		(isCancelled) => {
+			setState({ status: "loading" });
+			setNotice(null);
+			void loadMacroVariables(conversationId, { position }).then((outcome) => {
+				if (isCancelled()) return;
+				if (outcome.outcome === "available") {
+					setState({ status: "ready", variables: outcome.value });
+					return;
+				}
+				setState({ status: "error", message: errorText(outcome) });
+			});
+		},
+		[conversationId, position],
+	);
 
 	return (
 		<aside className="details-panel macro-variables-panel" data-open="true" aria-label="Macro Variables">
 			<PanelHeader title="Macro Variables" onClose={onClose} />
 			<div className="panel-body macro-variables-body">
-				{state.status === "loading" && <p className="panel-note" role="status">Loading Macro Variables…</p>}
-				{state.status === "error" && <p className="import-problem" role="alert">{state.message}</p>}
+				{state.status === "loading" && (
+					<p className="panel-note" role="status">
+						Loading Macro Variables…
+					</p>
+				)}
+				{state.status === "error" && (
+					<p className="import-problem" role="alert">
+						{state.message}
+					</p>
+				)}
 				{state.status === "ready" && (
 					<MacroVariablesReadyView
 						conversationId={conversationId}
@@ -120,7 +124,11 @@ export function MacroVariablesPanel({
 						onNotice={setNotice}
 					/>
 				)}
-				{notice !== null && <p className="import-problem" role="alert">{notice}</p>}
+				{notice !== null && (
+					<p className="import-problem" role="alert">
+						{notice}
+					</p>
+				)}
 			</div>
 		</aside>
 	);
@@ -177,14 +185,15 @@ function MacroVariablesReadyView({
 		onNotice(null);
 	};
 
-	const settle = (outcome: MacroVariableEditResult) => handleMacroVariableOutcome(outcome, {
-		onApplied: (nextVariables, nextConversation) => {
-			onConversationChange(nextConversation);
-			onVariablesChange(nextVariables);
-		},
-		onConflict: onConversationChange,
-		onNotice,
-	});
+	const settle = (outcome: MacroVariableEditResult) =>
+		handleMacroVariableOutcome(outcome, {
+			onApplied: (nextVariables, nextConversation) => {
+				onConversationChange(nextConversation);
+				onVariablesChange(nextVariables);
+			},
+			onConflict: onConversationChange,
+			onNotice,
+		});
 
 	const save = async () => {
 		const name = draftName.trim();
@@ -261,16 +270,30 @@ function MacroVariablesReadyView({
 						</div>
 						<pre>{projectImageAnchors(displayValue(variable.value))}</pre>
 						<div className="macro-variable-actions">
-							<button className="edit-action" type="button" onClick={() => beginEdit(variable)} disabled={saving}><Save aria-hidden="true" /> Edit</button>
-							<button className="edit-action" type="button" onClick={() => void remove(variable)} disabled={saving}><Trash2 aria-hidden="true" /> Delete</button>
+							<button className="edit-action" type="button" onClick={() => beginEdit(variable)} disabled={saving}>
+								<Save aria-hidden="true" /> Edit
+							</button>
+							<button className="edit-action" type="button" onClick={() => void remove(variable)} disabled={saving}>
+								<Trash2 aria-hidden="true" /> Delete
+							</button>
 						</div>
 					</article>
 				))}
 			</section>
-			<form className="macro-variable-editor" onSubmit={(event) => { event.preventDefault(); void save(); }}>
+			<form
+				className="macro-variable-editor"
+				onSubmit={(event) => {
+					event.preventDefault();
+					void save();
+				}}
+			>
 				<div className="macro-editor-heading">
 					<h3>{editing === null ? "Add Variable" : `Edit ${editing.name}`}</h3>
-					{editing !== null && <button className="edit-action" type="button" onClick={beginAdd} disabled={saving}>Cancel</button>}
+					{editing !== null && (
+						<button className="edit-action" type="button" onClick={beginAdd} disabled={saving}>
+							Cancel
+						</button>
+					)}
 				</div>
 				<label>
 					<span>Name</span>
@@ -287,7 +310,9 @@ function MacroVariablesReadyView({
 						placeholder="variableName"
 					/>
 					{nameError && (
-						<small id="macro-name-error" className="field-error" role="alert">Enter a Macro Variable name.</small>
+						<small id="macro-name-error" className="field-error" role="alert">
+							Enter a Macro Variable name.
+						</small>
 					)}
 				</label>
 				<div className="macro-value-field">
@@ -301,7 +326,9 @@ function MacroVariablesReadyView({
 						placeholder="A long multiline value is supported."
 					/>
 				</div>
-				<button className="primary-button" type="submit" disabled={saving}><Plus aria-hidden="true" /> {saving ? "Saving…" : editing === null ? "Add Variable" : "Save Variable"}</button>
+				<button className="primary-button" type="submit" disabled={saving}>
+					<Plus aria-hidden="true" /> {saving ? "Saving…" : editing === null ? "Add Variable" : "Save Variable"}
+				</button>
 			</form>
 			<p className="panel-note macro-variables-help">
 				Edits apply only while this Variant is selected. To change a sibling's incoming state, edit the position before its target Message.

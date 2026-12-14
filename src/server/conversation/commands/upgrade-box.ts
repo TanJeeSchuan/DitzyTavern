@@ -14,7 +14,10 @@ import { requireBox, type ConversationDatabase } from "../internal";
 // folds. A refusal lists each failing place. The Box's queued digests are
 // dropped, since their results would land for the version the Chat left.
 // The route loads `version` before the command runs.
-export function upgradeBox(db: ConversationDatabase, input: { conversationId: number; box: BoxId; version: string }): ConversationWriteChange {
+export function upgradeBox(
+	db: ConversationDatabase,
+	input: { conversationId: number; box: BoxId; version: string },
+): ConversationWriteChange {
 	const from = requireBox(db, input.conversationId, input.box);
 	const { label } = from.descriptor;
 	if (from.version === undefined) throw new InvalidConversationCommandError(`The ${label} Box is not versioned.`);

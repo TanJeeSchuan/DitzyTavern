@@ -1,4 +1,13 @@
-import { defaultOutgoingRole, type NativePromptPreset, type PromptOutgoingRole, type SillyTavernImportDiagnostic, type SillyTavernImportPreview, type SillyTavernImportRequest, type SillyTavernJsonValue, type SillyTavernOrderChoice } from "../../shared/contract/prompt-preset";
+import {
+	defaultOutgoingRole,
+	type NativePromptPreset,
+	type PromptOutgoingRole,
+	type SillyTavernImportDiagnostic,
+	type SillyTavernImportPreview,
+	type SillyTavernImportRequest,
+	type SillyTavernJsonValue,
+	type SillyTavernOrderChoice,
+} from "../../shared/contract/prompt-preset";
 import { parseMacroDocument, type MacroDocumentNode, type MacroNode } from "../../shared/prompt-macros";
 import { InvalidPromptPresetCommandError } from "./errors";
 
@@ -71,8 +80,7 @@ const isJsonString = (value: SillyTavernJsonValue): value is string => typeof va
 const isJsonNumber = (value: SillyTavernJsonValue): value is number => typeof value === "number";
 const isJsonBoolean = (value: SillyTavernJsonValue | undefined): value is boolean => typeof value === "boolean";
 
-const asJsonRecord = (value: SillyTavernJsonValue): JsonRecord | null =>
-	isJsonObject(value) ? value : null;
+const asJsonRecord = (value: SillyTavernJsonValue): JsonRecord | null => (isJsonObject(value) ? value : null);
 
 const requiredString = (value: SillyTavernJsonValue | undefined, field: string): string => {
 	if (value === undefined || !isJsonString(value) || value.trim() === "") {
@@ -186,7 +194,7 @@ const orderChoices = (orders: readonly SourceOrderList[]): SillyTavernOrderChoic
 const chooseOrder = (orders: readonly SourceOrderList[], requested: string | undefined): SourceOrderList | null => {
 	if (requested !== undefined) return orders.find((order) => order.id === requested) ?? null;
 	const [only, ...others] = orders;
-	return orders.find((order) => order.id === "100001") ?? (others.length === 0 ? only ?? null : null);
+	return orders.find((order) => order.id === "100001") ?? (others.length === 0 ? (only ?? null) : null);
 };
 
 const diagnostic = (code: string, message: string, identifier?: string): SillyTavernImportDiagnostic => {
@@ -232,7 +240,7 @@ export const translateCommentsAndMacros = (source: string): string => {
 		}
 		return output + source.slice(cursor, node.end);
 	};
-	return nodes.map((node) => node.kind === "text" ? node.text : translated(node)).join("");
+	return nodes.map((node) => (node.kind === "text" ? node.text : translated(node))).join("");
 };
 
 const supportedReference = (identifier: string): keyof typeof supportedReferences | null => {
@@ -341,10 +349,7 @@ const classifyDefinition = (definition: SourceDefinition): ConvertedDefinition =
 //  Enablement is applied after conversion: listed occurrences take the
 // chosen order's enabled value, unlisted definitions become disabled trailing
 // slots. References never embed resolved Participant content.
-const withEnablement = (
-	converted: ConvertedSlotDefinition,
-	enabled: boolean,
-): NativePromptPreset["slots"][number] => {
+const withEnablement = (converted: ConvertedSlotDefinition, enabled: boolean): NativePromptPreset["slots"][number] => {
 	if (converted.slot.reference === "history") {
 		return { reference: "history", enabled };
 	}
@@ -414,7 +419,15 @@ const buildSillyTavernPreview = (
 	for (const entry of order.entries) {
 		const definition = definitions.get(entry.identifier);
 		if (definition === undefined) {
-			pushOnce(diagnostics, diagnosticKeys, diagnostic("missing-definition", `Order entry "${entry.identifier}" has no matching prompt definition and was omitted.`, entry.identifier));
+			pushOnce(
+				diagnostics,
+				diagnosticKeys,
+				diagnostic(
+					"missing-definition",
+					`Order entry "${entry.identifier}" has no matching prompt definition and was omitted.`,
+					entry.identifier,
+				),
+			);
 			continue;
 		}
 		const converted = classifyDefinition(definition);
@@ -424,7 +437,11 @@ const buildSillyTavernPreview = (
 		}
 		if (converted.slot.reference === "lore" && entry !== loreKeeperEntry) {
 			if (!omittedWorldInfo) {
-				pushOnce(diagnostics, diagnosticKeys, diagnostic("collapsed-world-info", "Multiple World Info positions were collapsed into one Lore block."));
+				pushOnce(
+					diagnostics,
+					diagnosticKeys,
+					diagnostic("collapsed-world-info", "Multiple World Info positions were collapsed into one Lore block."),
+				);
 				omittedWorldInfo = true;
 			}
 			continue;
@@ -451,7 +468,11 @@ const buildSillyTavernPreview = (
 			continue;
 		}
 		if (converted.slot.reference === "lore") {
-			pushOnce(diagnostics, diagnosticKeys, diagnostic("collapsed-world-info", "World Info positions outside the selected order were omitted."));
+			pushOnce(
+				diagnostics,
+				diagnosticKeys,
+				diagnostic("collapsed-world-info", "World Info positions outside the selected order were omitted."),
+			);
 			continue;
 		}
 		reportDefinitionNormalization(diagnostics, diagnosticKeys, definition, converted);
@@ -462,9 +483,16 @@ const buildSillyTavernPreview = (
 		const historyIndex = regular.map((slot) => slot.reference).lastIndexOf("history");
 		const insertAt = historyIndex === -1 ? regular.length : historyIndex + 1;
 		regular.splice(insertAt, 0, ...depthPlaced);
-		pushOnce(diagnostics, diagnosticKeys, diagnostic("depth-placement", historyIndex === -1
-			? "History-depth instructions were placed at the end because this recipe has no history slot."
-			: "History-depth instructions were placed after the last history slot; their positions are now ordinary recipe order."));
+		pushOnce(
+			diagnostics,
+			diagnosticKeys,
+			diagnostic(
+				"depth-placement",
+				historyIndex === -1
+					? "History-depth instructions were placed at the end because this recipe has no history slot."
+					: "History-depth instructions were placed after the last history slot; their positions are now ordinary recipe order.",
+			),
+		);
 	}
 	regular.push(...unlisted);
 
@@ -472,15 +500,48 @@ const buildSillyTavernPreview = (
 		{
 			code: "excluded-generation-settings",
 			keys: [
-				"temperature", "top_p", "top_k", "top_a", "min_p", "frequency_penalty", "presence_penalty",
-				"repetition_penalty", "openai_max_tokens", "openai_max_context", "max_tokens", "max_context",
-				"max_context_unlocked", "seed", "n", "reasoning_effort", "verbosity", "scenario_format",
-				"personality_format", "wi_format", "names_behavior", "send_if_empty", "stream_openai",
-				"assistant_prefill", "assistant_impersonation", "use_sysprompt", "squash_system_messages",
-				"media_inlining", "inline_image_quality", "continue_prefill", "continue_postfix", "show_thoughts",
-				"request_images", "request_image_aspect_ratio", "request_image_resolution", "impersonation_prompt",
-				"new_chat_prompt", "new_group_chat_prompt", "new_example_chat_prompt", "continue_nudge_prompt",
-				"group_nudge_prompt", "bias_preset_selected",
+				"temperature",
+				"top_p",
+				"top_k",
+				"top_a",
+				"min_p",
+				"frequency_penalty",
+				"presence_penalty",
+				"repetition_penalty",
+				"openai_max_tokens",
+				"openai_max_context",
+				"max_tokens",
+				"max_context",
+				"max_context_unlocked",
+				"seed",
+				"n",
+				"reasoning_effort",
+				"verbosity",
+				"scenario_format",
+				"personality_format",
+				"wi_format",
+				"names_behavior",
+				"send_if_empty",
+				"stream_openai",
+				"assistant_prefill",
+				"assistant_impersonation",
+				"use_sysprompt",
+				"squash_system_messages",
+				"media_inlining",
+				"inline_image_quality",
+				"continue_prefill",
+				"continue_postfix",
+				"show_thoughts",
+				"request_images",
+				"request_image_aspect_ratio",
+				"request_image_resolution",
+				"impersonation_prompt",
+				"new_chat_prompt",
+				"new_group_chat_prompt",
+				"new_example_chat_prompt",
+				"continue_nudge_prompt",
+				"group_nudge_prompt",
+				"bias_preset_selected",
 			],
 			message: "Generation, sampling and prompt-format settings were not imported; DitzyTavern settings are unchanged.",
 		},

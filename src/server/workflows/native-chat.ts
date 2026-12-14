@@ -11,14 +11,8 @@ import { createConversation } from "../conversation";
 import type { Database } from "bun:sqlite";
 import type { Static } from "@sinclair/typebox";
 import { forkCharacter } from "../character-library";
-import type {
-	ConversationSummary,
-	ParticipantDefinition,
-} from "../conversation";
-import type {
-	nativeConversationBody,
-	newChatSeatSchema,
-} from "../../shared/contract/native-conversation";
+import type { ConversationSummary, ParticipantDefinition } from "../conversation";
+import type { nativeConversationBody, newChatSeatSchema } from "../../shared/contract/native-conversation";
 
 // @approved
 //  Seat shapes derive from the canonical native-conversation wire
@@ -38,20 +32,14 @@ interface ResolvedSeat {
 	sourceCharacterId?: number | undefined;
 }
 
-const resolveSeat = (
-	database: Database,
-	seat: NewChatSeat,
-): ResolvedSeat => {
+const resolveSeat = (database: Database, seat: NewChatSeat): ResolvedSeat => {
 	if (seat.type === "adhoc") {
 		return { definition: seat.definition };
 	}
 	return forkCharacter(database, seat.characterId, seat.expectedRevision);
 };
 
-export function createNativeConversation(
-	database: Database,
-	input: CreateNativeConversationInput,
-): ConversationSummary {
+export function createNativeConversation(database: Database, input: CreateNativeConversationInput): ConversationSummary {
 	const create = database.transaction(() => {
 		const human = resolveSeat(database, input.humanSeat);
 		const model = resolveSeat(database, input.modelSeat);

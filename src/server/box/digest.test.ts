@@ -21,15 +21,28 @@ import { pinBoxVersion } from "./version-pin";
 
 const masterKey = new Uint8Array(32).fill(3);
 
-interface StubQuestion { readonly criteria?: Readonly<Record<string, string>> }
-interface StubDecisionRequest { readonly questions: Readonly<Record<string, StubQuestion>> }
+interface StubQuestion {
+	readonly criteria?: Readonly<Record<string, string>>;
+}
+interface StubDecisionRequest {
+	readonly questions: Readonly<Record<string, StubQuestion>>;
+}
 
 const decisionResponse = (request: StubDecisionRequest): Response => {
-	const answers = Object.fromEntries(Object.entries(request.questions).map(([id, question]) => {
-		const options = Object.keys(question.criteria ?? {});
-		const choice = id === "elapsed" ? "overnight" : id === "mood" ? "tense" : "storm";
-		return [id, { type: "choice", choice, probabilities: Object.fromEntries(options.map((option) => [option, option === choice ? 0.9 : 0.1 / (options.length - 1)])) }];
-	}));
+	const answers = Object.fromEntries(
+		Object.entries(request.questions).map(([id, question]) => {
+			const options = Object.keys(question.criteria ?? {});
+			const choice = id === "elapsed" ? "overnight" : id === "mood" ? "tense" : "storm";
+			return [
+				id,
+				{
+					type: "choice",
+					choice,
+					probabilities: Object.fromEntries(options.map((option) => [option, option === choice ? 0.9 : 0.1 / (options.length - 1)])),
+				},
+			];
+		}),
+	);
 	return Response.json({ answers });
 };
 
@@ -42,13 +55,16 @@ const heldDecisionFetch = () => {
 	const contents: string[] = [];
 	const signals: (AbortSignal | null | undefined)[] = [];
 	return {
-		fetch: ((_input, init) => new Promise<Response>((resolve) => {
-			const request: StubDecisionRequest = JSON.parse(String(init?.body));
-			contents.push(String(init?.body));
-			signals.push(init?.signal);
-			releases.push((fail) => resolve(fail ? new Response("", { status: 500 }) : decisionResponse(request)));
-		})) satisfies ModelFetch,
-		release: (fail = false) => { releases.shift()?.(fail); },
+		fetch: ((_input, init) =>
+			new Promise<Response>((resolve) => {
+				const request: StubDecisionRequest = JSON.parse(String(init?.body));
+				contents.push(String(init?.body));
+				signals.push(init?.signal);
+				releases.push((fail) => resolve(fail ? new Response("", { status: 500 }) : decisionResponse(request)));
+			})) satisfies ModelFetch,
+		release: (fail = false) => {
+			releases.shift()?.(fail);
+		},
 		pending: () => releases.length,
 		contents: () => contents,
 		signals: () => signals,
@@ -76,11 +92,17 @@ const createChat = () => {
 };
 
 const addPassage = (conversationId: number, position: number, content: string): number => {
-	const message = database.query<{ id: number }, [number, number]>("INSERT INTO messages (conversation_id, position, timestamp) VALUES (?, ?, '2026-01-01') RETURNING id").get(conversationId, position);
+	const message = database
+		.query<{ id: number }, [number, number]>(
+			"INSERT INTO messages (conversation_id, position, timestamp) VALUES (?, ?, '2026-01-01') RETURNING id",
+		)
+		.get(conversationId, position);
 	if (message === null) throw new Error("The test Message was not inserted.");
-	const variant = database.query<{ id: number }, [number, string]>(
-		"INSERT INTO message_variant (message_id, position, content, timestamp, selected) VALUES (?, 0, ?, '2026-01-01', 1) RETURNING id",
-	).get(message.id, content);
+	const variant = database
+		.query<{ id: number }, [number, string]>(
+			"INSERT INTO message_variant (message_id, position, content, timestamp, selected) VALUES (?, 0, ?, '2026-01-01', 1) RETURNING id",
+		)
+		.get(message.id, content);
 	if (variant === null) throw new Error("The test Variant was not inserted.");
 	return variant.id;
 };
@@ -149,7 +171,11 @@ test("a catch-up run announces its start and its cancellation, which no row reco
 	// @approved A ticker that never ticks during the test, so only announcements are heard.
 	const stopWatch = watchDatabaseChanges(database, 60_000);
 	const heard: number[] = [];
-	subscribeDatabaseChanges(database, (seq) => heard.push(seq), () => {});
+	subscribeDatabaseChanges(
+		database,
+		(seq) => heard.push(seq),
+		() => {},
+	);
 	try {
 		startBoxCatchUp(database, chat.id, "world-clock");
 		expect(heard).toEqual([0, 1]);
@@ -190,11 +216,13 @@ for (const dropped of [false, true]) {
 		enableDecision();
 		const stub = heldDecisionFetch();
 		stopDigests = startBoxDigests(database, { fetch: stub.fetch });
-		const record = () => readRecordSlots(drizzle(database), "mood", boxRecordSchema(boxDescriptor("mood")), mood, [passage]).get(passage)?.automatic;
+		const record = () =>
+			readRecordSlots(drizzle(database), "mood", boxRecordSchema(boxDescriptor("mood")), mood, [passage]).get(passage)?.automatic;
 
 		prepareBoxDigests(database, { conversationId: chat.id, touchedVariantIds: [passage], removedVariantIds: [] })();
 		await waitFor(() => stub.pending() === 1);
-		if (dropped) prepareBoxDigests(database, { conversationId: chat.id, touchedVariantIds: [], removedVariantIds: [], stoppedBox: "mood" })();
+		if (dropped)
+			prepareBoxDigests(database, { conversationId: chat.id, touchedVariantIds: [], removedVariantIds: [], stoppedBox: "mood" })();
 		expect(stub.signals()[0]?.aborted).toBe(dropped);
 		stub.release();
 		if (!dropped) await waitFor(() => record() !== undefined);
@@ -220,7 +248,9 @@ test("a cancelled run can be restarted for the same Variants before the aborted 
 	await waitFor(() => stub.pending() === 1);
 	stub.release();
 	await waitFor(() => readBoxCatchUp(database, chat.id, "world-clock") === null);
-	expect(readRecordSlots(drizzle(database), "world-clock", worldClockRecord, clock, [passage]).get(passage)?.automatic?.weather).toBe("storm");
+	expect(readRecordSlots(drizzle(database), "world-clock", worldClockRecord, clock, [passage]).get(passage)?.automatic?.weather).toBe(
+		"storm",
+	);
 });
 
 test("a live digest takes over a running catch-up job for the same Variant", async () => {
@@ -237,7 +267,9 @@ test("a live digest takes over a running catch-up job for the same Variant", asy
 	await waitFor(() => stub.contents().length === 2);
 	stub.release();
 	stub.release();
-	await waitFor(() => readRecordSlots(drizzle(database), "world-clock", worldClockRecord, clock, [passage]).get(passage)?.automatic !== undefined);
+	await waitFor(
+		() => readRecordSlots(drizzle(database), "world-clock", worldClockRecord, clock, [passage]).get(passage)?.automatic !== undefined,
+	);
 });
 
 test("a live digest runs before the catch-up jobs still queued behind it", async () => {
@@ -261,9 +293,11 @@ test("a live digest runs before the catch-up jobs still queued behind it", async
 
 test("a digest window reads exactly the preceding Messages it declares", () => {
 	const chat = createChat();
-	const last = ["One.", "Two.", "Three.", "Four.", "Five.", "Six."].map((content, index) => addPassage(chat.id, index + 1, content)).at(-1) ?? 0;
+	const last =
+		["One.", "Two.", "Three.", "Four.", "Five.", "Six."].map((content, index) => addPassage(chat.id, index + 1, content)).at(-1) ?? 0;
 	const source = database.query<{ id: number }, [number]>("SELECT message_id AS id FROM message_variant WHERE id = ?").get(last)?.id ?? 0;
-	const read = (preceding: number) => readSelectedPassages(database, chat.id, { messageId: source, preceding })?.map((message) => message.variant?.content);
+	const read = (preceding: number) =>
+		readSelectedPassages(database, chat.id, { messageId: source, preceding })?.map((message) => message.variant?.content);
 	expect(read(0)).toEqual(["Six."]);
 	expect(read(5)).toEqual(["One.", "Two.", "Three.", "Four.", "Five.", "Six."]);
 });
@@ -341,7 +375,9 @@ test("a digest reads its passages' Message ids, the Cast and its own Chat values
 	addPassage(chat.id, 1, "The storm breaks over the tower.");
 	const passage = addPassage(chat.id, 2, "Snow drifts against the shutters.");
 	insertBox(database, chat.id, "world-clock");
-	database.query("INSERT INTO conversation_data (conversation_id, namespace, key, value) VALUES (?, 'box:world-clock', 'tuning', ?)").run(chat.id, JSON.stringify({ kept: true }));
+	database
+		.query("INSERT INTO conversation_data (conversation_id, namespace, key, value) VALUES (?, 'box:world-clock', 'tuning', ?)")
+		.run(chat.id, JSON.stringify({ kept: true }));
 	enableDecision();
 	const windows: DigestWindow[] = [];
 	const run = spyOn(worldClockBox.records.digest, "run").mockImplementation(async (window) => {
@@ -352,14 +388,26 @@ test("a digest reads its passages' Message ids, the Cast and its own Chat values
 		stopDigests = startBoxDigests(database);
 		prepareBoxDigests(database, { conversationId: chat.id, touchedVariantIds: [passage], removedVariantIds: [] })();
 		await waitFor(() => windows.length === 1);
-	} finally { run.mockRestore(); }
-	const messageIds = database.query<{ id: number }, [number]>("SELECT id FROM messages WHERE conversation_id = ? ORDER BY position").all(chat.id).map((row) => row.id);
-	expect(windows[0]?.passage).toEqual({ messageId: messageIds[1]!, speaker: null, authorId: null, content: "Snow drifts against the shutters." });
+	} finally {
+		run.mockRestore();
+	}
+	const messageIds = database
+		.query<{ id: number }, [number]>("SELECT id FROM messages WHERE conversation_id = ? ORDER BY position")
+		.all(chat.id)
+		.map((row) => row.id);
+	expect(windows[0]?.passage).toEqual({
+		messageId: messageIds[1]!,
+		speaker: null,
+		authorId: null,
+		content: "Snow drifts against the shutters.",
+	});
 	expect(windows[0]?.preceding.map((entry) => entry.messageId)).toEqual([messageIds[0]!]);
-	expect(windows[0]?.cast.map(({ name, removed }) => ({ name, removed }))).toEqual([{ name: "Writer", removed: false }, { name: "Maren", removed: false }]);
+	expect(windows[0]?.cast.map(({ name, removed }) => ({ name, removed }))).toEqual([
+		{ name: "Writer", removed: false },
+		{ name: "Maren", removed: false },
+	]);
 	expect(windows[0]?.data).toEqual({ tuning: JSON.stringify({ kept: true }) });
 });
-
 
 test("a rejected edit leaves the running Memory catch-up intact", async () => {
 	const chat = createChat();
@@ -367,13 +415,16 @@ test("a rejected edit leaves the running Memory catch-up intact", async () => {
 	const passage = addPassage(chat.id, 1, "Original passage.");
 	const clock = insertBox(database, chat.id, "world-clock");
 	enableDecision();
-	database.query("INSERT INTO message_variant_data (message_variant_id, namespace, key, value) VALUES (?, ?, ?, ?)")
+	database
+		.query("INSERT INTO message_variant_data (message_variant_id, namespace, key, value) VALUES (?, ?, ?, ?)")
 		.run(passage, "box:world-clock", `record:${clock}`, '{"automatic":{"minutes":"bad","weather":null}}');
 	let signal: AbortSignal | undefined;
 	let release: (() => void) | undefined;
 	const run = spyOn(memoryBox.records.digest, "run").mockImplementation(async (_window, services) => {
 		signal = services.signal;
-		await new Promise<void>((resolve) => { release = resolve; });
+		await new Promise<void>((resolve) => {
+			release = resolve;
+		});
 		return { claims: [] };
 	});
 	stopDigests = startBoxDigests(database);
@@ -382,18 +433,29 @@ test("a rejected edit leaves the running Memory catch-up intact", async () => {
 		startBoxCatchUp(database, chat.id, "memory");
 		await waitFor(() => signal !== undefined);
 		const revision = readConversationSummary(database, chat.id)!.revision;
-		const messageId = database.query<{ id: number }, [number]>("SELECT message_id AS id FROM message_variant WHERE id = ?").get(passage)!.id;
-		expect(() => executeConversationCommand(database, {
-			conversationId: chat.id, expectedRevision: revision,
-			action: { type: "edit-variant", messageId, variantId: passage, content: "Rejected edit." },
-		})).toThrow("does not match its schema");
+		const messageId = database
+			.query<{ id: number }, [number]>("SELECT message_id AS id FROM message_variant WHERE id = ?")
+			.get(passage)!.id;
+		expect(() =>
+			executeConversationCommand(database, {
+				conversationId: chat.id,
+				expectedRevision: revision,
+				action: { type: "edit-variant", messageId, variantId: passage, content: "Rejected edit." },
+			}),
+		).toThrow("does not match its schema");
 		expect(readConversationSummary(database, chat.id)!.revision).toBe(revision);
 		expect(readSelectedPassages(database, chat.id)![0]!.variant!.content).toBe("Original passage.");
 		expect(signal!.aborted).toBe(false);
 		expect(readBoxCatchUp(database, chat.id, "memory")).toEqual({ total: 1, remaining: 1, failed: 0 });
 		release!();
 		await waitFor(() => readBoxCatchUp(database, chat.id, "memory") === null);
-		expect(database.query<{ value: string }, [number]>("SELECT value FROM message_variant_data WHERE message_variant_id = ? AND namespace = 'box:memory'").get(passage)?.value).toContain('"claims":[]');
+		expect(
+			database
+				.query<{ value: string }, [number]>(
+					"SELECT value FROM message_variant_data WHERE message_variant_id = ? AND namespace = 'box:memory'",
+				)
+				.get(passage)?.value,
+		).toContain('"claims":[]');
 	} finally {
 		release?.();
 		await stopDigests();
@@ -403,10 +465,18 @@ test("a rejected edit leaves the running Memory catch-up intact", async () => {
 });
 
 const omen = (marker: string) => ({
-	"descriptor.json": JSON.stringify({ id: "omen", sdk: 2, label: "Omen", summary: "Reads the scene's mood.", role: "system", startsEnabled: false, instructions: "",
+	"descriptor.json": JSON.stringify({
+		id: "omen",
+		sdk: 2,
+		label: "Omen",
+		summary: "Reads the scene's mood.",
+		role: "system",
+		startsEnabled: false,
+		instructions: "",
 		decision: { summary: "s", description: "d", off: "o", context: "c" },
 		record: { type: "object", properties: { mood: { type: "string" } }, required: ["mood"], additionalProperties: false },
-		window: { kind: "digest", icon: "drama", size: { width: 10, height: 10 } } }),
+		window: { kind: "digest", icon: "drama", size: { width: 10, height: 10 } },
+	}),
 	"logic.js": `export default { records: { initial: null, fold: (_, { mood }) => mood, digest: { window: 0, run: async ({ passage }, { decide }) =>
 		({ mood: new Map(await decide({ passage }, { mood: { type: "choice", criteria: { calm: "", tense: "" } } })).get("mood").choice }) } } }; /* ${marker} */`,
 });
@@ -427,8 +497,13 @@ for (const moved of [false, true]) {
 			enableDecision();
 			const stub = heldDecisionFetch();
 			stopDigests = startBoxDigests(database, { fetch: stub.fetch });
-			const lifecycle = database.query<{ value: string }, [number]>("SELECT value FROM conversation_data WHERE conversation_id = ? AND namespace = 'box:omen' AND key = 'instance'").get(chat.id)!.value;
-			const record = () => readRecordSlots(drizzle(database), "omen", boxRecordSchema(boxDescriptor("omen")), lifecycle, [passage]).get(passage)?.automatic;
+			const lifecycle = database
+				.query<{ value: string }, [number]>(
+					"SELECT value FROM conversation_data WHERE conversation_id = ? AND namespace = 'box:omen' AND key = 'instance'",
+				)
+				.get(chat.id)!.value;
+			const record = () =>
+				readRecordSlots(drizzle(database), "omen", boxRecordSchema(boxDescriptor("omen")), lifecycle, [passage]).get(passage)?.automatic;
 			prepareBoxDigests(database, { conversationId: chat.id, touchedVariantIds: [passage], removedVariantIds: [] })();
 			await waitFor(() => stub.pending() === 1);
 			if (moved) pinBoxVersion(drizzle(database), chat.id, "omen", box.versions[1]!); // @approved Two versions were written.
@@ -454,12 +529,20 @@ test("a reducer starts only for a live job in a running queue, and its deadline 
 	const ran: string[] = [];
 	const live = () => new AbortController().signal;
 	const dropped = AbortSignal.abort(new Error("Job dropped."));
-	await expect(settledWithin(() => ran.push("dropped"), { aborted: dropped, stopping: live(), ms: 1_000 }, "late")).rejects.toThrow("Job dropped.");
-	await expect(settledWithin(() => ran.push("stopping"), { aborted: live(), stopping: AbortSignal.abort(), ms: 1_000 }, "late")).rejects.toThrow("late");
+	await expect(settledWithin(() => ran.push("dropped"), { aborted: dropped, stopping: live(), ms: 1_000 }, "late")).rejects.toThrow(
+		"Job dropped.",
+	);
+	await expect(
+		settledWithin(() => ran.push("stopping"), { aborted: live(), stopping: AbortSignal.abort(), ms: 1_000 }, "late"),
+	).rejects.toThrow("late");
 	expect(ran).toEqual([]);
 	const dropping = new AbortController();
 	queueMicrotask(() => dropping.abort());
-	await settledWithin(() => ran.push(dropping.signal.aborted ? "after its drop" : "while live"), { aborted: dropping.signal, stopping: live(), ms: 1_000 }, "late");
+	await settledWithin(
+		() => ran.push(dropping.signal.aborted ? "after its drop" : "while live"),
+		{ aborted: dropping.signal, stopping: live(), ms: 1_000 },
+		"late",
+	);
 	expect(ran).toEqual(["while live"]);
 
 	const stopping = live();

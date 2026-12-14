@@ -1,7 +1,5 @@
 import { useState, type ReactNode } from "react";
-import {
-	type ConversationSummary,
-} from "../conversation";
+import { type ConversationSummary } from "../conversation";
 import { runConversationCommand } from "../conversation-command-runner";
 import { LoreAttachmentEditor } from "../lorebook/LoreAttachmentEditor";
 import { useSaveGuard } from "../SaveGuard";
@@ -49,27 +47,34 @@ export function ParticipantEditor({
 		equals: sameDefinition,
 		save: async (submitted, revision) => {
 			let result: DraftSaveResult<ParticipantDefinition> = { outcome: "failed" };
-			await runConversationCommand({ conversationId: conversation.id, revision: () => revision, exact: true, onConversationChange, setNotice }, {
-				type: "update-participant-definition", participantId, definition: submittableDefinition(submitted),
-			}, {
-				notices: EDITOR_NOTICES,
-				onApplied: (applied) => {
-					const saved = revisioned(applied);
-					if (saved !== null) result = { outcome: "saved", saved };
-					setNotice(null);
+			await runConversationCommand(
+				{ conversationId: conversation.id, revision: () => revision, exact: true, onConversationChange, setNotice },
+				{
+					type: "update-participant-definition",
+					participantId,
+					definition: submittableDefinition(submitted),
 				},
-				onConflict: (current) => {
-					const theirs = revisioned(current);
-					if (theirs !== null) result = { outcome: "conflict", theirs };
+				{
+					notices: EDITOR_NOTICES,
+					onApplied: (applied) => {
+						const saved = revisioned(applied);
+						if (saved !== null) result = { outcome: "saved", saved };
+						setNotice(null);
+					},
+					onConflict: (current) => {
+						const theirs = revisioned(current);
+						if (theirs !== null) result = { outcome: "conflict", theirs };
+					},
 				},
-			});
+			);
 			return result;
 		},
 	});
 	const draft = editor.value;
-	const save = () => draft === null || draft.name.trim() === "" ? Promise.resolve(false) : editor.save();
+	const save = () => (draft === null || draft.name.trim() === "" ? Promise.resolve(false) : editor.save());
 	useSaveGuard({ dirty: editor.dirty, saving: editor.saving, save, discard: editor.discard });
-	if (participant === undefined || draft === null) return <p className="panel-body text-sm text-muted-foreground">This Participant is no longer in the Cast.</p>;
+	if (participant === undefined || draft === null)
+		return <p className="panel-body text-sm text-muted-foreground">This Participant is no longer in the Cast.</p>;
 
 	return (
 		<DefinitionEditor
@@ -77,22 +82,52 @@ export function ParticipantEditor({
 			onDraftChange={editor.edit}
 			subtitle={subtitle}
 			actions={actions}
-			footer={(named) => <SaveFooter dirty={editor.dirty} saving={editor.saving} valid={named && !editor.conflict} error={editor.conflict ? null : notice} onSave={() => void save()} />}
+			footer={(named) => (
+				<SaveFooter
+					dirty={editor.dirty}
+					saving={editor.saving}
+					valid={named && !editor.conflict}
+					error={editor.conflict ? null : notice}
+					onSave={() => void save()}
+				/>
+			)}
 			autoSelectName={autoSelectName}
 			onBack={onBack}
-			banner={editor.conflict && <ConflictBanner
-				message="This Participant changed elsewhere after you opened it. Your edits were not saved and are still here."
-				onKeepMine={editor.keepMine}
-				onLoadSaved={editor.discard}
-			/>}
+			banner={
+				editor.conflict && (
+					<ConflictBanner
+						message="This Participant changed elsewhere after you opened it. Your edits were not saved and are still here."
+						onKeepMine={editor.keepMine}
+						onLoadSaved={editor.discard}
+					/>
+				)
+			}
 		>
-			{boxClients().map(([id, { ParticipantSection }]) => ParticipantSection && <BoxBoundary key={id} box={id}>
-				<ParticipantSection conversation={conversation} participant={participant} />
-			</BoxBoundary>)}
-			<LoreAttachmentEditor owner="participant" ownerId={participant.id} disabled={editor.saving}
-				onCommand={({ type, ...attachment }, revision) => runConversationCommand({
-					conversationId: conversation.id, revision: () => revision, exact: true, onConversationChange, setNotice: () => {},
-				}, { ...attachment, participantId, type: type === "attach" ? "attach-participant" : "detach-participant" })} />
+			{boxClients().map(
+				([id, { ParticipantSection }]) =>
+					ParticipantSection && (
+						<BoxBoundary key={id} box={id}>
+							<ParticipantSection conversation={conversation} participant={participant} />
+						</BoxBoundary>
+					),
+			)}
+			<LoreAttachmentEditor
+				owner="participant"
+				ownerId={participant.id}
+				disabled={editor.saving}
+				onCommand={({ type, ...attachment }, revision) =>
+					runConversationCommand(
+						{
+							conversationId: conversation.id,
+							revision: () => revision,
+							exact: true,
+							onConversationChange,
+							setNotice: () => {},
+						},
+						{ ...attachment, participantId, type: type === "attach" ? "attach-participant" : "detach-participant" },
+					)
+				}
+			/>
 		</DefinitionEditor>
 	);
 }

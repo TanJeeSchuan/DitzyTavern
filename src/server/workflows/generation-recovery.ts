@@ -5,10 +5,7 @@ import {
 	stopConversationGeneration,
 	type GenerationRecoveryCause,
 } from "../conversation";
-import {
-	generationRuntimeFor,
-	type GenerationRuntimeRegistry,
-} from "./generation-runtime";
+import { generationRuntimeFor, type GenerationRuntimeRegistry } from "./generation-runtime";
 
 export interface GenerationRecoverySummary {
 	readonly inspected: number;
@@ -43,10 +40,9 @@ export function recoverActiveGenerations(
 			if (row.checkpointContent.length > 0 || row.checkpointReasoning.length > 0) interrupted += 1;
 			else removed += 1;
 		} catch (error) {
-			const detail = error instanceof Error ? error.stack ?? error.message : String(error);
+			const detail = error instanceof Error ? (error.stack ?? error.message) : String(error);
 			console.error(
-				`[generation-recovery] Failed ${cause} recovery for generation ${row.id} ` +
-				`in conversation ${row.conversationId}: ${detail}`,
+				`[generation-recovery] Failed ${cause} recovery for generation ${row.id} ` + `in conversation ${row.conversationId}: ${detail}`,
 			);
 			failed += 1;
 		}

@@ -49,15 +49,20 @@ describe("generation provenance codec", () => {
 	});
 
 	test("properties outside the provenance allow-list are dropped, never retained", () => {
-		const leaky = (status: "complete" | null) => JSON.stringify({
-			...startProvenance,
-			status,
-			requestUrl: "https://secret.invalid",
-			generationSettings: { ...startProvenance.generationSettings, requestOverrides: { credential: "do-not-retain" } },
-		});
+		const leaky = (status: "complete" | null) =>
+			JSON.stringify({
+				...startProvenance,
+				status,
+				requestUrl: "https://secret.invalid",
+				generationSettings: { ...startProvenance.generationSettings, requestOverrides: { credential: "do-not-retain" } },
+			});
 		const data = [{ namespace: "generation", key: "finish", value: JSON.stringify({ reason: "stop", raw: "provider-body" }) }];
 
-		expect(JSON.parse(codec.terminal(leaky(null), data, "Active Generation 3"))).toEqual({ ...startProvenance, finishReason: "stop", status: "complete" });
+		expect(JSON.parse(codec.terminal(leaky(null), data, "Active Generation 3"))).toEqual({
+			...startProvenance,
+			finishReason: "stop",
+			status: "complete",
+		});
 		expect(codec.read([provenanceEntry(leaky("complete"))], "Variant 9")).toEqual({ ...startProvenance, status: "complete" });
 	});
 
@@ -99,7 +104,10 @@ describe("generation provenance codec", () => {
 	// record terminal() reads, and the terminal record read() displays.
 	const corruptions: [string, (record: GenerationProvenanceRecord) => string][] = [
 		["malformed JSON", (record) => JSON.stringify(record).slice(0, -1)],
-		["a settings value outside its field's domain", (record) => JSON.stringify({ ...record, generationSettings: { ...startProvenance.generationSettings, temperature: "warm" } })],
+		[
+			"a settings value outside its field's domain",
+			(record) => JSON.stringify({ ...record, generationSettings: { ...startProvenance.generationSettings, temperature: "warm" } }),
+		],
 		["a missing field", (record) => JSON.stringify({ ...record, modelId: undefined })],
 	];
 	test.each(corruptions)("a persisted record with %s throws an error naming where it was stored", (_case, corrupt) => {
@@ -115,8 +123,8 @@ describe("generation provenance codec", () => {
 	// when a Variant has metadata but no record; a stored terminal record
 	// already carries it.
 	test.each([
-		["usage", "{\"inputTokens\":12}", "{\"inputTokens\":\"12\"}"],
-		["finish", "{\"reason\":\"stop\"}", "{\"reason\":\"STOP\"}"],
+		["usage", '{"inputTokens":12}', '{"inputTokens":"12"}'],
+		["finish", '{"reason":"stop"}', '{"reason":"STOP"}'],
 		["outcome", "interrupted", "exploded"],
 	])("corrupt %s metadata throws an error naming where it was stored", (key, valid, corrupt) => {
 		const entry = (value: string) => ({ namespace: "generation", key, value });

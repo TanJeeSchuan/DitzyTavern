@@ -5,7 +5,8 @@ import { boxClientSource } from "./box/registry";
 import { activeChatId } from "./conversation";
 import { installedBoxes } from "../shared/contract/box";
 
-const link = (rel: string, href: string, as = "") => `<link rel="${rel}" href="${href}"${as === "" ? "" : ` as="${as}"`}${as === "style" ? "" : " crossorigin"}>`;
+const link = (rel: string, href: string, as = "") =>
+	`<link rel="${rel}" href="${href}"${as === "" ? "" : ` as="${as}"`}${as === "style" ? "" : " crossorigin"}>`;
 
 // @approved
 //  The page names what the first render reads, so the browser fetches it
@@ -17,14 +18,23 @@ const link = (rel: string, href: string, as = "") => `<link rel="${rel}" href="$
 const bootReads = (database: Database) => {
 	const boxes = [...installedBoxes().keys()].flatMap((id) => {
 		const source = boxClientSource(id);
-		return source?.kind !== "module" ? [] : [
-			link("modulepreload", `/boxes/${id}/client.js`),
-			...existsSync(join(source.folder, "client.css")) ? [link("preload", `/boxes/${id}/client.css`, "style")] : [],
-		];
+		return source?.kind !== "module"
+			? []
+			: [
+					link("modulepreload", `/boxes/${id}/client.js`),
+					...(existsSync(join(source.folder, "client.css")) ? [link("preload", `/boxes/${id}/client.css`, "style")] : []),
+				];
 	});
 	const chat = activeChatId(database);
-	const reads = ["/api/boxes", "/api/workspace", "/api/connection-settings", "/api/connection-settings/presets",
-		...chat === null ? [] : [`/api/conversations/${chat}`, `/api/conversations/${chat}/history?page=1`, `/api/conversations/${chat}/generation-settings`]];
+	const reads = [
+		"/api/boxes",
+		"/api/workspace",
+		"/api/connection-settings",
+		"/api/connection-settings/presets",
+		...(chat === null
+			? []
+			: [`/api/conversations/${chat}`, `/api/conversations/${chat}/history?page=1`, `/api/conversations/${chat}/generation-settings`]),
+	];
 	return [...boxes, ...reads.map((href) => link("preload", href, "fetch"))].join("");
 };
 

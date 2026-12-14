@@ -4,7 +4,6 @@ import type { Database } from "bun:sqlite";
 import { openObservedDatabase, applyCommand } from "../test-fixtures/conversation";
 import { listChatSummaries } from "./chat-summaries";
 
-
 describe("Chat list summaries", () => {
 	let database: Database;
 	let module: Database;
@@ -18,11 +17,17 @@ describe("Chat list summaries", () => {
 	const createChat = (name: string, names: string[]) =>
 		createConversationWithHistory(module, {
 			name,
-			participants: names.map((participantName) => (participantSeed(participantName))),
+			participants: names.map((participantName) => participantSeed(participantName)),
 			control: { human: 0, model: 1 },
 		});
 
-	const compose = (chat: TestConversationSnapshot, timestamp: string, variantContents: string[], selectedVariantIndex = 0, authorParticipantId = chat.cast[0]?.id ?? 0) =>
+	const compose = (
+		chat: TestConversationSnapshot,
+		timestamp: string,
+		variantContents: string[],
+		selectedVariantIndex = 0,
+		authorParticipantId = chat.cast[0]?.id ?? 0,
+	) =>
 		applyCommand(module, {
 			conversationId: chat.id,
 			expectedRevision: chat.revision,
@@ -39,13 +44,19 @@ describe("Chat list summaries", () => {
 		});
 		expect(removed.messages[0]?.author?.inCast).toBe(false);
 
-		expect(listChatSummaries(database).find((summary) => summary.id === chat.id)?.cast).toEqual([{ name: "Writer", portrait: null }, { name: "Maren", portrait: null }]);
+		expect(listChatSummaries(database).find((summary) => summary.id === chat.id)?.cast).toEqual([
+			{ name: "Writer", portrait: null },
+			{ name: "Maren", portrait: null },
+		]);
 	});
 
 	test("a Participant name containing the old Cast separator stays paired with its Portrait", () => {
 		const name = "Maren\u001fVoss";
 		const chat = createChat("Name", ["Writer", name]);
-		expect(listChatSummaries(database).find((summary) => summary.id === chat.id)?.cast).toEqual([{ name: "Writer", portrait: null }, { name, portrait: null }]);
+		expect(listChatSummaries(database).find((summary) => summary.id === chat.id)?.cast).toEqual([
+			{ name: "Writer", portrait: null },
+			{ name, portrait: null },
+		]);
 	});
 
 	test("excerpts the last Message's selected Variant with whitespace collapsed and a 160-character cap", () => {
@@ -69,7 +80,9 @@ describe("Chat list summaries", () => {
 		const chat = createChat("Portrait Order", ["Writer", "Maren", "Juno", "Nox", "Iris"]);
 		const writer = { hash: "a".repeat(64), focalX: 0.25, focalY: 0.75 };
 		const nox = { hash: "b".repeat(64), focalX: 0, focalY: 1 };
-		const setPortrait = database.query("UPDATE participant_prompt SET portrait_hash = ?, portrait_focal_x = ?, portrait_focal_y = ? WHERE participant_id = ?");
+		const setPortrait = database.query(
+			"UPDATE participant_prompt SET portrait_hash = ?, portrait_focal_x = ?, portrait_focal_y = ? WHERE participant_id = ?",
+		);
 		setPortrait.run(writer.hash, writer.focalX, writer.focalY, chat.cast[0]!.id);
 		setPortrait.run(writer.hash, writer.focalX, writer.focalY, chat.cast[2]!.id);
 		setPortrait.run(nox.hash, nox.focalX, nox.focalY, chat.cast[3]!.id);
@@ -79,14 +92,22 @@ describe("Chat list summaries", () => {
 			action: { type: "remove-participant", participantId: chat.cast[2]!.id },
 		});
 		database.query("UPDATE participant SET position = position + 10 WHERE conversation_id = ?").run(chat.id);
-		[3, 0, 1, 4].forEach((index, position) => database.query("UPDATE participant SET position = ? WHERE id = ?").run(position, chat.cast[index]!.id));
+		[3, 0, 1, 4].forEach((index, position) =>
+			database.query("UPDATE participant SET position = ? WHERE id = ?").run(position, chat.cast[index]!.id),
+		);
 		const summary = listChatSummaries(database).find((candidate) => candidate.id === chat.id);
-		expect(summary?.cast).toEqual([{ name: "Nox", portrait: nox }, { name: "Writer", portrait: writer }, { name: "Maren", portrait: null }, { name: "Iris", portrait: null }]);
+		expect(summary?.cast).toEqual([
+			{ name: "Nox", portrait: nox },
+			{ name: "Writer", portrait: writer },
+			{ name: "Maren", portrait: null },
+			{ name: "Iris", portrait: null },
+		]);
 	});
 
 	test("rejects a stored Portrait whose focal point is outside the schema", () => {
 		const chat = createChat("Corrupt Portrait", ["Writer", "Maren"]);
-		database.query("UPDATE participant_prompt SET portrait_hash = ?, portrait_focal_x = ?, portrait_focal_y = ? WHERE participant_id = ?")
+		database
+			.query("UPDATE participant_prompt SET portrait_hash = ?, portrait_focal_x = ?, portrait_focal_y = ? WHERE participant_id = ?")
 			.run("a".repeat(64), 2, 0.5, chat.cast[0]?.id ?? 0);
 		expect(() => listChatSummaries(database)).toThrow();
 	});

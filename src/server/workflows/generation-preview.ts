@@ -1,12 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { sameMoves } from "../../shared/contract/box-generation";
 import { Value } from "@sinclair/typebox/value";
-import {
-	measurePromptPlan,
-	PromptBudgetExceededError,
-	resolvePromptImages,
-	type PromptPlan,
-} from "../prompt-compiler";
+import { measurePromptPlan, PromptBudgetExceededError, resolvePromptImages, type PromptPlan } from "../prompt-compiler";
 import { promptImageResolutionFor } from "./prompt-image-resolution";
 import type { ConnectionSettingsModuleOptions } from "../connection-settings";
 import type { ModelClientConnectionSnapshot } from "../model-client";
@@ -20,10 +15,7 @@ import {
 import { generationPreparationFingerprint } from "./generation-preparation-fingerprint";
 import { promptPlan } from "../../shared/contract/conversation-schema";
 import { InvalidConversationCommandError } from "../conversation";
-import type {
-	GenerationFormattingContext,
-	GenerationTarget,
-} from "../../shared/contract/conversation-schema";
+import type { GenerationFormattingContext, GenerationTarget } from "../../shared/contract/conversation-schema";
 import type { LoreActivationRecord } from "../../shared/contract/lore-activation";
 import type { BoxTraces } from "../../shared/contract/box-generation";
 import { processStateFor } from "../application/process-state";
@@ -67,7 +59,10 @@ export const createGenerationPreviewStore = (): GenerationPreviewStore => {
 		sweep: (now: number = Date.now()) => {
 			for (const [conversationId, preview] of previews) if (preview.expiresAt <= now) previews.delete(conversationId);
 		},
-		dispose: () => { previews.clear(); versions.clear(); },
+		dispose: () => {
+			previews.clear();
+			versions.clear();
+		},
 	};
 };
 
@@ -85,10 +80,7 @@ export const previewRecordFor = (database: Database, id: string, conversationId:
 	return record;
 };
 
-export const consumeGenerationPreview = (
-	database: Database,
-	record: Pick<GenerationPreviewRecord, "id" | "capture">,
-): void => {
+export const consumeGenerationPreview = (database: Database, record: Pick<GenerationPreviewRecord, "id" | "capture">): void => {
 	const { previews } = previewStore(database);
 	const { conversationId } = record.capture.preparation;
 	if (previews.get(conversationId)?.id === record.id) previews.delete(conversationId);
@@ -135,17 +127,16 @@ export const createGenerationPreviewAsync = async (
 	return record;
 };
 
-const acceptedEditedPlan = (
-	database: Database,
-	record: GenerationPreviewRecord,
-	submittedPlan: PromptPlan,
-) => {
+const acceptedEditedPlan = (database: Database, record: GenerationPreviewRecord, submittedPlan: PromptPlan) => {
 	if (!Value.Check(promptPlan, submittedPlan)) {
 		throw new InvalidConversationCommandError("The edited Prompt Plan has invalid structure.");
 	}
 	assertEditedPlanStructure(record.capture.plan.promptPlan, submittedPlan);
 	const settings = record.capture.plan.effectiveSettings;
-	const editedPlan = resolvePromptImages(submittedPlan, promptImageResolutionFor(database, record.capture.preparation.connection, settings));
+	const editedPlan = resolvePromptImages(
+		submittedPlan,
+		promptImageResolutionFor(database, record.capture.preparation.connection, settings),
+	);
 	if (JSON.stringify(editedPlan.intent ?? null) !== JSON.stringify(record.capture.plan.promptPlan.intent ?? null)) {
 		throw new InvalidConversationCommandError("The Generation intent cannot be changed in an inspected Prompt Plan.");
 	}
@@ -153,16 +144,17 @@ const acceptedEditedPlan = (
 	const budget = measurePromptPlan({ plan: editedPlan, contextLimit, responseBudget, safetyAllowance });
 	if (!budget.fits) throw new PromptBudgetExceededError(budget);
 	const sourceLore = record.capture.plan.loreActivation;
-	const loreActivation = sourceLore === null
-		? null
-		: editedLoreActivation(sourceLore, editedPlan);
-	return { ...record.capture.plan, promptPlan: editedPlan, budget, loreActivation, boxTraces: editedBoxTraces(record.capture.plan.boxTraces, editedPlan) };
+	const loreActivation = sourceLore === null ? null : editedLoreActivation(sourceLore, editedPlan);
+	return {
+		...record.capture.plan,
+		promptPlan: editedPlan,
+		budget,
+		loreActivation,
+		boxTraces: editedBoxTraces(record.capture.plan.boxTraces, editedPlan),
+	};
 };
 
-const editedLoreActivation = (
-	source: LoreActivationRecord,
-	plan: PromptPlan,
-): LoreActivationRecord => {
+const editedLoreActivation = (source: LoreActivationRecord, plan: PromptPlan): LoreActivationRecord => {
 	const finalLoreText = plan.blocks.find((block) => block.kind === "lore")?.content ?? "";
 	return {
 		...source,
@@ -174,8 +166,13 @@ const editedLoreActivation = (
 // @approved
 //  Each Box's block as sent. A Box's allowance governs only its automatic
 // admission; the writer's edit answers to the plan's context budget alone.
-const editedBoxTraces = (source: BoxTraces, plan: PromptPlan): BoxTraces => Object.fromEntries(Object.entries(source).map(([reference, trace]) =>
-	[reference, { ...trace, finalText: plan.blocks.find((block) => block.kind === reference)?.content ?? "" }]));
+const editedBoxTraces = (source: BoxTraces, plan: PromptPlan): BoxTraces =>
+	Object.fromEntries(
+		Object.entries(source).map(([reference, trace]) => [
+			reference,
+			{ ...trace, finalText: plan.blocks.find((block) => block.kind === reference)?.content ?? "" },
+		]),
+	);
 
 interface PreviewAcceptanceContext {
 	readonly database: Database;
@@ -185,19 +182,15 @@ interface PreviewAcceptanceContext {
 	readonly formatting?: GenerationFormattingContext | undefined;
 }
 
-const assertPreviewCurrent = (
-	context: PreviewAcceptanceContext,
-	fingerprint: string,
-	target: GenerationTarget,
-	seed: string,
-): void => {
+const assertPreviewCurrent = (context: PreviewAcceptanceContext, fingerprint: string, target: GenerationTarget, seed: string): void => {
 	const input: PrepareGenerationInputs = {
 		database: context.database,
 		conversationId: context.conversationId,
 		connection: context.connection,
 		connectionSettings: context.connectionSettings,
 		formatting: context.formatting,
-		target, seed,
+		target,
+		seed,
 	};
 	if (generationPreparationFingerprint(prepareGenerationInputsSnapshot(input)) !== fingerprint) {
 		throw new InvalidConversationCommandError("The Prompt Plan is stale. Refresh it before sending.");
@@ -206,9 +199,14 @@ const assertPreviewCurrent = (
 
 const sameGenerationTarget = (recorded: GenerationTarget, submitted: GenerationTarget): boolean => {
 	switch (recorded.kind) {
-		case "send": return submitted.kind === "send" && recorded.content === submitted.content && sameMoves(recorded.moves, submitted.moves);
-		case "continuation": return submitted.kind === "continuation";
-		case "sibling": return submitted.kind === "sibling" && recorded.messageId === submitted.messageId && Boolean(recorded.reroll) === Boolean(submitted.reroll);
+		case "send":
+			return submitted.kind === "send" && recorded.content === submitted.content && sameMoves(recorded.moves, submitted.moves);
+		case "continuation":
+			return submitted.kind === "continuation";
+		case "sibling":
+			return (
+				submitted.kind === "sibling" && recorded.messageId === submitted.messageId && Boolean(recorded.reroll) === Boolean(submitted.reroll)
+			);
 	}
 };
 

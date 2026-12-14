@@ -18,10 +18,7 @@ describe("readConversationData", () => {
 		database = openInitializedDatabase({ path: ":memory:" });
 		const created = createConversationWithHistory(module(), {
 			name: "Read Data Conversation",
-			participants: [
-				participantSeed("Writer"),
-				participantSeed("Maren", { openings: ["Greeting"] }),
-			],
+			participants: [participantSeed("Writer"), participantSeed("Maren", { openings: ["Greeting"] })],
 			control: { human: 0, model: 1 },
 		});
 		conversationId = created.id;
@@ -43,7 +40,7 @@ describe("readConversationData", () => {
 		revision = snapshot.revision;
 	};
 
-		afterEach(() => {
+	afterEach(() => {
 		database.close();
 	});
 
@@ -77,13 +74,11 @@ describe("readConversationData", () => {
 			namespace: "second.namespace",
 		});
 		expect(read?.name).toBe("Read Data Conversation");
-		expect(read?.entries).toEqual([
-			{ namespace: "second.namespace", key: "gamma", value: "3" },
-		]);
+		expect(read?.entries).toEqual([{ namespace: "second.namespace", key: "gamma", value: "3" }]);
 	});
 
 	test("filters entries to a key set within a namespace", () => {
-		writeData("import.test", "reportJson", "{\"count\":2}");
+		writeData("import.test", "reportJson", '{"count":2}');
 		writeData("import.test", "warnings", "[]");
 		writeData("import.test", "sha256", "abc");
 
@@ -92,7 +87,7 @@ describe("readConversationData", () => {
 			keys: ["reportJson", "warnings"],
 		});
 		expect(read?.entries).toEqual([
-			{ namespace: "import.test", key: "reportJson", value: "{\"count\":2}" },
+			{ namespace: "import.test", key: "reportJson", value: '{"count":2}' },
 			{ namespace: "import.test", key: "warnings", value: "[]" },
 		]);
 	});

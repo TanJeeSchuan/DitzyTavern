@@ -5,13 +5,5 @@ export interface AssemblyGateInput {
 	variantPreviewActive: boolean;
 }
 
-export const canStartAssembly = ({
-	playable,
-	isGenerating,
-	assemblyActive,
-	variantPreviewActive,
-}: AssemblyGateInput): boolean =>
-	playable &&
-	!isGenerating &&
-	!assemblyActive &&
-	!variantPreviewActive;
+export const canStartAssembly = ({ playable, isGenerating, assemblyActive, variantPreviewActive }: AssemblyGateInput): boolean =>
+	playable && !isGenerating && !assemblyActive && !variantPreviewActive;

@@ -1,7 +1,13 @@
 import type { Database } from "bun:sqlite";
 import type { ModelFetch } from "../model-client";
 import { splitByTokens } from "tokenx";
-import { decisionRequest, packDecisions, requestDecisions, tryResolveDecisionSelection, type DecisionSelectionResolution } from "../decision-model";
+import {
+	decisionRequest,
+	packDecisions,
+	requestDecisions,
+	tryResolveDecisionSelection,
+	type DecisionSelectionResolution,
+} from "../decision-model";
 import { createSemanticTriggerSettingsModule } from "./semantic-settings";
 import type { ConnectionSettingsModuleOptions } from "../connection-settings";
 import { tokenxEstimator } from "../prompt-compiler";
@@ -9,9 +15,10 @@ import type { LoreScanMessage, LoreSemanticEvaluation } from "./matching";
 import type { Lorebook } from "../../shared/contract/lorebook";
 import type { DecisionSelection } from "../../shared/contract/decision-model";
 
-export type SemanticSettingsSnapshot = DecisionSelection & DecisionSelectionResolution & {
-	readonly triggerThreshold: number;
-};
+export type SemanticSettingsSnapshot = DecisionSelection &
+	DecisionSelectionResolution & {
+		readonly triggerThreshold: number;
+	};
 
 export const captureSemanticSettings = (database: Database, options?: ConnectionSettingsModuleOptions): SemanticSettingsSnapshot => {
 	const settings = createSemanticTriggerSettingsModule(database).get();
@@ -55,24 +62,48 @@ export async function evaluateSemanticLore(input: {
 	readonly signal?: AbortSignal;
 }): Promise<LoreSemanticEvaluation> {
 	const { settings } = input;
-	const triggers = [...new Set(input.entries.filter((entry) => entry.enabled).flatMap((entry) => entry.semanticTriggers).filter((text) => text.length > 0))];
+	const triggers = [
+		...new Set(
+			input.entries
+				.filter((entry) => entry.enabled)
+				.flatMap((entry) => entry.semanticTriggers)
+				.filter((text) => text.length > 0),
+		),
+	];
 	if (triggers.length === 0) return { available: true, threshold: settings.triggerThreshold, matches: [] };
 	switch (settings.kind) {
-		case "off": return { available: false, threshold: settings.triggerThreshold, fallbackReason: "Semantic Triggers are turned off. Choose a Decision Model under Connections." };
-		case "unavailable": return { available: false, threshold: settings.triggerThreshold, fallbackReason: settings.reason };
-		case "ready": break;
+		case "off":
+			return {
+				available: false,
+				threshold: settings.triggerThreshold,
+				fallbackReason: "Semantic Triggers are turned off. Choose a Decision Model under Connections.",
+			};
+		case "unavailable":
+			return { available: false, threshold: settings.triggerThreshold, fallbackReason: settings.reason };
+		case "ready":
+			break;
 	}
 	const triggerItems = triggers.map((trigger, index) => ({ id: `trigger_${index}`, question: triggerQuestion(trigger) }));
 	const selection = settings.decision;
 	const measured = triggerItems.map((item) => {
 		const text = JSON.stringify(item.question);
-		return { ...item, tokens: tokenxEstimator(text), bytes: new TextEncoder().encode(JSON.stringify({ [item.id]: item.question })).byteLength };
+		return {
+			...item,
+			tokens: tokenxEstimator(text),
+			bytes: new TextEncoder().encode(JSON.stringify({ [item.id]: item.question })).byteLength,
+		};
 	});
-	const largestByTokens = measured.reduce((largest, item) => item.tokens > largest.tokens ? item : largest);
-	const largestByBytes = measured.reduce((largest, item) => item.bytes > largest.bytes ? item : largest);
+	const largestByTokens = measured.reduce((largest, item) => (item.tokens > largest.tokens ? item : largest));
+	const largestByBytes = measured.reduce((largest, item) => (item.bytes > largest.bytes ? item : largest));
 	const sizingItems = [...new Set([largestByTokens, largestByBytes])];
-	const sceneFits: SceneFits = (scene) => sizingItems.every(({ id, question }) => decisionRequest(selection, { scene }, { [id]: question }).fits);
-	const requestsFor = (scene: readonly string[]) => packDecisions(triggerItems, (batch) => decisionRequest(selection, { scene }, Object.fromEntries(batch.map(({ id, question }) => [id, question]))), "A Semantic Trigger exceeds the bounded Decision Model request.");
+	const sceneFits: SceneFits = (scene) =>
+		sizingItems.every(({ id, question }) => decisionRequest(selection, { scene }, { [id]: question }).fits);
+	const requestsFor = (scene: readonly string[]) =>
+		packDecisions(
+			triggerItems,
+			(batch) => decisionRequest(selection, { scene }, Object.fromEntries(batch.map(({ id, question }) => [id, question]))),
+			"A Semantic Trigger exceeds the bounded Decision Model request.",
+		);
 	const controller = new AbortController();
 	const signal = input.signal === undefined ? controller.signal : AbortSignal.any([input.signal, controller.signal]);
 	try {
@@ -81,7 +112,13 @@ export async function evaluateSemanticLore(input: {
 		let next = 0;
 		const worker = async () => {
 			for (let batch = requests[next++]; batch !== undefined; batch = requests[next++]) {
-				for (const [id, answer] of await requestDecisions({ request: batch.request, questions: batch.questions, selection, fetch: input.fetch, signal })) {
+				for (const [id, answer] of await requestDecisions({
+					request: batch.request,
+					questions: batch.questions,
+					selection,
+					fetch: input.fetch,
+					signal,
+				})) {
 					if (answer.type !== "noul") throw new Error("Decision Model returned a malformed Semantic Trigger answer.");
 					const item = scored.find((candidate) => candidate.id === id);
 					if (item !== undefined) item.score = Math.max(item.score, answer.noul);
@@ -89,11 +126,22 @@ export async function evaluateSemanticLore(input: {
 			}
 		};
 		await Promise.all([worker(), worker()]);
-		const matches = scored.map(({ question: { instructions: { situation } }, score }) => ({ trigger: situation, score }));
+		const matches = scored.map(
+			({
+				question: {
+					instructions: { situation },
+				},
+				score,
+			}) => ({ trigger: situation, score }),
+		);
 		return { available: true, threshold: settings.triggerThreshold, matches };
 	} catch (error) {
 		controller.abort();
 		input.signal?.throwIfAborted();
-		return { available: false, threshold: settings.triggerThreshold, fallbackReason: error instanceof Error ? error.message : "Semantic matching was unavailable." };
+		return {
+			available: false,
+			threshold: settings.triggerThreshold,
+			fallbackReason: error instanceof Error ? error.message : "Semantic matching was unavailable.",
+		};
 	}
 }

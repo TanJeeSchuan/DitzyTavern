@@ -1,9 +1,6 @@
 import { createFakeModelClient } from "../test-fixtures/model-client";
 import { describe, expect, test } from "bun:test";
-import {
-	collectModelClientGeneration,
-	ModelClientGenerationError,
-} from ".";
+import { collectModelClientGeneration, ModelClientGenerationError } from ".";
 import type { PromptPlan } from "../prompt-compiler";
 
 const plan: PromptPlan = {
@@ -14,7 +11,8 @@ const plan: PromptPlan = {
 			content: "Keep this plan opaque to the transport.",
 		},
 	],
-	warnings: [], images: [],
+	warnings: [],
+	images: [],
 };
 
 const testGenerationSettings = {
@@ -37,11 +35,13 @@ describe("Model Client seam", () => {
 			{ type: "finished", finishReason: "length" },
 		]);
 
-		await expect(collectModelClientGeneration(client, {
-			promptPlan: plan,
-			modelId: "test-model",
-			generationSettings: testGenerationSettings,
-		})).resolves.toEqual({
+		await expect(
+			collectModelClientGeneration(client, {
+				promptPlan: plan,
+				modelId: "test-model",
+				generationSettings: testGenerationSettings,
+			}),
+		).resolves.toEqual({
 			content: "Visible answer.",
 			reasoning: "First think. ",
 			usage: { inputTokens: 4, outputTokens: 2, totalTokens: 6 },
@@ -50,9 +50,7 @@ describe("Model Client seam", () => {
 	});
 
 	test("turns normalized failed outcomes into typed generation errors", async () => {
-		const client = createFakeModelClient(() => [
-			{ type: "failed", kind: "inactivity", message: "The stream became inactive." },
-		]);
+		const client = createFakeModelClient(() => [{ type: "failed", kind: "inactivity", message: "The stream became inactive." }]);
 
 		try {
 			await collectModelClientGeneration(client, {

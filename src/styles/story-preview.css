@@ -2,8 +2,14 @@
 	opacity: 0.38;
 }
 
-.story-message[data-previewing="true"] .message-meta { opacity: 1; transform: none; }
-.message-preview-marker { color: var(--accent-foreground); font-weight: 680; }
+.story-message[data-previewing="true"] .message-meta {
+	opacity: 1;
+	transform: none;
+}
+.message-preview-marker {
+	color: var(--accent-foreground);
+	font-weight: 680;
+}
 
 .preview-dock {
 	position: absolute;
@@ -26,8 +32,16 @@
 }
 
 .preview-dock-copy,
-.preview-dock-actions { display: flex; gap: 0.45rem; }
-.preview-dock-copy { flex-direction: column; }
-.preview-dock-copy span { color: var(--text-muted); }
-.preview-dock-actions button { padding: 0.45rem 0.7rem; }
-
+.preview-dock-actions {
+	display: flex;
+	gap: 0.45rem;
+}
+.preview-dock-copy {
+	flex-direction: column;
+}
+.preview-dock-copy span {
+	color: var(--text-muted);
+}
+.preview-dock-actions button {
+	padding: 0.45rem 0.7rem;
+}

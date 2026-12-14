@@ -1,14 +1,6 @@
 import { Buffer } from "node:buffer";
-import {
-	decodeStrictBase64,
-	encodeBase64,
-	secureRandomBytes,
-} from "./crypto-codecs";
-import {
-	createCipheriv,
-	createDecipheriv,
-	createHash,
-} from "node:crypto";
+import { decodeStrictBase64, encodeBase64, secureRandomBytes } from "./crypto-codecs";
+import { createCipheriv, createDecipheriv, createHash } from "node:crypto";
 
 export const CONNECTION_SECRET_FORMAT_VERSION = 1 as const;
 const CONNECTION_SECRET_NONCE_BYTES = 12;
@@ -61,26 +53,17 @@ export function encryptConnectionSecretSync(
 	assertPayload(payload);
 
 	const keyId = deriveKeyId(masterKey);
-	const nonce = options.randomBytes?.(CONNECTION_SECRET_NONCE_BYTES) ??
-		secureRandomBytes(CONNECTION_SECRET_NONCE_BYTES);
+	const nonce = options.randomBytes?.(CONNECTION_SECRET_NONCE_BYTES) ?? secureRandomBytes(CONNECTION_SECRET_NONCE_BYTES);
 	if (!(nonce instanceof Uint8Array) || nonce.length !== CONNECTION_SECRET_NONCE_BYTES) {
-		throw new ConnectionSecretEncryptionError(
-			"Connection Secret encryption did not produce a valid nonce.",
-		);
+		throw new ConnectionSecretEncryptionError("Connection Secret encryption did not produce a valid nonce.");
 	}
 
 	try {
-		const cipher = createCipheriv(
-			"aes-256-gcm",
-			Buffer.from(masterKey),
-			Buffer.from(nonce),
-			{ authTagLength: CONNECTION_SECRET_TAG_BYTES },
-		);
+		const cipher = createCipheriv("aes-256-gcm", Buffer.from(masterKey), Buffer.from(nonce), {
+			authTagLength: CONNECTION_SECRET_TAG_BYTES,
+		});
 		cipher.setAAD(Buffer.from(associatedData(profileId, keyId)));
-		const ciphertext = Buffer.concat([
-			cipher.update(JSON.stringify(payload), "utf8"),
-			cipher.final(),
-		]);
+		const ciphertext = Buffer.concat([cipher.update(JSON.stringify(payload), "utf8"), cipher.final()]);
 		return {
 			formatVersion: CONNECTION_SECRET_FORMAT_VERSION,
 			keyId,
@@ -89,9 +72,7 @@ export function encryptConnectionSecretSync(
 			tag: encodeBase64(cipher.getAuthTag()),
 		};
 	} catch {
-		throw new ConnectionSecretEncryptionError(
-			"Unable to encrypt the Connection Secret.",
-		);
+		throw new ConnectionSecretEncryptionError("Unable to encrypt the Connection Secret.");
 	}
 }
 
@@ -111,25 +92,16 @@ export function decryptConnectionSecretSync(
 		const nonce = decodeStrictBase64(encrypted.nonce, decryptionError);
 		const ciphertext = decodeStrictBase64(encrypted.ciphertext, decryptionError);
 		const tag = decodeStrictBase64(encrypted.tag, decryptionError);
-		if (
-			nonce.length !== CONNECTION_SECRET_NONCE_BYTES ||
-			tag.length !== CONNECTION_SECRET_TAG_BYTES
-		) {
+		if (nonce.length !== CONNECTION_SECRET_NONCE_BYTES || tag.length !== CONNECTION_SECRET_TAG_BYTES) {
 			throw new ConnectionSecretDecryptionError();
 		}
 
-		const decipher = createDecipheriv(
-			"aes-256-gcm",
-			Buffer.from(masterKey),
-			Buffer.from(nonce),
-			{ authTagLength: CONNECTION_SECRET_TAG_BYTES },
-		);
+		const decipher = createDecipheriv("aes-256-gcm", Buffer.from(masterKey), Buffer.from(nonce), {
+			authTagLength: CONNECTION_SECRET_TAG_BYTES,
+		});
 		decipher.setAAD(Buffer.from(associatedData(profileId, keyId)));
 		decipher.setAuthTag(Buffer.from(tag));
-		const plaintext = Buffer.concat([
-			decipher.update(Buffer.from(ciphertext)),
-			decipher.final(),
-		]);
+		const plaintext = Buffer.concat([decipher.update(Buffer.from(ciphertext)), decipher.final()]);
 		const parsed: JsonValue = JSON.parse(plaintext.toString("utf8"));
 		if (!isConnectionSecretPayload(parsed)) {
 			throw new ConnectionSecretDecryptionError();
@@ -143,47 +115,35 @@ export function decryptConnectionSecretSync(
 
 const assertMasterKey = (masterKey: Uint8Array): void => {
 	if (masterKey.length !== CONNECTION_SECRET_KEY_BYTES) {
-		throw new ConnectionSecretEncryptionError(
-			`Connection Secret master key must be exactly ${CONNECTION_SECRET_KEY_BYTES} bytes.`,
-		);
+		throw new ConnectionSecretEncryptionError(`Connection Secret master key must be exactly ${CONNECTION_SECRET_KEY_BYTES} bytes.`);
 	}
 };
 
 const assertPayload = (payload: ConnectionSecretPayload): void => {
 	if (!isConnectionSecretPayload(payload)) {
-		throw new ConnectionSecretEncryptionError(
-			"Connection Secret payload has an invalid shape.",
-		);
+		throw new ConnectionSecretEncryptionError("Connection Secret payload has an invalid shape.");
 	}
 };
 
-const isJsonObject = (value: JsonValue | undefined): value is JsonObject =>
-	Object.prototype.toString.call(value) === "[object Object]";
+const isJsonObject = (value: JsonValue | undefined): value is JsonObject => Object.prototype.toString.call(value) === "[object Object]";
 
-const isConnectionSecretPayload = (
-	value: JsonValue,
-): value is ConnectionSecretPayload => {
+const isConnectionSecretPayload = (value: JsonValue): value is ConnectionSecretPayload => {
 	if (!isJsonObject(value)) return false;
 	if (value.credential !== null && !isJsonString(value.credential)) return false;
 	if (!isJsonObject(value.headers)) return false;
 	return Object.values(value.headers).every((header) => isJsonString(header));
 };
 
-const isJsonString = (value: JsonValue | undefined): value is string =>
-	Object.prototype.toString.call(value) === "[object String]";
+const isJsonString = (value: JsonValue | undefined): value is string => Object.prototype.toString.call(value) === "[object String]";
 
 const deriveKeyId = (masterKey: Uint8Array): string => {
 	return createHash("sha256").update(masterKey).digest("hex");
 };
 
 const associatedData = (profileId: string | number, keyId: string): Uint8Array =>
-	new TextEncoder().encode(
-		`DitzyTavern/ConnectionSecret/${CONNECTION_SECRET_FORMAT_VERSION}/${String(profileId)}/${keyId}`,
-	);
+	new TextEncoder().encode(`DitzyTavern/ConnectionSecret/${CONNECTION_SECRET_FORMAT_VERSION}/${String(profileId)}/${keyId}`);
 
-const assertEncryptedSecret = (
-	encrypted: EncryptedConnectionSecret,
-): void => {
+const assertEncryptedSecret = (encrypted: EncryptedConnectionSecret): void => {
 	if (encrypted.formatVersion !== CONNECTION_SECRET_FORMAT_VERSION) {
 		throw new ConnectionSecretDecryptionError();
 	}

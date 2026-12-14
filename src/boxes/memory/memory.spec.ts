@@ -7,20 +7,30 @@ const enableMemory = async (request: APIRequestContext) => {
 	const { profiles } = await (await request.get("/api/connection-settings")).json();
 	const profileId = (apiFormat: string) => profiles.find((profile: { apiFormat: string }) => profile.apiFormat === apiFormat).id;
 	const { revision, ...settings } = await (await request.get("/api/boxes/memory/settings")).json();
-	await request.post("/api/boxes/memory/settings/commands", { data: {
-		...settings, expectedRevision: revision,
-		extractionProfileId: profileId("chat-completions"), extractionModel: "e2e-model",
-		embeddingProfileId: profileId("embeddings"), embeddingModel: "e2e-embedding",
-	} });
+	await request.post("/api/boxes/memory/settings/commands", {
+		data: {
+			...settings,
+			expectedRevision: revision,
+			extractionProfileId: profileId("chat-completions"),
+			extractionModel: "e2e-model",
+			embeddingProfileId: profileId("embeddings"),
+			embeddingModel: "e2e-embedding",
+		},
+	});
 };
 
 const choice = (selected: string, labels: string[]) => ({
-	type: "choice" as const, choice: selected, confidence: 0.9,
+	type: "choice" as const,
+	choice: selected,
+	confidence: 0.9,
 	probabilities: Object.fromEntries(labels.map((label) => [label, label === selected ? 0.9 : 0.1 / (labels.length - 1)])),
 });
 
 const judge = (claim: string, verdict: { support: string; attribution: string; usefulness: string }): DecisionRule[] => [
-	{ match: [claim, "How does `source` relate to `memory.claim`?"], answer: choice(verdict.support, ["supported", "contradicted", "not_established"]) },
+	{
+		match: [claim, "How does `source` relate to `memory.claim`?"],
+		answer: choice(verdict.support, ["supported", "contradicted", "not_established"]),
+	},
 	{ match: [claim, "is `memory.attribution` the one who"], answer: choice(verdict.attribution, ["correct", "misattributed", "unclear"]) },
 	{ match: [claim, "still matter to the story"], answer: choice(verdict.usefulness, ["retain", "omit"]) },
 ];
@@ -29,16 +39,29 @@ test("a reply becomes an attributed Memory that the next Generation recalls", as
 	await enableDecisionModels(request);
 	await llm.embeddings("brass key", "Where is the key?", "Show me.");
 	await llm.memories(
-		{ claim: "Theodora hid the brass key under the third map.", attribution: "Theodora Kline", people: ["Theodora Kline"], excerpt: "I hid the brass key under the third map." },
-		{ claim: "Theodora fears the dark.", attribution: "Theodora Kline", people: ["Theodora Kline"], excerpt: "The dark presses against the dome." },
+		{
+			claim: "Theodora hid the brass key under the third map.",
+			attribution: "Theodora Kline",
+			people: ["Theodora Kline"],
+			excerpt: "I hid the brass key under the third map.",
+		},
+		{
+			claim: "Theodora fears the dark.",
+			attribution: "Theodora Kline",
+			people: ["Theodora Kline"],
+			excerpt: "The dark presses against the dome.",
+		},
 	);
 	await llm.decisions(
 		...judge("brass key", { support: "supported", attribution: "correct", usefulness: "retain" }),
 		...judge("fears the dark", { support: "not_established", attribution: "correct", usefulness: "retain" }),
-		{ match: ["brass key", "How much does `memory` help"], answer: { type: "score", score: 3, legend: {}, probabilities: { 0: 0.02, 1: 0.03, 2: 0.05, 3: 0.9 }, confidence: 0.9 } },
+		{
+			match: ["brass key", "How much does `memory` help"],
+			answer: { type: "score", score: 3, legend: {}, probabilities: { 0: 0.02, 1: 0.03, 2: 0.05, 3: 0.9 }, confidence: 0.9 },
+		},
 	);
 	await llm.chat(
-		{ chunks: ["She leans close. \"I hid the brass key under the third map. The dark presses against the dome.\""] },
+		{ chunks: ['She leans close. "I hid the brass key under the third map. The dark presses against the dome."'] },
 		{ chunks: ["She taps the map twice."] },
 	);
 	await enableMemory(request);
@@ -105,9 +128,14 @@ test("a reply becomes an attributed Memory that the next Generation recalls", as
 test("a Message's Memories action remembers it on demand", async ({ page, request, llm }) => {
 	await enableDecisionModels(request);
 	await llm.embeddings("lantern");
-	await llm.memories({ claim: "Theodora keeps the lantern lit all night.", attribution: "Theodora Kline", people: ["Theodora Kline"], excerpt: "I keep the lantern lit all night." });
+	await llm.memories({
+		claim: "Theodora keeps the lantern lit all night.",
+		attribution: "Theodora Kline",
+		people: ["Theodora Kline"],
+		excerpt: "I keep the lantern lit all night.",
+	});
 	await llm.decisions(...judge("lantern", { support: "supported", attribution: "correct", usefulness: "retain" }));
-	await llm.chat({ chunks: ["She nods. \"I keep the lantern lit all night.\""] }, { chunks: ["She turns back to the map."] });
+	await llm.chat({ chunks: ['She nods. "I keep the lantern lit all night."'] }, { chunks: ["She turns back to the map."] });
 
 	await page.goto("/");
 	await openBoxes(page);
@@ -131,9 +159,14 @@ test("a Message's Memories action remembers it on demand", async ({ page, reques
 test("a corrected Memory stays the writer's until reset brings back the remembered one", async ({ page, request, llm }) => {
 	await enableDecisionModels(request);
 	await llm.embeddings("brass key");
-	await llm.memories({ claim: "Theodora hid the brass key under the third map.", attribution: "Theodora Kline", people: ["Theodora Kline"], excerpt: "I hid the brass key under the third map." });
+	await llm.memories({
+		claim: "Theodora hid the brass key under the third map.",
+		attribution: "Theodora Kline",
+		people: ["Theodora Kline"],
+		excerpt: "I hid the brass key under the third map.",
+	});
 	await llm.decisions(...judge("brass key", { support: "supported", attribution: "correct", usefulness: "retain" }));
-	await llm.chat({ chunks: ["She leans close. \"I hid the brass key under the third map.\""] });
+	await llm.chat({ chunks: ['She leans close. "I hid the brass key under the third map."'] });
 	await enableMemory(request);
 
 	await page.goto("/");

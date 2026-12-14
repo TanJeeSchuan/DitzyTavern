@@ -4,36 +4,19 @@ import { tombstone } from "../tombstone";
 import { participantTable } from "../../database/schema";
 import { resequence } from "../../database/resequence";
 import { ParticipantNotRemovableError } from "../errors";
-import {
-	type ConversationDatabase,
-	readControlAssignment,
-	requireParticipant,
-} from "../internal";
+import { type ConversationDatabase, readControlAssignment, requireParticipant } from "../internal";
 
 export interface RemoveParticipantInput {
 	conversationId: number;
 	participantId: number;
 }
 
-export function removeParticipant(
-	db: ConversationDatabase,
-	input: RemoveParticipantInput,
-) {
-	const participant = requireParticipant(
-		db,
-		input.conversationId,
-		input.participantId,
-	);
+export function removeParticipant(db: ConversationDatabase, input: RemoveParticipantInput) {
+	const participant = requireParticipant(db, input.conversationId, input.participantId);
 
 	const control = readControlAssignment(db, input.conversationId);
-	if (
-		participant.id === control.humanParticipantId ||
-		participant.id === control.modelParticipantId
-	) {
-		throw new ParticipantNotRemovableError(
-			input.conversationId,
-			participant.id,
-		);
+	if (participant.id === control.humanParticipantId || participant.id === control.modelParticipantId) {
+		throw new ParticipantNotRemovableError(input.conversationId, participant.id);
 	}
 
 	tombstone(db, participant);
@@ -46,12 +29,7 @@ export function removeParticipant(
 	const remaining = db
 		.select({ id: participantTable.id })
 		.from(participantTable)
-		.where(
-			and(
-				eq(participantTable.conversation_id, input.conversationId),
-				isActive(participantTable),
-			),
-		)
+		.where(and(eq(participantTable.conversation_id, input.conversationId), isActive(participantTable)))
 		.orderBy(asc(participantTable.position))
 		.all();
 	resequence(

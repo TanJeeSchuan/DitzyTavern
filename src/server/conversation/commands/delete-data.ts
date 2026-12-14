@@ -1,11 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { conversationDataTable, messageDataTable, messageVariantDataTable } from "../../database/schema";
 import type { ConversationDatabase } from "../internal";
-import {
-	requireGenericDataNamespace,
-	requireMessage,
-	requireVariant,
-} from "../internal";
+import { requireGenericDataNamespace, requireMessage, requireVariant } from "../internal";
 import type { ConversationDataScope } from "../types";
 
 export interface DeleteDataInput {
@@ -42,19 +38,11 @@ export function deleteData(db: ConversationDatabase, input: DeleteDataInput) {
 				.run();
 			return;
 		case "variant":
-			requireVariant(
-				db,
-				input.conversationId,
-				input.scope.messageId,
-				input.scope.variantId,
-			);
+			requireVariant(db, input.conversationId, input.scope.messageId, input.scope.variantId);
 			db.delete(messageVariantDataTable)
 				.where(
 					and(
-						eq(
-							messageVariantDataTable.message_variant_id,
-							input.scope.variantId,
-						),
+						eq(messageVariantDataTable.message_variant_id, input.scope.variantId),
 						eq(messageVariantDataTable.namespace, input.namespace),
 						eq(messageVariantDataTable.key, input.key),
 					),

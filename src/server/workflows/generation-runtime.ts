@@ -1,10 +1,13 @@
 import type { Database } from "bun:sqlite";
 import { ModelClientGenerationError } from "../model-client";
-import { step, type GenerationPhase, type GenerationPhaseEvent, type GenerationRuntimeFailure } from "../../shared/contract/generation-phase";
+import {
+	step,
+	type GenerationPhase,
+	type GenerationPhaseEvent,
+	type GenerationRuntimeFailure,
+} from "../../shared/contract/generation-phase";
 import type { GenerationStatus } from "../../shared/contract/generation-events";
-import type {
-	ModelClientEvent,
-} from "../model-client";
+import type { ModelClientEvent } from "../model-client";
 import { GENERATION_REPLAY_RETENTION_MS } from "../conversation";
 import { processStateFor } from "../application/process-state";
 
@@ -132,9 +135,7 @@ export class GenerationRuntimeRegistry {
 		this.cleanup();
 		const existing = this.runtimes.get(input.generationId);
 		if (existing !== undefined) {
-			throw new Error(
-				`Generation runtime id ${input.generationId} is already active; duplicate start is an invariant violation.`,
-			);
+			throw new Error(`Generation runtime id ${input.generationId} is already active; duplicate start is an invariant violation.`);
 		}
 		const runtime = new GenerationRuntime(input);
 		this.runtimes.set(input.generationId, runtime);
@@ -143,7 +144,10 @@ export class GenerationRuntimeRegistry {
 
 	track<T>(task: Promise<T>): Promise<T> {
 		this.pending.add(task);
-		void task.then(() => this.pending.delete(task), () => this.pending.delete(task));
+		void task.then(
+			() => this.pending.delete(task),
+			() => this.pending.delete(task),
+		);
 		return task;
 	}
 
@@ -153,7 +157,10 @@ export class GenerationRuntimeRegistry {
 		this.beginShutdown();
 		this.stopAll();
 		while (this.pending.size > 0) await Promise.allSettled(this.pending);
-		for (const runtime of this.runtimes.values()) { runtime.dispatch({ type: "commit-stop" }); runtime.expireRetention(); }
+		for (const runtime of this.runtimes.values()) {
+			runtime.dispatch({ type: "commit-stop" });
+			runtime.expireRetention();
+		}
 		this.runtimes.clear();
 		this.phase = "closed";
 	}
@@ -235,10 +242,11 @@ export class GenerationRuntime {
 	}
 
 	get state(): GenerationRuntimeState {
-		const outcome = this.phase.kind === "terminal" ? this.phase.outcome : { status: "active" } as const;
-		const status: GenerationStatus = outcome.status === "failed"
-			? { status: "failed", reason: outcome.failure.reason, imageModel: outcome.failure.imageModel }
-			: { status: outcome.status };
+		const outcome = this.phase.kind === "terminal" ? this.phase.outcome : ({ status: "active" } as const);
+		const status: GenerationStatus =
+			outcome.status === "failed"
+				? { status: "failed", reason: outcome.failure.reason, imageModel: outcome.failure.imageModel }
+				: { status: outcome.status };
 		return { ...this.progress, ...status };
 	}
 
@@ -272,7 +280,11 @@ export class GenerationRuntime {
 			this.events.shift();
 		}
 		for (const subscriber of this.subscribers) {
-			try { subscriber(envelope); } catch { /* @approved one disconnected observer cannot stop Generation */ }
+			try {
+				subscriber(envelope);
+			} catch {
+				/* @approved one disconnected observer cannot stop Generation */
+			}
 		}
 		this.notifyState();
 		if (event.type === "content" || event.type === "reasoning") {
@@ -281,9 +293,14 @@ export class GenerationRuntime {
 			if (
 				(envelope.eventId - this.lastCheckpointEventId >= this.checkpointEventInterval ||
 					(elapsed >= this.checkpointIntervalMs && this.checkpointIntervalMs > 0)) &&
-				!endsInsidePair(this.progress.content) && !endsInsidePair(this.progress.reasoning)
+				!endsInsidePair(this.progress.content) &&
+				!endsInsidePair(this.progress.reasoning)
 			) {
-				try { this.flushCheckpoint(); } catch { /* @approved Retry at the next cadence or forced flush. */ }
+				try {
+					this.flushCheckpoint();
+				} catch {
+					/* @approved Retry at the next cadence or forced flush. */
+				}
 			}
 		}
 		return envelope;
@@ -312,7 +329,11 @@ export class GenerationRuntime {
 		}
 		this.phase = next;
 		if (event.type === "request-stop") {
-			try { this.onStop?.(); } catch { /* @approved provider cancellation remains best effort */ }
+			try {
+				this.onStop?.();
+			} catch {
+				/* @approved provider cancellation remains best effort */
+			}
 		}
 		if (next.kind === "terminal") this.notifyState();
 	}
@@ -344,18 +365,18 @@ export class GenerationRuntime {
 	}
 
 	expireRetention(): void {
-		try { this.onRetentionExpired?.(); } catch { /* @approved cleanup is retried by the persisted expiry boundary */ }
+		try {
+			this.onRetentionExpired?.();
+		} catch {
+			/* @approved cleanup is retried by the persisted expiry boundary */
+		}
 	}
 
 	subscribe(afterEventId: number, onEvent: Subscriber, onState?: StateSubscriber): GenerationRuntimeSubscription {
-		const normalizedAfter = Number.isInteger(afterEventId) && afterEventId >= 0
-			? afterEventId
-			: 0;
+		const normalizedAfter = Number.isInteger(afterEventId) && afterEventId >= 0 ? afterEventId : 0;
 		const oldest = this.events[0]?.eventId ?? this.progress.latestEventId + 1;
 		const replayAvailable = normalizedAfter >= oldest - 1;
-		const effectiveAfter = replayAvailable
-			? normalizedAfter
-			: this.progress.latestEventId;
+		const effectiveAfter = replayAvailable ? normalizedAfter : this.progress.latestEventId;
 
 		// @approved
 		//  When a replay position has fallen out of the bounded buffer, the
@@ -363,7 +384,11 @@ export class GenerationRuntime {
 		// the accumulated text, so retained frames at or before that position
 		// are intentionally skipped.
 		if (!replayAvailable) {
-			try { onState?.(this.state); } catch { /* @approved observer failure cannot stop replay */ }
+			try {
+				onState?.(this.state);
+			} catch {
+				/* @approved observer failure cannot stop replay */
+			}
 		}
 
 		// @approved
@@ -375,11 +400,19 @@ export class GenerationRuntime {
 		this.subscribers.add(subscriber);
 		for (const envelope of this.events) {
 			if (envelope.eventId > effectiveAfter) {
-				try { onEvent(envelope); } catch { /* @approved observer failure cannot stop replay */ }
+				try {
+					onEvent(envelope);
+				} catch {
+					/* @approved observer failure cannot stop replay */
+				}
 			}
 		}
 		if (this.phase.kind === "terminal" && replayAvailable) {
-			try { onState?.(this.state); } catch { /* @approved observer failure cannot stop replay */ }
+			try {
+				onState?.(this.state);
+			} catch {
+				/* @approved observer failure cannot stop replay */
+			}
 		}
 
 		let closed = false;
@@ -402,7 +435,11 @@ export class GenerationRuntime {
 	private notifyState(): void {
 		const current = this.state;
 		for (const subscriber of this.stateSubscribers) {
-			try { subscriber(current); } catch { /* @approved observer failure cannot stop Generation */ }
+			try {
+				subscriber(current);
+			} catch {
+				/* @approved observer failure cannot stop Generation */
+			}
 		}
 	}
 }

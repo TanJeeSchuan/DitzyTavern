@@ -1,12 +1,6 @@
-import type {
-	ConversationCreationMessage,
-	ConversationDataEntry,
-} from "../../conversation";
+import type { ConversationCreationMessage, ConversationDataEntry } from "../../conversation";
 
-import {
-	ARCHIVE_NAMESPACE,
-	IMPORT_NAMESPACE,
-} from "../../../shared/import-data";
+import { ARCHIVE_NAMESPACE, IMPORT_NAMESPACE } from "../../../shared/import-data";
 
 export const IMPORTER_VERSION = "0.2.0";
 

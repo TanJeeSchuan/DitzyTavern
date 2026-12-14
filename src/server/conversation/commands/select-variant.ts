@@ -10,20 +10,11 @@ export interface SelectVariantInput {
 	variantId: number;
 }
 
-export function selectVariant(
-	db: ConversationDatabase,
-	input: SelectVariantInput,
-): ConversationWriteChange | void {
+export function selectVariant(db: ConversationDatabase, input: SelectVariantInput): ConversationWriteChange | void {
 	const selected = requireVariant(db, input.conversationId, input.messageId, input.variantId);
 	if (selected.selected) return;
-	db.update(messageVariantTable)
-		.set({ selected: false })
-		.where(eq(messageVariantTable.message_id, input.messageId))
-		.run();
-	db.update(messageVariantTable)
-		.set({ selected: true })
-		.where(eq(messageVariantTable.id, input.variantId))
-		.run();
+	db.update(messageVariantTable).set({ selected: false }).where(eq(messageVariantTable.message_id, input.messageId)).run();
+	db.update(messageVariantTable).set({ selected: true }).where(eq(messageVariantTable.id, input.variantId)).run();
 	return {
 		conversationId: input.conversationId,
 		touchedVariantIds: [input.variantId],

@@ -29,13 +29,17 @@ export function PromptPresetPanel({ conversation, presetId, onConversationChange
 				backLabel={paint ? "Back to Paint" : "Back to Chat"}
 				onClose={paint ? () => navigate(onClose) : onClose}
 			/>
-			{conversation === null ? <LoadingPresets /> : <PresetQueries
-				key={`${conversation.id}:${presetId ?? "story"}`}
-				conversation={conversation}
-				presetId={presetId}
-				mutationsDisabled={mutationsDisabled}
-				onConversationChange={onConversationChange}
-			/>}
+			{conversation === null ? (
+				<LoadingPresets />
+			) : (
+				<PresetQueries
+					key={`${conversation.id}:${presetId ?? "story"}`}
+					conversation={conversation}
+					presetId={presetId}
+					mutationsDisabled={mutationsDisabled}
+					onConversationChange={onConversationChange}
+				/>
+			)}
 		</>
 	);
 }
@@ -52,26 +56,45 @@ function PresetQueries(props: PresetProps) {
 	const [notice, setNotice] = useState<string | null>(null);
 	const library = useQuery(presetLibraryQuery);
 	const recipe = useQuery({ ...presetRecipeQuery(conversation.id, conversation.revision, presetId), placeholderData: keepPreviousData });
-	const preset = recipe.isError ? null : recipe.data ?? null;
+	const preset = recipe.isError ? null : (recipe.data ?? null);
 	const [draftPresetId, setDraftPresetId] = useState(preset?.id);
 	if (preset !== null && !recipe.isPlaceholderData && preset.id !== draftPresetId) setDraftPresetId(preset.id);
-	return <PresetEditor key={draftPresetId} {...props} presets={library.data} preset={preset}
-		recipePending={recipe.isPlaceholderData} readFailed={library.isLoadingError || recipe.isError || recipe.data === null}
-		notice={notice} onNotice={setNotice} />;
+	return (
+		<PresetEditor
+			key={draftPresetId}
+			{...props}
+			presets={library.data}
+			preset={preset}
+			recipePending={recipe.isPlaceholderData}
+			readFailed={library.isLoadingError || recipe.isError || recipe.data === null}
+			notice={notice}
+			onNotice={setNotice}
+		/>
+	);
 }
 
 function LoadingPresets() {
-	return <div className="panel-body" role="status">
-		<span className="sr-only">Loading the Prompt Preset library…</span>
-		<ol aria-hidden="true" className="flex flex-col gap-3">
-			{Array.from({ length: 4 }, (_, index) => (
-				<li key={index} className="h-16 animate-pulse rounded-lg bg-muted/50 ring-1 ring-foreground/10" />
-			))}
-		</ol>
-	</div>;
+	return (
+		<div className="panel-body" role="status">
+			<span className="sr-only">Loading the Prompt Preset library…</span>
+			<ol aria-hidden="true" className="flex flex-col gap-3">
+				{Array.from({ length: 4 }, (_, index) => (
+					<li key={index} className="h-16 animate-pulse rounded-lg bg-muted/50 ring-1 ring-foreground/10" />
+				))}
+			</ol>
+		</div>
+	);
 }
 
-function PresetEditor({ mutationsDisabled, presets, preset, recipePending, readFailed, notice, ...props }: PresetProps & {
+function PresetEditor({
+	mutationsDisabled,
+	presets,
+	preset,
+	recipePending,
+	readFailed,
+	notice,
+	...props
+}: PresetProps & {
 	presets: PromptPresetSummary[] | undefined;
 	preset: ConversationPromptPreset | null;
 	recipePending: boolean;
@@ -87,24 +110,30 @@ function PresetEditor({ mutationsDisabled, presets, preset, recipePending, readF
 	useSaveGuard({ dirty: editor.dirty, saving: busy, canSave, save: editor.save, discard: editor.discard });
 
 	if (presets === undefined || preset === null) {
-		return readFailed
-			? <p className="panel-body text-muted-foreground">The Prompt Preset library could not be loaded.</p>
-			: <LoadingPresets />;
+		return readFailed ? (
+			<p className="panel-body text-muted-foreground">The Prompt Preset library could not be loaded.</p>
+		) : (
+			<LoadingPresets />
+		);
 	}
 	return (
 		<>
 			<div className="panel-body flex flex-col gap-6" inert={mutationsDisabled || undefined} aria-disabled={mutationsDisabled}>
-				{props.presetId === undefined ? <PromptPresetLibrarySection
-					presets={presets}
-					selectedId={preset.id}
-					pending={pending}
-					problem={editor.problem}
-					notice={notice}
-					onSelect={(id) => navigate(() => void editor.applySelection(id))}
-					onCommand={(command, successNotice) => void editor.runPresetCommand(command, successNotice)}
-					onImportFile={(file) => void editor.importPresetFile(file)}
-					onExport={(id, name) => void editor.exportSelectedPreset(id, name)}
-				/> : <p className="font-medium">{preset.name}</p>}
+				{props.presetId === undefined ? (
+					<PromptPresetLibrarySection
+						presets={presets}
+						selectedId={preset.id}
+						pending={pending}
+						problem={editor.problem}
+						notice={notice}
+						onSelect={(id) => navigate(() => void editor.applySelection(id))}
+						onCommand={(command, successNotice) => void editor.runPresetCommand(command, successNotice)}
+						onImportFile={(file) => void editor.importPresetFile(file)}
+						onExport={(id, name) => void editor.exportSelectedPreset(id, name)}
+					/>
+				) : (
+					<p className="font-medium">{preset.name}</p>
+				)}
 				<PromptPresetRecipeEditor
 					preset={preset}
 					drafts={editor.drafts}
@@ -116,7 +145,11 @@ function PresetEditor({ mutationsDisabled, presets, preset, recipePending, readF
 					onDraftCancel={editor.clearDraft}
 					onOperation={editor.runRecipeOperation}
 				/>
-				{notice !== null && <p className="text-sm text-muted-foreground" role="status">{notice}</p>}
+				{notice !== null && (
+					<p className="text-sm text-muted-foreground" role="status">
+						{notice}
+					</p>
+				)}
 			</div>
 			<SaveFooter dirty={editor.dirty} saving={busy} valid={canSave} error={editor.problem} onSave={() => void editor.save()} />
 			<PromptPresetImportReviewDialog

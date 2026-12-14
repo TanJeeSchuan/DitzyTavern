@@ -13,11 +13,7 @@ import {
 } from "../../shared/contract/lorebook";
 import { lorebookEntryTable, lorebookTable } from "../database/schema";
 import { resequence } from "../database/resequence";
-import {
-	InvalidLorebookCommandError,
-	LorebookEntryNotFoundError,
-	LorebookNotFoundError,
-} from "./errors";
+import { InvalidLorebookCommandError, LorebookEntryNotFoundError, LorebookNotFoundError } from "./errors";
 import { guardRevision } from "../revision";
 import { validateLorebookExpressions } from "./matching";
 
@@ -127,7 +123,10 @@ const entryValues = (entry: LoreEntryFields) => ({
 const incrementRevision = (db: LorebookDatabase, bookId: number) => {
 	const current = db.select({ revision: lorebookTable.revision }).from(lorebookTable).where(eq(lorebookTable.id, bookId)).get();
 	if (current === undefined) throw new LorebookNotFoundError(bookId);
-	db.update(lorebookTable).set({ revision: current.revision + 1 }).where(eq(lorebookTable.id, bookId)).run();
+	db.update(lorebookTable)
+		.set({ revision: current.revision + 1 })
+		.where(eq(lorebookTable.id, bookId))
+		.run();
 };
 
 export const readLorebook = (database: Database, bookId: number): Lorebook | undefined => readBook(connect(database), bookId);
@@ -142,13 +141,18 @@ export const listLorebooks = (database: Database): LorebookSummary[] => {
 			.all()
 			.map((row) => [row.bookId, row.entryCount]),
 	);
-	return db.select().from(lorebookTable).orderBy(asc(lorebookTable.id)).all().map((book) => ({
-		id: book.id,
-		name: book.name,
-		description: book.description,
-		revision: book.revision,
-		entryCount: entryCounts.get(book.id) ?? 0,
-	}));
+	return db
+		.select()
+		.from(lorebookTable)
+		.orderBy(asc(lorebookTable.id))
+		.all()
+		.map((book) => ({
+			id: book.id,
+			name: book.name,
+			description: book.description,
+			revision: book.revision,
+			entryCount: entryCounts.get(book.id) ?? 0,
+		}));
 };
 
 export const readNativeLorebook = (database: Database, bookId: number): NativeLorebook | undefined => {
@@ -163,11 +167,15 @@ export const readNativeLorebook = (database: Database, bookId: number): NativeLo
 
 const createEntries = (db: LorebookDatabase, bookId: number, entries: LoreEntryFields[]) => {
 	if (entries.length === 0) return;
-	db.insert(lorebookEntryTable).values(entries.map((entry, index) => ({
-		lorebook_id: bookId,
-		position: index + 1,
-		...entryValues(validateEntry(entry)),
-	}))).run();
+	db.insert(lorebookEntryTable)
+		.values(
+			entries.map((entry, index) => ({
+				lorebook_id: bookId,
+				position: index + 1,
+				...entryValues(validateEntry(entry)),
+			})),
+		)
+		.run();
 };
 
 export const importNativeLorebook = (database: Database, native: NativeLorebook): Lorebook => {
@@ -176,15 +184,20 @@ export const importNativeLorebook = (database: Database, native: NativeLorebook)
 	const description = native.description;
 	for (const entry of native.entries) validateEntry(entry);
 	const db = connect(database);
-	return database.transaction(() => {
-		const inserted = db.insert(lorebookTable).values({ name, description }).returning({ id: lorebookTable.id }).get();
-		if (inserted === undefined) throw new Error("The Lorebook could not be imported.");
-		createEntries(db, inserted.id, native.entries);
-		return requireBook(db, inserted.id);
-	}).immediate();
+	return database
+		.transaction(() => {
+			const inserted = db.insert(lorebookTable).values({ name, description }).returning({ id: lorebookTable.id }).get();
+			if (inserted === undefined) throw new Error("The Lorebook could not be imported.");
+			createEntries(db, inserted.id, native.entries);
+			return requireBook(db, inserted.id);
+		})
+		.immediate();
 };
 
-export interface LorebookImportResult { book: Lorebook; warnings: string[] }
+export interface LorebookImportResult {
+	book: Lorebook;
+	warnings: string[];
+}
 
 const sourceObject = (source: SillyTavernJsonValue): JsonObject => {
 	if (!isJsonObject(source)) throw new InvalidLorebookCommandError("SillyTavern lorebook JSON must be an object.");
@@ -193,10 +206,8 @@ const sourceObject = (source: SillyTavernJsonValue): JsonObject => {
 
 const isJsonString = (value: SillyTavernJsonValue | undefined): value is string => value?.constructor === String;
 const isJsonBoolean = (value: SillyTavernJsonValue | undefined): value is boolean => value?.constructor === Boolean;
-const sourceString = (value: SillyTavernJsonValue | undefined, fallback = ""): string =>
-	isJsonString(value) ? value : fallback;
-const sourceBoolean = (value: SillyTavernJsonValue | undefined, fallback: boolean): boolean =>
-	isJsonBoolean(value) ? value : fallback;
+const sourceString = (value: SillyTavernJsonValue | undefined, fallback = ""): string => (isJsonString(value) ? value : fallback);
+const sourceBoolean = (value: SillyTavernJsonValue | undefined, fallback: boolean): boolean => (isJsonBoolean(value) ? value : fallback);
 const sourceNumber = (value: SillyTavernJsonValue | undefined): number | undefined =>
 	value?.constructor === Number && Number.isFinite(value) ? value : undefined;
 const sourceStrings = (value: SillyTavernJsonValue | undefined): string[] =>
@@ -212,11 +223,7 @@ export const importSillyTavernLorebook = (database: Database, source: SillyTaver
 	const data = sourceObject(root.data ?? root);
 	const sourceEntries = data.entries;
 	if (sourceEntries === undefined) throw new InvalidLorebookCommandError("SillyTavern lorebook entries are required.");
-	const rawEntries = Array.isArray(sourceEntries)
-		? sourceEntries
-		: isJsonObject(sourceEntries)
-			? Object.values(sourceEntries)
-			: null;
+	const rawEntries = Array.isArray(sourceEntries) ? sourceEntries : isJsonObject(sourceEntries) ? Object.values(sourceEntries) : null;
 	if (rawEntries === null) throw new InvalidLorebookCommandError("SillyTavern lorebook entries must be an array or object.");
 	const warnings: string[] = [];
 	const entries: LoreEntryFields[] = rawEntries.map((raw, index) => {
@@ -235,11 +242,14 @@ export const importSillyTavernLorebook = (database: Database, source: SillyTaver
 			...sourceStrings(item.excludeAll),
 		];
 		const hasExplicitRegex = [...keys, ...secondaryStrings].some((expression) => expression.startsWith("/"));
-		const enabled = item.disable !== undefined
-			? !sourceBoolean(item.disable, false)
-			: sourceBoolean(item.enabled, true);
+		const enabled = item.disable !== undefined ? !sourceBoolean(item.disable, false) : sourceBoolean(item.enabled, true);
 		const entryLabel = `Entry ${index + 1}`;
-		if (item.recursion !== undefined || item.recursive !== undefined || item.excludeRecursion !== undefined || item.preventRecursion !== undefined) {
+		if (
+			item.recursion !== undefined ||
+			item.recursive !== undefined ||
+			item.excludeRecursion !== undefined ||
+			item.preventRecursion !== undefined
+		) {
 			warnings.push(`${entryLabel} uses unsupported recursion behavior; recursion was not imported.`);
 		}
 		if (item.sticky !== undefined || item.delay !== undefined || item.cooldown !== undefined) {
@@ -257,9 +267,14 @@ export const importSillyTavernLorebook = (database: Database, source: SillyTaver
 		if (item.vectorized === true) {
 			warnings.push(`${entryLabel} uses unsupported full-content semantic matching; authored Keywords remain usable.`);
 		}
-		const hasMacros = [item.content, ...keys, ...secondaryStrings, ...explicitSecondaryStrings].some((value) => isJsonString(value) && /\{\{[^}]+\}\}/.test(value));
+		const hasMacros = [item.content, ...keys, ...secondaryStrings, ...explicitSecondaryStrings].some(
+			(value) => isJsonString(value) && /\{\{[^}]+\}\}/.test(value),
+		);
 		if (hasMacros) warnings.push(`${entryLabel} contains unsupported macros; they remain literal.`);
-		if (item.vectorized === true && keys.length === 0) warnings.push(`${entryLabel} has full-content semantic matching but no authored Semantic Triggers; it remains unmatched until edited.`);
+		if (item.vectorized === true && keys.length === 0)
+			warnings.push(
+				`${entryLabel} has full-content semantic matching but no authored Semantic Triggers; it remains unmatched until edited.`,
+			);
 		return validateEntry({
 			title: sourceString(item.comment ?? item.title),
 			content: sourceString(item.content),
@@ -279,76 +294,127 @@ export const importSillyTavernLorebook = (database: Database, source: SillyTaver
 			enabled,
 		});
 	});
-	return { book: importNativeLorebook(database, {
-		name: sourceString(data.name ?? root.name, "Imported Lorebook"),
-		description: sourceString(data.description ?? root.description),
-		entries,
-	}), warnings };
+	return {
+		book: importNativeLorebook(database, {
+			name: sourceString(data.name ?? root.name, "Imported Lorebook"),
+			description: sourceString(data.description ?? root.description),
+			entries,
+		}),
+		warnings,
+	};
 };
 
 export const executeLorebookCommand = (database: Database, command: LorebookCommand): Lorebook | { deleted: number } => {
 	const db = connect(database);
-	return database.transaction(() => {
-		if (command.type === "create") {
-			const inserted = db.insert(lorebookTable).values({ name: textValue(command.name, "name"), description: command.description ?? "" }).returning({ id: lorebookTable.id }).get();
-			if (inserted === undefined) throw new Error("The Lorebook could not be created.");
-			return requireBook(db, inserted.id);
-		}
-
-		// @approved
-		//  One guard-and-bump for the dispatcher: every command below guards the
-		//  same book revision, and the five mutating commands share one advance
-		//  after their switch; "duplicate" and "delete" genuinely do not bump, so
-		//  they return before it.
-		const book = requireCurrentRevision(db, command.bookId, command.expectedRevision);
-		switch (command.type) {
-			case "duplicate": {
-				const inserted = db.insert(lorebookTable).values({ name: textValue(command.name ?? `Copy of ${book.name}`, "name"), description: book.description }).returning({ id: lorebookTable.id }).get();
-				if (inserted === undefined) throw new Error("The Lorebook could not be duplicated.");
-				createEntries(db, inserted.id, book.entries.map(({ id: _id, position: _position, ...entry }) => entry));
+	return database
+		.transaction(() => {
+			if (command.type === "create") {
+				const inserted = db
+					.insert(lorebookTable)
+					.values({ name: textValue(command.name, "name"), description: command.description ?? "" })
+					.returning({ id: lorebookTable.id })
+					.get();
+				if (inserted === undefined) throw new Error("The Lorebook could not be created.");
 				return requireBook(db, inserted.id);
 			}
-			case "delete":
-				db.delete(lorebookTable).where(eq(lorebookTable.id, command.bookId)).run();
-				return { deleted: command.bookId };
-			case "update-book":
-				db.update(lorebookTable).set({ name: textValue(command.name, "name"), description: command.description }).where(eq(lorebookTable.id, command.bookId)).run();
-				break;
-			case "save-entry": {
-				const entry = validateEntry(command.entry);
-				if (command.entryId === undefined) {
-					const count = db.select({ id: lorebookEntryTable.id }).from(lorebookEntryTable).where(eq(lorebookEntryTable.lorebook_id, command.bookId)).all().length;
-					db.insert(lorebookEntryTable).values({ lorebook_id: command.bookId, position: count + 1, ...entryValues(entry) }).run();
-				} else {
-					const existing = db.select({ id: lorebookEntryTable.id }).from(lorebookEntryTable).where(and(eq(lorebookEntryTable.id, command.entryId), eq(lorebookEntryTable.lorebook_id, command.bookId))).get();
-					if (existing === undefined) throw new LorebookEntryNotFoundError(command.entryId);
-					db.update(lorebookEntryTable).set(entryValues(entry)).where(eq(lorebookEntryTable.id, command.entryId)).run();
+
+			// @approved
+			//  One guard-and-bump for the dispatcher: every command below guards the
+			//  same book revision, and the five mutating commands share one advance
+			//  after their switch; "duplicate" and "delete" genuinely do not bump, so
+			//  they return before it.
+			const book = requireCurrentRevision(db, command.bookId, command.expectedRevision);
+			switch (command.type) {
+				case "duplicate": {
+					const inserted = db
+						.insert(lorebookTable)
+						.values({ name: textValue(command.name ?? `Copy of ${book.name}`, "name"), description: book.description })
+						.returning({ id: lorebookTable.id })
+						.get();
+					if (inserted === undefined) throw new Error("The Lorebook could not be duplicated.");
+					createEntries(
+						db,
+						inserted.id,
+						book.entries.map(({ id: _id, position: _position, ...entry }) => entry),
+					);
+					return requireBook(db, inserted.id);
 				}
-				break;
+				case "delete":
+					db.delete(lorebookTable).where(eq(lorebookTable.id, command.bookId)).run();
+					return { deleted: command.bookId };
+				case "update-book":
+					db.update(lorebookTable)
+						.set({ name: textValue(command.name, "name"), description: command.description })
+						.where(eq(lorebookTable.id, command.bookId))
+						.run();
+					break;
+				case "save-entry": {
+					const entry = validateEntry(command.entry);
+					if (command.entryId === undefined) {
+						const count = db
+							.select({ id: lorebookEntryTable.id })
+							.from(lorebookEntryTable)
+							.where(eq(lorebookEntryTable.lorebook_id, command.bookId))
+							.all().length;
+						db.insert(lorebookEntryTable)
+							.values({ lorebook_id: command.bookId, position: count + 1, ...entryValues(entry) })
+							.run();
+					} else {
+						const existing = db
+							.select({ id: lorebookEntryTable.id })
+							.from(lorebookEntryTable)
+							.where(and(eq(lorebookEntryTable.id, command.entryId), eq(lorebookEntryTable.lorebook_id, command.bookId)))
+							.get();
+						if (existing === undefined) throw new LorebookEntryNotFoundError(command.entryId);
+						db.update(lorebookEntryTable).set(entryValues(entry)).where(eq(lorebookEntryTable.id, command.entryId)).run();
+					}
+					break;
+				}
+				case "delete-entry":
+					if (
+						db
+							.select({ id: lorebookEntryTable.id })
+							.from(lorebookEntryTable)
+							.where(and(eq(lorebookEntryTable.id, command.entryId), eq(lorebookEntryTable.lorebook_id, command.bookId)))
+							.get() === undefined
+					)
+						throw new LorebookEntryNotFoundError(command.entryId);
+					db.delete(lorebookEntryTable).where(eq(lorebookEntryTable.id, command.entryId)).run();
+					resequence(
+						db,
+						lorebookEntryTable,
+						lorebookEntryTable.lorebook_id,
+						command.bookId,
+						book.entries.filter((entry) => entry.id !== command.entryId).map((entry) => entry.id),
+					);
+					break;
+				case "reorder-entry": {
+					if (!book.entries.some((entry) => entry.id === command.entryId)) throw new LorebookEntryNotFoundError(command.entryId);
+					if (command.toPosition < 1 || command.toPosition > book.entries.length)
+						throw new InvalidLorebookCommandError("Lorebook entry position is out of range.");
+					const ordered = book.entries.flatMap((entry) => (entry.id === command.entryId ? [] : [entry.id]));
+					ordered.splice(command.toPosition - 1, 0, command.entryId);
+					resequence(db, lorebookEntryTable, lorebookEntryTable.lorebook_id, command.bookId, ordered);
+					break;
+				}
+				case "set-entry-enabled":
+					if (
+						db
+							.select({ id: lorebookEntryTable.id })
+							.from(lorebookEntryTable)
+							.where(and(eq(lorebookEntryTable.id, command.entryId), eq(lorebookEntryTable.lorebook_id, command.bookId)))
+							.get() === undefined
+					)
+						throw new LorebookEntryNotFoundError(command.entryId);
+					db.update(lorebookEntryTable).set({ enabled: command.enabled }).where(eq(lorebookEntryTable.id, command.entryId)).run();
+					break;
+				default: {
+					const _exhaustive: never = command;
+					throw new Error(`Unhandled Lorebook command: ${JSON.stringify(_exhaustive)}`);
+				}
 			}
-			case "delete-entry":
-				if (db.select({ id: lorebookEntryTable.id }).from(lorebookEntryTable).where(and(eq(lorebookEntryTable.id, command.entryId), eq(lorebookEntryTable.lorebook_id, command.bookId))).get() === undefined) throw new LorebookEntryNotFoundError(command.entryId);
-				db.delete(lorebookEntryTable).where(eq(lorebookEntryTable.id, command.entryId)).run();
-				resequence(db, lorebookEntryTable, lorebookEntryTable.lorebook_id, command.bookId, book.entries.filter((entry) => entry.id !== command.entryId).map((entry) => entry.id));
-				break;
-			case "reorder-entry": {
-				if (!book.entries.some((entry) => entry.id === command.entryId)) throw new LorebookEntryNotFoundError(command.entryId);
-				if (command.toPosition < 1 || command.toPosition > book.entries.length) throw new InvalidLorebookCommandError("Lorebook entry position is out of range.");
-				const ordered = book.entries.flatMap((entry) => entry.id === command.entryId ? [] : [entry.id]);
-				ordered.splice(command.toPosition - 1, 0, command.entryId);
-				resequence(db, lorebookEntryTable, lorebookEntryTable.lorebook_id, command.bookId, ordered);
-				break;
-			}
-			case "set-entry-enabled":
-				if (db.select({ id: lorebookEntryTable.id }).from(lorebookEntryTable).where(and(eq(lorebookEntryTable.id, command.entryId), eq(lorebookEntryTable.lorebook_id, command.bookId))).get() === undefined) throw new LorebookEntryNotFoundError(command.entryId);
-				db.update(lorebookEntryTable).set({ enabled: command.enabled }).where(eq(lorebookEntryTable.id, command.entryId)).run();
-				break;
-			default: {
-				const _exhaustive: never = command;
-				throw new Error(`Unhandled Lorebook command: ${JSON.stringify(_exhaustive)}`);
-			}
-		}
-		incrementRevision(db, command.bookId);
-		return requireBook(db, command.bookId);
-	}).immediate();
+			incrementRevision(db, command.bookId);
+			return requireBook(db, command.bookId);
+		})
+		.immediate();
 };

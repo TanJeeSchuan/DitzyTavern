@@ -7,11 +7,7 @@ import { createConnectionSettingsModule } from "../connection-settings";
 import { createConversationRoutes } from "./conversation";
 import { createPromptPresetRoutes } from "./prompt-preset-routes";
 import type { ModelFetch } from "../model-client";
-import type {
-	SillyTavernImportApplied,
-	SillyTavernImportPreview,
-	SillyTavernJsonValue,
-} from "../../shared/contract/prompt-preset";
+import type { SillyTavernImportApplied, SillyTavernImportPreview, SillyTavernJsonValue } from "../../shared/contract/prompt-preset";
 import {
 	captureModelFetch,
 	completeGeneration,
@@ -25,7 +21,9 @@ import {
 	selectPreset,
 	startGeneration,
 	toggleBlock,
-	withProfile, profile as chatProfile, sseReply,
+	withProfile,
+	profile as chatProfile,
+	sseReply,
 } from "./prompt-preset-test-fixtures";
 
 type ImportError = { outcome: "invalid"; reason: string };
@@ -65,21 +63,23 @@ const samples: Array<{
 				{ identifier: "chatHistory", name: "History", content: "", marker: true },
 				{ identifier: "tail", name: "Tail", content: "Describe characters/scenery in 3rd person limited.", role: "system" },
 			],
-			prompt_order: [{ character_id: 100001, order: [
-				{ identifier: "main", enabled: true },
-				{ identifier: "charDescription", enabled: true },
-				{ identifier: "personaDescription", enabled: true },
-				{ identifier: "scenario", enabled: true },
-				{ identifier: "dialogueExamples", enabled: true },
-				{ identifier: "chatHistory", enabled: true },
-				{ identifier: "tail", enabled: true },
-			] }],
+			prompt_order: [
+				{
+					character_id: 100001,
+					order: [
+						{ identifier: "main", enabled: true },
+						{ identifier: "charDescription", enabled: true },
+						{ identifier: "personaDescription", enabled: true },
+						{ identifier: "scenario", enabled: true },
+						{ identifier: "dialogueExamples", enabled: true },
+						{ identifier: "chatHistory", enabled: true },
+						{ identifier: "tail", enabled: true },
+					],
+				},
+			],
 			regex_scripts: [],
 		},
-		expectedContentInOrder: [
-			"All prose rules DO_NOT apply to spoken NPC dialogue.",
-			"Describe characters/scenery in 3rd person limited.",
-		],
+		expectedContentInOrder: ["All prose rules DO_NOT apply to spoken NPC dialogue.", "Describe characters/scenery in 3rd person limited."],
 		expectedReferences: [
 			"instruction",
 			"model-identity",
@@ -98,17 +98,19 @@ const samples: Array<{
 				{ identifier: "jailbreak", name: "Tense", content: "{{setvar::tense::past tense}} Tense enabled.", role: "user" },
 				{ identifier: "chatHistory", name: "History", content: "", marker: true },
 			],
-			prompt_order: [{ character_id: 100001, order: [
-				{ identifier: "main", enabled: true },
-				{ identifier: "jailbreak", enabled: true },
-				{ identifier: "chatHistory", enabled: true },
-			] }],
+			prompt_order: [
+				{
+					character_id: 100001,
+					order: [
+						{ identifier: "main", enabled: true },
+						{ identifier: "jailbreak", enabled: true },
+						{ identifier: "chatHistory", enabled: true },
+					],
+				},
+			],
 			regex_scripts: [{ name: "preserved diagnostic source" }],
 		},
-		expectedContentInOrder: [
-			"{{setvar::prompt::an excellent protagonist.",
-			"Tense enabled.",
-		],
+		expectedContentInOrder: ["{{setvar::prompt::an excellent protagonist.", "Tense enabled."],
 		expectedReferences: ["instruction", "instruction", "history"],
 	},
 ];
@@ -124,14 +126,16 @@ const postReview = async (
 	source: SillyTavernJsonValue,
 	orderListId?: string,
 ): Promise<{ status: number; body: SillyTavernImportPreview | ImportError }> => {
-	const response = await app.handle(new Request("http://localhost/api/prompt-presets/import/sillytavern/review", {
-		method: "POST",
-		headers: { "content-type": "application/json" },
-		body: JSON.stringify(importRequest(source, orderListId)),
-	}));
+	const response = await app.handle(
+		new Request("http://localhost/api/prompt-presets/import/sillytavern/review", {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify(importRequest(source, orderListId)),
+		}),
+	);
 	// @approved
 	//  SAFETY: the route response is the declared preview or invalid outcome.
-	return { status: response.status, body: await response.json() as SillyTavernImportPreview | ImportError };
+	return { status: response.status, body: (await response.json()) as SillyTavernImportPreview | ImportError };
 };
 
 const postImport = async (
@@ -139,21 +143,21 @@ const postImport = async (
 	source: SillyTavernJsonValue,
 	orderListId?: string,
 ): Promise<{ status: number; body: SillyTavernImportApplied | ImportError }> => {
-	const response = await app.handle(new Request("http://localhost/api/prompt-presets/import/sillytavern", {
-		method: "POST",
-		headers: { "content-type": "application/json" },
-		body: JSON.stringify(importRequest(source, orderListId)),
-	}));
+	const response = await app.handle(
+		new Request("http://localhost/api/prompt-presets/import/sillytavern", {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify(importRequest(source, orderListId)),
+		}),
+	);
 	// @approved
 	//  SAFETY: the route response is the declared applied or invalid outcome.
-	return { status: response.status, body: await response.json() as SillyTavernImportApplied | ImportError };
+	return { status: response.status, body: (await response.json()) as SillyTavernImportApplied | ImportError };
 };
 
-const isPreview = (body: SillyTavernImportPreview | ImportError): body is SillyTavernImportPreview =>
-	"native" in body;
+const isPreview = (body: SillyTavernImportPreview | ImportError): body is SillyTavernImportPreview => "native" in body;
 
-const isApplied = (body: SillyTavernImportApplied | ImportError): body is SillyTavernImportApplied =>
-	"preset" in body;
+const isApplied = (body: SillyTavernImportApplied | ImportError): body is SillyTavernImportApplied => "preset" in body;
 
 const requirePreview = (body: SillyTavernImportPreview | ImportError): SillyTavernImportPreview => {
 	expect(isPreview(body)).toBe(true);
@@ -195,7 +199,7 @@ describe("SillyTavern Prompt Preset import transport", () => {
 		const listed = await app.handle(new Request("http://localhost/api/prompt-presets"));
 		// @approved
 		//  SAFETY: the list route's payload is the authoritative library read.
-		const payload = await listed.json() as { presets: { name: string }[] };
+		const payload = (await listed.json()) as { presets: { name: string }[] };
 		expect(payload.presets).toHaveLength(5);
 	});
 
@@ -207,7 +211,13 @@ describe("SillyTavern Prompt Preset import transport", () => {
 				{ identifier: "disabled-by-order", name: "Also order", content: "two", enabled: true, role: "assistant" },
 			],
 			prompt_order: [
-				{ character_id: 7, order: [{ identifier: "enabled-by-order", enabled: false }, { identifier: "disabled-by-order", enabled: true }] },
+				{
+					character_id: 7,
+					order: [
+						{ identifier: "enabled-by-order", enabled: false },
+						{ identifier: "disabled-by-order", enabled: true },
+					],
+				},
 				{ character_id: 8, order: [{ identifier: "enabled-by-order", enabled: true }] },
 			],
 		};
@@ -219,10 +229,12 @@ describe("SillyTavern Prompt Preset import transport", () => {
 		const chosen = await postReview(app, source, "7");
 		expect(chosen.status).toBe(200);
 		const chosenPreview = requirePreview(chosen.body);
-		expect(chosenPreview.native.slots.map((slot) => "name" in slot ? [slot.name, slot.enabled] : [slot.reference, slot.enabled])).toEqual([
-			["Order wins", false],
-			["Also order", true],
-		]);
+		expect(chosenPreview.native.slots.map((slot) => ("name" in slot ? [slot.name, slot.enabled] : [slot.reference, slot.enabled]))).toEqual(
+			[
+				["Order wins", false],
+				["Also order", true],
+			],
+		);
 	});
 
 	test("reports absent definitions, omits markers, keeps authored built-ins and unlisted text", async () => {
@@ -235,13 +247,18 @@ describe("SillyTavern Prompt Preset import transport", () => {
 				{ identifier: "worldInfoBefore", name: "World", content: "world", marker: true },
 				{ identifier: "unlisted", name: "Unlisted", content: "later", role: "assistant" },
 			],
-			prompt_order: [{ character_id: 100001, order: [
-				{ identifier: "main", enabled: true },
-				{ identifier: "jailbreak", enabled: true },
-				{ identifier: "charPersonality", enabled: true },
-				{ identifier: "worldInfoBefore", enabled: true },
-				{ identifier: "missing", enabled: true },
-			] }],
+			prompt_order: [
+				{
+					character_id: 100001,
+					order: [
+						{ identifier: "main", enabled: true },
+						{ identifier: "jailbreak", enabled: true },
+						{ identifier: "charPersonality", enabled: true },
+						{ identifier: "worldInfoBefore", enabled: true },
+						{ identifier: "missing", enabled: true },
+					],
+				},
+			],
 		};
 		const reviewed = await postReview(app, source);
 		expect(reviewed.status).toBe(200);
@@ -252,10 +269,7 @@ describe("SillyTavern Prompt Preset import transport", () => {
 			{ reference: "lore", enabled: true, role: "system" },
 			{ reference: "instruction", enabled: false, role: "assistant", name: "Unlisted", content: "later" },
 		]);
-		expect(preview.diagnostics.map((item) => item.code)).toEqual([
-			"unsupported-placeholder",
-			"missing-definition",
-		]);
+		expect(preview.diagnostics.map((item) => item.code)).toEqual(["unsupported-placeholder", "missing-definition"]);
 	});
 
 	test("reports lossy authored normalization while preserving the first duplicate", async () => {
@@ -268,14 +282,19 @@ describe("SillyTavern Prompt Preset import transport", () => {
 				{ identifier: "duplicate", name: "First", content: "first content", role: "user" },
 				{ identifier: "duplicate", name: "Later", content: "later content", role: "assistant" },
 			],
-			prompt_order: [{ character_id: 100001, order: [
-				{ identifier: "missing-role", enabled: true },
-				{ identifier: "unsupported-role", enabled: true },
-				{ identifier: "invalid-position", enabled: true },
-				{ identifier: "duplicate", enabled: true },
-				{ identifier: "duplicate", enabled: false },
-				{ identifier: "missing-role", enabled: false },
-			] }],
+			prompt_order: [
+				{
+					character_id: 100001,
+					order: [
+						{ identifier: "missing-role", enabled: true },
+						{ identifier: "unsupported-role", enabled: true },
+						{ identifier: "invalid-position", enabled: true },
+						{ identifier: "duplicate", enabled: true },
+						{ identifier: "duplicate", enabled: false },
+						{ identifier: "missing-role", enabled: false },
+					],
+				},
+			],
 		};
 		const reviewed = await postReview(app, source);
 		expect(reviewed.status).toBe(200);
@@ -303,10 +322,26 @@ describe("SillyTavern Prompt Preset import transport", () => {
 		const applied = requireApplied(imported.body);
 		expect(await exportPreset(app, applied.preset.id)).toEqual(preview.native);
 		expect(applied.diagnostics).toEqual([
-			{ code: "duplicate-definition", message: 'Prompt definition "duplicate" appeared more than once; later definitions were omitted and the first was kept.', identifier: "duplicate" },
-			{ code: "default-role", message: 'Authored block "missing-role" had no supported role; the system role was used.', identifier: "missing-role" },
-			{ code: "default-role", message: 'Authored block "unsupported-role" had no supported role; the system role was used.', identifier: "unsupported-role" },
-			{ code: "invalid-injection-position", message: 'Injection position for authored block "invalid-position" was invalid; it was placed using ordinary recipe order.', identifier: "invalid-position" },
+			{
+				code: "duplicate-definition",
+				message: 'Prompt definition "duplicate" appeared more than once; later definitions were omitted and the first was kept.',
+				identifier: "duplicate",
+			},
+			{
+				code: "default-role",
+				message: 'Authored block "missing-role" had no supported role; the system role was used.',
+				identifier: "missing-role",
+			},
+			{
+				code: "default-role",
+				message: 'Authored block "unsupported-role" had no supported role; the system role was used.',
+				identifier: "unsupported-role",
+			},
+			{
+				code: "invalid-injection-position",
+				message: 'Injection position for authored block "invalid-position" was invalid; it was placed using ordinary recipe order.',
+				identifier: "invalid-position",
+			},
 		]);
 	});
 
@@ -317,17 +352,24 @@ describe("SillyTavern Prompt Preset import transport", () => {
 				{ identifier: "worldInfoBefore", name: "Before", content: "", marker: true },
 				{ identifier: "worldInfoAfter", name: "After", content: "", marker: true },
 			],
-			prompt_order: [{ character_id: 100001, order: [
-				{ identifier: "worldInfoBefore", enabled: false },
-				{ identifier: "worldInfoBefore", enabled: true },
-				{ identifier: "worldInfoAfter", enabled: true },
-			] }],
+			prompt_order: [
+				{
+					character_id: 100001,
+					order: [
+						{ identifier: "worldInfoBefore", enabled: false },
+						{ identifier: "worldInfoBefore", enabled: true },
+						{ identifier: "worldInfoAfter", enabled: true },
+					],
+				},
+			],
 		};
 		const reviewed = await postReview(app, source);
 		expect(reviewed.status).toBe(200);
 		const preview = requirePreview(reviewed.body);
 		expect(preview.native.slots).toEqual([{ reference: "lore", enabled: true, role: "system" }]);
-		expect(preview.diagnostics).toEqual([{ code: "collapsed-world-info", message: "Multiple World Info positions were collapsed into one Lore block." }]);
+		expect(preview.diagnostics).toEqual([
+			{ code: "collapsed-world-info", message: "Multiple World Info positions were collapsed into one Lore block." },
+		]);
 	});
 
 	test("reports every excluded settings family without importing its behavior", async () => {
@@ -355,23 +397,35 @@ describe("SillyTavern Prompt Preset import transport", () => {
 		const app = createPromptPresetRoutes(database);
 		const source: SillyTavernJsonValue = {
 			prompts: [
-				{ identifier: "before", name: "Before", content: "{{user}} {{// hidden {{char}} }} {{//}}{{user}} {{char}}{{///}} \\{{char}} \\{{// hidden {{user}} {{char}} }} \\{{//}}{{user}} {{char}}{{///}}", role: "user", injection_position: 0 },
+				{
+					identifier: "before",
+					name: "Before",
+					content:
+						"{{user}} {{// hidden {{char}} }} {{//}}{{user}} {{char}}{{///}} \\{{char}} \\{{// hidden {{user}} {{char}} }} \\{{//}}{{user}} {{char}}{{///}}",
+					role: "user",
+					injection_position: 0,
+				},
 				{ identifier: "chatHistory", name: "History", content: "", marker: true },
 				{ identifier: "depth-one", name: "Depth one", content: "one", role: "system", injection_position: 1 },
 				{ identifier: "depth-two", name: "Depth two", content: "two", role: "assistant", injection_position: 1 },
 			],
-			prompt_order: [{ character_id: 100001, order: [
-				{ identifier: "before", enabled: true },
-				{ identifier: "depth-one", enabled: false },
-				{ identifier: "chatHistory", enabled: true },
-				{ identifier: "chatHistory", enabled: false },
-				{ identifier: "depth-two", enabled: true },
-			] }],
+			prompt_order: [
+				{
+					character_id: 100001,
+					order: [
+						{ identifier: "before", enabled: true },
+						{ identifier: "depth-one", enabled: false },
+						{ identifier: "chatHistory", enabled: true },
+						{ identifier: "chatHistory", enabled: false },
+						{ identifier: "depth-two", enabled: true },
+					],
+				},
+			],
 		};
 		const reviewed = await postReview(app, source);
 		expect(reviewed.status).toBe(200);
 		const preview = requirePreview(reviewed.body);
-		expect(preview.native.slots.map((slot) => slot.reference === "instruction" ? slot.content : slot.reference)).toEqual([
+		expect(preview.native.slots.map((slot) => (slot.reference === "instruction" ? slot.content : slot.reference))).toEqual([
 			"{{self}} {{// hidden {{char}} }} {{//}}{{user}} {{char}}{{///}} \\{{other}} \\{{// hidden {{user}} {{char}} }} \\{{//}}{{user}} {{char}}{{///}}",
 			"history",
 			"history",
@@ -424,35 +478,44 @@ describe("SillyTavern Prompt Preset import transport", () => {
 			expect(applied.selectedOrderId).toBe("100001");
 			const authoredContent = applied.native.slots
 				.filter((slot) => slot.reference === "instruction" && slot.enabled)
-				.map((slot) => "content" in slot ? slot.content : "")
+				.map((slot) => ("content" in slot ? slot.content : ""))
 				.find((content) => content.trim() !== "");
 			expect(authoredContent).toBeDefined();
 
 			const latest = await conversations.handle(new Request(`http://localhost/api/conversations/${conversation.id}`));
 			// @approved
 			//  SAFETY: this GET response is the conversation route's declared snapshot.
-			const latestBody = await latest.json() as ConversationRevision;
-			const selected = await conversations.handle(new Request(`http://localhost/api/conversations/${conversation.id}/commands`, {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ expectedRevision: latestBody.revision, action: { type: "select-prompt-preset", promptPresetId: applied.preset.id } }),
-			}));
+			const latestBody = (await latest.json()) as ConversationRevision;
+			const selected = await conversations.handle(
+				new Request(`http://localhost/api/conversations/${conversation.id}/commands`, {
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({
+						expectedRevision: latestBody.revision,
+						action: { type: "select-prompt-preset", promptPresetId: applied.preset.id },
+					}),
+				}),
+			);
 			expect(selected.status).toBe(200);
 			const afterSelection = await conversations.handle(new Request(`http://localhost/api/conversations/${conversation.id}`));
 			// @approved
 			//  SAFETY: this GET response is the conversation route's declared snapshot.
-			const afterSelectionBody = await afterSelection.json() as ConversationRevision;
+			const afterSelectionBody = (await afterSelection.json()) as ConversationRevision;
 			captured = { messages: [] };
-			const accepted = await conversations.handle(new Request(`http://localhost/api/conversations/${conversation.id}/generations`, {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ kind: "send",  expectedRevision: afterSelectionBody.revision, content: "Set the scene." }),
-			}));
+			const accepted = await conversations.handle(
+				new Request(`http://localhost/api/conversations/${conversation.id}/generations`, {
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({ kind: "send", expectedRevision: afterSelectionBody.revision, content: "Set the scene." }),
+				}),
+			);
 			expect(accepted.status).toBe(200);
 			// @approved
 			//  SAFETY: this POST response is the conversation route's declared generation.
-			const acceptedBody = await accepted.json() as AcceptedGeneration;
-			const events = await conversations.handle(new Request(`http://localhost/api/conversations/${conversation.id}/generations/${acceptedBody.generationId}/events`));
+			const acceptedBody = (await accepted.json()) as AcceptedGeneration;
+			const events = await conversations.handle(
+				new Request(`http://localhost/api/conversations/${conversation.id}/generations/${acceptedBody.generationId}/events`),
+			);
 			await events.text();
 			const capturedContent = captured.messages.map((message) => message.content).join("\n");
 			const firstPosition = capturedContent.indexOf(expectedContentInOrder[0]);
@@ -491,10 +554,7 @@ describe("SillyTavern Prompt Preset import transport", () => {
 			{ reference: "model-scenario", enabled: false, role: "system" },
 			{ reference: "instruction", enabled: false, role: "assistant", name: "Unlisted", content: "instruction" },
 		]);
-		expect(preview.diagnostics.map((item) => item.code)).toEqual([
-			"unsupported-placeholder",
-			"collapsed-world-info",
-		]);
+		expect(preview.diagnostics.map((item) => item.code)).toEqual(["unsupported-placeholder", "collapsed-world-info"]);
 
 		const imported = await postImport(app, source);
 		expect(imported.status).toBe(200);
@@ -548,12 +608,14 @@ describe("SillyTavern Prompt Preset import transport", () => {
 	test("translates nested participant macros inside conditional scopes", async () => {
 		const app = createPromptPresetRoutes(database);
 		const source: SillyTavernJsonValue = {
-			prompts: [{
-				identifier: "main",
-				name: "Nested participants",
-				content: "{{if::true}}{{user}} begins; {{char}} follows.{{/if}}",
-				role: "system",
-			}],
+			prompts: [
+				{
+					identifier: "main",
+					name: "Nested participants",
+					content: "{{if::true}}{{user}} begins; {{char}} follows.{{/if}}",
+					role: "system",
+				},
+			],
 			prompt_order: [{ character_id: 100001, order: [{ identifier: "main", enabled: true }] }],
 		};
 		const reviewed = await postReview(app, source);
@@ -611,7 +673,7 @@ describe("SillyTavern Prompt Preset import transport", () => {
 		const imported = await postImport(library, source);
 		expect(imported.status).toBe(200);
 		const applied = requireApplied(imported.body);
-		expect(applied.native.slots.map((slot) => "name" in slot ? slot.name : slot.reference)).toEqual([
+		expect(applied.native.slots.map((slot) => ("name" in slot ? slot.name : slot.reference))).toEqual([
 			"Main",
 			"model-identity",
 			"human-identity",
@@ -665,7 +727,8 @@ describe("SillyTavern Prompt Preset import transport", () => {
 				{
 					identifier: "main",
 					name: "Comments",
-					content: "Start {{// hidden {{user}} {{char}} }} inline {{//}}{{user}} {{char}}{{///}} scoped {{// line1\nline2 {{user}} }} multi \\{{// kept {{user}} }} \\{{//}} kept {{char}} {{///}} end",
+					content:
+						"Start {{// hidden {{user}} {{char}} }} inline {{//}}{{user}} {{char}}{{///}} scoped {{// line1\nline2 {{user}} }} multi \\{{// kept {{user}} }} \\{{//}} kept {{char}} {{///}} end",
 					role: "system",
 				},
 			],
@@ -682,7 +745,8 @@ describe("SillyTavern Prompt Preset import transport", () => {
 			enabled: true,
 			role: "system",
 			name: "Comments",
-			content: "Start {{// hidden {{user}} {{char}} }} inline {{//}}{{user}} {{char}}{{///}} scoped {{// line1\nline2 {{user}} }} multi \\{{// kept {{user}} }} \\{{//}} kept {{char}} {{///}} end",
+			content:
+				"Start {{// hidden {{user}} {{char}} }} inline {{//}}{{user}} {{char}}{{///}} scoped {{// line1\nline2 {{user}} }} multi \\{{// kept {{user}} }} \\{{//}} kept {{char}} {{///}} end",
 		});
 
 		const conversation = createChat(database);
@@ -696,37 +760,39 @@ describe("SillyTavern Prompt Preset import transport", () => {
 		const selectedRevision = (await readConversation(conversations, conversation.id)).revision;
 
 		const provider = captureModelFetch();
-		let inspection: {
-			promptPlan: { warnings: { block: string; macro: string }[] };
-		} | undefined;
+		let inspection:
+			| {
+					promptPlan: { warnings: { block: string; macro: string }[] };
+			  }
+			| undefined;
 		const generating = createConversationRoutes(database, {
 			masterKey: key,
 			fetch: provider.fetch,
 		});
 		const generationId = await startGeneration(generating, conversation.id, selectedRevision);
-		const inspected = await generating.handle(new Request(
-			`http://localhost/api/conversations/${conversation.id}/generations/${generationId}/inspection`,
-		));
+		const inspected = await generating.handle(
+			new Request(`http://localhost/api/conversations/${conversation.id}/generations/${generationId}/inspection`),
+		);
 		// SAFETY: the route's response schema is the active inspection payload.
-		inspection = await inspected.json() as typeof inspection;
+		inspection = (await inspected.json()) as typeof inspection;
 		await completeGeneration(generating, conversation.id, generationId);
 		const captured = await provider.captured;
 
 		// Compilation drops the active comments whole without evaluating or
 		// warning about their contents; the escaped comments stay literal.
-		expect(captured.messages).toEqual([{
-			role: "system",
-			content: "Start  inline  scoped  multi \\{{// kept {{user}} }} \\{{//}} kept {{char}} {{///}} end",
-		}]);
+		expect(captured.messages).toEqual([
+			{
+				role: "system",
+				content: "Start  inline  scoped  multi \\{{// kept {{user}} }} \\{{//}} kept {{char}} {{///}} end",
+			},
+		]);
 		expect(inspection?.promptPlan.warnings).toEqual([]);
 	});
 
 	test("expands supported macros and preserves malformed delimiters", async () => {
 		const app = createPromptPresetRoutes(database);
 		const source: SillyTavernJsonValue = {
-			prompts: [
-				{ identifier: "main", name: "Supported macros", content: "{{time}} stays and {{user stays open", role: "system" },
-			],
+			prompts: [{ identifier: "main", name: "Supported macros", content: "{{time}} stays and {{user stays open", role: "system" }],
 			prompt_order: [{ character_id: 100001, order: [{ identifier: "main", enabled: true }] }],
 		};
 		const reviewed = await postReview(app, source);
@@ -758,11 +824,11 @@ describe("SillyTavern Prompt Preset import transport", () => {
 			fetch: provider.fetch,
 		});
 		const generationId = await startGeneration(generating, conversation.id, selectedRevision);
-		const inspected = await generating.handle(new Request(
-			`http://localhost/api/conversations/${conversation.id}/generations/${generationId}/inspection`,
-		));
+		const inspected = await generating.handle(
+			new Request(`http://localhost/api/conversations/${conversation.id}/generations/${generationId}/inspection`),
+		);
 		// SAFETY: the route's response schema is the active inspection payload.
-		const inspection = await inspected.json() as {
+		const inspection = (await inspected.json()) as {
 			promptPlan: { warnings: { block: string; macro: string }[] };
 		};
 		await completeGeneration(generating, conversation.id, generationId);

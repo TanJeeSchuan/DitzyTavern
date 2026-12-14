@@ -2,12 +2,20 @@ import { describe, expect, test } from "bun:test";
 import { cosineSimilarity, requestEmbeddings } from "./embeddings";
 
 describe("embedding client", () => {
-	test.each([{ embedding: ["1", 0] }, { embedding: [] }, { embedding: [null, 0] }])("rejects unusable vector elements %j", async ({ embedding }) => {
-		await expect(requestEmbeddings(["one"], {
-			endpoint: "http://localhost/v1/embeddings", model: "test-model", secrets: null, timeoutMs: 1000,
-			fetch: async () => Response.json({ data: [{ embedding }] }),
-		})).rejects.toMatchObject({ name: "EmbeddingServiceError", kind: "malformed-response" });
-	});
+	test.each([{ embedding: ["1", 0] }, { embedding: [] }, { embedding: [null, 0] }])(
+		"rejects unusable vector elements %j",
+		async ({ embedding }) => {
+			await expect(
+				requestEmbeddings(["one"], {
+					endpoint: "http://localhost/v1/embeddings",
+					model: "test-model",
+					secrets: null,
+					timeoutMs: 1000,
+					fetch: async () => Response.json({ data: [{ embedding }] }),
+				}),
+			).rejects.toMatchObject({ name: "EmbeddingServiceError", kind: "malformed-response" });
+		},
+	);
 	test("requests OpenAI-compatible vectors", async () => {
 		let body: string | undefined;
 		let redirect: RequestRedirect | undefined;
@@ -24,17 +32,22 @@ describe("embedding client", () => {
 		});
 		expect(JSON.parse(body ?? "{}")).toEqual({ model: "test-model", input: ["one", "two"] });
 		expect(redirect).toBe("error");
-		expect(vectors).toEqual([[1, 0], [0, 1]]);
+		expect(vectors).toEqual([
+			[1, 0],
+			[0, 1],
+		]);
 	});
 
 	test("rejects vectors with inconsistent dimensions", async () => {
-		await expect(requestEmbeddings(["one", "two"], {
-			endpoint: "http://localhost/v1/embeddings",
-			model: "test-model",
-			secrets: null,
-			timeoutMs: 1000,
-			fetch: async () => Response.json({ data: [{ embedding: [1, 0] }, { embedding: [1] }] }),
-		})).rejects.toMatchObject({ name: "EmbeddingServiceError", kind: "malformed-response" });
+		await expect(
+			requestEmbeddings(["one", "two"], {
+				endpoint: "http://localhost/v1/embeddings",
+				model: "test-model",
+				secrets: null,
+				timeoutMs: 1000,
+				fetch: async () => Response.json({ data: [{ embedding: [1, 0] }, { embedding: [1] }] }),
+			}),
+		).rejects.toMatchObject({ name: "EmbeddingServiceError", kind: "malformed-response" });
 	});
 
 	test("normalizes cosine similarity and distinguishes orthogonal, opposite, and zero vectors", () => {
@@ -44,4 +57,3 @@ describe("embedding client", () => {
 		expect(cosineSimilarity([0, 0], [3, 4])).toBe(0);
 	});
 });
-

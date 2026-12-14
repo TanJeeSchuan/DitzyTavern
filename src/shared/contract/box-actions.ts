@@ -6,8 +6,14 @@ const library = Type.Object({ type: Type.Literal("library") }, { additionalPrope
 const character = Type.Object({ type: Type.Literal("character"), characterId: Type.Integer() }, { additionalProperties: false });
 const participant = Type.Object({ type: Type.Literal("participant"), participantId: Type.Integer() }, { additionalProperties: false });
 const key = Type.String({ minLength: 1, maxLength: 100 });
-const boxDataWrite = Type.Object({ owner: Type.Union([library, character, participant]), key, value: Type.String() }, { additionalProperties: false });
-const boxDataExpectation = Type.Object({ owner: Type.Union([library, character]), key, revision: Type.Integer({ minimum: 0 }) }, { additionalProperties: false });
+const boxDataWrite = Type.Object(
+	{ owner: Type.Union([library, character, participant]), key, value: Type.String() },
+	{ additionalProperties: false },
+);
+const boxDataExpectation = Type.Object(
+	{ owner: Type.Union([library, character]), key, revision: Type.Integer({ minimum: 0 }) },
+	{ additionalProperties: false },
+);
 export type BoxDataWrite = Static<typeof boxDataWrite>;
 export type BoxDataExpectation = Static<typeof boxDataExpectation>;
 
@@ -39,12 +45,21 @@ export const commitBoxAction = Type.Object({
 
 // @approved
 //  Inserts (`enabled`), disables or removes (`absent`) one Box in this Chat.
-export const setBoxStateAction = Type.Object({ type: Type.Literal("set-box-state"), box: Type.String(), state: boxState, deleteHistory: Type.Optional(Type.Boolean()) });
+export const setBoxStateAction = Type.Object({
+	type: Type.Literal("set-box-state"),
+	box: Type.String(),
+	state: boxState,
+	deleteHistory: Type.Optional(Type.Boolean()),
+});
 
 // @approved
 //  Moves this Chat's pin of a versioned Box to `version`, `latest` or an
 // earlier one, once the upgrade check passes on the Chat's stored data.
-export const upgradeBoxAction = Type.Object({ type: Type.Literal("upgrade-box"), box: Type.String(), version: Type.String({ pattern: "^[0-9a-f]{64}$" }) });
+export const upgradeBoxAction = Type.Object({
+	type: Type.Literal("upgrade-box"),
+	box: Type.String(),
+	version: Type.String({ pattern: "^[0-9a-f]{64}$" }),
+});
 
 // @approved
 //  Sets one Variant's Writer override for a Box record. The command checks

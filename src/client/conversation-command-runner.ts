@@ -8,13 +8,10 @@ import type { ConversationSummary } from "../shared/contract/conversation-schema
 
 // @approved
 //  Refused before the send: the client never substitutes a fabricated revision.
-export const CONVERSATION_REVISION_UNAVAILABLE_NOTICE =
-	"The Conversation revision is not available yet.";
+export const CONVERSATION_REVISION_UNAVAILABLE_NOTICE = "The Conversation revision is not available yet.";
 
-export const CONVERSATION_UNREACHABLE_NOTICE =
-	"The Conversation could not be reached.";
-export const CONVERSATION_CONFLICT_RELOAD_NOTICE =
-	"The Conversation changed elsewhere; the current Cast was loaded.";
+export const CONVERSATION_UNREACHABLE_NOTICE = "The Conversation could not be reached.";
+export const CONVERSATION_CONFLICT_RELOAD_NOTICE = "The Conversation changed elsewhere; the current Cast was loaded.";
 
 // @approved
 //  The owning surface: revision null refuses the send, and `isCurrent` is the
@@ -64,13 +61,18 @@ const queues = new Map<number, Promise<number | null>>();
  * Runs `command` after every command this client already queued for the Conversation. It receives the revision
  * the last of them produced. A failed command leaves that revision available to the next command.
  */
-export function queueConversationCommand(conversationId: number, command: (revision: number | null, queued: boolean) => Promise<Settled>): Promise<Settled> {
+export function queueConversationCommand(
+	conversationId: number,
+	command: (revision: number | null, queued: boolean) => Promise<Settled>,
+): Promise<Settled> {
 	const preceding = queues.get(conversationId);
 	const previous = preceding ?? Promise.resolve(null);
 	const settled = previous.then((revision) => command(revision, preceding !== undefined)).catch(() => false as const);
-	const revision = settled.then((result) => result === false ? previous : result);
+	const revision = settled.then((result) => (result === false ? previous : result));
 	queues.set(conversationId, revision);
-	void revision.then(() => { if (queues.get(conversationId) === revision) queues.delete(conversationId); });
+	void revision.then(() => {
+		if (queues.get(conversationId) === revision) queues.delete(conversationId);
+	});
 	return settled;
 }
 
@@ -89,7 +91,7 @@ export async function runConversationCommand<TOperation = never>(
 		send = (revision) => applyConversationCommand(conversationId, revision, command);
 	} else send = command;
 	const run = (previous: number | null, queued: boolean) => executeConversationCommand(surface, send, options, previous, queued);
-	return await queueConversationCommand(surface.conversationId, run) !== false;
+	return (await queueConversationCommand(surface.conversationId, run)) !== false;
 }
 
 async function executeConversationCommand<TOperation>(

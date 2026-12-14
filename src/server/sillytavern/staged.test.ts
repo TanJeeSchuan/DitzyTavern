@@ -6,25 +6,14 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { drizzle } from "drizzle-orm/bun-sqlite";
-import {
-	createCharacterLibraryModule,
-	type CharacterDefinition,
-} from "../character-library";
+import { createCharacterLibraryModule, type CharacterDefinition } from "../character-library";
 import { openInitializedDatabase } from "../database/database";
 import { artifactTable, conversationTable, participantTable } from "../database/schema";
 import { importChatFixture, stageImportBytes } from "../test-fixtures/chat-import";
-import {
-	STAGED_IMPORT_SESSION_TTL_MS,
-	createChatImportModule,
-	type ChatImportModule,
-} from "./staged";
+import { STAGED_IMPORT_SESSION_TTL_MS, createChatImportModule, type ChatImportModule } from "./staged";
 import { processStateFor } from "../application/process-state";
 import { UNKNOWN_IMPORTED_AUTHOR_NAME } from "./import-projection";
-import {
-	StagedChatImportExpiredError,
-	StagedChatImportUnavailableError,
-	SillyTavernImportError,
-} from "./errors";
+import { StagedChatImportExpiredError, StagedChatImportUnavailableError, SillyTavernImportError } from "./errors";
 import {
 	blankNameFixture as blankName,
 	headerFixture as header,
@@ -45,8 +34,7 @@ const definition = (overrides: Partial<CharacterDefinition> = {}): CharacterDefi
 	...overrides,
 });
 
-const sha256Of = (bytes: Buffer) =>
-	createHash("sha256").update(bytes).digest("hex");
+const sha256Of = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 
 describe("staged SillyTavern chat import", () => {
 	let database: Database;
@@ -71,8 +59,7 @@ describe("staged SillyTavern chat import", () => {
 
 	const stageBytes = (bytes: Buffer, filename?: string) => stageImportBytes(module, bytes, filename);
 
-	const stageText = (records: unknown[], filename = "lantern-house.jsonl") =>
-		stageBytes(Buffer.from(jsonl(records), "utf8"), filename);
+	const stageText = (records: unknown[], filename = "lantern-house.jsonl") => stageBytes(Buffer.from(jsonl(records), "utf8"), filename);
 
 	const stagedFiles = () => readdirSync(artifactDirectory).sort();
 
@@ -128,30 +115,14 @@ describe("staged SillyTavern chat import", () => {
 		// merges into "Writer"; case stays distinct so "writer" remains its
 		// own group; and every blank captured name merges into one shared
 		// blank group with the empty-string key.
-		expect(preview.groups.map((group) => group.key)).toEqual([
-			"Writer",
-			"writer",
-			"",
-		]);
-		expect(preview.groups.map((group) => group.isBlank)).toEqual([
-			false, false, true,
-		]);
+		expect(preview.groups.map((group) => group.key)).toEqual(["Writer", "writer", ""]);
+		expect(preview.groups.map((group) => group.isBlank)).toEqual([false, false, true]);
 		// Blank groups carry the editable Participant-name default; others
 		// keep the trimmed captured string as their proposed name.
-		expect(
-			preview.groups.map((group) => group.participantNameDefault),
-		).toEqual([
-			"Writer",
-			"writer",
-			UNKNOWN_IMPORTED_AUTHOR_NAME,
-		]);
+		expect(preview.groups.map((group) => group.participantNameDefault)).toEqual(["Writer", "writer", UNKNOWN_IMPORTED_AUTHOR_NAME]);
 		expect(preview.groups.map((group) => group.messageCount)).toEqual([2, 1, 2]);
-		expect(preview.groups.map((group) => group.messagePositions)).toEqual([
-			[1, 2], [3], [4, 5],
-		]);
-		expect(
-			preview.groups.map((group) => group.variantCount),
-		).toEqual([2, 1, 2]);
+		expect(preview.groups.map((group) => group.messagePositions)).toEqual([[1, 2], [3], [4, 5]]);
+		expect(preview.groups.map((group) => group.variantCount)).toEqual([2, 1, 2]);
 	});
 
 	test("ranks Character suggestions exact, then case-insensitive, then fuzzy", async () => {
@@ -159,10 +130,7 @@ describe("staged SillyTavern chat import", () => {
 		addCharacter({ name: "Maren Vos" });
 
 		// Exact tier beats every other candidate for the same key.
-		const exact = await stageText([
-			header,
-			{ ...writer, name: "Maren Voss", send_date: "2026-08-08T12:53:02.008Z" },
-		]);
+		const exact = await stageText([header, { ...writer, name: "Maren Voss", send_date: "2026-08-08T12:53:02.008Z" }]);
 		expect(exact.preview.groups[0]?.suggestion).toEqual({
 			characterId: 1,
 			name: "Maren Voss",
@@ -172,19 +140,13 @@ describe("staged SillyTavern chat import", () => {
 
 		// Case-insensitive tier beats a fuzzy candidate for the same key
 		// ("Maren Vos" is an edit-distance-1 fuzzy match of "maren voss").
-		const caseInsensitive = await stageText([
-			header,
-			{ ...writer, name: "maren voss", send_date: "2026-08-08T12:53:02.008Z" },
-		]);
+		const caseInsensitive = await stageText([header, { ...writer, name: "maren voss", send_date: "2026-08-08T12:53:02.008Z" }]);
 		expect(caseInsensitive.preview.groups[0]?.suggestion).toMatchObject({
 			characterId: 1,
 			match: "case-insensitive",
 		});
 
-		const exactOther = await stageText([
-			header,
-			{ ...writer, name: "Maren Vos", send_date: "2026-08-08T12:53:02.008Z" },
-		]);
+		const exactOther = await stageText([header, { ...writer, name: "Maren Vos", send_date: "2026-08-08T12:53:02.008Z" }]);
 		expect(exactOther.preview.groups[0]?.suggestion).toMatchObject({
 			characterId: 2,
 			match: "exact",
@@ -195,10 +157,7 @@ describe("staged SillyTavern chat import", () => {
 		addCharacter({ name: "Maren Voss" });
 
 		// One typo away: the fuzzy tier supplies the strongest candidate.
-		const fuzzy = await stageText([
-			header,
-			{ ...writer, name: "Maren Vos", send_date: "2026-08-08T12:53:02.008Z" },
-		]);
+		const fuzzy = await stageText([header, { ...writer, name: "Maren Vos", send_date: "2026-08-08T12:53:02.008Z" }]);
 		expect(fuzzy.preview.groups[0]?.suggestion).toEqual({
 			characterId: 1,
 			name: "Maren Voss",
@@ -208,20 +167,14 @@ describe("staged SillyTavern chat import", () => {
 
 		// Whitespace-shifted names also land in the fuzzy tier, never in a
 		// higher one: the captured string is matched verbatim.
-		const spaced = await stageText([
-			header,
-			{ ...writer, name: "MarenVoss", send_date: "2026-08-08T12:53:02.008Z" },
-		]);
+		const spaced = await stageText([header, { ...writer, name: "MarenVoss", send_date: "2026-08-08T12:53:02.008Z" }]);
 		expect(spaced.preview.groups[0]?.suggestion).toMatchObject({
 			characterId: 1,
 			match: "fuzzy",
 		});
 
 		// Names too dissimilar never cross into the suggestion set.
-		const unrelated = await stageText([
-			header,
-			{ ...writer, name: "Completely Unrelated", send_date: "2026-08-08T12:53:02.008Z" },
-		]);
+		const unrelated = await stageText([header, { ...writer, name: "Completely Unrelated", send_date: "2026-08-08T12:53:02.008Z" }]);
 		expect(unrelated.preview.groups[0]?.suggestion).toBeNull();
 	});
 
@@ -263,13 +216,8 @@ describe("staged SillyTavern chat import", () => {
 		// A prior Chat imported from the exact same bytes (sha + integrity
 		// both match) is an exact duplicate of a later staged file.
 		const { conversation: prior } = await importChatFixture(module, jsonl([header, writer, rulership]), "prior.jsonl");
-		const sameBytes = await stageBytes(
-			Buffer.from(jsonl([header, writer, rulership]), "utf8"),
-			"copy.jsonl",
-		);
-		expect(sameBytes.preview.duplicates.exact).toEqual([
-			{ id: prior.id, name: prior.name },
-		]);
+		const sameBytes = await stageBytes(Buffer.from(jsonl([header, writer, rulership]), "utf8"), "copy.jsonl");
+		expect(sameBytes.preview.duplicates.exact).toEqual([{ id: prior.id, name: prior.name }]);
 		expect(sameBytes.preview.duplicates.related).toEqual([]);
 
 		// A different file that only reuses the declared integrity (same
@@ -278,9 +226,7 @@ describe("staged SillyTavern chat import", () => {
 		// authoritative over the raw bytes.
 		const relatedBytesSource = await stageText([header, blankName], "related.jsonl");
 		expect(relatedBytesSource.preview.duplicates.exact).toEqual([]);
-		expect(relatedBytesSource.preview.duplicates.related).toEqual([
-			{ id: prior.id, name: prior.name },
-		]);
+		expect(relatedBytesSource.preview.duplicates.related).toEqual([{ id: prior.id, name: prior.name }]);
 	});
 
 	test("reports cleaned-up staged bytes as unavailable instead of serving a broken preview", async () => {
@@ -301,9 +247,7 @@ describe("staged SillyTavern chat import", () => {
 
 		module.discard(first.token);
 		// The discarded handle is expired and was never committed.
-		expect(() => module.preview(first.token)).toThrow(
-			StagedChatImportExpiredError,
-		);
+		expect(() => module.preview(first.token)).toThrow(StagedChatImportExpiredError);
 		// The other flow still previews, and exactly its staged file remains.
 		expect(module.preview(second.token)).toBeDefined();
 		expect(stagedFiles()).toHaveLength(1);
@@ -313,10 +257,7 @@ describe("staged SillyTavern chat import", () => {
 	});
 
 	test("a server restart expires every staged flow and requires file reselection", async () => {
-		const { token, preview } = await stageBytes(
-			Buffer.from(jsonl([header, writer]), "utf8"),
-			"restart.jsonl",
-		);
+		const { token, preview } = await stageBytes(Buffer.from(jsonl([header, writer]), "utf8"), "restart.jsonl");
 		expect(preview).toBeDefined();
 
 		// A restart clears the in-memory session store; no durable import
@@ -328,33 +269,23 @@ describe("staged SillyTavern chat import", () => {
 		expect(() => module.discard(token)).not.toThrow();
 		// The same module instance (and a fresh one) agree: no resume.
 		const freshModule = createChatImportModule(database, { artifactDirectory });
-		expect(() => freshModule.preview(token)).toThrow(
-			StagedChatImportExpiredError,
-		);
+		expect(() => freshModule.preview(token)).toThrow(StagedChatImportExpiredError);
 	});
 
 	test("an expired staged session is evicted and its staged file deleted on the next access", async () => {
 		const realNow = Date.now();
-		const expired = await stageBytes(
-			Buffer.from(jsonl([header, writer]), "utf8"),
-			"expired.jsonl",
-		);
+		const expired = await stageBytes(Buffer.from(jsonl([header, writer]), "utf8"), "expired.jsonl");
 		// The live session is staged half a TTL later, so it outlives the
 		// sweep that evicts the first one.
 		setSystemTime(realNow + STAGED_IMPORT_SESSION_TTL_MS / 2);
-		const live = await stageBytes(
-			Buffer.from(jsonl([header, rulership]), "utf8"),
-			"live.jsonl",
-		);
+		const live = await stageBytes(Buffer.from(jsonl([header, rulership]), "utf8"), "live.jsonl");
 		setSystemTime(realNow + STAGED_IMPORT_SESSION_TTL_MS + 1_000);
 		expect(stagedFiles()).toHaveLength(2);
 
 		try {
 			// The lazy sweep on the next access evicts the expired session and
 			// deletes its staged file instead of serving the stale bytes.
-			expect(() => module.preview(expired.token)).toThrow(
-				StagedChatImportExpiredError,
-			);
+			expect(() => module.preview(expired.token)).toThrow(StagedChatImportExpiredError);
 			// The session staged within the TTL keeps serving, and exactly its
 			// staged file remains.
 			expect(module.preview(live.token)).toBeDefined();
@@ -375,19 +306,14 @@ describe("staged SillyTavern chat import", () => {
 	});
 
 	test("the scheduled sweep evicts expired sessions and deletes their files without any token access", async () => {
-		const { token } = await stageBytes(
-			Buffer.from(jsonl([header, writer]), "utf8"),
-			"abandoned.jsonl",
-		);
+		const { token } = await stageBytes(Buffer.from(jsonl([header, writer]), "utf8"), "abandoned.jsonl");
 		expect(stagedFiles()).toHaveLength(1);
 
 		// The opportunistic periodic sweep runs without any request touching
 		// the token, so abandoned flows lose their staged bytes too.
 		processStateFor(database).sweep(Date.now() + STAGED_IMPORT_SESSION_TTL_MS + 1_000);
 		expect(stagedFiles()).toEqual([]);
-		expect(() => module.preview(token)).toThrow(
-			StagedChatImportExpiredError,
-		);
+		expect(() => module.preview(token)).toThrow(StagedChatImportExpiredError);
 	});
 
 	test("disposing the process state deletes staged files, which no session can reach after a restart", async () => {
@@ -399,39 +325,20 @@ describe("staged SillyTavern chat import", () => {
 	});
 
 	test("reports malformed JSON, invalid UTF-8, and structural defects contextually and discards the upload", async () => {
-		const brokenLine = Buffer.from(
-			`${JSON.stringify(header)}\n{"broken`,
-			"utf8",
-		);
-		await expect(stageBytes(brokenLine)).rejects.toThrow(
-			/Line 2 is not valid JSON/,
-		);
-		await expect(
-			stageBytes(Buffer.from([0xc3, 0x28, 0x0a]), "binary.jsonl"),
-		).rejects.toThrow(/The source is not valid UTF-8/);
+		const brokenLine = Buffer.from(`${JSON.stringify(header)}\n{"broken`, "utf8");
+		await expect(stageBytes(brokenLine)).rejects.toThrow(/Line 2 is not valid JSON/);
+		await expect(stageBytes(Buffer.from([0xc3, 0x28, 0x0a]), "binary.jsonl")).rejects.toThrow(/The source is not valid UTF-8/);
 
-		await expect(stageText([["not", "an", "object"]])).rejects.toThrow(
-			/expected a SillyTavern chat header/,
-		);
-		await expect(
-			stageText([
-				header,
-				{ name: "Writer", send_date: "2026-08-08T12:00:00.000Z" },
-			]),
-		).rejects.toThrow(/has no string content/);
+		await expect(stageText([["not", "an", "object"]])).rejects.toThrow(/expected a SillyTavern chat header/);
+		await expect(stageText([header, { name: "Writer", send_date: "2026-08-08T12:00:00.000Z" }])).rejects.toThrow(/has no string content/);
 
 		// A validation failure never leaves uncommitted staged bytes behind.
-		await expect(stageBytes(brokenLine)).rejects.toThrow(
-			SillyTavernImportError,
-		);
+		await expect(stageBytes(brokenLine)).rejects.toThrow(SillyTavernImportError);
 		expect(stagedFiles()).toEqual([]);
 	});
 
 	test("accepts any extension whose content validates as SillyTavern JSONL", async () => {
-		const { preview } = await stageText(
-			[header, writer],
-			"export.txt",
-		);
+		const { preview } = await stageText([header, writer], "export.txt");
 		expect(preview.originalFilename).toBe("export.txt");
 		expect(preview.title).toBe("export");
 		expect(preview.counts).toEqual({ messages: 1, variants: 1 });
@@ -461,10 +368,7 @@ describe("staged SillyTavern chat import", () => {
 		});
 		const listenerWarnings: Error[] = [];
 		const captureWarning = (warning: Error) => {
-			if (
-				warning.name === "MaxListenersExceededWarning" &&
-				/sillytavern[\\/]staged\.ts/.test(warning.stack ?? "")
-			) {
+			if (warning.name === "MaxListenersExceededWarning" && /sillytavern[\\/]staged\.ts/.test(warning.stack ?? "")) {
 				listenerWarnings.push(warning);
 			}
 		};

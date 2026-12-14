@@ -41,9 +41,7 @@ export const emptyImportedDefinition = (name: string): ParticipantDefinition => 
 //  Zero-, one-, and two-Participant imports start at the human seat so that
 // adding a missing Participant later preserves it. Resolutions carry no
 // Control field, so the projection derives Control from the count alone.
-const deterministicImportControl = (
-	groupCount: number,
-): ConversationControlSeed | undefined => {
+const deterministicImportControl = (groupCount: number): ConversationControlSeed | undefined => {
 	if (groupCount === 0) return undefined;
 	if (groupCount === 1) return { human: 0 };
 	return { human: 0, model: 1 };
@@ -60,9 +58,7 @@ interface ImportAuthorGroup {
 
 // @approved
 //  The preview groups captured names after trimming, preserving case and Unicode.
-export const groupImportedAuthors = (
-	authors: readonly SillyTavernExactAuthor[],
-): ImportAuthorGroup[] => {
+export const groupImportedAuthors = (authors: readonly SillyTavernExactAuthor[]): ImportAuthorGroup[] => {
 	const indexByKey = new Map<string | null, number>();
 	const groups: ImportAuthorGroup[] = [];
 	for (const author of authors) {
@@ -107,12 +103,9 @@ export interface ImportProjectionResolution {
 //  One copy warning per matching prior Chat. Exact matches (raw SHA-256) and
 // related matches (declared integrity only) both warn; only exact matches
 // demand the staged confirmation gate, which stays with the Staged Import.
-const duplicateCopyWarnings = (
-	duplicates: ChatImportDuplicateEvidence,
-): string[] =>
+const duplicateCopyWarnings = (duplicates: ChatImportDuplicateEvidence): string[] =>
 	[...duplicates.exact, ...duplicates.related].map(
-		(match) =>
-			`Source was already imported as chat ${match.id} ("${match.name}"); this import creates an independent copy.`,
+		(match) => `Source was already imported as chat ${match.id} ("${match.name}"); this import creates an independent copy.`,
 	);
 
 // @approved
@@ -135,9 +128,7 @@ interface ProjectedImport {
 // duplicate-warning composition so persisted warnings and report match. The
 // namespace is import-owned: generic data commands can never address these
 // entries afterwards.
-const importProvenanceEntries = (
-	report: SillyTavernImportReport,
-): ConversationDataEntry[] => {
+const importProvenanceEntries = (report: SillyTavernImportReport): ConversationDataEntry[] => {
 	const entries: ConversationDataEntry[] = [];
 	if (report.source.integrity !== undefined) {
 		entries.push({
@@ -187,10 +178,13 @@ const importProvenanceEntries = (
 };
 
 /** @approved The setup SillyTavern's Author's Note imports as, for each Box that declares the import. */
-const noteSetups = (note: string) => note === "" ? [] : [...serverBoxes()].flatMap(([id, { box }]) => {
-	const setup = box.importSillyTavernNote?.(note);
-	return setup === undefined ? [] : [boxSetupEntry(id, setup)];
-});
+const noteSetups = (note: string) =>
+	note === ""
+		? []
+		: [...serverBoxes()].flatMap(([id, { box }]) => {
+				const setup = box.importSillyTavernNote?.(note);
+				return setup === undefined ? [] : [boxSetupEntry(id, setup)];
+			});
 
 // @approved
 //  Maps decoded source and one resolution into native creation data,
@@ -225,11 +219,7 @@ export function projectImport(
 			})),
 			control: deterministicImportControl(resolution.participants.length),
 			messages,
-			data: [
-				...decoded.data,
-				...noteSetups(decoded.authorNote),
-				...importProvenanceEntries(report),
-			],
+			data: [...decoded.data, ...noteSetups(decoded.authorNote), ...importProvenanceEntries(report)],
 		},
 		report,
 	};

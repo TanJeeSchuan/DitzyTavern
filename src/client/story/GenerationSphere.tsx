@@ -73,11 +73,7 @@ export function GenerationSphere({ authorName }: { authorName: string }) {
 				circle.setAttribute("cy", point.screenY.toFixed(2));
 				circle.setAttribute("r", point.radius.toFixed(2));
 				circle.style.opacity = point.opacity.toFixed(3);
-				circle.style.fill = normalizedDepth > 0.78
-					? "var(--accent)"
-					: normalizedDepth > 0.42
-						? "var(--foreground)"
-						: "var(--text-muted)";
+				circle.style.fill = normalizedDepth > 0.78 ? "var(--accent)" : normalizedDepth > 0.42 ? "var(--foreground)" : "var(--text-muted)";
 			});
 		};
 
@@ -121,20 +117,8 @@ export function GenerationSphere({ authorName }: { authorName: string }) {
 	}, []);
 
 	return (
-		<span
-			className="generation-sphere"
-			role="status"
-			aria-live="polite"
-			aria-atomic="true"
-			aria-label={`${authorName} is writing`}
-		>
-			<svg
-				viewBox={`0 0 ${VIEW_BOX} ${VIEW_BOX}`}
-				width="28"
-				height="28"
-				aria-hidden="true"
-				focusable="false"
-			>
+		<span className="generation-sphere" role="status" aria-live="polite" aria-atomic="true" aria-label={`${authorName} is writing`}>
+			<svg viewBox={`0 0 ${VIEW_BOX} ${VIEW_BOX}`} width="28" height="28" aria-hidden="true" focusable="false">
 				{Array.from({ length: POINT_COUNT }, (_, index) => (
 					<circle
 						key={index}

@@ -1,9 +1,26 @@
-import { createStoryOverlays, isStoryReady, readStory, reduceStoryOverlays, retireStoryOverlays, toStoryMessage, type StoryAction, type StoryWindow } from "../story";
+import {
+	createStoryOverlays,
+	isStoryReady,
+	readStory,
+	reduceStoryOverlays,
+	retireStoryOverlays,
+	toStoryMessage,
+	type StoryAction,
+	type StoryWindow,
+} from "../story";
 import { isCancelledError, skipToken, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { loadHistoryPage, type ChatHistoryPageRequest, type HistorySnapshot } from "../chat-history";
 import type { ConversationSummary } from "../conversation";
-import { cancellableFetch, historyWindowKey, conversationHistoryKey, conversationKey, conversationQuery, publishConversation, useConversationQuery } from "../conversation-query";
+import {
+	cancellableFetch,
+	historyWindowKey,
+	conversationHistoryKey,
+	conversationKey,
+	conversationQuery,
+	publishConversation,
+	useConversationQuery,
+} from "../conversation-query";
 import { workspaceQuery } from "../workspace";
 import { NetworkError, SERVER_UNREACHABLE_NOTICE } from "../lib/request-outcome";
 import { useVisitSignal } from "../lib/visit";
@@ -17,10 +34,21 @@ function createNavigation() {
 	let paging: AbortController | null = null;
 	const listeners = new Set<() => void>();
 	return {
-		jumps: new Set<AbortController>(), window: new AbortController(), selection: new AbortController(), initialScroll: new AbortController(),
+		jumps: new Set<AbortController>(),
+		window: new AbortController(),
+		selection: new AbortController(),
+		initialScroll: new AbortController(),
 		getPaging: () => paging,
-		subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
-		setPaging: (next: AbortController | null) => { paging = next; for (const notify of listeners) notify(); },
+		subscribe: (listener: () => void) => {
+			listeners.add(listener);
+			return () => {
+				listeners.delete(listener);
+			};
+		},
+		setPaging: (next: AbortController | null) => {
+			paging = next;
+			for (const notify of listeners) notify();
+		},
 	};
 }
 class SupersededHistory extends Error {}
@@ -50,12 +78,15 @@ const toStoryWindow = (selected: ReturnType<typeof selectHistoryWindow>): StoryW
 async function readHistoryPage(id: number, request: ChatHistoryPageRequest, signal: AbortSignal) {
 	const result = await cancellableFetch(signal, (cancellation) => loadHistoryPage(id, request, cancellation));
 	switch (result.outcome) {
-		case "available": return result.value;
+		case "available":
+			return result.value;
 		case "not-found":
 			if (request.aroundMessageId !== undefined) throw new MissingSource();
 			throw new Error("The Chat history could not be loaded.");
-		case "network": throw new NetworkError(SERVER_UNREACHABLE_NOTICE);
-		case "unusable": throw new Error(result.reason);
+		case "network":
+			throw new NetworkError(SERVER_UNREACHABLE_NOTICE);
+		case "unusable":
+			throw new Error(result.reason);
 	}
 }
 
@@ -77,8 +108,10 @@ async function readHistoryWindow(
 	signal: AbortSignal,
 ): Promise<HistorySnapshot["pages"]> {
 	const anchor = await readHistoryPage(id, start, signal);
-	const before = start.aroundMessageId === undefined ? 0 :
-		Math.max(0, base?.pages.findIndex(({ messages }) => messages.some(({ id }) => id === start.aroundMessageId)) ?? 0);
+	const before =
+		start.aroundMessageId === undefined
+			? 0
+			: Math.max(0, base?.pages.findIndex(({ messages }) => messages.some(({ id }) => id === start.aroundMessageId)) ?? 0);
 	const first = base?.pages[0].page.index === 1 ? 1 : Math.max(1, anchor.page.index - before);
 	const last = Math.min(anchor.page.totalPages, anchor.page.index + (base?.pages.length ?? 1) - before - 1);
 	const pages: HistorySnapshot["pages"] = [anchor];
@@ -93,9 +126,19 @@ async function readHistoryWindow(
 }
 
 async function readAndCommitHistory({
-	client, id, visit, request, signal, onCommit,
+	client,
+	id,
+	visit,
+	request,
+	signal,
+	onCommit,
 }: {
-	client: QueryClient; id: number; visit: number; request: HistoryRead; signal: AbortSignal; onCommit: () => void;
+	client: QueryClient;
+	id: number;
+	visit: number;
+	request: HistoryRead;
+	signal: AbortSignal;
+	onCommit: () => void;
 }) {
 	const key = historyWindowKey(historyRefreshKey(id, visit));
 	let read = request;
@@ -103,7 +146,15 @@ async function readAndCommitHistory({
 	for (let attempt = 1; ; attempt++) {
 		const base = client.getQueryData<HistorySnapshot>(key);
 		const edge = read.kind === "page" && base !== undefined ? historyEdge(base, read.direction) : undefined;
-		const start: ChatHistoryPageRequest | undefined = missingSource ? { page: 1 } : read.kind === "jump" ? read.start : read.kind === "refresh" ? (base === undefined ? read.initial : historyStart(base)) : edge;
+		const start: ChatHistoryPageRequest | undefined = missingSource
+			? { page: 1 }
+			: read.kind === "jump"
+				? read.start
+				: read.kind === "refresh"
+					? base === undefined
+						? read.initial
+						: historyStart(base)
+					: edge;
 		if (start === undefined) return;
 		try {
 			const pages = await readHistoryWindow(id, start, read.kind === "refresh" && !missingSource ? base : undefined, signal);
@@ -139,25 +190,27 @@ async function readAndCommitHistory({
 				continue;
 			}
 			if (attempt === HISTORY_ATTEMPTS || (!(error instanceof SupersededHistory) && !isCancelledError(error))) throw error;
-			if (read.kind === "page" && base !== undefined && !(error instanceof ChangedHistoryWindow)) read = { kind: "refresh", initial: historyStart(base) };
+			if (read.kind === "page" && base !== undefined && !(error instanceof ChangedHistoryWindow))
+				read = { kind: "refresh", initial: historyStart(base) };
 		}
 	}
 }
 
-const afterRender = (signal: AbortSignal) => new Promise<void>((resolve, reject) => {
-	signal.throwIfAborted();
-	let frame = window.requestAnimationFrame(() => {
-		frame = window.requestAnimationFrame(() => {
-			signal.removeEventListener("abort", abort);
-			resolve();
+const afterRender = (signal: AbortSignal) =>
+	new Promise<void>((resolve, reject) => {
+		signal.throwIfAborted();
+		let frame = window.requestAnimationFrame(() => {
+			frame = window.requestAnimationFrame(() => {
+				signal.removeEventListener("abort", abort);
+				resolve();
+			});
 		});
+		const abort = () => {
+			window.cancelAnimationFrame(frame);
+			reject(signal.reason);
+		};
+		signal.addEventListener("abort", abort, { once: true });
 	});
-	const abort = () => {
-		window.cancelAnimationFrame(frame);
-		reject(signal.reason);
-	};
-	signal.addEventListener("abort", abort, { once: true });
-});
 
 function scrollToLatest() {
 	const root = document.querySelector<HTMLElement>(".story-scroll");
@@ -170,9 +223,13 @@ export function useConversationSession({ initialChatId }: { initialChatId: strin
 	// @approved
 	//  Each selection is a new visit, even when a batch returns to the same Chat.
 	const [{ activeChatId, visit, initialHistory }, setSelection] = useState<{
-		activeChatId: string; visit: number; initialHistory: ChatHistoryPageRequest;
+		activeChatId: string;
+		visit: number;
+		initialHistory: ChatHistoryPageRequest;
 	}>(() => ({
-		activeChatId: initialChatId, visit: ++nextVisit, initialHistory: { page: 1 },
+		activeChatId: initialChatId,
+		visit: ++nextVisit,
+		initialHistory: { page: 1 },
 	}));
 	const mounted = useVisitSignal(visit);
 	const navigation = useRef(createNavigation());
@@ -190,10 +247,17 @@ export function useConversationSession({ initialChatId }: { initialChatId: strin
 	const history = useQuery({ queryKey: windowKey, queryFn: skipToken, select: selectHistoryWindow });
 	const runHistory = async (request: HistoryRead, owner: AbortSignal, onCommit?: () => void) => {
 		try {
-			return await readAndCommitHistory({ client, id, visit, request, signal: owner, onCommit: () => {
-				onCommit?.();
-				setHistoryFailed(false);
-			} });
+			return await readAndCommitHistory({
+				client,
+				id,
+				visit,
+				request,
+				signal: owner,
+				onCommit: () => {
+					onCommit?.();
+					setHistoryFailed(false);
+				},
+			});
 		} catch (error) {
 			if (!owner.aborted) setHistoryFailed(true);
 			throw error;
@@ -203,28 +267,47 @@ export function useConversationSession({ initialChatId }: { initialChatId: strin
 	// This query schedules refreshes. Only readAndCommitHistory writes the displayed window.
 	const refreshKey = historyRefreshKey(id, visit);
 	useQuery({
-		queryKey: refreshKey, enabled: conversationId !== null, staleTime: Infinity, retry: false, refetchOnReconnect: false,
+		queryKey: refreshKey,
+		enabled: conversationId !== null,
+		staleTime: Infinity,
+		retry: false,
+		refetchOnReconnect: false,
 		queryFn: async ({ signal: querySignal }) => {
-			await runHistory({ kind: "refresh", initial: initialHistory }, AbortSignal.any([signal, querySignal, navigation.current.window.signal]));
+			await runHistory(
+				{ kind: "refresh", initial: initialHistory },
+				AbortSignal.any([signal, querySignal, navigation.current.window.signal]),
+			);
 			return null;
 		},
 	});
 	const [overlays, setOverlays] = useState(createStoryOverlays);
-	const dispatchStory = useCallback((action: StoryAction) => {
-		if (!signal.aborted) setOverlays((current) => reduceStoryOverlays(current, action));
-	}, [signal]);
+	const dispatchStory = useCallback(
+		(action: StoryAction) => {
+			if (!signal.aborted) setOverlays((current) => reduceStoryOverlays(current, action));
+		},
+		[signal],
+	);
 	const conversation = conversationRead.data ?? null;
-	const setConversation = useCallback((next: ConversationSummary | null) => {
-		if (signal.aborted || Number(activeChatIdRef.current) !== conversationId) return;
-		if (next !== null && next.id === conversationId) publishConversation(client, next);
-		else if (next === null) client.setQueryData(conversationKey(conversationId), null);
-	}, [client, conversationId, signal]);
+	const setConversation = useCallback(
+		(next: ConversationSummary | null) => {
+			if (signal.aborted || Number(activeChatIdRef.current) !== conversationId) return;
+			if (next !== null && next.id === conversationId) publishConversation(client, next);
+			else if (next === null) client.setQueryData(conversationKey(conversationId), null);
+		},
+		[client, conversationId, signal],
+	);
 
 	const selected = history.data;
-	const historyWindow = useMemo(() => selected === undefined ? null : toStoryWindow(selected), [selected]);
+	const historyWindow = useMemo(() => (selected === undefined ? null : toStoryWindow(selected)), [selected]);
 	const currentOverlays = historyWindow === null ? overlays : retireStoryOverlays(overlays, historyWindow, conversation);
 	if (currentOverlays !== overlays) setOverlays(currentOverlays);
-	const story = readStory({ overlays: currentOverlays, window: historyWindow, conversationId, historyFailed, loadingMore: paging !== null });
+	const story = readStory({
+		overlays: currentOverlays,
+		window: historyWindow,
+		conversationId,
+		historyFailed,
+		loadingMore: paging !== null,
+	});
 
 	useEffect(() => {
 		const { inlineDrafts } = currentSession().story;
@@ -238,20 +321,27 @@ export function useConversationSession({ initialChatId }: { initialChatId: strin
 				discardDeleted(messageId);
 				continue;
 			}
-			void client.fetchQuery({
-				queryKey: ["inline-draft-source", id, messageId, revision],
-				staleTime: Infinity,
-				retry: false,
-				queryFn: async ({ signal: querySignal }) => {
-					try {
-						await readHistoryPage(id, { aroundMessageId: messageId }, querySignal);
-						return true;
-					} catch (error) {
-						if (error instanceof MissingSource) return false;
-						throw error;
-					}
-				},
-			}).then((exists) => { if (!exists) discardDeleted(messageId); }, () => undefined);
+			void client
+				.fetchQuery({
+					queryKey: ["inline-draft-source", id, messageId, revision],
+					staleTime: Infinity,
+					retry: false,
+					queryFn: async ({ signal: querySignal }) => {
+						try {
+							await readHistoryPage(id, { aroundMessageId: messageId }, querySignal);
+							return true;
+						} catch (error) {
+							if (error instanceof MissingSource) return false;
+							throw error;
+						}
+					},
+				})
+				.then(
+					(exists) => {
+						if (!exists) discardDeleted(messageId);
+					},
+					() => undefined,
+				);
 		}
 	}, [client, id, historyWindow, dispatchStory]);
 
@@ -279,7 +369,9 @@ export function useConversationSession({ initialChatId }: { initialChatId: strin
 		setHistoryFailed(false);
 		setOverlays(createStoryOverlays());
 		setSelection({
-			activeChatId: chatId, visit: ++nextVisit, initialHistory: messageId === null ? { page: 1 } : { aroundMessageId: messageId },
+			activeChatId: chatId,
+			visit: ++nextVisit,
+			initialHistory: messageId === null ? { page: 1 } : { aroundMessageId: messageId },
 		});
 	};
 
@@ -292,8 +384,9 @@ export function useConversationSession({ initialChatId }: { initialChatId: strin
 		active.setPaging(paging);
 		try {
 			await runHistory({ kind: "page", direction }, AbortSignal.any([signal, paging.signal]));
-		} catch { return; }
-		finally {
+		} catch {
+			return;
+		} finally {
 			if (active.getPaging() === paging) active.setPaging(null);
 		}
 	};
@@ -328,15 +421,21 @@ export function useConversationSession({ initialChatId }: { initialChatId: strin
 		try {
 			const committed = client.getQueryData<HistorySnapshot>(windowKey);
 			const alreadyShown = committed?.pages.some((page) => page.messages.some((message) => message.id === messageId)) === true;
-			const opened = alreadyShown ? undefined : await openWindow({ kind: "jump", start: { aroundMessageId: messageId }, refreshSummary: false }, jump, navigationSignal);
+			const opened = alreadyShown
+				? undefined
+				: await openWindow({ kind: "jump", start: { aroundMessageId: messageId }, refreshSummary: false }, jump, navigationSignal);
 			if (alreadyShown) finishNavigation(jump);
 			await afterRender(navigationSignal);
 			navigationSignal.throwIfAborted();
 			if (!alreadyShown && opened?.sourceMessageId === undefined) scrollToLatest();
-			else document.querySelector<HTMLElement>(`[data-message-id="${messageId}"]`)?.scrollIntoView({ behavior: "instant", block: "center" });
+			else
+				document.querySelector<HTMLElement>(`[data-message-id="${messageId}"]`)?.scrollIntoView({ behavior: "instant", block: "center" });
 			await afterRender(navigationSignal);
-		} catch (error) { if (!navigationSignal.aborted) throw error; }
-		finally { navigation.current.jumps.delete(jump); }
+		} catch (error) {
+			if (!navigationSignal.aborted) throw error;
+		} finally {
+			navigation.current.jumps.delete(jump);
+		}
 	};
 	useEffect(() => {
 		const messageId = pendingMessage.current;
@@ -344,27 +443,37 @@ export function useConversationSession({ initialChatId }: { initialChatId: strin
 		pendingMessage.current = null;
 		if (!story.messages.some((message) => message.id === messageId)) return;
 		const initialScroll = navigation.current.initialScroll.signal;
-		void afterRender(AbortSignal.any([signal, initialScroll])).then(() => {
-			if (!signal.aborted && !initialScroll.aborted) document.querySelector<HTMLElement>(`[data-message-id="${messageId}"]`)?.scrollIntoView({ behavior: "instant", block: "center" });
-		}, () => undefined);
+		void afterRender(AbortSignal.any([signal, initialScroll])).then(
+			() => {
+				if (!signal.aborted && !initialScroll.aborted)
+					document.querySelector<HTMLElement>(`[data-message-id="${messageId}"]`)?.scrollIntoView({ behavior: "instant", block: "center" });
+			},
+			() => undefined,
+		);
 	}, [story.status, story.messages, signal]);
 
-	const refreshStory = useCallback(async (id: number, external?: AbortSignal) => {
-		const current = currentSession();
-		if (current.conversationId !== id) return null;
-		const refresh = AbortSignal.any([current.signal, ...(external ? [external] : []), navigation.current.window.signal]);
-		try {
-			refresh.throwIfAborted();
-			await client.fetchQuery({ ...conversationQuery(client, id), staleTime: 0 });
-			refresh.throwIfAborted();
-			await client.refetchQueries({ queryKey: historyRefreshKey(id, current.visit), type: "active" }, { cancelRefetch: false, throwOnError: true });
-			refresh.throwIfAborted();
-			return client.getQueryData<ConversationSummary | null>(conversationKey(id)) ?? null;
-		} catch (error) {
-			if (!refresh.aborted) setHistoryFailed(true);
-			throw error;
-		}
-	}, [client]);
+	const refreshStory = useCallback(
+		async (id: number, external?: AbortSignal) => {
+			const current = currentSession();
+			if (current.conversationId !== id) return null;
+			const refresh = AbortSignal.any([current.signal, ...(external ? [external] : []), navigation.current.window.signal]);
+			try {
+				refresh.throwIfAborted();
+				await client.fetchQuery({ ...conversationQuery(client, id), staleTime: 0 });
+				refresh.throwIfAborted();
+				await client.refetchQueries(
+					{ queryKey: historyRefreshKey(id, current.visit), type: "active" },
+					{ cancelRefetch: false, throwOnError: true },
+				);
+				refresh.throwIfAborted();
+				return client.getQueryData<ConversationSummary | null>(conversationKey(id)) ?? null;
+			} catch (error) {
+				if (!refresh.aborted) setHistoryFailed(true);
+				throw error;
+			}
+		},
+		[client],
+	);
 
 	const requiredHistoryRevision = (minimumRevision = 0) =>
 		Math.max(minimumRevision, client.getQueryData<ConversationSummary | null>(conversationKey(id))?.revision ?? 0);
@@ -380,7 +489,8 @@ export function useConversationSession({ initialChatId }: { initialChatId: strin
 		signal.throwIfAborted();
 		const displayed = currentSession().story;
 		const committed = client.getQueryData<HistorySnapshot>(windowKey);
-		if (!isStoryReady(displayed) || committed === undefined || committed.pages[0].revision < requiredHistoryRevision(minimumRevision)) throw new Error("The Chat history could not be loaded.");
+		if (!isStoryReady(displayed) || committed === undefined || committed.pages[0].revision < requiredHistoryRevision(minimumRevision))
+			throw new Error("The Chat history could not be loaded.");
 		return { ...displayed, ...toStoryWindow(selectHistoryWindow(committed)) };
 	};
 	const waitForHistory = async () => {
@@ -388,7 +498,8 @@ export function useConversationSession({ initialChatId }: { initialChatId: strin
 		await afterRender(signal);
 		signal.throwIfAborted();
 		const displayed = currentSession().story;
-		if (!isStoryReady(displayed) || displayed.revision < requiredHistoryRevision()) throw new Error("The Chat history could not be loaded.");
+		if (!isStoryReady(displayed) || displayed.revision < requiredHistoryRevision())
+			throw new Error("The Chat history could not be loaded.");
 		return displayed;
 	};
 
@@ -402,16 +513,34 @@ export function useConversationSession({ initialChatId }: { initialChatId: strin
 			navigationSignal.throwIfAborted();
 			scrollToLatest();
 			return client.getQueryData<ConversationSummary | null>(conversationKey(id)) ?? null;
-		} finally { navigation.current.jumps.delete(jump); }
+		} finally {
+			navigation.current.jumps.delete(jump);
+		}
 	};
 	const ensureLatest = async () => {
 		if (signal.aborted) return null;
 		const current = client.getQueryData<HistorySnapshot>(windowKey);
-		return current === undefined || current.pages[0].page.hasNewer ? jumpToLatest() : client.getQueryData<ConversationSummary | null>(conversationKey(id)) ?? null;
+		return current === undefined || current.pages[0].page.hasNewer
+			? jumpToLatest()
+			: (client.getQueryData<ConversationSummary | null>(conversationKey(id)) ?? null);
 	};
 
 	return {
-		signal, activeChatId, activeChatTitle, conversation, setConversation, activeChatIdRef, story, dispatchStory,
-		selectChat, loadMoreHistory, jumpToLatest, ensureLatest, navigateToSourceMessage, refreshStory, readSelectionHistory, waitForHistory,
+		signal,
+		activeChatId,
+		activeChatTitle,
+		conversation,
+		setConversation,
+		activeChatIdRef,
+		story,
+		dispatchStory,
+		selectChat,
+		loadMoreHistory,
+		jumpToLatest,
+		ensureLatest,
+		navigateToSourceMessage,
+		refreshStory,
+		readSelectionHistory,
+		waitForHistory,
 	};
 }

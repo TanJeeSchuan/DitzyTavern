@@ -5,7 +5,13 @@ import { boxValueSchema, holdsRowReferences, participantReferencesOf, type BoxVa
 import { parseStoredBoxJson } from "../box/stored-json";
 import { collectReleasedCharacterTombstones } from "../character-library";
 import {
-	conversationDataTable, messageDataTable, messageTable, messageVariantDataTable, messageVariantTable, participantDataTable, participantTable,
+	conversationDataTable,
+	messageDataTable,
+	messageTable,
+	messageVariantDataTable,
+	messageVariantTable,
+	participantDataTable,
+	participantTable,
 } from "../database/schema";
 import { messageReferencesParticipant, type ConversationDatabase } from "./internal";
 
@@ -18,18 +24,75 @@ import { messageReferencesParticipant, type ConversationDatabase } from "./inter
 // archives and other host data run to tens of megabytes per Chat and never
 // hold a Row Reference a fork rewrites.
 const boxReferencedParticipants = (db: ConversationDatabase, conversationId: number): ReadonlySet<number> | null => {
-	const messageIds = db.select({ id: messageTable.id }).from(messageTable).where(eq(messageTable.conversation_id, conversationId)).all().map(({ id }) => id);
-	const variantIds = messageIds.length === 0 ? [] : db.select({ id: messageVariantTable.id }).from(messageVariantTable).where(inArray(messageVariantTable.message_id, messageIds)).all().map(({ id }) => id);
-	const participantIds = db.select({ id: participantTable.id }).from(participantTable).where(eq(participantTable.conversation_id, conversationId)).all().map(({ id }) => id);
+	const messageIds = db
+		.select({ id: messageTable.id })
+		.from(messageTable)
+		.where(eq(messageTable.conversation_id, conversationId))
+		.all()
+		.map(({ id }) => id);
+	const variantIds =
+		messageIds.length === 0
+			? []
+			: db
+					.select({ id: messageVariantTable.id })
+					.from(messageVariantTable)
+					.where(inArray(messageVariantTable.message_id, messageIds))
+					.all()
+					.map(({ id }) => id);
+	const participantIds = db
+		.select({ id: participantTable.id })
+		.from(participantTable)
+		.where(eq(participantTable.conversation_id, conversationId))
+		.all()
+		.map(({ id }) => id);
 	const boxOwned = like(conversationDataTable.namespace, "box:%");
-	const chatRows = db.select().from(conversationDataTable)
-		.where(and(eq(conversationDataTable.conversation_id, conversationId), boxOwned, notInArray(conversationDataTable.key, ["enabled", "instance"]))).all();
-	const participantRows = participantIds.length === 0 ? [] : db.select().from(participantDataTable)
-		.where(and(inArray(participantDataTable.participant_id, participantIds), like(participantDataTable.namespace, "box:%"))).all();
-	const messageRows = messageIds.length === 0 ? [] : db.select().from(messageDataTable)
-		.where(and(inArray(messageDataTable.message_id, messageIds), like(messageDataTable.namespace, "box:%"), eq(messageDataTable.key, "moves"))).all();
-	const variantRows = variantIds.length === 0 ? [] : db.select().from(messageVariantDataTable)
-		.where(and(inArray(messageVariantDataTable.message_variant_id, variantIds), like(messageVariantDataTable.namespace, "box:%"), like(messageVariantDataTable.key, "record:%"))).all();
+	const chatRows = db
+		.select()
+		.from(conversationDataTable)
+		.where(
+			and(
+				eq(conversationDataTable.conversation_id, conversationId),
+				boxOwned,
+				notInArray(conversationDataTable.key, ["enabled", "instance"]),
+			),
+		)
+		.all();
+	const participantRows =
+		participantIds.length === 0
+			? []
+			: db
+					.select()
+					.from(participantDataTable)
+					.where(and(inArray(participantDataTable.participant_id, participantIds), like(participantDataTable.namespace, "box:%")))
+					.all();
+	const messageRows =
+		messageIds.length === 0
+			? []
+			: db
+					.select()
+					.from(messageDataTable)
+					.where(
+						and(
+							inArray(messageDataTable.message_id, messageIds),
+							like(messageDataTable.namespace, "box:%"),
+							eq(messageDataTable.key, "moves"),
+						),
+					)
+					.all();
+	const variantRows =
+		variantIds.length === 0
+			? []
+			: db
+					.select()
+					.from(messageVariantDataTable)
+					.where(
+						and(
+							inArray(messageVariantDataTable.message_variant_id, variantIds),
+							like(messageVariantDataTable.namespace, "box:%"),
+							like(messageVariantDataTable.key, "record:%"),
+						),
+					)
+					.all();
 	const rows: { scope: BoxValueScope; namespace: string; key: string; value: string }[] = [
 		...chatRows.map((row) => ({ ...row, scope: "chat" as const })),
 		...participantRows.map((row) => ({ ...row, scope: "participant" as const })),
@@ -46,7 +109,8 @@ const boxReferencedParticipants = (db: ConversationDatabase, conversationId: num
 		const schema = boxValueSchema(descriptor, scope, key);
 		if (schema === undefined || !holdsRowReferences(schema)) continue;
 		try {
-			for (const participantId of participantReferencesOf(schema, parseStoredBoxJson(value, schema, `${scope}/${key}`))) referenced.add(participantId);
+			for (const participantId of participantReferencesOf(schema, parseStoredBoxJson(value, schema, `${scope}/${key}`)))
+				referenced.add(participantId);
 		} catch {
 			return null;
 		}
@@ -54,22 +118,14 @@ const boxReferencedParticipants = (db: ConversationDatabase, conversationId: num
 	return referenced;
 };
 
-export const collectReleasedTombstones = (
-	db: ConversationDatabase,
-	conversationId: number,
-) => {
+export const collectReleasedTombstones = (db: ConversationDatabase, conversationId: number) => {
 	const tombstones = db
 		.select({
 			id: participantTable.id,
 			sourceCharacterId: participantTable.source_character_id,
 		})
 		.from(participantTable)
-		.where(
-			and(
-				eq(participantTable.conversation_id, conversationId),
-				isNotNull(participantTable.deleted_at),
-			),
-		)
+		.where(and(eq(participantTable.conversation_id, conversationId), isNotNull(participantTable.deleted_at)))
 		.all();
 	if (tombstones.length === 0) return;
 	const releasedSourceCharacterIds: number[] = [];
@@ -90,9 +146,7 @@ export const collectReleasedTombstones = (
 
 	for (const tombstone of released) {
 		if (boxReferenced.has(tombstone.id)) continue;
-		db.delete(participantTable)
-			.where(eq(participantTable.id, tombstone.id))
-			.run();
+		db.delete(participantTable).where(eq(participantTable.id, tombstone.id)).run();
 		if (tombstone.sourceCharacterId !== null) {
 			releasedSourceCharacterIds.push(tombstone.sourceCharacterId);
 		}

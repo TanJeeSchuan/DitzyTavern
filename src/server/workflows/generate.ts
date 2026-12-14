@@ -39,9 +39,12 @@ export async function runGenerationLifecycle(database: Database, input: Generati
 		throw new StaleRevisionError("generation", input.expectedRevision, revision);
 	}
 	const { preview } = input;
-	const capture = preview === undefined
-		? await captureGeneration(database, input.target, input)
-		: await withGenerationBoxOperations({ database, ...input }, () => captureGenerationPreview({ database, ...input }, preview, input.target));
+	const capture =
+		preview === undefined
+			? await captureGeneration(database, input.target, input)
+			: await withGenerationBoxOperations({ database, ...input }, () =>
+					captureGenerationPreview({ database, ...input }, preview, input.target),
+				);
 	generationRuntimeFor(database).assertAccepting();
 	assertGenerationPlan(capture.plan);
 	const timestamp = input.timestamp ?? new Date().toISOString();
@@ -56,9 +59,16 @@ export async function runGenerationLifecycle(database: Database, input: Generati
 		// Acceptance is authoritative even when an observing caller disconnects.
 	}
 	return runAcceptedGeneration(input, modelRequestFor(capture, input), {
-		stop: (cause) => { stopConversationGeneration(database, { conversationId: input.conversationId, generationId: accepted.generationId, cause }); },
+		stop: (cause) => {
+			stopConversationGeneration(database, { conversationId: input.conversationId, generationId: accepted.generationId, cause });
+		},
 		resolve: (outcome) => {
-			checkpointUnstreamedOutcome(database, { conversationId: input.conversationId, generationId: accepted.generationId, content: outcome.content, reasoning: outcome.reasoning });
+			checkpointUnstreamedOutcome(database, {
+				conversationId: input.conversationId,
+				generationId: accepted.generationId,
+				content: outcome.content,
+				reasoning: outcome.reasoning,
+			});
 			const resolved = resolveConversationGeneration(database, {
 				conversationId: input.conversationId,
 				generationId: accepted.generationId,
@@ -66,7 +76,9 @@ export async function runGenerationLifecycle(database: Database, input: Generati
 				content: outcome.content,
 				reasoning: outcome.reasoning,
 				data: [
-					...(target.kind === "continuation" ? [toVariantDataEntry(variantDataCodecs.intent, variantDataCodecs.intent.encode(target.intent))] : []),
+					...(target.kind === "continuation"
+						? [toVariantDataEntry(variantDataCodecs.intent, variantDataCodecs.intent.encode(target.intent))]
+						: []),
 					...generationOutcomeData(outcome),
 				],
 			});
@@ -85,7 +97,11 @@ export async function runGenerationLifecycle(database: Database, input: Generati
  * the provider signal replaces whatever the observing request owned. The
  * observer's synchronous part still runs before an `accepted` continuation.
  */
-export function startServerOwnedGeneration(database: Database, input: Omit<GenerationInput, "onAccepted" | "onEvent">, callbacks: ServerOwnedGenerationCallbacks = {}): ServerOwnedGeneration {
+export function startServerOwnedGeneration(
+	database: Database,
+	input: Omit<GenerationInput, "onAccepted" | "onEvent">,
+	callbacks: ServerOwnedGenerationCallbacks = {},
+): ServerOwnedGeneration {
 	const controller = new AbortController();
 	const accepted = Promise.withResolvers<AcceptedGeneration>();
 	const result = runGenerationLifecycle(database, {

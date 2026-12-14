@@ -42,14 +42,17 @@ export async function createApp(options: AppOptions) {
 	// @approved
 	// Recovery settles Chats through their summaries, which read each Box at the version its Chat pins.
 	for (const conversationId of new Set(readActiveGenerationsForRecovery(database).map((row) => row.conversationId))) {
-		await loadChatVersions(database, conversationId).catch((error: Error) => console.error(`[boxes] Chat ${conversationId}'s Box versions did not load:`, error));
+		await loadChatVersions(database, conversationId).catch((error: Error) =>
+			console.error(`[boxes] Chat ${conversationId}'s Box versions did not load:`, error),
+		);
 	}
 	reportRecovery("Startup", recoverActiveGenerations(database));
 
-	const serveIndex = async (request: Request) => revalidatedText(request, await bootIndex(database), {
-		"content-type": "text/html;charset=utf-8",
-		"content-security-policy": appPagePolicy(request.headers.get("host") ?? new URL(request.url).host),
-	});
+	const serveIndex = async (request: Request) =>
+		revalidatedText(request, await bootIndex(database), {
+			"content-type": "text/html;charset=utf-8",
+			"content-security-policy": appPagePolicy(request.headers.get("host") ?? new URL(request.url).host),
+		});
 	const updates = createUpdateChecker(database, options.updates);
 	const authoring = createAuthoring(database, options.authoring);
 	await authoring.sweep();
@@ -60,7 +63,15 @@ export async function createApp(options: AppOptions) {
 	// host. The Box routes serve the Box client modules.
 	const app = createContract(database, options, artifactDirectory, updates, authoring)
 		.get("/", ({ request }) => serveIndex(request))
-		.use(await staticPlugin({ assets: "dist", prefix: "/", indexHTML: true, alwaysStatic: true, ignorePatterns: [/[\\/]dist[\\/](?:assets|host|boxes)[\\/]/] }))
+		.use(
+			await staticPlugin({
+				assets: "dist",
+				prefix: "/",
+				indexHTML: true,
+				alwaysStatic: true,
+				ignorePatterns: [/[\\/]dist[\\/](?:assets|host|boxes)[\\/]/],
+			}),
+		)
 		.use(await staticPlugin({ assets: "dist/assets", prefix: "/assets", alwaysStatic: true, directive: "immutable", maxAge: 31536000 }))
 		.use(await staticPlugin({ assets: "dist/host", prefix: "/host", alwaysStatic: true, directive: "no-cache", maxAge: null }))
 		.onError(({ code, path, request }) => {
@@ -77,12 +88,20 @@ export async function createApp(options: AppOptions) {
 	const scheduleImageSweep = (delayMs: number) => {
 		imageSweep = setTimeout(() => {
 			imageSweep = undefined;
-			try { void database.inTransaction; } catch { return; }
+			try {
+				void database.inTransaction;
+			} catch {
+				return;
+			}
 			if (database.query("SELECT 1 FROM active_generation LIMIT 1").get() !== null) {
 				scheduleImageSweep(Math.max(delayMs, 60_000));
 				return;
 			}
-			try { sweepOrphanedImages(database); } catch (error) { console.error("[images] Startup orphan sweep failed:", error); }
+			try {
+				sweepOrphanedImages(database);
+			} catch (error) {
+				console.error("[images] Startup orphan sweep failed:", error);
+			}
 		}, delayMs);
 		imageSweep.unref();
 	};
@@ -92,7 +111,15 @@ export async function createApp(options: AppOptions) {
 	const close = (stopHttp: () => Promise<void> = async () => {}) => {
 		if (imageSweep !== undefined) clearTimeout(imageSweep);
 		imageSweep = undefined;
-		return closing ??= shutdownApplication(database, async () => { stopChanges(); await Promise.all([updates.stop(), authoring.close()]); await stopHttp(); }, stopBoxDigests);
+		return (closing ??= shutdownApplication(
+			database,
+			async () => {
+				stopChanges();
+				await Promise.all([updates.stop(), authoring.close()]);
+				await stopHttp();
+			},
+			stopBoxDigests,
+		));
 	};
 	return { app, close };
 }

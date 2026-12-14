@@ -1,32 +1,16 @@
 import { Output, StreamProviderError, streamText, type LanguageModelUsage } from "ai";
 import { getErrorMessage } from "@ai-sdk/provider";
-import type {
-	ConnectionProfile,
-	ConnectionProfileSecretSnapshot,
-} from "../connection-settings/types";
+import type { ConnectionProfile, ConnectionProfileSecretSnapshot } from "../connection-settings/types";
 import type { GenerationRequestOverrides } from "../conversation";
 import type { GenerationJsonObject } from "../../shared/generation-provenance";
 import { resolveRequestUrl } from "../../shared/connection-url";
-import {
-	OUTPUT_LIMIT_CHAT_COMPLETIONS_WIRE_KEYS,
-	STRUCTURAL_CHAT_COMPLETIONS_WIRE_KEYS,
-} from "../../shared/generation-overrides";
-import type {
-	ModelClient,
-	ModelClientEvent,
-	ModelClientGenerationInput,
-	ModelClientUsage,
-} from "./types";
+import { OUTPUT_LIMIT_CHAT_COMPLETIONS_WIRE_KEYS, STRUCTURAL_CHAT_COMPLETIONS_WIRE_KEYS } from "../../shared/generation-overrides";
+import type { ModelClient, ModelClientEvent, ModelClientGenerationInput, ModelClientUsage } from "./types";
 import { authenticatedHeaders } from "./authenticated-headers";
 import type { ModelFetch } from "./model-fetch";
 import { createModelAdapter, isModelAdapter } from "./adapter";
-import {
-	ModelClientTransportError,
-	toModelClientTransportError,
-} from "./errors";
-import {
-	formatProviderError,
-} from "./provider-errors";
+import { ModelClientTransportError, toModelClientTransportError } from "./errors";
+import { formatProviderError } from "./provider-errors";
 import { toMessages, type ImageLoader } from "./chat-messages";
 import { monitorSseActivity } from "./sse-activity";
 import { readProviderDiagnostic, redactProviderDiagnostic } from "./diagnostics";
@@ -47,14 +31,9 @@ export { ModelClientTransportError } from "./errors";
 //  The adapter dispatch lives inside the deep Model Client: routes and
 // workflows select one provider-neutral factory and never import concrete
 // transport constructors.
-export function createModelClient(
-	options: ChatCompletionsModelClientOptions,
-): ModelClient {
+export function createModelClient(options: ChatCompletionsModelClientOptions): ModelClient {
 	if (!isModelAdapter(options.profile.adapter)) {
-		throw new ModelClientTransportError(
-			`The AI SDK Adapter "${String(options.profile.adapter)}" is unavailable.`,
-			"transport",
-		);
+		throw new ModelClientTransportError(`The AI SDK Adapter "${String(options.profile.adapter)}" is unavailable.`, "transport");
 	}
 	if (options.profile.apiFormat !== "chat-completions") {
 		throw new ModelClientTransportError("The selected API Format is unavailable.");
@@ -67,16 +46,17 @@ export function createModelClient(
 	const loadImage = options.loadImage ?? (() => undefined);
 
 	return {
-		generate: (input) => generateOpenAICompatibleStream({
-			input,
-			profile: options.profile,
-			adapter,
-			credential,
-			customHeaders,
-			requestUrl,
-			actualFetch,
-			loadImage,
-		}),
+		generate: (input) =>
+			generateOpenAICompatibleStream({
+				input,
+				profile: options.profile,
+				adapter,
+				credential,
+				customHeaders,
+				requestUrl,
+				actualFetch,
+				loadImage,
+			}),
 	};
 }
 
@@ -129,21 +109,14 @@ async function* generateOpenAICompatibleStream(options: {
 		// namespace of the API Format this adapter was constructed for.
 		const overrides = settings.requestOverrides;
 		validateChatCompletionsOverrides(overrides);
-		return JSON.stringify(mergeChatCompletionsOverrides(
-			providerBody,
-			overrides,
-			options.profile.outputTokenRepresentation,
-			settings.responseBudget,
-		));
+		return JSON.stringify(
+			mergeChatCompletionsOverrides(providerBody, overrides, options.profile.outputTokenRepresentation, settings.responseBudget),
+		);
 	};
 	const fetchAtResolvedDestination = async (_input: RequestInfo | URL, init?: RequestInit) => {
 		const request: RequestInit = {
 			...init,
-			headers: authenticatedHeaders(
-				init?.headers,
-				options.credential.length > 0 ? options.credential : null,
-				options.customHeaders,
-			),
+			headers: authenticatedHeaders(init?.headers, options.credential.length > 0 ? options.credential : null, options.customHeaders),
 			redirect: "error",
 		};
 		const body = overriddenBody(init);
@@ -176,14 +149,17 @@ async function* generateOpenAICompatibleStream(options: {
 			frequencyPenalty: settings.frequencyPenalty ?? undefined,
 			presencePenalty: settings.presencePenalty ?? undefined,
 			maxOutputTokens: settings.responseBudget,
-			output: options.input.responseSchema === undefined ? undefined : { ...Output.text(), responseFormat: Promise.resolve({ type: "json" as const, schema: options.input.responseSchema }) },
+			output:
+				options.input.responseSchema === undefined
+					? undefined
+					: { ...Output.text(), responseFormat: Promise.resolve({ type: "json" as const, schema: options.input.responseSchema }) },
 		};
 		const result = streamText(streamOptions);
 		let finishReason: string | null = null;
 		let usageEmitted = false;
 		for await (const part of result.fullStream) {
 			switch (part.type) {
-			case "text-delta":
+				case "text-delta":
 					if (part.text.length > 0) {
 						resetInactivity();
 						yield { type: "content", text: part.text };
@@ -209,24 +185,21 @@ async function* generateOpenAICompatibleStream(options: {
 					finishReason = part.finishReason ?? finishReason;
 					break;
 				case "abort":
-					throw new ModelClientTransportError(
-						"The provider stream was aborted before it completed.",
-						cancellation ?? "cancelled",
-					);
+					throw new ModelClientTransportError("The provider stream was aborted before it completed.", cancellation ?? "cancelled");
 				case "error":
 					if (part.error instanceof ModelClientTransportError) throw part.error;
 					throw new ModelClientTransportError(
-						redactProviderDiagnostic(
-							StreamProviderError.isInstance(part.error) ? part.error.message : getErrorMessage(part.error),
-							[options.credential, ...Object.values(options.customHeaders)],
-						),
+						redactProviderDiagnostic(StreamProviderError.isInstance(part.error) ? part.error.message : getErrorMessage(part.error), [
+							options.credential,
+							...Object.values(options.customHeaders),
+						]),
 						"provider",
 					);
 				default:
 					break;
 			}
 		}
-		const resolvedFinishReason = finishReason ?? await result.finishReason;
+		const resolvedFinishReason = finishReason ?? (await result.finishReason);
 		if (!usageEmitted) {
 			const usage = await result.usage;
 			if (usage !== undefined) {
@@ -239,22 +212,16 @@ async function* generateOpenAICompatibleStream(options: {
 		const normalizedFinishReason = normalizeFinishReason(resolvedFinishReason);
 		yield { type: "finished", finishReason: normalizedFinishReason };
 	} catch (error) {
-		throw cancellationFailure(cancellation)
-			?? (error instanceof ModelClientTransportError ? error : toModelClientTransportError(error));
+		throw cancellationFailure(cancellation) ?? (error instanceof ModelClientTransportError ? error : toModelClientTransportError(error));
 	} finally {
 		if (inactivityTimer !== undefined) clearTimeout(inactivityTimer);
 		options.input.signal?.removeEventListener("abort", onCallerAbort);
 	}
 }
 
-function cancellationFailure(
-	cancellation: "cancelled" | "inactivity" | null,
-): ModelClientTransportError | undefined {
+function cancellationFailure(cancellation: "cancelled" | "inactivity" | null): ModelClientTransportError | undefined {
 	if (cancellation === "inactivity") {
-		return new ModelClientTransportError(
-			"The provider stream became inactive before completion.",
-			"inactivity",
-		);
+		return new ModelClientTransportError("The provider stream became inactive before completion.", "inactivity");
 	}
 	if (cancellation === "cancelled") {
 		return new ModelClientTransportError("Generation was cancelled.", "cancelled");
@@ -262,23 +229,14 @@ function cancellationFailure(
 	return undefined;
 }
 
-async function rejectProviderResponse(
-	response: Response,
-	secrets: readonly string[],
-): Promise<void> {
+async function rejectProviderResponse(response: Response, secrets: readonly string[]): Promise<void> {
 	if (response.ok) return;
 	const snapshot = await snapshotProviderResponse(response);
 	const responseBody = await readProviderDiagnostic(response, secrets);
-	throw new ModelClientTransportError(
-		formatProviderError(snapshot),
-		"provider",
-		{ responseBody },
-	);
+	throw new ModelClientTransportError(formatProviderError(snapshot), "provider", { responseBody });
 }
 
-const STRUCTURAL_CHAT_COMPLETIONS_FIELDS = new Set<string>(
-	STRUCTURAL_CHAT_COMPLETIONS_WIRE_KEYS,
-);
+const STRUCTURAL_CHAT_COMPLETIONS_FIELDS = new Set<string>(STRUCTURAL_CHAT_COMPLETIONS_WIRE_KEYS);
 const OUTPUT_LIMIT_FIELDS = new Set<string>(OUTPUT_LIMIT_CHAT_COMPLETIONS_WIRE_KEYS);
 const UNSUPPORTED_CHAT_COMPLETIONS_FIELDS = new Set([
 	"tools",
@@ -293,15 +251,10 @@ const UNSUPPORTED_CHAT_COMPLETIONS_FIELDS = new Set([
 	"input_audio",
 ]);
 
-function validateChatCompletionsOverrides(
-	overrides: GenerationJsonObject,
-): void {
+function validateChatCompletionsOverrides(overrides: GenerationJsonObject): void {
 	for (const key of Object.keys(overrides)) {
 		if (UNSUPPORTED_CHAT_COMPLETIONS_FIELDS.has(key)) {
-			throw new ModelClientTransportError(
-				`Request Override "${key}" is unsupported by Chat Completions v1.`,
-				"protocol",
-			);
+			throw new ModelClientTransportError(`Request Override "${key}" is unsupported by Chat Completions v1.`, "protocol");
 		}
 	}
 }
@@ -333,12 +286,13 @@ function normalizeFinishReason(value: string | null | undefined): "stop" | "leng
 	return "other";
 }
 
-const providerUsage = (usage: LanguageModelUsage): ModelClientUsage => normalizeUsage({
-	inputTokens: usage.inputTokens,
-	outputTokens: usage.outputTokens,
-	totalTokens: usage.totalTokens,
-	cachedInputTokens: usage.inputTokenDetails.cacheReadTokens,
-});
+const providerUsage = (usage: LanguageModelUsage): ModelClientUsage =>
+	normalizeUsage({
+		inputTokens: usage.inputTokens,
+		outputTokens: usage.outputTokens,
+		totalTokens: usage.totalTokens,
+		cachedInputTokens: usage.inputTokenDetails.cacheReadTokens,
+	});
 
 export function normalizeUsage(value: { [Key in keyof ModelClientUsage]?: number | undefined }): ModelClientUsage {
 	const usage: Record<string, number> = {};

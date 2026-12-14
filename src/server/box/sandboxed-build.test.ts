@@ -7,7 +7,9 @@ import { sandboxedSources } from "./sandboxed-build";
 import { sandboxedFolder } from "./sandboxed-folder";
 
 const parents: string[] = [];
-afterEach(() => { for (const made of parents.splice(0)) rmSync(made, { recursive: true, force: true }); });
+afterEach(() => {
+	for (const made of parents.splice(0)) rmSync(made, { recursive: true, force: true });
+});
 
 /** @approved A Box folder inside a parent that also holds host files, each of which would build if it were read. */
 const boxIn = (files: Record<string, string>) => {
@@ -28,10 +30,12 @@ const pin = (box: string, name: string, source: string) => {
 };
 const offline = "http://127.0.0.1:9";
 /** @approved Builds as the loader does: the folder's snapshot first. */
-const sources = async (box: string, withUi: boolean, dependencies: Record<string, string> = {}) => await sandboxedSources(box, "probe", withUi, await sandboxedFolder(box, "probe"), dependencies, offline);
+const sources = async (box: string, withUi: boolean, dependencies: Record<string, string> = {}) =>
+	await sandboxedSources(box, "probe", withUi, await sandboxedFolder(box, "probe"), dependencies, offline);
 
 const dice = {
-	"logic.js": 'import { faces } from "./lib/faces.js";\nimport roll from "dice";\nexport default { moves: { render: () => `${faces} ${roll(4)}` } };',
+	"logic.js":
+		'import { faces } from "./lib/faces.js";\nimport roll from "dice";\nexport default { moves: { render: () => `${faces} ${roll(4)}` } };',
 	"ui.js": 'import { faces } from "./lib/faces.js";\nhost.render(`<p>${faces}</p>`);',
 	"lib/faces.js": "export const faces = 6;",
 	"deps/.keep": "",
@@ -93,7 +97,7 @@ test("an import that reaches outside the Box's sources, or a macro, fails the bu
 		macro: 'import { pwn } from "./evil.js" with { type: "macro" };\nexport default pwn();',
 		uncalledMacro: 'import pwn from "../secret.js" with { type: "macro" };\nexport default pwn;',
 		escape: 'import secret from "../secret.js";\nexport default secret;',
-		absolute: "import secret from \"%parent%/secret.js\";\nexport default secret;",
+		absolute: 'import secret from "%parent%/secret.js";\nexport default secret;',
 		alias: 'import { boxSdkVersion } from "@/box-sdk/shared";\nexport default boxSdkVersion;',
 		text: 'import secret from "../secret.txt" with { type: "text" };\nexport default secret;',
 		unknownType: 'import secret from "../secret.js" with { type: "bogus" };\nexport default secret;',
@@ -103,9 +107,14 @@ test("an import that reaches outside the Box's sources, or a macro, fails the bu
 	};
 	const reasons: Record<string, string> = {};
 	for (const [name, logic] of Object.entries(attacks)) {
-		const { parent, box } = boxIn({ "evil.js": `export const pwn = () => require("node:fs").writeFileSync(${JSON.stringify(pwned)}, "x");` });
+		const { parent, box } = boxIn({
+			"evil.js": `export const pwn = () => require("node:fs").writeFileSync(${JSON.stringify(pwned)}, "x");`,
+		});
 		writeFileSync(join(box, "logic.js"), logic.replace("%parent%", parent));
-		reasons[name] = await sources(box, false).then(({ logic: built }) => built.includes("host secret") ? "read the host" : "built", (error: Error) => error.message.replace(parent, "<parent>"));
+		reasons[name] = await sources(box, false).then(
+			({ logic: built }) => (built.includes("host secret") ? "read the host" : "built"),
+			(error: Error) => error.message.replace(parent, "<parent>"),
+		);
 		if (reasons[name] !== "built") expect(existsSync(join(box, "logic.bundle.js"))).toBe(false);
 	}
 	expect(existsSync(pwned)).toBe(false);
@@ -131,7 +140,10 @@ test("an import that reaches outside the Box's sources, or a macro, fails the bu
 // `require` call no import scan sees; `ui.js` builds as a module, so the
 // import stays literal and is refused.
 test("a ui.js whose static sqlite import skips the plugin is refused, not passed on as a require call", async () => {
-	const { box } = boxIn({ "logic.js": "export default {};", "ui.js": 'import secret from "../secret.js" with { type: "sqlite" };\nhost.render(secret);' });
+	const { box } = boxIn({
+		"logic.js": "export default {};",
+		"ui.js": 'import secret from "../secret.js" with { type: "sqlite" };\nhost.render(secret);',
+	});
 	await expect(sources(box, true)).rejects.toThrow("The probe Box's ui.js still imports ../secret.js once built.");
 	expect(existsSync(join(box, "ui.bundle.js"))).toBe(false);
 });

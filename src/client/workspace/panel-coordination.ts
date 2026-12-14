@@ -49,18 +49,15 @@ const dropFocusData = (state: PanelCoordinationState): PanelCoordinationState =>
 	boxFocus: null,
 });
 
-const openDetailSurface = (
-	state: PanelCoordinationState,
-	detailsSurface: DetailsSurface,
-	preview: boolean,
-): PanelCoordinationState => preview
-	? state
-	: {
-			...dropFocusData(state),
-			primaryPanel: null,
-			inspector: null,
-			detailsSurface,
-	};
+const openDetailSurface = (state: PanelCoordinationState, detailsSurface: DetailsSurface, preview: boolean): PanelCoordinationState =>
+	preview
+		? state
+		: {
+				...dropFocusData(state),
+				primaryPanel: null,
+				inspector: null,
+				detailsSurface,
+			};
 
 // @approved
 //  `preview` is whether the story shows a Swipe preview, which owns that

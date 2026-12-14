@@ -9,7 +9,12 @@ import { boxRecordSlot } from "../../shared/contract/box-digest";
 type RowKind = "message" | "variant" | "participant";
 export type RowIdMaps = Record<RowKind, ReadonlyMap<number, number>>;
 
-export function rewriteRowReferences<T extends TSchema>(schema: T, value: Static<T>, idMaps: RowIdMaps, { keepMissing }: { keepMissing: boolean }): Static<T> {
+export function rewriteRowReferences<T extends TSchema>(
+	schema: T,
+	value: Static<T>,
+	idMaps: RowIdMaps,
+	{ keepMissing }: { keepMissing: boolean },
+): Static<T> {
 	const rewrite = (kind: RowKind, id: number, path: string) => {
 		const mapped = idMaps[kind].get(id);
 		if (mapped !== undefined) return mapped;
@@ -30,23 +35,30 @@ export function rewriteRowReferences<T extends TSchema>(schema: T, value: Static
 		}
 		if (KindGuard.IsArray(node) && Array.isArray(current)) return current.map((item, index) => walk(node.items, item, `${path}/${index}`));
 		if (KindGuard.IsObject(node) && current !== null && typeof current === "object" && !Array.isArray(current)) {
-			return Object.fromEntries(Object.entries(current).map(([key, item]) => {
-				const property = Object.hasOwn(node.properties, key) ? node.properties[key] : node.additionalProperties;
-				return [key, KindGuard.IsSchema(property) ? walk(property, item, `${path}/${escapePath(key)}`) : item];
-			}));
+			return Object.fromEntries(
+				Object.entries(current).map(([key, item]) => {
+					const property = Object.hasOwn(node.properties, key) ? node.properties[key] : node.additionalProperties;
+					return [key, KindGuard.IsSchema(property) ? walk(property, item, `${path}/${escapePath(key)}`) : item];
+				}),
+			);
 		}
 		if (KindGuard.IsRecord(node) && current !== null && typeof current === "object" && !Array.isArray(current)) {
 			const [pattern, itemSchema] = Object.entries(node.patternProperties)[0]!;
-			if (pattern === integerKeyPattern) throw new Error(`Integer Record keys at ${path || "/"} lose their Row Reference; key ids with ParticipantKey.`);
-			return Object.fromEntries(Object.entries(current).map(([key, item]) => {
-				const itemPath = `${path}/${escapePath(key)}`;
-				if (!new RegExp(pattern).test(key)) return [key, KindGuard.IsSchema(node.additionalProperties) ? walk(node.additionalProperties, item, itemPath) : item];
-				const mapped = pattern === ParticipantKey.pattern ? idMaps.participant.get(Number(key)) : undefined;
-				if (pattern === ParticipantKey.pattern && mapped === undefined && !keepMissing) rewrite("participant", Number(key), itemPath);
-				return [mapped === undefined ? key : String(mapped), walk(itemSchema, item, itemPath)];
-			}));
+			if (pattern === integerKeyPattern)
+				throw new Error(`Integer Record keys at ${path || "/"} lose their Row Reference; key ids with ParticipantKey.`);
+			return Object.fromEntries(
+				Object.entries(current).map(([key, item]) => {
+					const itemPath = `${path}/${escapePath(key)}`;
+					if (!new RegExp(pattern).test(key))
+						return [key, KindGuard.IsSchema(node.additionalProperties) ? walk(node.additionalProperties, item, itemPath) : item];
+					const mapped = pattern === ParticipantKey.pattern ? idMaps.participant.get(Number(key)) : undefined;
+					if (pattern === ParticipantKey.pattern && mapped === undefined && !keepMissing) rewrite("participant", Number(key), itemPath);
+					return [mapped === undefined ? key : String(mapped), walk(itemSchema, item, itemPath)];
+				}),
+			);
 		}
-		if (JSON.stringify(node).includes('"rowReference"')) throw new Error(`A Row Reference under ${String(node[Kind])} at ${path || "/"} cannot be rewritten.`);
+		if (JSON.stringify(node).includes('"rowReference"'))
+			throw new Error(`A Row Reference under ${String(node[Kind])} at ${path || "/"} cannot be rewritten.`);
 		return current;
 	};
 	// SAFETY: the walk preserves the schema shape and replaces ids with ids.
@@ -57,17 +69,28 @@ export function rewriteRowReferences<T extends TSchema>(schema: T, value: Static
 export type BoxValueScope = "chat" | "participant" | "message" | "variant";
 
 /** @approved The schema a stored Box value is written in, which declares its Row References; undefined when the Box declares none for that key. */
-export const boxValueSchema = (descriptor: BoxDescriptor, scope: BoxValueScope, key: string): TSchema | undefined => (
-	scope === "chat" ? key === "setup" ? descriptor.setup?.schema : descriptor.values?.chat?.[key]
-	: scope === "participant" ? descriptor.values?.participant?.[key]
-	: scope === "message" ? key === "moves" && descriptor.moves ? Type.Array(descriptor.moves.schema) : undefined
-	: key.startsWith("record:") && descriptor.record ? boxRecordSlot(descriptor.record) : undefined
-) || undefined;
+export const boxValueSchema = (descriptor: BoxDescriptor, scope: BoxValueScope, key: string): TSchema | undefined =>
+	(scope === "chat"
+		? key === "setup"
+			? descriptor.setup?.schema
+			: descriptor.values?.chat?.[key]
+		: scope === "participant"
+			? descriptor.values?.participant?.[key]
+			: scope === "message"
+				? key === "moves" && descriptor.moves
+					? Type.Array(descriptor.moves.schema)
+					: undefined
+				: key.startsWith("record:") && descriptor.record
+					? boxRecordSlot(descriptor.record)
+					: undefined) || undefined;
 
 /** @approved Records every id it is asked to map and maps it to itself, so the rewrite walk doubles as a reference scan. */
 class Recorder extends Map<number, number> {
 	readonly seen = new Set<number>();
-	override get(id: number) { this.seen.add(id); return id; }
+	override get(id: number) {
+		this.seen.add(id);
+		return id;
+	}
 }
 
 /** @approved The Participant ids a Box value names, found by the same walk a fork rewrites them with. */
@@ -92,7 +115,9 @@ export const holdsRowReferences = (node: TSchema) => {
 	let needed = walked.get(node);
 	if (needed === undefined) {
 		const text = JSON.stringify(node);
-		needed = [JSON.stringify("rowReference"), JSON.stringify(integerKeyPattern), JSON.stringify(ParticipantKey.pattern)].some((marker) => text.includes(marker));
+		needed = [JSON.stringify("rowReference"), JSON.stringify(integerKeyPattern), JSON.stringify(ParticipantKey.pattern)].some((marker) =>
+			text.includes(marker),
+		);
 		walked.set(node, needed);
 	}
 	return needed;

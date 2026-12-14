@@ -21,12 +21,8 @@ describe("Model fetch", () => {
 			return new Response(body);
 		};
 
-		const result = await fetchWithTimeout(
-			fetcher,
-			"https://models.example.test",
-			{},
-			1_000,
-			(response, signal) => readBoundedResponse(response, bodyBytes.byteLength, signal),
+		const result = await fetchWithTimeout(fetcher, "https://models.example.test", {}, 1_000, (response, signal) =>
+			readBoundedResponse(response, bodyBytes.byteLength, signal),
 		);
 
 		expect(result.truncated).toBe(false);
@@ -44,13 +40,9 @@ describe("Model fetch", () => {
 			return new Response(body);
 		};
 
-		await expect(fetchWithTimeout(
-			fetcher,
-			"https://models.example.test",
-			{},
-			10,
-			(response, signal) => readBoundedResponse(response, 100, signal),
-		)).rejects.toBeInstanceOf(ModelFetchTimeoutError);
+		await expect(
+			fetchWithTimeout(fetcher, "https://models.example.test", {}, 10, (response, signal) => readBoundedResponse(response, 100, signal)),
+		).rejects.toBeInstanceOf(ModelFetchTimeoutError);
 		expect(cancelled).toBe(true);
 	});
 
@@ -58,22 +50,21 @@ describe("Model fetch", () => {
 		const controller = new AbortController();
 		let cancelled = false;
 		let consuming!: () => void;
-		const bodyStarted = new Promise<void>((resolve) => { consuming = resolve; });
-		const fetcher = async () => new Response(new ReadableStream<Uint8Array>({
-			cancel() {
-				cancelled = true;
-			},
-		}));
-		const request = fetchWithTimeout(
-			fetcher,
-			"https://models.example.test",
-			{ signal: controller.signal },
-			1_000,
-			(response, signal) => {
-				consuming();
-				return readBoundedResponse(response, 100, signal);
-			},
-		);
+		const bodyStarted = new Promise<void>((resolve) => {
+			consuming = resolve;
+		});
+		const fetcher = async () =>
+			new Response(
+				new ReadableStream<Uint8Array>({
+					cancel() {
+						cancelled = true;
+					},
+				}),
+			);
+		const request = fetchWithTimeout(fetcher, "https://models.example.test", { signal: controller.signal }, 1_000, (response, signal) => {
+			consuming();
+			return readBoundedResponse(response, 100, signal);
+		});
 
 		await bodyStarted;
 		controller.abort();

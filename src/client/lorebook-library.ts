@@ -30,28 +30,37 @@ export type { LorebookOwnerAttachmentState };
 export type LoreMatchTest = LoreMatchTestResponse;
 
 export async function getLorebookAttachmentState(conversationId: number, signal?: AbortSignal): Promise<LoreAttachmentState | null> {
-	return foundOrNull(await requestOutcome(
-		api.api.lorebooks.attachments.get({ query: { conversationId }, fetch: { signal } }),
-		loreAttachmentStateResponse,
-	));
+	return foundOrNull(
+		await requestOutcome(api.api.lorebooks.attachments.get({ query: { conversationId }, fetch: { signal } }), loreAttachmentStateResponse),
+	);
 }
 
 export async function getLorebookAttachmentImpact(bookId: number): Promise<LorebookAttachmentImpact | null> {
 	return foundOrNull(await requestOutcome(api.api.lorebooks({ bookId }).attachments.get(), lorebookAttachmentImpactResponse));
 }
 
-export async function getCharacterLorebookAttachments(characterId: number, signal: AbortSignal): Promise<LorebookOwnerAttachmentState | null> {
-	return foundOrNull(await requestOutcome(
-		api.api.lorebooks.attachments.character.get({ query: { ownerId: characterId }, fetch: { signal } }),
-		lorebookOwnerAttachmentResponse,
-	));
+export async function getCharacterLorebookAttachments(
+	characterId: number,
+	signal: AbortSignal,
+): Promise<LorebookOwnerAttachmentState | null> {
+	return foundOrNull(
+		await requestOutcome(
+			api.api.lorebooks.attachments.character.get({ query: { ownerId: characterId }, fetch: { signal } }),
+			lorebookOwnerAttachmentResponse,
+		),
+	);
 }
 
-export async function getParticipantLorebookAttachments(participantId: number, signal: AbortSignal): Promise<LorebookOwnerAttachmentState | null> {
-	return foundOrNull(await requestOutcome(
-		api.api.lorebooks.attachments.participant.get({ query: { ownerId: participantId }, fetch: { signal } }),
-		lorebookOwnerAttachmentResponse,
-	));
+export async function getParticipantLorebookAttachments(
+	participantId: number,
+	signal: AbortSignal,
+): Promise<LorebookOwnerAttachmentState | null> {
+	return foundOrNull(
+		await requestOutcome(
+			api.api.lorebooks.attachments.participant.get({ query: { ownerId: participantId }, fetch: { signal } }),
+			lorebookOwnerAttachmentResponse,
+		),
+	);
 }
 
 export async function listLorebooks(signal?: AbortSignal): Promise<LorebookListResponse["books"]> {

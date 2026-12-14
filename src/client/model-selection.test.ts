@@ -1,10 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import { CUSTOM_OVERRIDE_KEYWORDS, commitModelId, customModelOverride, orderProfileModelGroups, rankComboboxOption, togglePinnedModel } from "./model-selection";
+import {
+	CUSTOM_OVERRIDE_KEYWORDS,
+	commitModelId,
+	customModelOverride,
+	orderProfileModelGroups,
+	rankComboboxOption,
+	togglePinnedModel,
+} from "./model-selection";
 
-const single = (
-	profile: { discoveryCatalog: string[]; pinnedModels: string[]; textOnlyModels: string[] },
-	query: string,
-) => orderProfileModelGroups([{ name: "One", ...profile }], query)[0];
+const single = (profile: { discoveryCatalog: string[]; pinnedModels: string[]; textOnlyModels: string[] }, query: string) =>
+	orderProfileModelGroups([{ name: "One", ...profile }], query)[0];
 
 describe("model selection state", () => {
 	test("shows pins in star order before a query and separates known matches from exact custom overrides while searching", () => {
@@ -28,31 +33,37 @@ describe("model selection state", () => {
 			{ name: "Google AI Studio", pinnedModels: [], discoveryCatalog: ["azure/gpt-4o", "gpt-4o", "gemini-4-carbon"], textOnlyModels: [] },
 		];
 
-		expect(orderProfileModelGroups(profiles, "gpt-4o").map(({ profile, known, custom }) => ({
-			name: profile.name,
-			known,
-			custom,
-		}))).toEqual([
+		expect(
+			orderProfileModelGroups(profiles, "gpt-4o").map(({ profile, known, custom }) => ({
+				name: profile.name,
+				known,
+				custom,
+			})),
+		).toEqual([
 			{ name: "Google AI Studio", known: ["gpt-4o", "azure/gpt-4o"], custom: null },
 			{ name: "OpenRouter", known: ["azure/gpt-4o"], custom: "gpt-4o" },
 			{ name: "Local", known: [], custom: "gpt-4o" },
 		]);
 
-		expect(orderProfileModelGroups(profiles, "gemini-4").map(({ profile, known, custom }) => ({
-			name: profile.name,
-			known,
-			custom,
-		}))).toEqual([
+		expect(
+			orderProfileModelGroups(profiles, "gemini-4").map(({ profile, known, custom }) => ({
+				name: profile.name,
+				known,
+				custom,
+			})),
+		).toEqual([
 			{ name: "Google AI Studio", known: ["gemini-4-carbon"], custom: "gemini-4" },
 			{ name: "OpenRouter", known: ["google/gemini-4-carbon"], custom: "gemini-4" },
 			{ name: "Local", known: [], custom: "gemini-4" },
 		]);
 
-		expect(orderProfileModelGroups(profiles, "gemini4c").map(({ profile, known, custom }) => ({
-			name: profile.name,
-			known,
-			custom,
-		}))).toEqual([
+		expect(
+			orderProfileModelGroups(profiles, "gemini4c").map(({ profile, known, custom }) => ({
+				name: profile.name,
+				known,
+				custom,
+			})),
+		).toEqual([
 			{ name: "Google AI Studio", known: ["gemini-4-carbon"], custom: "gemini4c" },
 			{ name: "OpenRouter", known: ["google/gemini-4-carbon"], custom: "gemini4c" },
 			{ name: "Local", known: [], custom: "gemini4c" },

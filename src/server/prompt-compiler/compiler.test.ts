@@ -1,10 +1,6 @@
 import { emptyPromptChannels } from "../../shared/definition";
 import { describe, expect, test } from "bun:test";
-import {
-	compileOpening,
-	compilePrompt,
-	type CompilePromptInput,
-} from ".";
+import { compileOpening, compilePrompt, type CompilePromptInput } from ".";
 import { testMacroAttempt } from "../../shared/test-fixtures/prompt-macros";
 // The order the stored Default preset ships with, restated here so the pure
 // compiler can be exercised without a database. The roles are the stored
@@ -67,34 +63,31 @@ const filled = (): CompilePromptInput =>
 
 describe("Prompt compiler", () => {
 	test("omits an empty Memory slot without changing selected-history compilation", () => {
-		const plan = compilePrompt(source({
-			recipe: [
-				{ reference: "box:memory", enabled: true, role: "system", content: "" },
-				{ reference: "history", enabled: true },
-			],
-			context: [{ kind: "message", speakerName: "Writer", content: "Selected history remains.", role: "human" }],
-		}));
-		expect(plan.blocks).toEqual([
-			{ kind: "history", speakerName: "Writer", content: "Selected history remains.", role: "human" },
-		]);
+		const plan = compilePrompt(
+			source({
+				recipe: [
+					{ reference: "box:memory", enabled: true, role: "system", content: "" },
+					{ reference: "history", enabled: true },
+				],
+				context: [{ kind: "message", speakerName: "Writer", content: "Selected history remains.", role: "human" }],
+			}),
+		);
+		expect(plan.blocks).toEqual([{ kind: "history", speakerName: "Writer", content: "Selected history remains.", role: "human" }]);
 		expect(plan.warnings).toEqual([]);
 	});
 
 	test("renders admitted Lore literally in its recipe position", () => {
-		const plan = compilePrompt(source({
-			recipe: [
-				{ reference: "model-identity", enabled: true, role: "assistant" },
-				{ reference: "lore", enabled: true, role: "system" },
-				{ reference: "history", enabled: true },
-			],
-			context: [
-				{ kind: "message", speakerName: "Writer", content: "History", role: "human" },
-			],
-			lore: [
-				{ content: "{{random::one::two}}", always: true },
-				{ content: "A second fact." },
-			],
-		}));
+		const plan = compilePrompt(
+			source({
+				recipe: [
+					{ reference: "model-identity", enabled: true, role: "assistant" },
+					{ reference: "lore", enabled: true, role: "system" },
+					{ reference: "history", enabled: true },
+				],
+				context: [{ kind: "message", speakerName: "Writer", content: "History", role: "human" }],
+				lore: [{ content: "{{random::one::two}}", always: true }, { content: "A second fact." }],
+			}),
+		);
 
 		expect(plan.blocks).toEqual([
 			{ kind: "lore", role: "system", content: "{{random::one::two}}\n\nA second fact." },
@@ -104,13 +97,17 @@ describe("Prompt compiler", () => {
 	});
 
 	test("rejects duplicate Lore slots before compilation", () => {
-		expect(() => compilePrompt(source({
-			recipe: [
-				{ reference: "lore", enabled: true, role: "system" },
-				{ reference: "lore", enabled: false, role: "user" },
-			],
-			lore: [{ content: "This must not render twice." }],
-		}))).toThrow("A Prompt Preset may contain at most one Lore block.");
+		expect(() =>
+			compilePrompt(
+				source({
+					recipe: [
+						{ reference: "lore", enabled: true, role: "system" },
+						{ reference: "lore", enabled: false, role: "user" },
+					],
+					lore: [{ content: "This must not render twice." }],
+				}),
+			),
+		).toThrow("A Prompt Preset may contain at most one Lore block.");
 	});
 
 	test("orders the two Identities with their stored outgoing roles", () => {
@@ -135,9 +132,7 @@ describe("Prompt compiler", () => {
 				},
 			}),
 		);
-		expect(partial.blocks).toEqual([
-			{ kind: "identity", role: "human", content: "Only the human identity is filled." },
-		]);
+		expect(partial.blocks).toEqual([{ kind: "identity", role: "human", content: "Only the human identity is filled." }]);
 	});
 
 	test("preserves prompt text exactly, including Example Dialogue raw text", () => {
@@ -184,9 +179,7 @@ describe("Prompt compiler", () => {
 	test("does not expand macros inside selected history", () => {
 		const plan = compilePrompt(
 			source({
-				context: [
-					{ kind: "message", speakerName: "Writer", content: "{{self}} stays literal here.", role: "human" },
-				],
+				context: [{ kind: "message", speakerName: "Writer", content: "{{self}} stays literal here.", role: "human" }],
 			}),
 		);
 		expect(plan.blocks[0]).toEqual({
@@ -273,9 +266,7 @@ describe("Outgoing roles and repeated occurrences", () => {
 					prompt: { ...emptyPromptChannels(), scenario: "A quiet room." },
 					sendAppearanceImages: true,
 				},
-				context: [
-					{ kind: "message", speakerName: "Writer", content: "First.", role: "human" },
-				],
+				context: [{ kind: "message", speakerName: "Writer", content: "First.", role: "human" }],
 			}),
 		);
 		expect(plan.blocks).toEqual([
@@ -285,7 +276,6 @@ describe("Outgoing roles and repeated occurrences", () => {
 			{ kind: "history", speakerName: "Writer", content: "First.", role: "human" },
 		]);
 	});
-
 });
 
 describe("Macro expansion", () => {
@@ -454,9 +444,15 @@ describe("Macro expansion", () => {
 			scenario,
 			postHistoryInstruction,
 		});
-		const plan = compilePrompt(source({
-			model: { name: "Maren Voss", prompt: prompt("It is {{time}}. {{random}} stays.", "Roll {{roll::1d6}}."), sendAppearanceImages: true },
-		}));
+		const plan = compilePrompt(
+			source({
+				model: {
+					name: "Maren Voss",
+					prompt: prompt("It is {{time}}. {{random}} stays.", "Roll {{roll::1d6}}."),
+					sendAppearanceImages: true,
+				},
+			}),
+		);
 
 		expect(plan.warnings).toEqual([
 			{ block: "scenario", macro: "{{random}}" },
@@ -465,14 +461,26 @@ describe("Macro expansion", () => {
 	});
 
 	test("warns on the block that reads a variable holding a changing value", () => {
-		const plan = compilePrompt(source({
-			recipe: [
-				{ reference: "instruction", enabled: true, role: "system", name: "Clock", content: "{{setvar::clock::{{time}}}}{{setvar::name::{{self}}}}{{setvar::was::{{time}}}}{{setvar::was::then}}" },
-				{ reference: "model-scenario", enabled: true, role: "system" },
-				{ reference: "history", enabled: true },
-			],
-			model: { name: "Maren Voss", prompt: { ...source().model.prompt, scenario: "{{getvar::name}} at {{getvar::clock}}, {{getvar::clock}}, {{getvar::was}}." }, sendAppearanceImages: true },
-		}));
+		const plan = compilePrompt(
+			source({
+				recipe: [
+					{
+						reference: "instruction",
+						enabled: true,
+						role: "system",
+						name: "Clock",
+						content: "{{setvar::clock::{{time}}}}{{setvar::name::{{self}}}}{{setvar::was::{{time}}}}{{setvar::was::then}}",
+					},
+					{ reference: "model-scenario", enabled: true, role: "system" },
+					{ reference: "history", enabled: true },
+				],
+				model: {
+					name: "Maren Voss",
+					prompt: { ...source().model.prompt, scenario: "{{getvar::name}} at {{getvar::clock}}, {{getvar::clock}}, {{getvar::was}}." },
+					sendAppearanceImages: true,
+				},
+			}),
+		);
 
 		expect(plan.warnings).toEqual([{ block: "scenario", macro: "{{time}}", reason: "uncached" }]);
 	});
@@ -502,29 +510,28 @@ describe("Opening compilation", () => {
 	test("labels unknown-opening macro warnings with the ordered position", () => {
 		const second = compileOpening("{{random}} remains.", 2, testMacroAttempt());
 		expect(second.text).toBe("{{random}} remains.");
-		expect(second.warnings).toEqual([
-			{ block: "opening 2", macro: "{{random}}" },
-		]);
+		expect(second.warnings).toEqual([{ block: "opening 2", macro: "{{random}}" }]);
 	});
 });
 
 describe("Authored instruction blocks", () => {
-	const instruction = (overrides: Partial<{
-		enabled: boolean;
-		role: "system" | "user" | "assistant";
-		name: string;
-		content: string;
-	}>): CompilePromptInput["recipe"] =>
-		[
-			{
-				reference: "instruction",
-				enabled: true,
-				role: "system",
-				name: "Intro",
-				content: "Write vividly.",
-				...overrides,
-			},
-		];
+	const instruction = (
+		overrides: Partial<{
+			enabled: boolean;
+			role: "system" | "user" | "assistant";
+			name: string;
+			content: string;
+		}>,
+	): CompilePromptInput["recipe"] => [
+		{
+			reference: "instruction",
+			enabled: true,
+			role: "system",
+			name: "Intro",
+			content: "Write vividly.",
+			...overrides,
+		},
+	];
 
 	test("compiles an instruction block with its authored content and outgoing role", () => {
 		const plan = compilePrompt(
@@ -532,9 +539,7 @@ describe("Authored instruction blocks", () => {
 				recipe: instruction({ role: "user" }),
 			}),
 		);
-		expect(plan.blocks).toEqual([
-			{ kind: "instruction", role: "human", content: "Write vividly." },
-		]);
+		expect(plan.blocks).toEqual([{ kind: "instruction", role: "human", content: "Write vividly." }]);
 		expect(plan.warnings).toEqual([]);
 	});
 
@@ -542,9 +547,7 @@ describe("Authored instruction blocks", () => {
 		const disabled = compilePrompt(source({ recipe: instruction({ enabled: false }) }));
 		expect(disabled.blocks).toEqual([]);
 
-		const empty = compilePrompt(
-			source({ recipe: instruction({ content: "{{// just a note }}" }) }),
-		);
+		const empty = compilePrompt(source({ recipe: instruction({ content: "{{// just a note }}" }) }));
 		// A comment-only instruction contributes no text and is omitted, exactly
 		// like a Definition channel that holds nothing but a comment.
 		expect(empty.blocks).toEqual([]);
@@ -635,10 +638,13 @@ describe("Box blocks", () => {
 		{ reference: "box:mood", enabled: true, role: "system", content: "Scene mood for {{other}}:" },
 		{ reference: "box:thought", enabled: true, role: "system", content: "Write thoughts as <thought>…</thought>." },
 	];
-	const contents = (boxes: CompilePromptInput["boxes"]) => compilePrompt(source({ recipe, boxes, alwaysRender: new Set(["box:thought"]) })).blocks.map((block) => block.content);
+	const contents = (boxes: CompilePromptInput["boxes"]) =>
+		compilePrompt(source({ recipe, boxes, alwaysRender: new Set(["box:thought"]) })).blocks.map((block) => block.content);
 
 	test("renders the expanded instructions, then the Box's items", () => {
-		expect(contents({ "box:mood": [{ text: "tense", priority: 100, pinned: true, index: 0 }] })).toEqual(["Scene mood for Maren Voss:\ntense"]);
+		expect(contents({ "box:mood": [{ text: "tense", priority: 100, pinned: true, index: 0 }] })).toEqual([
+			"Scene mood for Maren Voss:\ntense",
+		]);
 	});
 
 	test("renders nothing for a Box with no items unless it always renders", () => {
@@ -648,8 +654,11 @@ describe("Box blocks", () => {
 
 describe("Strict System Placement", () => {
 	const strict = (overrides: Partial<CompilePromptInput> = {}) =>
-		compilePrompt({ ...filled(), systemPlacement: "strict", ...overrides }).blocks.map((block) =>
-			[block.content, block.role, "demoted" in block ? block.demoted : undefined]);
+		compilePrompt({ ...filled(), systemPlacement: "strict", ...overrides }).blocks.map((block) => [
+			block.content,
+			block.role,
+			"demoted" in block ? block.demoted : undefined,
+		]);
 
 	test("moves pre-history system blocks to the front and demotes system blocks after history", () => {
 		expect(strict()).toEqual([
@@ -667,14 +676,18 @@ describe("Strict System Placement", () => {
 	test("collapses every system block into the leading run when the recipe has no history", () => {
 		const instruction = (content: string, role: "system" | "user" | "assistant") =>
 			({ reference: "instruction", enabled: true, role, name: "", content }) as const;
-		expect(strict({ recipe: [
-			instruction("one", "system"),
-			instruction("two", "system"),
-			instruction("ask", "user"),
-			instruction("three", "system"),
-			instruction("reply", "assistant"),
-			instruction("four", "system"),
-		] })).toEqual([
+		expect(
+			strict({
+				recipe: [
+					instruction("one", "system"),
+					instruction("two", "system"),
+					instruction("ask", "user"),
+					instruction("three", "system"),
+					instruction("reply", "assistant"),
+					instruction("four", "system"),
+				],
+			}),
+		).toEqual([
 			["one", "system", undefined],
 			["two", "system", undefined],
 			["three", "system", undefined],
@@ -685,14 +698,16 @@ describe("Strict System Placement", () => {
 	});
 
 	test("keeps a post-history system block leading when nothing else precedes it", () => {
-		expect(strict({
-			recipe: [
-				{ reference: "model-system-instruction", enabled: true, role: "system" },
-				{ reference: "history", enabled: true },
-				{ reference: "model-post-history-instruction", enabled: true, role: "system" },
-			],
-			context: [],
-		})).toEqual([
+		expect(
+			strict({
+				recipe: [
+					{ reference: "model-system-instruction", enabled: true, role: "system" },
+					{ reference: "history", enabled: true },
+					{ reference: "model-post-history-instruction", enabled: true, role: "system" },
+				],
+				context: [],
+			}),
+		).toEqual([
 			["System line.", "system", undefined],
 			["Post line.", "system", undefined],
 		]);

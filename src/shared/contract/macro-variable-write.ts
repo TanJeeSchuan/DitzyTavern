@@ -12,22 +12,16 @@ const macroVariableNameRegex = new RegExp(macroVariableNamePattern);
 
 export const macroVariableName = Type.String({ pattern: macroVariableNamePattern });
 
-export const isMacroVariableName = (value: string): boolean =>
-	macroVariableNameRegex.test(value);
+export const isMacroVariableName = (value: string): boolean => macroVariableNameRegex.test(value);
 
 // Macro values deliberately remain provider-neutral scalar/array JSON. This
 // recursive schema keeps the transport boundary and the MacroValue domain
 // union on the same contract while rejecting objects and non-finite numbers.
-export const macroValue = Type.Unsafe<MacroValue>(Type.Recursive((self) => Type.Union([
-	Type.String(),
-	Type.Number(),
-	Type.Boolean(),
-	Type.Null(),
-	Type.Array(self),
-])));
+export const macroValue = Type.Unsafe<MacroValue>(
+	Type.Recursive((self) => Type.Union([Type.String(), Type.Number(), Type.Boolean(), Type.Null(), Type.Array(self)])),
+);
 
-export const isMacroValue = (value: unknown): value is MacroValue =>
-	Value.Check(macroValue, value);
+export const isMacroValue = (value: unknown): value is MacroValue => Value.Check(macroValue, value);
 
 export const macroVariableSetWrite = Type.Object({
 	operation: Type.Literal("set"),

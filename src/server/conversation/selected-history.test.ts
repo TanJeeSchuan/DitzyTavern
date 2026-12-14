@@ -5,20 +5,20 @@ import type { Database } from "bun:sqlite";
 import { openInitializedDatabase } from "../database/database";
 import { macroWritesToData } from "../prompt-macros";
 
-
 describe("Conversation selected history", () => {
 	let database: Database;
 
-	beforeEach(() => { database = openInitializedDatabase({ path: ":memory:" }); });
-	afterEach(() => { database.close(); });
+	beforeEach(() => {
+		database = openInitializedDatabase({ path: ":memory:" });
+	});
+	afterEach(() => {
+		database.close();
+	});
 
 	test("returns only the bounded selected path and requested Variant data", () => {
 		const conversation = createConversationWithHistory(database, {
 			name: "Focused history",
-			participants: [
-				participantSeed("Writer"),
-				participantSeed("Model"),
-			],
+			participants: [participantSeed("Writer"), participantSeed("Model")],
 			control: { human: 0, model: 1 },
 			messages: [1, 2, 3].map((position) => {
 				const macroData = macroWritesToData(1, [{ name: "turn", operation: "set", value: position }]);
@@ -29,16 +29,19 @@ describe("Conversation selected history", () => {
 							content: `Selected ${position}`,
 							timestamp: `2026-01-01T00:0${position}:00.000Z`,
 							selected: true,
-							data: [
-								...(macroData === null ? [] : [macroData]),
-								{ namespace: "unrelated", key: "large", value: "discarded" },
-							],
+							data: [...(macroData === null ? [] : [macroData]), { namespace: "unrelated", key: "large", value: "discarded" }],
 						},
 						{
 							content: `Alternative ${position}`,
 							timestamp: `2026-01-01T00:0${position}:01.000Z`,
 							selected: false,
-							data: [{ namespace: "prompt-macro", key: "write:1", value: JSON.stringify([{ name: "turn", operation: "set", value: "discarded" }]) }],
+							data: [
+								{
+									namespace: "prompt-macro",
+									key: "write:1",
+									value: JSON.stringify([{ name: "turn", operation: "set", value: "discarded" }]),
+								},
+							],
 						},
 					],
 				};
@@ -50,10 +53,7 @@ describe("Conversation selected history", () => {
 			conversationDataNamespace: "prompt-macro",
 		});
 		expect(read?.position).toBe(2);
-		expect(read?.messages.map((message) => message.variant?.content)).toEqual([
-			"Selected 1",
-			"Selected 2",
-		]);
+		expect(read?.messages.map((message) => message.variant?.content)).toEqual(["Selected 1", "Selected 2"]);
 
 		const target = readSelectedHistory(database, conversation.id, {
 			targetMessageId: read?.messages[1]?.id,

@@ -22,8 +22,13 @@ export function CodeView({ text, language, label }: { text: string; language: Co
 			state: EditorState.create({
 				doc: text,
 				extensions: [
-					EditorState.readOnly.of(true), EditorView.editable.of(false), EditorView.lineWrapping, lineNumbers(),
-					syntaxHighlighting(classHighlighter), languages[language](), EditorView.contentAttributes.of({ "aria-label": label }),
+					EditorState.readOnly.of(true),
+					EditorView.editable.of(false),
+					EditorView.lineWrapping,
+					lineNumbers(),
+					syntaxHighlighting(classHighlighter),
+					languages[language](),
+					EditorView.contentAttributes.of({ "aria-label": label }),
 				],
 			}),
 		});

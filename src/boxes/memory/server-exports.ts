@@ -14,13 +14,15 @@ import { applyMemoryPeople } from "./shared";
 // override wins.
 const readSelectedPathClaims = (database: Database, conversationId: number): MemorySelectedClaims => {
 	const labels = readMemoryLabelState(database, conversationId);
-	return readMemorySources(database, conversationId, labels, "selected").flatMap(({ messageId, slot }) => (effectiveRecord(slot)?.claims ?? []).map((claim) => ({
-		messageId,
-		claim: claim.claim,
-		attribution: claim.attribution,
-		people: applyMemoryPeople(claim.people, labels.cast, labels.identities, labels.merges),
-		evidence: claim.evidence,
-	})));
+	return readMemorySources(database, conversationId, labels, "selected").flatMap(({ messageId, slot }) =>
+		(effectiveRecord(slot)?.claims ?? []).map((claim) => ({
+			messageId,
+			claim: claim.claim,
+			attribution: claim.attribution,
+			people: applyMemoryPeople(claim.people, labels.cast, labels.identities, labels.merges),
+			evidence: claim.evidence,
+		})),
+	);
 };
 
 /** @approved The `people` Export: each person label on the Selected narrative path, in first-appearance order, after the Chat's label merges. */

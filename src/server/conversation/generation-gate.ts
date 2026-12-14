@@ -6,7 +6,8 @@ import { decodeStoredGenerationIntent } from "./generation-state";
 import type { ConversationDatabase } from "./internal";
 import type { ConversationAction } from "./types";
 
-type GenerationCommand = ConversationAction
+type GenerationCommand =
+	| ConversationAction
 	| { type: "delete-conversation" | "fork-conversation" | "accept-tail" | "accept-continuation" }
 	| { type: "accept-sibling"; messageId: number }
 	| { type: "edit-macro-variables"; position: number };
@@ -16,7 +17,10 @@ type Policy =
 	| { rule: "allowed" | "same-message-sibling-only" | "continuation" }
 	| { rule: "blocked" | "settled-variant" | "settled-macro-position"; reason: string };
 
-const quiet = { rule: "blocked", reason: "A new Conversation turn, Variant creation, or Control mutation is unavailable while an Active Generation exists." } as const;
+const quiet = {
+	rule: "blocked",
+	reason: "A new Conversation turn, Variant creation, or Control mutation is unavailable while an Active Generation exists.",
+} as const;
 const deletion = { rule: "blocked", reason: "Stop the running Generation before deleting Messages or Variants." } as const;
 
 const policies = {
@@ -60,30 +64,50 @@ const policies = {
 	"accept-tail": { rule: "blocked", reason: "This Conversation already has an Active Generation." },
 	"accept-continuation": { rule: "continuation" },
 	"accept-sibling": { rule: "same-message-sibling-only" },
-	"edit-macro-variables": { rule: "settled-macro-position", reason: "Macro Variables cannot change on a Variant while its Generation is running." },
+	"edit-macro-variables": {
+		rule: "settled-macro-position",
+		reason: "Macro Variables cannot change on a Variant while its Generation is running.",
+	},
 } satisfies Record<CommandType, Policy>;
 
 export function generationGate(db: ConversationDatabase, conversationId: number, command: GenerationCommand): void {
 	const policy = policies[command.type];
 	if (policy.rule === "allowed") return;
-	const active = db.select({
-		messageId: activeGenerationTable.message_id,
-		variantId: activeGenerationTable.variant_id,
-		intent: activeGenerationTable.generation_intent_json,
-	}).from(activeGenerationTable).where(eq(activeGenerationTable.conversation_id, conversationId)).all();
+	const active = db
+		.select({
+			messageId: activeGenerationTable.message_id,
+			variantId: activeGenerationTable.variant_id,
+			intent: activeGenerationTable.generation_intent_json,
+		})
+		.from(activeGenerationTable)
+		.where(eq(activeGenerationTable.conversation_id, conversationId))
+		.all();
 	if (active.length === 0) return;
 	switch (policy.rule) {
-		case "blocked": throw new InvalidConversationCommandError(policy.reason);
-		case "continuation": throw new ContinuationUnavailableError("active-generation");
+		case "blocked":
+			throw new InvalidConversationCommandError(policy.reason);
+		case "continuation":
+			throw new ContinuationUnavailableError("active-generation");
 		case "settled-variant":
-			if ("variantId" in command && active.some((row) => row.variantId === command.variantId)) throw new InvalidConversationCommandError(policy.reason);
+			if ("variantId" in command && active.some((row) => row.variantId === command.variantId))
+				throw new InvalidConversationCommandError(policy.reason);
 			return;
 		case "settled-macro-position": {
 			if (command.type !== "edit-macro-variables" || command.position === 0) return;
-			const variant = db.select({ id: messageVariantTable.id }).from(messageVariantTable)
+			const variant = db
+				.select({ id: messageVariantTable.id })
+				.from(messageVariantTable)
 				.innerJoin(messageTable, eq(messageTable.id, messageVariantTable.message_id))
-				.where(and(eq(messageTable.conversation_id, conversationId), eq(messageTable.position, command.position), eq(messageVariantTable.selected, true))).get();
-			if (variant !== undefined && active.some((row) => row.variantId === variant.id)) throw new InvalidConversationCommandError(policy.reason);
+				.where(
+					and(
+						eq(messageTable.conversation_id, conversationId),
+						eq(messageTable.position, command.position),
+						eq(messageVariantTable.selected, true),
+					),
+				)
+				.get();
+			if (variant !== undefined && active.some((row) => row.variantId === variant.id))
+				throw new InvalidConversationCommandError(policy.reason);
 			return;
 		}
 		case "same-message-sibling-only": {
@@ -94,7 +118,10 @@ export function generationGate(db: ConversationDatabase, conversationId: number,
 				throw new InvalidConversationCommandError("Sibling Generations are allowed only at the active response position.");
 			}
 			const { siblingGenerationLimit: limit } = requireConversationGenerationSettings(db, conversationId);
-			if (active.length >= limit) throw new InvalidConversationCommandError(`The Conversation already has ${limit} active Sibling Generations at this response position.`);
+			if (active.length >= limit)
+				throw new InvalidConversationCommandError(
+					`The Conversation already has ${limit} active Sibling Generations at this response position.`,
+				);
 		}
 	}
 }

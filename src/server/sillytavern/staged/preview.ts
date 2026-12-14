@@ -1,22 +1,9 @@
 import type { Database } from "bun:sqlite";
-import {
-	createCharacterLibraryModule,
-	type CharacterLibrarySummary,
-} from "../../character-library";
-import type {
-	SillyTavernChatInspection,
-	SillyTavernExactAuthor,
-} from "../adapter";
+import { createCharacterLibraryModule, type CharacterLibrarySummary } from "../../character-library";
+import type { SillyTavernChatInspection, SillyTavernExactAuthor } from "../adapter";
 import { findPriorImportsBySource } from "../prior-imports";
-import {
-	groupImportedAuthors,
-	UNKNOWN_IMPORTED_AUTHOR_NAME,
-} from "../import-projection";
-import type {
-	ChatImportGroup,
-	ChatImportSuggestion,
-	SuggestionMatchKind,
-} from "./types";
+import { groupImportedAuthors, UNKNOWN_IMPORTED_AUTHOR_NAME } from "../import-projection";
+import type { ChatImportGroup, ChatImportSuggestion, SuggestionMatchKind } from "./types";
 
 // @approved
 //  Name-only matching: SillyTavern roles, header fields, avatar data,
@@ -28,21 +15,14 @@ const levenshtein = (a: string, b: string): number => {
 		const current = [i];
 		for (let j = 1; j <= b.length; j += 1) {
 			const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-			current[j] = Math.min(
-				current[j - 1]! + 1,
-				previous[j]! + 1,
-				previous[j - 1]! + cost,
-			);
+			current[j] = Math.min(current[j - 1]! + 1, previous[j]! + 1, previous[j - 1]! + cost);
 		}
 		previous.splice(0, previous.length, ...current);
 	}
 	return previous[b.length]!;
 };
 
-const suggestionTier = (
-	candidateName: string,
-	key: string,
-): SuggestionMatchKind | null => {
+const suggestionTier = (candidateName: string, key: string): SuggestionMatchKind | null => {
 	if (candidateName === key) return "exact";
 	if (candidateName.toLocaleLowerCase() === key.toLocaleLowerCase()) {
 		return "case-insensitive";
@@ -50,26 +30,18 @@ const suggestionTier = (
 	// @approved
 	//  Fuzzy tier: a bounded normalized edit distance. Names too dissimilar
 	// never cross into the suggestion set.
-	const threshold = Math.max(
-		1,
-		Math.floor(Math.max(candidateName.length, key.length) * 0.25),
-	);
+	const threshold = Math.max(1, Math.floor(Math.max(candidateName.length, key.length) * 0.25));
 	return levenshtein(candidateName, key) <= threshold ? "fuzzy" : null;
 };
 
-const tierRank = (tier: SuggestionMatchKind): number =>
-	tier === "exact" ? 0 : tier === "case-insensitive" ? 1 : 2;
+const tierRank = (tier: SuggestionMatchKind): number => (tier === "exact" ? 0 : tier === "case-insensitive" ? 1 : 2);
 
 // @approved
 //  Picks the strongest candidate by exact, then case-insensitive, then fuzzy
 // tier. The library list is already library-ordered (pinned, then name,
 // then id), so the first candidate of the winning tier is the strongest.
-const strongestSuggestion = (
-	key: string,
-	characters: readonly CharacterLibrarySummary[],
-): ChatImportSuggestion | null => {
-	let best: { name: string; characterId: number; tier: SuggestionMatchKind } | null =
-		null;
+const strongestSuggestion = (key: string, characters: readonly CharacterLibrarySummary[]): ChatImportSuggestion | null => {
+	let best: { name: string; characterId: number; tier: SuggestionMatchKind } | null = null;
 	for (const character of characters) {
 		const tier = suggestionTier(character.name, key);
 		if (tier === null) continue;
@@ -81,15 +53,10 @@ const strongestSuggestion = (
 			};
 		}
 	}
-	return best === null
-		? null
-		: { characterId: best.characterId, name: best.name, match: best.tier, confirmed: false };
+	return best === null ? null : { characterId: best.characterId, name: best.name, match: best.tier, confirmed: false };
 };
 
-const buildGroups = (
-	authors: readonly SillyTavernExactAuthor[],
-	characters: readonly CharacterLibrarySummary[],
-): ChatImportGroup[] =>
+const buildGroups = (authors: readonly SillyTavernExactAuthor[], characters: readonly CharacterLibrarySummary[]): ChatImportGroup[] =>
 	groupImportedAuthors(authors).map((group) => ({
 		// @approved
 		//  The single blank group keyed as the empty string; every other
@@ -101,14 +68,10 @@ const buildGroups = (
 		messageCount: group.positions.length,
 		variantCount: group.variantCounts.reduce((total, count) => total + count, 0),
 		participantNameDefault: group.key ?? UNKNOWN_IMPORTED_AUTHOR_NAME,
-		suggestion:
-			group.key === null ? null : strongestSuggestion(group.key, characters),
+		suggestion: group.key === null ? null : strongestSuggestion(group.key, characters),
 	}));
 
-export const buildPreviewDetails = (
-	database: Database,
-	inspection: SillyTavernChatInspection,
-) => {
+export const buildPreviewDetails = (database: Database, inspection: SillyTavernChatInspection) => {
 	const characters = createCharacterLibraryModule(database).list();
 	const matches = findPriorImportsBySource(database, inspection.report.source);
 	return {

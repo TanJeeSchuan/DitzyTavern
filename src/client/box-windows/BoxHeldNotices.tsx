@@ -23,30 +23,63 @@ export function BoxHeldNotices({ disabled }: { disabled: boolean }) {
 	const clear = useMutation({
 		mutationFn: async (box: BoxId) => {
 			const outcome = await requestOutcome(api.api.boxes({ box })["held-values"].clear.post(), heldBoxValuesCleared, notFoundOutcome);
-			if (outcome.outcome !== "available" && outcome.outcome !== "not-found") throw new Error(outcome.outcome === "network" ? "The server could not be reached." : outcome.reason);
+			if (outcome.outcome !== "available" && outcome.outcome !== "not-found")
+				throw new Error(outcome.outcome === "network" ? "The server could not be reached." : outcome.reason);
 		},
-		onSettled: () => Promise.all([client.invalidateQueries({ queryKey: ["box-held-values"] }), client.invalidateQueries({ queryKey: ["conversation"] })]),
+		onSettled: () =>
+			Promise.all([client.invalidateQueries({ queryKey: ["box-held-values"] }), client.invalidateQueries({ queryKey: ["conversation"] })]),
 	});
 	const boxes = Object.entries(held.data ?? {});
 	if (boxes.length === 0) return null;
-	const places = confirming === null ? [] : held.data?.[confirming] ?? [];
-	return <>
-		{boxes.map(([box, entries]) => <Alert key={box} className="mx-3 mt-3 w-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-			<AlertDescription>{boxMetadata(box).label} was updated: {counted(entries)} no longer {entries.length === 1 ? "fits" : "fit"}.</AlertDescription>
-			<Button type="button" size="xs" variant="outline" disabled={disabled || clear.isPending} onClick={() => setConfirming(box)}>Clear…</Button>
-		</Alert>)}
-		{clear.isError && <p className="composer-control-note is-error mx-3" role="alert">{clear.error.message}</p>}
-		<Dialog open={confirming !== null} onOpenChange={(open) => { if (!open) setConfirming(null); }}>
-			<DialogContent showCloseButton={false} className="sm:max-w-sm">
-				<DialogHeader>
-					<DialogTitle>Clear {counted(places)}?</DialogTitle>
-					<DialogDescription>This deletes {places.length === 1 ? "it" : "them"}: {places.slice(0, 3).join(", ")}{places.length > 3 ? ", …" : ""}.</DialogDescription>
-				</DialogHeader>
-				<DialogFooter>
-					<Button type="button" variant="ghost" onClick={() => setConfirming(null)}>Keep them</Button>
-					<Button type="button" variant="destructive" onClick={() => { if (confirming !== null) clear.mutate(confirming); setConfirming(null); }}>Clear</Button>
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
-	</>;
+	const places = confirming === null ? [] : (held.data?.[confirming] ?? []);
+	return (
+		<>
+			{boxes.map(([box, entries]) => (
+				<Alert key={box} className="mx-3 mt-3 w-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+					<AlertDescription>
+						{boxMetadata(box).label} was updated: {counted(entries)} no longer {entries.length === 1 ? "fits" : "fit"}.
+					</AlertDescription>
+					<Button type="button" size="xs" variant="outline" disabled={disabled || clear.isPending} onClick={() => setConfirming(box)}>
+						Clear…
+					</Button>
+				</Alert>
+			))}
+			{clear.isError && (
+				<p className="composer-control-note is-error mx-3" role="alert">
+					{clear.error.message}
+				</p>
+			)}
+			<Dialog
+				open={confirming !== null}
+				onOpenChange={(open) => {
+					if (!open) setConfirming(null);
+				}}
+			>
+				<DialogContent showCloseButton={false} className="sm:max-w-sm">
+					<DialogHeader>
+						<DialogTitle>Clear {counted(places)}?</DialogTitle>
+						<DialogDescription>
+							This deletes {places.length === 1 ? "it" : "them"}: {places.slice(0, 3).join(", ")}
+							{places.length > 3 ? ", …" : ""}.
+						</DialogDescription>
+					</DialogHeader>
+					<DialogFooter>
+						<Button type="button" variant="ghost" onClick={() => setConfirming(null)}>
+							Keep them
+						</Button>
+						<Button
+							type="button"
+							variant="destructive"
+							onClick={() => {
+								if (confirming !== null) clear.mutate(confirming);
+								setConfirming(null);
+							}}
+						>
+							Clear
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
+		</>
+	);
 }

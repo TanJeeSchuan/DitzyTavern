@@ -9,7 +9,15 @@ export type UpdateScenario = { build: BuildMetadata; automaticChecks?: boolean; 
 
 export type ImageReply = ({ base64: string } | { status: number; error: string }) & { hold?: boolean };
 
-const imageCallBody = Type.Object({ model: Type.String(), prompt: Type.String(), n: Type.Literal(1), aspect_ratio: Type.String(), input_references: Type.Optional(Type.Array(Type.Object({ type: Type.Literal("image_url"), image_url: Type.Object({ url: Type.String() }) }))) });
+const imageCallBody = Type.Object({
+	model: Type.String(),
+	prompt: Type.String(),
+	n: Type.Literal(1),
+	aspect_ratio: Type.String(),
+	input_references: Type.Optional(
+		Type.Array(Type.Object({ type: Type.Literal("image_url"), image_url: Type.Object({ url: Type.String() }) })),
+	),
+});
 export type ImageModelCall = { kind: "image"; url: string; headers: Record<string, string>; body: Static<typeof imageCallBody> };
 
 export type ChatReply =
@@ -19,7 +27,10 @@ export type ChatReply =
 // @approved
 // `passage`, when given, must also appear in a World Clock digest's passage.
 // `hold` parks the answer until the test releases the fake.
-export type DecisionRule = ({ match: string[]; answer: DecisionAnswer } | { match: string[]; status: number }) & { passage?: string; hold?: boolean };
+export type DecisionRule = ({ match: string[]; answer: DecisionAnswer } | { match: string[]; status: number }) & {
+	passage?: string;
+	hold?: boolean;
+};
 
 export type MemoryClaim = { claim: string; attribution: string; people: string[]; excerpt: string };
 
@@ -27,10 +38,12 @@ export type MemoryClaim = { claim: string; attribution: string; people: string[]
 // Provider request bodies the fake answers. The fake decodes each intercepted
 // call with these schemas before handing it to its kind-specific reply, so no
 // unparsed provider JSON reaches the reply logic or the call log.
-const imageContent = Type.Array(Type.Union([
-	Type.Object({ type: Type.Literal("text"), text: Type.String() }),
-	Type.Object({ type: Type.Literal("image_url"), image_url: Type.Object({ url: Type.String() }) }),
-]));
+const imageContent = Type.Array(
+	Type.Union([
+		Type.Object({ type: Type.Literal("text"), text: Type.String() }),
+		Type.Object({ type: Type.Literal("image_url"), image_url: Type.Object({ url: Type.String() }) }),
+	]),
+);
 const chatCompletionMessage = Type.Object({ role: Type.String(), content: Type.Union([Type.String(), imageContent]) });
 export const chatCompletionCallBody = Type.Object({
 	model: Type.String(),
@@ -40,11 +53,16 @@ export const chatCompletionCallBody = Type.Object({
 	stream: Type.Optional(Type.Boolean()),
 	messages: Type.Array(chatCompletionMessage),
 });
-export type DescribeModelCall = { kind: "describe"; url: string; headers: Record<string, string>; body: Static<typeof chatCompletionCallBody> };
+export type DescribeModelCall = {
+	kind: "describe";
+	url: string;
+	headers: Record<string, string>;
+	body: Static<typeof chatCompletionCallBody>;
+};
 export type ChatCompletionCallBody = Static<typeof chatCompletionCallBody>;
 
 export const messageText = ({ content }: ChatCompletionCallBody["messages"][number]): string =>
-	Array.isArray(content) ? content.map((part) => part.type === "text" ? part.text : "").join("") : content;
+	Array.isArray(content) ? content.map((part) => (part.type === "text" ? part.text : "")).join("") : content;
 
 export const decisionCallBody = Type.Object({
 	model: Type.String(),
@@ -74,12 +92,16 @@ export type AuthoringReply = { tools: { name: string; arguments: Readonly<Record
 export const authoringCallBody = Type.Object({
 	model: Type.String(),
 	max_tokens: Type.Optional(Type.Integer()),
-	messages: Type.Array(Type.Object({
-		role: Type.String(),
-		content: Type.Optional(Type.Union([Type.String(), Type.Null()])),
-		tool_call_id: Type.Optional(Type.String()),
-		tool_calls: Type.Optional(Type.Array(Type.Object({ id: Type.String(), function: Type.Object({ name: Type.String(), arguments: Type.String() }) }))),
-	})),
+	messages: Type.Array(
+		Type.Object({
+			role: Type.String(),
+			content: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+			tool_call_id: Type.Optional(Type.String()),
+			tool_calls: Type.Optional(
+				Type.Array(Type.Object({ id: Type.String(), function: Type.Object({ name: Type.String(), arguments: Type.String() }) })),
+			),
+		}),
+	),
 	tools: Type.Optional(Type.Array(Type.Object({ function: Type.Object({ name: Type.String() }) }))),
 });
 type AuthoringCallBody = Static<typeof authoringCallBody>;
@@ -89,7 +111,14 @@ export type DecisionModelCall = { kind: "decision"; url: string; headers: Record
 type EmbeddingsModelCall = { kind: "embeddings"; url: string; headers: Record<string, string>; body: EmbeddingsCallBody };
 type UncategorizedModelCall = { kind: "models" | "unknown"; url: string; headers: Record<string, string>; body: unknown };
 export type AuthoringModelCall = { kind: "authoring"; url: string; headers: Record<string, string>; body: AuthoringCallBody };
-export type ModelCall = DescribeModelCall | ImageModelCall | ChatModelCall | DecisionModelCall | EmbeddingsModelCall | AuthoringModelCall | UncategorizedModelCall;
+export type ModelCall =
+	| DescribeModelCall
+	| ImageModelCall
+	| ChatModelCall
+	| DecisionModelCall
+	| EmbeddingsModelCall
+	| AuthoringModelCall
+	| UncategorizedModelCall;
 
 /** @approved Narrow logged calls by their decoded kind; the raw `kind` string on an old log entry is untyped. */
 export const isChatModelCall = (call: ModelCall): call is ChatModelCall => call.kind === "chat";
@@ -109,9 +138,20 @@ export async function readImageRequestBody(url: string, init?: RequestInit): Pro
 	if (!new URL(url).pathname.endsWith("/images/edits")) return Value.Parse(imageCallBody, JSON.parse(String(init.body)));
 	const form = await new Request(url, init).formData();
 	const files: Blob[] = [];
-	form.forEach((value, key) => { if ((key === "image" || key === "image[]") && value instanceof Blob) files.push(value); });
-	const references = await Promise.all(files.map(async (value) => ({
-		type: "image_url", image_url: { url: `data:${value.type};base64,${Buffer.from(await value.arrayBuffer()).toString("base64")}` },
-	})));
-	return Value.Parse(imageCallBody, { model: form.get("model"), prompt: form.get("prompt"), n: Number(form.get("n")), aspect_ratio: form.get("aspect_ratio"), input_references: references });
+	form.forEach((value, key) => {
+		if ((key === "image" || key === "image[]") && value instanceof Blob) files.push(value);
+	});
+	const references = await Promise.all(
+		files.map(async (value) => ({
+			type: "image_url",
+			image_url: { url: `data:${value.type};base64,${Buffer.from(await value.arrayBuffer()).toString("base64")}` },
+		})),
+	);
+	return Value.Parse(imageCallBody, {
+		model: form.get("model"),
+		prompt: form.get("prompt"),
+		n: Number(form.get("n")),
+		aspect_ratio: form.get("aspect_ratio"),
+		input_references: references,
+	});
 }

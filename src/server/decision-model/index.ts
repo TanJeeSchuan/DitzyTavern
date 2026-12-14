@@ -1,7 +1,12 @@
 import type { Database } from "bun:sqlite";
 import { Value } from "@sinclair/typebox/value";
 import { ValueErrorType, type ValueError } from "@sinclair/typebox/errors";
-import { decisionResponse, MIN_DECISION_STATE_TOKEN_LIMIT, type DecisionAnswer, type DecisionSelection } from "../../shared/contract/decision-model";
+import {
+	decisionResponse,
+	MIN_DECISION_STATE_TOKEN_LIMIT,
+	type DecisionAnswer,
+	type DecisionSelection,
+} from "../../shared/contract/decision-model";
 import { resolveRequestUrl } from "../../shared/connection-url";
 import { createConnectionSettingsModule, type ConnectionSettingsModuleOptions } from "../connection-settings";
 import type { ConnectionProfileDraft, ConnectionProfileSecretSnapshot } from "../connection-settings/types";
@@ -17,7 +22,9 @@ export class DecisionModelError extends Error {
 	constructor(
 		readonly kind: "authentication" | "endpoint" | "malformed-response",
 		message: string,
-	) { super(message); }
+	) {
+		super(message);
+	}
 }
 
 export interface ResolvedDecisionModel {
@@ -31,8 +38,14 @@ export interface ResolvedDecisionModel {
 }
 
 export const validateDecisionSelection = (database: Database, selection: DecisionSelection) => {
-	if (!Number.isSafeInteger(selection.decisionStateTokenLimit) || selection.decisionStateTokenLimit < MIN_DECISION_STATE_TOKEN_LIMIT || selection.decisionStateTokenLimit > 1_000_000) {
-		throw new InvalidSettingsError(`The Decision Model state token limit must be a whole number between ${MIN_DECISION_STATE_TOKEN_LIMIT} and 1,000,000.`);
+	if (
+		!Number.isSafeInteger(selection.decisionStateTokenLimit) ||
+		selection.decisionStateTokenLimit < MIN_DECISION_STATE_TOKEN_LIMIT ||
+		selection.decisionStateTokenLimit > 1_000_000
+	) {
+		throw new InvalidSettingsError(
+			`The Decision Model state token limit must be a whole number between ${MIN_DECISION_STATE_TOKEN_LIMIT} and 1,000,000.`,
+		);
 	}
 	const model = selection.decisionModel.trim();
 	if (selection.decisionProfileId === null) {
@@ -40,13 +53,19 @@ export const validateDecisionSelection = (database: Database, selection: Decisio
 		return null;
 	}
 	const apiFormat = readProfileApiFormat(drizzle(database), selection.decisionProfileId);
-	if (apiFormat === undefined) throw new InvalidSettingsError("The selected Decision Model Connection Profile no longer exists. Choose an available profile.");
+	if (apiFormat === undefined)
+		throw new InvalidSettingsError("The selected Decision Model Connection Profile no longer exists. Choose an available profile.");
 	if (apiFormat !== "system-one") throw new InvalidSettingsError("Choose a System One connection for the Decision Model.");
 	if (!model) throw new InvalidSettingsError("Choose a Decision Model for the selected Connection Profile.");
 	return selection.decisionProfileId;
 };
 
-export const resolveDecisionProfile = (profile: ConnectionProfileDraft, model: string, stateTokenLimit: number, secrets: ConnectionProfileSecretSnapshot | null): ResolvedDecisionModel => {
+export const resolveDecisionProfile = (
+	profile: ConnectionProfileDraft,
+	model: string,
+	stateTokenLimit: number,
+	secrets: ConnectionProfileSecretSnapshot | null,
+): ResolvedDecisionModel => {
 	if (profile.apiFormat !== "system-one") throw new Error("Choose a System One connection for the Decision Model.");
 	const { timeoutMs } = profile;
 	if (timeoutMs === null || timeoutMs <= 0) throw new Error("A System One connection needs a positive timeout.");
@@ -61,13 +80,23 @@ export const resolveDecisionProfile = (profile: ConnectionProfileDraft, model: s
 	};
 };
 
-const resolveDecisionSelection = (database: Database, selection: DecisionSelection, options: ConnectionSettingsModuleOptions = {}): ResolvedDecisionModel | null => {
+const resolveDecisionSelection = (
+	database: Database,
+	selection: DecisionSelection,
+	options: ConnectionSettingsModuleOptions = {},
+): ResolvedDecisionModel | null => {
 	const profileId = validateDecisionSelection(database, selection);
 	if (profileId === null) return null;
 	const connections = createConnectionSettingsModule(database, options);
-	const profile = connections.get().profiles.find(profile => profile.id === profileId);
-	if (profile === undefined) throw new InvalidSettingsError("The selected Decision Model Connection Profile no longer exists. Choose an available profile.");
-	return resolveDecisionProfile(profile, selection.decisionModel, selection.decisionStateTokenLimit, connections.getProfileSecrets(profile.id));
+	const profile = connections.get().profiles.find((profile) => profile.id === profileId);
+	if (profile === undefined)
+		throw new InvalidSettingsError("The selected Decision Model Connection Profile no longer exists. Choose an available profile.");
+	return resolveDecisionProfile(
+		profile,
+		selection.decisionModel,
+		selection.decisionStateTokenLimit,
+		connections.getProfileSecrets(profile.id),
+	);
 };
 
 export type DecisionSelectionResolution =
@@ -75,7 +104,11 @@ export type DecisionSelectionResolution =
 	| { readonly kind: "unavailable"; readonly reason: string }
 	| { readonly kind: "ready"; readonly decision: ResolvedDecisionModel };
 
-export const tryResolveDecisionSelection = (database: Database, selection: DecisionSelection, options?: ConnectionSettingsModuleOptions): DecisionSelectionResolution => {
+export const tryResolveDecisionSelection = (
+	database: Database,
+	selection: DecisionSelection,
+	options?: ConnectionSettingsModuleOptions,
+): DecisionSelectionResolution => {
 	try {
 		const decision = resolveDecisionSelection(database, selection, options);
 		return decision === null ? { kind: "off" } : { kind: "ready", decision };
@@ -85,40 +118,55 @@ export const tryResolveDecisionSelection = (database: Database, selection: Decis
 };
 
 const prettyJson = (text: string) => {
-	try { return JSON.stringify(JSON.parse(text), null, 2); } catch { return text; }
+	try {
+		return JSON.stringify(JSON.parse(text), null, 2);
+	} catch {
+		return text;
+	}
 };
 
-export type DecisionQuestions = Readonly<Record<
-	string,
-	{
-		readonly type: string;
-		readonly criteria?: Readonly<Record<string, DecisionJson>> | readonly DecisionJson[];
-		readonly [key: string]: DecisionJson | undefined;
-	}
->>;
+export type DecisionQuestions = Readonly<
+	Record<
+		string,
+		{
+			readonly type: string;
+			readonly criteria?: Readonly<Record<string, DecisionJson>> | readonly DecisionJson[];
+			readonly [key: string]: DecisionJson | undefined;
+		}
+	>
+>;
 
-export type DecisionJson = string | number | boolean | null | readonly DecisionJson[] | { readonly [key: string]: DecisionJson | undefined };
+export type DecisionJson =
+	string | number | boolean | null | readonly DecisionJson[] | { readonly [key: string]: DecisionJson | undefined };
 
 const REQUEST_BYTE_LIMIT = 128 * 1024;
 const REQUEST_TOKEN_LIMIT = 48_000;
 const STATE_AND_QUESTION_TOKEN_LIMIT = 32_000;
 const TOTAL_TOKEN_LIMIT = 64_000;
 
-export const decisionRequest = (selection: Pick<ResolvedDecisionModel, "model" | "stateTokenLimit">, state: DecisionJson, questions: DecisionQuestions) => {
+export const decisionRequest = (
+	selection: Pick<ResolvedDecisionModel, "model" | "stateTokenLimit">,
+	state: DecisionJson,
+	questions: DecisionQuestions,
+) => {
 	const request = JSON.stringify({ model: selection.model, state, questions });
-	const questionTokens = Object.values(questions).map(question => tokenxEstimator(JSON.stringify(question)));
+	const questionTokens = Object.values(questions).map((question) => tokenxEstimator(JSON.stringify(question)));
 	const stateLimit = Math.min(
 		selection.stateTokenLimit,
 		STATE_AND_QUESTION_TOKEN_LIMIT - Math.max(0, ...questionTokens),
 		TOTAL_TOKEN_LIMIT - questionTokens.reduce((sum, count) => sum + count, 0),
 	);
-	const fits = new TextEncoder().encode(request).byteLength <= REQUEST_BYTE_LIMIT
-		&& tokenxEstimator(request) <= REQUEST_TOKEN_LIMIT
-		&& tokenxEstimator(JSON.stringify(state)) <= stateLimit;
+	const fits =
+		new TextEncoder().encode(request).byteLength <= REQUEST_BYTE_LIMIT &&
+		tokenxEstimator(request) <= REQUEST_TOKEN_LIMIT &&
+		tokenxEstimator(JSON.stringify(state)) <= stateLimit;
 	return { request, questions, fits };
 };
 
-export const largestFittingBatch = <Item>(items: readonly Item[], build: (batch: readonly Item[]) => ReturnType<typeof decisionRequest>) => {
+export const largestFittingBatch = <Item>(
+	items: readonly Item[],
+	build: (batch: readonly Item[]) => ReturnType<typeof decisionRequest>,
+) => {
 	let lower = 1;
 	let upper = items.length;
 	let best: { request: string; questions: DecisionQuestions; items: readonly Item[] } | undefined;
@@ -156,9 +204,10 @@ export type DecisionTrace = (label: string, fields: Readonly<Record<string, stri
 
 // @approved
 // The union's discriminator is `type`; report the error from the branch that matched it.
-const matchingAnswerError = (error: ValueError): ValueError => error.type === ValueErrorType.Union
-	? error.errors.map(errors => [...errors]).find(errors => !errors.some(error => error.path.endsWith("/type")))?.[0] ?? error
-	: error;
+const matchingAnswerError = (error: ValueError): ValueError =>
+	error.type === ValueErrorType.Union
+		? (error.errors.map((errors) => [...errors]).find((errors) => !errors.some((error) => error.path.endsWith("/type")))?.[0] ?? error)
+		: error;
 
 export async function requestDecisions(input: {
 	request: string;
@@ -181,13 +230,21 @@ export async function requestDecisions(input: {
 		},
 		input.selection.timeoutMs,
 		async (response, signal) => {
-			if (!response.ok) return { response, text: await readProviderDiagnostic(response, [input.selection.credential ?? "", ...Object.values(input.selection.headers)]) };
+			if (!response.ok)
+				return {
+					response,
+					text: await readProviderDiagnostic(response, [input.selection.credential ?? "", ...Object.values(input.selection.headers)]),
+				};
 			const { bytes, truncated } = await readBoundedResponse(response, 256 * 1024, signal);
 			if (truncated) throw new DecisionModelError("malformed-response", "Decision Model response exceeded 256 KiB.");
 			return { response, text: new TextDecoder().decode(bytes) };
 		},
 	);
-	input.trace?.("Decision Model response", { elapsed: `${((Date.now() - startedAt) / 1000).toFixed(1)} s`, status: String(response.status), body: prettyJson(text) });
+	input.trace?.("Decision Model response", {
+		elapsed: `${((Date.now() - startedAt) / 1000).toFixed(1)} s`,
+		status: String(response.status),
+		body: prettyJson(text),
+	});
 	if (!response.ok) {
 		throw new DecisionModelError(
 			response.status === 401 || response.status === 403 ? "authentication" : "endpoint",
@@ -195,19 +252,27 @@ export async function requestDecisions(input: {
 		);
 	}
 	let decoded: unknown;
-	try { decoded = JSON.parse(text); } catch {
+	try {
+		decoded = JSON.parse(text);
+	} catch {
 		throw new DecisionModelError("malformed-response", "Decision Model returned invalid JSON.");
 	}
 	if (!Value.Check(decisionResponse, decoded)) {
 		const schemaError = matchingAnswerError(Value.Errors(decisionResponse, decoded).First()!); // @approved A failed Check has a first error.
-		throw new DecisionModelError("malformed-response", `Decision Model returned an invalid answer at ${schemaError.path || "/"}: ${schemaError.message}.`);
+		throw new DecisionModelError(
+			"malformed-response",
+			`Decision Model returned an invalid answer at ${schemaError.path || "/"}: ${schemaError.message}.`,
+		);
 	}
 	Value.Clean(decisionResponse, decoded);
 	return checkedDecisionAnswers(input.questions, decoded.answers);
 }
 
 /** @approved Answers checked against the questions they answer: one per question, of its type, and a choice among its options with a probability for each. */
-export function checkedDecisionAnswers(questions: DecisionQuestions, answers: Readonly<Record<string, DecisionAnswer>>): ReadonlyMap<string, DecisionAnswer> {
+export function checkedDecisionAnswers(
+	questions: DecisionQuestions,
+	answers: Readonly<Record<string, DecisionAnswer>>,
+): ReadonlyMap<string, DecisionAnswer> {
 	const ids = Object.keys(questions);
 	if (Object.keys(answers).length !== ids.length) {
 		throw new DecisionModelError("malformed-response", "Decision Model omitted or added required answers.");
@@ -225,9 +290,10 @@ export function checkedDecisionAnswers(questions: DecisionQuestions, answers: Re
 		if (answer.type === "choice") {
 			const options = Object.keys(question.criteria ?? {});
 			const probabilities = Object.keys(answer.probabilities);
-			const valid = options.includes(answer.choice)
-				&& probabilities.length === options.length
-				&& options.every(option => Object.hasOwn(answer.probabilities, option));
+			const valid =
+				options.includes(answer.choice) &&
+				probabilities.length === options.length &&
+				options.every((option) => Object.hasOwn(answer.probabilities, option));
 			if (!valid) throw new DecisionModelError("malformed-response", "Decision Model returned unknown or missing choice options.");
 		}
 	}

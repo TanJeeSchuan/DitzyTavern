@@ -4,28 +4,19 @@ import type { ChatImportFlowState } from "../import-chat-flow";
 //  The related-import notice and the warnings list read identically at
 // every step that shows them, so both steps and the receipt render the one
 // component rather than repeating its copy.
-export function ImportRelatedNotice({
-	related,
-}: {
-	related: ChatImportFlowState["duplicates"]["related"];
-}) {
+export function ImportRelatedNotice({ related }: { related: ChatImportFlowState["duplicates"]["related"] }) {
 	if (related.length === 0) return null;
 	return (
 		<p className="import-related-banner">
 			<span>
-				A related import was found in{" "}
-				{related.map((match) => `Chat ${match.id}`).join(", ")}. Both files
-				report the same integrity value, but their bytes differ.
+				A related import was found in {related.map((match) => `Chat ${match.id}`).join(", ")}. Both files report the same integrity value,
+				but their bytes differ.
 			</span>
 		</p>
 	);
 }
 
-export function ImportWarningsList({
-	warnings,
-}: {
-	warnings: readonly string[];
-}) {
+export function ImportWarningsList({ warnings }: { warnings: readonly string[] }) {
 	if (warnings.length === 0) return null;
 	return (
 		<section className="import-warnings">
@@ -54,11 +45,7 @@ export function ImportTitleField({
 	return (
 		<label className="seat-field">
 			<span>Chat title</span>
-			<input
-				value={title}
-				placeholder={placeholder}
-				onChange={(event) => onTitleChange(event.target.value)}
-			/>
+			<input value={title} placeholder={placeholder} onChange={(event) => onTitleChange(event.target.value)} />
 		</label>
 	);
 }

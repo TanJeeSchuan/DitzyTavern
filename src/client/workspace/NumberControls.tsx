@@ -10,10 +10,26 @@ export function NumberGroup({ title, description, children }: { title: ReactNode
 	);
 }
 
-export function NumberRow({ id, label, value, onChange, ...limits }: { id: string; label: string; value: number; min: number; max?: number; step: number; onChange: (value: number) => void }) {
+export function NumberRow({
+	id,
+	label,
+	value,
+	onChange,
+	...limits
+}: {
+	id: string;
+	label: string;
+	value: number;
+	min: number;
+	max?: number;
+	step: number;
+	onChange: (value: number) => void;
+}) {
 	return (
 		<div className="flex items-center justify-between gap-3">
-			<label htmlFor={id} className="whitespace-nowrap text-[13px] font-medium text-muted-foreground">{label}</label>
+			<label htmlFor={id} className="whitespace-nowrap text-[13px] font-medium text-muted-foreground">
+				{label}
+			</label>
 			<span className="w-20">
 				<input
 					id={id}

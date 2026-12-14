@@ -4,14 +4,37 @@ import { join } from "node:path";
 import { Value } from "@sinclair/typebox/value";
 import { Elysia } from "elysia";
 import { createFxAgent, memory, type FxAgent, type FxSession } from "libfx/node";
-import { authoredLabel, authoringFiles, authoringInstall, authoringMeta, authoringPromptBody, authoringSessions, CONTINUE_STEPS } from "../../shared/contract/authoring";
+import {
+	authoredLabel,
+	authoringFiles,
+	authoringInstall,
+	authoringMeta,
+	authoringPromptBody,
+	authoringSessions,
+	CONTINUE_STEPS,
+} from "../../shared/contract/authoring";
 import { authoringSessionParams, authoringStart, authoringStartBody, authoringStepsBody } from "../../shared/contract/authoring";
-import type { AuthoringEvent, AuthoringLogEntry, AuthoringMeta, AuthoringSteps, CodingModel, ScenarioResult } from "../../shared/contract/authoring";
+import type {
+	AuthoringEvent,
+	AuthoringLogEntry,
+	AuthoringMeta,
+	AuthoringSteps,
+	CodingModel,
+	ScenarioResult,
+} from "../../shared/contract/authoring";
 import { notFoundOutcome } from "../../shared/contract/outcomes";
 import { pluginFolder, serverBoxes } from "../box/registry";
 import { replaceFile } from "../box/sandboxed-folder";
 import { notFoundResponse } from "../contract/responses";
-import { createCandidate, defaultAuthoringFolder, loggedScenarios, SESSION_LOG, SESSION_META, sweepCandidates, type Candidate } from "./candidate";
+import {
+	createCandidate,
+	defaultAuthoringFolder,
+	loggedScenarios,
+	SESSION_LOG,
+	SESSION_META,
+	sweepCandidates,
+	type Candidate,
+} from "./candidate";
 import { reasoningEntry, shown, toolInput } from "./activity";
 import { installCandidate } from "./install";
 import { resolveLibfxProvider, type LibfxOptions } from "./provider";
@@ -32,7 +55,8 @@ const instructions = (id: string) => [
 /** @approved How often a turn's stream sends a blank line, well inside the server's 30-second idle timeout. */
 export const AUTHORING_HEARTBEAT_MS = 5_000;
 
-export const budgetSpent = (steps: number) => `The agent stopped after ${steps} steps on this message. Send another message to let it continue.`;
+export const budgetSpent = (steps: number) =>
+	`The agent stopped after ${steps} steps on this message. Send another message to let it continue.`;
 type Spending = "model requests" | "tool calls";
 
 // @approved
@@ -41,7 +65,15 @@ type Spending = "model requests" | "tool calls";
 // each Continue. While a request or call waits past the limit, `pause` holds
 // it; Continue resolves it, and Stop or closing rejects it. `spent` is the
 // reason a stopped message gives.
-type Budget = { steps: AuthoringSteps; limit: number | null; "model requests": number; "tool calls": number; spent: string | null; pause: PromiseWithResolvers<void> | null; paused: (steps: number) => void };
+type Budget = {
+	steps: AuthoringSteps;
+	limit: number | null;
+	"model requests": number;
+	"tool calls": number;
+	spent: string | null;
+	pause: PromiseWithResolvers<void> | null;
+	paused: (steps: number) => void;
+};
 
 // @approved
 //  One open authoring panel: its candidate, its libfx agent and session, the
@@ -49,18 +81,26 @@ type Budget = { steps: AuthoringSteps; limit: number | null; "model requests": n
 // message has cost, each scenario result not yet streamed, its saved meta,
 // and the chain its folder's writes take in order.
 type Session = {
-	readonly candidate: Candidate; readonly agent: FxAgent; readonly fx: FxSession; running: boolean; turn: Promise<void> | null;
-	readonly budget: Budget; readonly scenarios: Map<string, ScenarioResult>; meta: AuthoringMeta; saving: Promise<void>;
+	readonly candidate: Candidate;
+	readonly agent: FxAgent;
+	readonly fx: FxSession;
+	running: boolean;
+	turn: Promise<void> | null;
+	readonly budget: Budget;
+	readonly scenarios: Map<string, ScenarioResult>;
+	meta: AuthoringMeta;
+	saving: Promise<void>;
 };
 const CHECKPOINT = "checkpoint.bin";
 
 /** @approved Settles with `promise`, or rejects once `signal` aborts first, so a cancelled turn never waits on a pause. */
-const unlessAborted = (promise: Promise<void>, signal: AbortSignal | null | undefined) => new Promise<void>((resolve, reject) => {
-	if (signal?.aborted === true) return reject(signal.reason);
-	const abort = () => reject(signal?.reason);
-	signal?.addEventListener("abort", abort, { once: true });
-	void promise.then(resolve, reject).finally(() => signal?.removeEventListener("abort", abort));
-});
+const unlessAborted = (promise: Promise<void>, signal: AbortSignal | null | undefined) =>
+	new Promise<void>((resolve, reject) => {
+		if (signal?.aborted === true) return reject(signal.reason);
+		const abort = () => reject(signal?.reason);
+		signal?.addEventListener("abort", abort, { once: true });
+		void promise.then(resolve, reject).finally(() => signal?.removeEventListener("abort", abort));
+	});
 
 // @approved
 //  Creator Mode's authoring sessions: each an embedded libfx agent on the
@@ -82,14 +122,20 @@ export const createAuthoring = (database: Database, folders: AuthoringFolders = 
 		try {
 			const meta: unknown = JSON.parse(await Bun.file(join(folderOf(session), SESSION_META)).text());
 			return Value.Check(authoringMeta, meta) ? meta : undefined;
-		} catch { return undefined; }
+		} catch {
+			return undefined;
+		}
 	};
 	const writeMeta = (session: string, meta: AuthoringMeta) => replaceFile(join(folderOf(session), SESSION_META), JSON.stringify(meta));
 	/** @approved Queues a write to the session's folder behind the ones before it, so its log keeps its order; a failed write is reported, never thrown into the turn. */
 	const save = (session: Session, write: () => Promise<void>) => {
-		session.saving = session.saving.then(write).then(() => undefined, (error: Error) => console.error(`Authoring session ${session.candidate.session} was not saved: ${error.message}`));
+		session.saving = session.saving.then(write).then(
+			() => undefined,
+			(error: Error) => console.error(`Authoring session ${session.candidate.session} was not saved: ${error.message}`),
+		);
 	};
-	const record = (session: Session, entry: AuthoringLogEntry) => save(session, () => appendFile(join(folderOf(session.candidate.session), SESSION_LOG), `${JSON.stringify(entry)}\n`));
+	const record = (session: Session, entry: AuthoringLogEntry) =>
+		save(session, () => appendFile(join(folderOf(session.candidate.session), SESSION_LOG), `${JSON.stringify(entry)}\n`));
 	// @approved
 	//  Releasing a session cancels its turn, waits for it to end and for its
 	// checkpoint and log to be written, then closes its agent. Its folder
@@ -110,7 +156,7 @@ export const createAuthoring = (database: Database, folders: AuthoringFolders = 
 			await session.turn;
 			await session.saving;
 			await session.agent.close().catch(() => undefined);
-			if (!await Bun.file(join(folderOf(id), SESSION_LOG)).exists()) await rm(folderOf(id), { recursive: true, force: true });
+			if (!(await Bun.file(join(folderOf(id), SESSION_LOG)).exists())) await rm(folderOf(id), { recursive: true, force: true });
 		})().finally(() => releasing.delete(id));
 		releasing.set(id, released);
 		return released;
@@ -121,13 +167,17 @@ export const createAuthoring = (database: Database, folders: AuthoringFolders = 
 	};
 	const list = async () => {
 		const ids = await readdir(folders.root).catch(() => []);
-		const saved = await Promise.all(ids.map(async (session) => {
-			const meta = await readMeta(session);
-			if (meta === undefined) return [];
-			const descriptor: unknown = await Bun.file(join(folderOf(session), meta.box, "descriptor.json")).json().catch(() => undefined);
-			const label = Value.Check(authoredLabel, descriptor) ? descriptor.label : null;
-			return [{ session, ...meta, installed: meta.installed && serverBoxes().has(meta.box), label }];
-		}));
+		const saved = await Promise.all(
+			ids.map(async (session) => {
+				const meta = await readMeta(session);
+				if (meta === undefined) return [];
+				const descriptor: unknown = await Bun.file(join(folderOf(session), meta.box, "descriptor.json"))
+					.json()
+					.catch(() => undefined);
+				const label = Value.Check(authoredLabel, descriptor) ? descriptor.label : null;
+				return [{ session, ...meta, installed: meta.installed && serverBoxes().has(meta.box), label }];
+			}),
+		);
 		return { sessions: saved.flat().sort((a, b) => b.updated.localeCompare(a.updated)) };
 	};
 	// @approved
@@ -149,7 +199,7 @@ export const createAuthoring = (database: Database, folders: AuthoringFolders = 
 		budget.pause.resolve();
 		budget.pause = null;
 	};
-	const refused = (reason: string) => ({ outcome: "refused", reason } as const);
+	const refused = (reason: string) => ({ outcome: "refused", reason }) as const;
 	const boot = (candidate: Candidate, meta: AuthoringMeta, options: LibfxOptions, checkpoint?: Uint8Array) => {
 		const { steps } = meta;
 		const scenarios = new Map<string, ScenarioResult>();
@@ -178,12 +228,20 @@ export const createAuthoring = (database: Database, folders: AuthoringFolders = 
 		// Docker image's architectures and Windows included, where the native
 		// addon ships for four platforms only.
 		const agent = createFxAgent({
-			backend: "wasm", durability: memory(), name: "creator", instructions: instructions(candidate.id), ...checkpoint !== undefined && { checkpoint },
-			tools: authoringTools(candidate, folders.plugins, { spend: (signal) => spend("tool calls", signal), onScenario: (call, input, result) => {
-				scenarios.set(call, result);
-				if (session !== undefined) record(session, { type: "scenario-input", id: call, input });
-			} }),
-			...options, fetch: async (input: string, init: RequestInit) => {
+			backend: "wasm",
+			durability: memory(),
+			name: "creator",
+			instructions: instructions(candidate.id),
+			...(checkpoint !== undefined && { checkpoint }),
+			tools: authoringTools(candidate, folders.plugins, {
+				spend: (signal) => spend("tool calls", signal),
+				onScenario: (call, input, result) => {
+					scenarios.set(call, result);
+					if (session !== undefined) record(session, { type: "scenario-input", id: call, input });
+				},
+			}),
+			...options,
+			fetch: async (input: string, init: RequestInit) => {
 				await spend("model requests", init.signal);
 				return await send(input, init);
 			},
@@ -214,13 +272,15 @@ export const createAuthoring = (database: Database, folders: AuthoringFolders = 
 		const saved = await readMeta(id);
 		if (saved === undefined) return refused("That session no longer exists.");
 		const file = Bun.file(join(folderOf(id), CHECKPOINT));
-		const checkpoint = await file.exists() ? new Uint8Array(await file.arrayBuffer()) : undefined;
+		const checkpoint = (await file.exists()) ? new Uint8Array(await file.arrayBuffer()) : undefined;
 		const meta = { ...saved, ...choice, steps, updated: now() };
 		const candidate = await createCandidate(folders.root, { session: id, id: saved.box });
 		try {
 			boot(candidate, meta, mapped.options, checkpoint);
 		} catch (error) {
-			return refused(`This session cannot be reopened (${error instanceof Error ? error.message : String(error)}). Discard it to start over.`);
+			return refused(
+				`This session cannot be reopened (${error instanceof Error ? error.message : String(error)}). Discard it to start over.`,
+			);
 		}
 		await writeMeta(id, meta);
 		return { outcome: "started", session: id, candidate: saved.box } as const;
@@ -233,7 +293,14 @@ export const createAuthoring = (database: Database, folders: AuthoringFolders = 
 		record(session, { type: "prompt", text });
 		let open = true;
 		let send = (_: AuthoringEvent) => {};
-		Object.assign(session.budget, { limit: session.budget.steps, "model requests": 0, "tool calls": 0, spent: null, pause: null, paused: (steps: number) => send({ type: "paused", steps }) });
+		Object.assign(session.budget, {
+			limit: session.budget.steps,
+			"model requests": 0,
+			"tool calls": 0,
+			spent: null,
+			pause: null,
+			paused: (steps: number) => send({ type: "paused", steps }),
+		});
 		const turn = session.fx.prompt(text);
 		const reasoning = reasoningEntry();
 		let heartbeat: ReturnType<typeof setInterval> | undefined;
@@ -248,7 +315,9 @@ export const createAuthoring = (database: Database, folders: AuthoringFolders = 
 				// longer than the server's idle timeout, which would close the
 				// stream and so cancel the turn. A blank line, which the panel
 				// skips, keeps it open, as the change and update streams do.
-				heartbeat = setInterval(() => { if (open) controller.enqueue(encoder.encode("\n")); }, AUTHORING_HEARTBEAT_MS);
+				heartbeat = setInterval(() => {
+					if (open) controller.enqueue(encoder.encode("\n"));
+				}, AUTHORING_HEARTBEAT_MS);
 				try {
 					for await (const event of turn) {
 						if (event.type === "tool_start" || event.type === "tool_end") reasoning.reset();
@@ -256,8 +325,7 @@ export const createAuthoring = (database: Database, folders: AuthoringFolders = 
 						else if (event.type === "reasoning_delta") {
 							const part = reasoning.next(event.delta);
 							if (part !== undefined) send({ type: "reasoning", delta: part.text, truncated: part.truncated });
-						}
-						else if (event.type === "tool_start") {
+						} else if (event.type === "tool_start") {
 							const { text, truncated } = toolInput(event);
 							send({ type: "tool", id: event.id, name: event.name, input: text, truncated });
 						} else if (event.type === "tool_end") {
@@ -269,7 +337,11 @@ export const createAuthoring = (database: Database, folders: AuthoringFolders = 
 						}
 					}
 					const { stopReason, error } = await turn.result;
-					send(session.budget.spent !== null ? { type: "end", stopReason: "budget", error: session.budget.spent } : { type: "end", stopReason, ...error !== undefined && { error: error.message } });
+					send(
+						session.budget.spent !== null
+							? { type: "end", stopReason: "budget", error: session.budget.spent }
+							: { type: "end", stopReason, ...(error !== undefined && { error: error.message }) },
+					);
 				} catch (error) {
 					send({ type: "end", stopReason: "error", error: error instanceof Error ? error.message : String(error) });
 				} finally {
@@ -295,7 +367,11 @@ export const createAuthoring = (database: Database, folders: AuthoringFolders = 
 	/** @approved Every scenario the session's agent ran, whole, from its log, oldest first. */
 	const savedScenarios = async (session: Session) => {
 		await session.saving;
-		return loggedScenarios(await Bun.file(join(folderOf(session.candidate.session), SESSION_LOG)).text().catch(() => ""));
+		return loggedScenarios(
+			await Bun.file(join(folderOf(session.candidate.session), SESSION_LOG))
+				.text()
+				.catch(() => ""),
+		);
 	};
 	// @approved
 	//  Install, and Install as a new Box, run with the session to themselves:
@@ -310,7 +386,9 @@ export const createAuthoring = (database: Database, folders: AuthoringFolders = 
 		const ended = Promise.withResolvers<void>();
 		session.running = true;
 		session.turn = ended.promise;
-		try { return await action(); } finally {
+		try {
+			return await action();
+		} finally {
 			session.running = false;
 			session.turn = null;
 			ended.resolve();
@@ -327,76 +405,128 @@ export const createAuthoring = (database: Database, folders: AuthoringFolders = 
 	const routes = new Elysia({ tags: ["Authoring"] })
 		.get("/api/authoring/sessions", () => list(), { response: authoringSessions })
 		.post("/api/authoring/sessions", ({ body }) => start(body), { body: authoringStartBody, response: authoringStart })
-		.post("/api/authoring/sessions/:session/open", ({ params, body }) => open(params.session, body), { params: authoringSessionParams, body: authoringStartBody, response: authoringStart })
-		.get("/api/authoring/sessions/:session/log", async ({ params }) => {
-			await sessions.get(params.session)?.saving;
-			const log = Bun.file(join(folderOf(params.session), SESSION_LOG));
-			return new Response(await log.exists() ? log : "", { headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store" } });
-		}, { params: authoringSessionParams })
-		.post("/api/authoring/sessions/:session/close", async ({ params }) => {
-			await release(params.session);
-			return new Response(null, { status: 204 });
-		}, { params: authoringSessionParams })
-		.post("/api/authoring/sessions/:session/prompts", ({ params, body, status }) => {
-			const session = sessions.get(params.session);
-			if (session === undefined) return notFoundResponse();
-			if (session.running) return status(409, { outcome: "refused", reason: "A turn or an Install is still running." } as const);
-			return new Response(prompt(session, body.text), { headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store" } });
-		}, { params: authoringSessionParams, body: authoringPromptBody })
-		.post("/api/authoring/sessions/:session/cancel", async ({ params }) => {
-			const session = sessions.get(params.session);
-			if (session !== undefined) await stop(session);
-			return new Response(null, { status: 204 });
-		}, { params: authoringSessionParams })
-		.post("/api/authoring/sessions/:session/continue", ({ params }) => {
-			const session = sessions.get(params.session);
-			if (session !== undefined) grant(session);
-			return new Response(null, { status: 204 });
-		}, { params: authoringSessionParams })
-		.put("/api/authoring/sessions/:session/steps", ({ params, body, status }) => {
-			const session = sessions.get(params.session);
-			if (session === undefined) return notFoundResponse();
-			if (session.running) return status(409, { outcome: "refused", reason: "Steps per message change between turns, not during one." } as const);
-			session.budget.steps = body.steps;
-			session.meta = { ...session.meta, steps: body.steps };
-			save(session, () => writeMeta(params.session, session.meta));
-			return new Response(null, { status: 204 });
-		}, { params: authoringSessionParams, body: authoringStepsBody })
-		.delete("/api/authoring/sessions/:session", async ({ params }) => {
-			await discard(params.session);
-			return new Response(null, { status: 204 });
-		}, { params: authoringSessionParams })
-		.get("/api/authoring/sessions/:session/files", async ({ params }) => {
-			const session = sessions.get(params.session);
-			if (session === undefined) return notFoundResponse();
-			return { files: await session.candidate.files() };
-		}, { params: authoringSessionParams, response: { 200: authoringFiles, 404: notFoundOutcome } })
-		.post("/api/authoring/sessions/:session/install", async ({ params }) => {
-			const session = sessions.get(params.session);
-			if (session === undefined) return notFoundResponse();
-			if (session.running) return running();
-			return await alone(session, () => install(session));
-		}, { params: authoringSessionParams, response: { 200: authoringInstall, 404: notFoundOutcome } })
+		.post("/api/authoring/sessions/:session/open", ({ params, body }) => open(params.session, body), {
+			params: authoringSessionParams,
+			body: authoringStartBody,
+			response: authoringStart,
+		})
+		.get(
+			"/api/authoring/sessions/:session/log",
+			async ({ params }) => {
+				await sessions.get(params.session)?.saving;
+				const log = Bun.file(join(folderOf(params.session), SESSION_LOG));
+				return new Response((await log.exists()) ? log : "", {
+					headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store" },
+				});
+			},
+			{ params: authoringSessionParams },
+		)
+		.post(
+			"/api/authoring/sessions/:session/close",
+			async ({ params }) => {
+				await release(params.session);
+				return new Response(null, { status: 204 });
+			},
+			{ params: authoringSessionParams },
+		)
+		.post(
+			"/api/authoring/sessions/:session/prompts",
+			({ params, body, status }) => {
+				const session = sessions.get(params.session);
+				if (session === undefined) return notFoundResponse();
+				if (session.running) return status(409, { outcome: "refused", reason: "A turn or an Install is still running." } as const);
+				return new Response(prompt(session, body.text), {
+					headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store" },
+				});
+			},
+			{ params: authoringSessionParams, body: authoringPromptBody },
+		)
+		.post(
+			"/api/authoring/sessions/:session/cancel",
+			async ({ params }) => {
+				const session = sessions.get(params.session);
+				if (session !== undefined) await stop(session);
+				return new Response(null, { status: 204 });
+			},
+			{ params: authoringSessionParams },
+		)
+		.post(
+			"/api/authoring/sessions/:session/continue",
+			({ params }) => {
+				const session = sessions.get(params.session);
+				if (session !== undefined) grant(session);
+				return new Response(null, { status: 204 });
+			},
+			{ params: authoringSessionParams },
+		)
+		.put(
+			"/api/authoring/sessions/:session/steps",
+			({ params, body, status }) => {
+				const session = sessions.get(params.session);
+				if (session === undefined) return notFoundResponse();
+				if (session.running)
+					return status(409, { outcome: "refused", reason: "Steps per message change between turns, not during one." } as const);
+				session.budget.steps = body.steps;
+				session.meta = { ...session.meta, steps: body.steps };
+				save(session, () => writeMeta(params.session, session.meta));
+				return new Response(null, { status: 204 });
+			},
+			{ params: authoringSessionParams, body: authoringStepsBody },
+		)
+		.delete(
+			"/api/authoring/sessions/:session",
+			async ({ params }) => {
+				await discard(params.session);
+				return new Response(null, { status: 204 });
+			},
+			{ params: authoringSessionParams },
+		)
+		.get(
+			"/api/authoring/sessions/:session/files",
+			async ({ params }) => {
+				const session = sessions.get(params.session);
+				if (session === undefined) return notFoundResponse();
+				return { files: await session.candidate.files() };
+			},
+			{ params: authoringSessionParams, response: { 200: authoringFiles, 404: notFoundOutcome } },
+		)
+		.post(
+			"/api/authoring/sessions/:session/install",
+			async ({ params }) => {
+				const session = sessions.get(params.session);
+				if (session === undefined) return notFoundResponse();
+				if (session.running) return running();
+				return await alone(session, () => install(session));
+			},
+			{ params: authoringSessionParams, response: { 200: authoringInstall, 404: notFoundOutcome } },
+		)
 		// @approved
 		//  Install as a new Box: the session's candidate takes a new id, so
 		// Chats holding the Box it installed keep that Box, and its saved meta
 		// follows. A new id makes a new version hash, which no scenario passed
 		// on yet, so the session's latest saved scenario runs again on it,
 		// without its `from`, before the Install that creates the new Box.
-		.post("/api/authoring/sessions/:session/new-box", async ({ params }) => {
-			const session = sessions.get(params.session);
-			if (session === undefined) return notFoundResponse();
-			if (session.running) return running();
-			return await alone(session, async () => {
-				const { candidate } = session;
-				await candidate.renew();
-				session.meta = { ...session.meta, box: candidate.id, installed: false, updated: now() };
-				save(session, () => writeMeta(params.session, session.meta));
-				const latest = (await savedScenarios(session)).at(-1);
-				if (latest !== undefined) await candidate.check(() => checkScenario(candidate, folders.plugins, { ...latest, from: undefined }, new AbortController().signal));
-				return await install(session);
-			});
-		}, { params: authoringSessionParams, response: { 200: authoringInstall, 404: notFoundOutcome } });
+		.post(
+			"/api/authoring/sessions/:session/new-box",
+			async ({ params }) => {
+				const session = sessions.get(params.session);
+				if (session === undefined) return notFoundResponse();
+				if (session.running) return running();
+				return await alone(session, async () => {
+					const { candidate } = session;
+					await candidate.renew();
+					session.meta = { ...session.meta, box: candidate.id, installed: false, updated: now() };
+					save(session, () => writeMeta(params.session, session.meta));
+					const latest = (await savedScenarios(session)).at(-1);
+					if (latest !== undefined)
+						await candidate.check(() =>
+							checkScenario(candidate, folders.plugins, { ...latest, from: undefined }, new AbortController().signal),
+						);
+					return await install(session);
+				});
+			},
+			{ params: authoringSessionParams, response: { 200: authoringInstall, 404: notFoundOutcome } },
+		);
 	return {
 		routes,
 		sweep: () => sweepCandidates(folders.root),

@@ -11,20 +11,28 @@ export const worldClockSetup = Type.Object({
 	unit: Type.Union([Type.Literal("C"), Type.Literal("F")]),
 });
 export type WorldClockSetup = Static<typeof worldClockSetup>;
-export const initialWorldClockSetup: WorldClockSetup = { start: "2025-06-01T08:00", era: "AD", climate: "temperate", hemisphere: "north", unit: "C" };
+export const initialWorldClockSetup: WorldClockSetup = {
+	start: "2025-06-01T08:00",
+	era: "AD",
+	climate: "temperate",
+	hemisphere: "north",
+	unit: "C",
+};
 
 /** @approved The setup pattern bounds every field; this rejects calendar dates that pattern alone rolls over, such as February 31. */
 export const isWorldClockStart = (start: string): boolean => {
 	if (!new RegExp(worldClockStartPattern).test(start)) return false;
 	const at = new Date(`${start}:00Z`);
-	return !Number.isNaN(at.getTime())
-		&& at.getUTCFullYear() === Number(start.slice(0, 4))
-		&& at.getUTCMonth() === Number(start.slice(5, 7)) - 1
-		&& at.getUTCDate() === Number(start.slice(8, 10));
+	return (
+		!Number.isNaN(at.getTime()) &&
+		at.getUTCFullYear() === Number(start.slice(0, 4)) &&
+		at.getUTCMonth() === Number(start.slice(5, 7)) - 1 &&
+		at.getUTCDate() === Number(start.slice(8, 10))
+	);
 };
 
 export const weathers = ["clear", "cloudy", "rain", "storm", "snow", "fog"] as const;
-export type Weather = typeof weathers[number];
+export type Weather = (typeof weathers)[number];
 
 /** @approved Each weather's label, as the passage timeline offers and shows it. */
 export const weatherLabels = {

@@ -1,7 +1,9 @@
 .message-actions {
 	opacity: 0;
 	visibility: hidden;
-	transition: opacity 150ms ease, visibility 150ms ease;
+	transition:
+		opacity 150ms ease,
+		visibility 150ms ease;
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) auto;
 	/* Swipe controls stay level with Edit when Continue wraps below it. */
@@ -79,7 +81,9 @@
 	color: var(--text-muted);
 	font-size: 0.72rem;
 	font-variant-numeric: tabular-nums;
-	transition: color 150ms ease, background-color 150ms ease;
+	transition:
+		color 150ms ease,
+		background-color 150ms ease;
 }
 
 /* Paused while a write settles but still focusable, so closing the Swipe browser can hand focus back. */
@@ -135,4 +139,3 @@
 	justify-content: flex-end;
 	gap: 0.55rem;
 }
-

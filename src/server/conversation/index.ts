@@ -1,4 +1,3 @@
-
 export {
 	ConversationNotPlayableError,
 	ConversationWriteObserverMissingError,
@@ -13,21 +12,12 @@ export {
 export type { ContinuationUnavailableReason } from "./errors";
 export { acceptGeneration } from "./commands/accept-generation";
 export { promptIntentOf, requireSiblingHistoricalControl, requireTerminalTarget } from "./generation-target";
-export {
-	checkpointConversationGeneration,
-	checkpointUnstreamedOutcome,
-	resolveConversationGeneration,
-} from "./commands/active-generation";
+export { checkpointConversationGeneration, checkpointUnstreamedOutcome, resolveConversationGeneration } from "./commands/active-generation";
 // @approved
 //  Derived targeted-Swipe rule shared by the snapshot and the sibling
 // generation workflow so clients and transports never reproduce it.
 export { deriveMessageSwipeEligibility } from "./snapshot";
-export {
-	DEFAULT_HISTORY_PAGE_SIZE,
-	MAX_HISTORY_PAGE_SIZE,
-	readChatHistory,
-	readVariantText,
-} from "./history";
+export { DEFAULT_HISTORY_PAGE_SIZE, MAX_HISTORY_PAGE_SIZE, readChatHistory, readVariantText } from "./history";
 // @approved
 //  The application-installed write observer: app.ts hands Memory's
 // sync to this seam so the deep Conversation module reports what it changed
@@ -85,19 +75,32 @@ export { createConversation } from "./create";
 export { conversationExists, readConversationSummary, readConversationSummaryFromConnection } from "./snapshot";
 export { readConversationGenerationSettings, readConversationGenerationSettingsFromConnection } from "./generation-settings";
 export { readConversationPromptPreset } from "./prompt-preset";
-export { readHistoryThroughVariant, readSelectedHistory, readSelectedHistoryFromConnection, readSelectedVariantIdsFromConnection } from "./selected-history";
+export {
+	readHistoryThroughVariant,
+	readSelectedHistory,
+	readSelectedHistoryFromConnection,
+	readSelectedVariantIdsFromConnection,
+} from "./selected-history";
 export { readConversationData, readConversationDataBatch } from "./read-data";
 export { editMacroVariables, readMacroVariables } from "./macro-variables";
 export { stopConversationGeneration, stopConversationGenerations } from "./commands/active-generation";
 export { runConversationReadTransaction } from "./commands/transaction";
 export { findConversation, readActiveCast, readControlAssignment } from "./internal";
-export { readChatVariantData, readActiveVariantIds, readChatVariantIds, readChatVariants, readExistingSources, readMessageAuthors, readParticipants, readSelectedPassages } from "./variant-read";
+export {
+	readChatVariantData,
+	readActiveVariantIds,
+	readChatVariantIds,
+	readChatVariants,
+	readExistingSources,
+	readMessageAuthors,
+	readParticipants,
+	readSelectedPassages,
+} from "./variant-read";
 
 export { readActiveGenerationsForRecovery } from "./generation-details";
 
 export type { GenerationRequestOverrides } from "./types";
 export { DEFAULT_CONVERSATION_GENERATION_SETTINGS } from "./generation-settings";
-
 
 export { readVariantData } from "./variant-data";
 

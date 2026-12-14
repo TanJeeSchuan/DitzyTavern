@@ -10,9 +10,13 @@ export type ControlChangeToasterHandle = { show: (text: string) => void };
 export function ControlChangeToaster({ ref }: { ref?: Ref<ControlChangeToasterHandle> }) {
 	const [toast, setToast] = useState<{ text: string; id: number } | null>(null);
 	const messageId = useRef(0);
-	useImperativeHandle(ref, () => ({
-		show: (text) => setToast({ text, id: ++messageId.current }),
-	}), []);
+	useImperativeHandle(
+		ref,
+		() => ({
+			show: (text) => setToast({ text, id: ++messageId.current }),
+		}),
+		[],
+	);
 
 	if (toast === null) return null;
 	return (
@@ -22,14 +26,19 @@ export function ControlChangeToaster({ ref }: { ref?: Ref<ControlChangeToasterHa
 			defaultOpen
 			duration={3_000}
 			onOpenChange={(open) => {
-				if (!open) window.setTimeout(() => setToast((current) => current?.id === toast.id ? null : current), 180);
+				if (!open) window.setTimeout(() => setToast((current) => (current?.id === toast.id ? null : current)), 180);
 			}}
 		>
 			<div className="workspace-toast-body">
-				<div className="workspace-toast-heading"><ArrowLeftRight aria-hidden="true" /><Toast.Title>Control changed</Toast.Title></div>
+				<div className="workspace-toast-heading">
+					<ArrowLeftRight aria-hidden="true" />
+					<Toast.Title>Control changed</Toast.Title>
+				</div>
 				<Toast.Description className="workspace-toast-description">{toast.text}</Toast.Description>
 			</div>
-			<Toast.Close className="icon-button" aria-label="Dismiss control change"><X aria-hidden="true" /></Toast.Close>
+			<Toast.Close className="icon-button" aria-label="Dismiss control change">
+				<X aria-hidden="true" />
+			</Toast.Close>
 		</Toast.Root>
 	);
 }

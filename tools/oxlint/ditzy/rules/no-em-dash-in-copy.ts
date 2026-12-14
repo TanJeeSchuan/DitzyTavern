@@ -8,9 +8,15 @@ export const noEmDashInCopyRule = defineRule({
 	create(context) {
 		if (!context.filename.endsWith(".tsx")) return {};
 		return {
-			JSXText(node) { if (node.value.includes("—")) context.report({ node, messageId: "emDash" }); },
-			Literal(node) { if (typeof node.value === "string" && node.value.includes("—")) context.report({ node, messageId: "emDash" }); },
-			TemplateElement(node) { if (node.value.raw.includes("—")) context.report({ node, messageId: "emDash" }); },
+			JSXText(node) {
+				if (node.value.includes("—")) context.report({ node, messageId: "emDash" });
+			},
+			Literal(node) {
+				if (typeof node.value === "string" && node.value.includes("—")) context.report({ node, messageId: "emDash" });
+			},
+			TemplateElement(node) {
+				if (node.value.raw.includes("—")) context.report({ node, messageId: "emDash" });
+			},
 		};
 	},
 });

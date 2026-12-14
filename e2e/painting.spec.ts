@@ -11,7 +11,11 @@ const selectImageModel = async (page: Page) => {
 	const settings = await (await page.request.get("/api/connection-settings")).json();
 	const { presets } = await (await page.request.get("/api/connection-settings/presets")).json();
 	const profile = presets.find((entry: { id: string }) => entry.id === "openrouter-images").profile;
-	const created = await (await page.request.post("/api/connection-settings/commands", { data: { type: "create-profile", expectedRevision: settings.revision, profile } })).json();
+	const created = await (
+		await page.request.post("/api/connection-settings/commands", {
+			data: { type: "create-profile", expectedRevision: settings.revision, profile },
+		})
+	).json();
 	const profileId = created.settings.profiles.find((entry: { displayName: string }) => entry.displayName === profile.displayName).id;
 	await page.request.post("/api/image-model/commands", { data: { type: "apply", expectedRevision: 0, profileId, model: "e2e-painter" } });
 };
@@ -50,7 +54,10 @@ test("paint a typed Brief, swipe away and back, then retry a provider refusal", 
 	await expect(story(page).getByRole("img", { name: "Illustration", exact: true })).toHaveCount(2);
 });
 
-test("keep an Illustration in the Gallery after taking it off its Message, reuse its Brief, then remove it from the Gallery", async ({ page, llm }) => {
+test("keep an Illustration in the Gallery after taking it off its Message, reuse its Brief, then remove it from the Gallery", async ({
+	page,
+	llm,
+}) => {
 	await selectImageModel(page);
 	await llm.chat({ chunks: ["A lantern beside the lake."] });
 	await llm.images({ base64: picture });
@@ -86,7 +93,9 @@ test("open the Gallery from the rail, upload a picture into it, and remove it", 
 	await page.goto("/");
 	await page.getByRole("button", { name: "Gallery", exact: true }).click();
 	const gallery = page.getByRole("region", { name: "Gallery", exact: true });
-	await gallery.getByLabel("Upload to Gallery").setInputFiles({ name: "harbour.png", mimeType: "image/png", buffer: Buffer.from(picture, "base64") });
+	await gallery
+		.getByLabel("Upload to Gallery")
+		.setInputFiles({ name: "harbour.png", mimeType: "image/png", buffer: Buffer.from(picture, "base64") });
 	await expect(gallery.getByRole("button", { name: "Open harbour full size" })).toBeVisible();
 	await page.reload();
 	await page.getByRole("button", { name: "Gallery", exact: true }).click();
@@ -101,7 +110,9 @@ test("on a phone, Add to composer from the Gallery closes it over the composer",
 	await page.getByRole("button", { name: "Open navigation", exact: true }).click();
 	await page.getByRole("button", { name: "Gallery", exact: true }).click();
 	const gallery = page.getByRole("region", { name: "Gallery", exact: true });
-	await gallery.getByLabel("Upload to Gallery").setInputFiles({ name: "harbour.png", mimeType: "image/png", buffer: Buffer.from(picture, "base64") });
+	await gallery
+		.getByLabel("Upload to Gallery")
+		.setInputFiles({ name: "harbour.png", mimeType: "image/png", buffer: Buffer.from(picture, "base64") });
 	await gallery.getByRole("button", { name: "Picture actions: harbour", exact: true }).click();
 	await page.getByRole("menuitem", { name: "Add to composer", exact: true }).click();
 	await expect(gallery).toBeHidden();
@@ -111,7 +122,10 @@ test("on a phone, Add to composer from the Gallery closes it over the composer",
 
 test("painting reaches the story model only after Add to composer and Send", async ({ page, llm }) => {
 	await selectImageModel(page);
-	await llm.chat({ chunks: ["The lantern lights the lake.\n\n" + "The water reflects the hills as the lantern sways in the wind. ".repeat(40)] }, { chunks: ["I see your Illustration."] });
+	await llm.chat(
+		{ chunks: ["The lantern lights the lake.\n\n" + "The water reflects the hills as the lantern sways in the wind. ".repeat(40)] },
+		{ chunks: ["I see your Illustration."] },
+	);
 	await llm.images({ base64: picture });
 	await page.goto("/");
 	await page.locator("form.composer").getByRole("button", { name: "Paint", exact: true }).click();
@@ -131,14 +145,20 @@ test("painting reaches the story model only after Add to composer and Send", asy
 	const calls = (await llm.log()).calls.filter(isChatModelCall);
 	expect(calls).toHaveLength(2);
 	expect(JSON.stringify(calls[0]!.body.messages)).not.toContain("image_url");
-	const sent = calls[1]!.body.messages.flatMap(({ content }) => Array.isArray(content) ? content : []);
-	expect(sent.filter((part) => part.type === "image_url")).toEqual([{ type: "image_url", image_url: { url: `data:image/png;base64,${picture}` } }]);
+	const sent = calls[1]!.body.messages.flatMap(({ content }) => (Array.isArray(content) ? content : []));
+	expect(sent.filter((part) => part.type === "image_url")).toEqual([
+		{ type: "image_url", image_url: { url: `data:image/png;base64,${picture}` } },
+	]);
 	expect(sent).toContainEqual({ type: "text", text: expect.stringContaining("[Image: Illustration]") });
 });
 
 test("write a Brief from an Ask on an older Message, edit it and paint", async ({ page, llm }) => {
 	await selectImageModel(page);
-	await llm.chat({ chunks: ["A lantern beside the bridge."] }, { chunks: ["Later, the bridge is empty."] }, { chunks: ["A green lantern", " reflected under a stone bridge."] });
+	await llm.chat(
+		{ chunks: ["A lantern beside the bridge."] },
+		{ chunks: ["Later, the bridge is empty."] },
+		{ chunks: ["A green lantern", " reflected under a stone bridge."] },
+	);
 	await llm.images({ base64: picture });
 	await page.goto("/");
 	await send(page, "Visit the bridge.");
@@ -164,13 +184,18 @@ test("write a Brief from an Ask on an older Message, edit it and paint", async (
 	expect(sent).toContain("Write a short description of the scene for an image model.");
 	expect(sent).not.toContain("Later, the bridge is empty.");
 	expect(sent).not.toContain("You arrive as she pins a third map over the first two.");
-	expect((await llm.log()).calls.find((call) => call.kind === "image")?.body).toMatchObject({ prompt: "A red lantern reflected under a stone bridge." });
+	expect((await llm.log()).calls.find((call) => call.kind === "image")?.body).toMatchObject({
+		prompt: "A red lantern reflected under a stone bridge.",
+	});
 });
 
 test.describe("References", () => {
 	test.use({ allowedBrowserErrors: /status of 422/ });
 
-	test("References survive writing a Brief again, persist in named Reference Sets and reach the Image Model after the Brief", async ({ page, llm }) => {
+	test("References survive writing a Brief again, persist in named Reference Sets and reach the Image Model after the Brief", async ({
+		page,
+		llm,
+	}) => {
 		await selectImageModel(page);
 		const upload = async (width: number) => {
 			const base64 = pngFixture({ width, height: 32 }).toString("base64");
@@ -184,9 +209,25 @@ test.describe("References", () => {
 		const url = `/api/conversations/${activeChatId}`;
 		const prompt = { ...emptyPromptChannels(), appearance: `Silver hair. ![Face](image:${face.hash})` };
 		const { revision } = await (await page.request.get(url)).json();
-		expect((await page.request.post(`${url}/commands`, { data: { expectedRevision: revision, action: {
-			type: "add-participant", definition: { name: "Iris", prompt, sendAppearanceImages: true, openings: [], portrait: { hash: portrait.hash, focalX: 0.5, focalY: 0.5 } },
-		} } })).ok()).toBe(true);
+		expect(
+			(
+				await page.request.post(`${url}/commands`, {
+					data: {
+						expectedRevision: revision,
+						action: {
+							type: "add-participant",
+							definition: {
+								name: "Iris",
+								prompt,
+								sendAppearanceImages: true,
+								openings: [],
+								portrait: { hash: portrait.hash, focalX: 0.5, focalY: 0.5 },
+							},
+						},
+					},
+				})
+			).ok(),
+		).toBe(true);
 		await llm.chat({ chunks: [`Iris in a red cloak. ![Red cloak](image:${cloak.hash})`] }, { chunks: ["Iris standing at the bridge."] });
 		await llm.images({ base64: picture });
 		await page.goto("/");
@@ -218,10 +259,11 @@ test.describe("References", () => {
 		await expect(references.locator(".image-chip")).toHaveText(["Iris Portrait"]);
 		await references.fill("Iris: kimono");
 		await panel.getByRole("button", { name: "Close Paint" }).click();
-		await expect.poll(async () => {
-			const read: IllustrationsRead = await (await page.request.get(`${url}/illustrations`)).json();
-			return read.referenceSets.map(({ name, references }) => `${name}=${references}`);
-		})
+		await expect
+			.poll(async () => {
+				const read: IllustrationsRead = await (await page.request.get(`${url}/illustrations`)).json();
+				return read.referenceSets.map(({ name, references }) => `${name}=${references}`);
+			})
 			.toEqual(["Kimono=Iris: kimono", `References=Iris: ![Iris Portrait](image:${portrait.hash})`]);
 		await page.reload();
 		await page.locator("form.composer").getByRole("button", { name: "Paint", exact: true }).click();

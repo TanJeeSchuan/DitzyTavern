@@ -12,10 +12,7 @@ import { Gallery } from "../Gallery";
 import { PanelHeader } from "../PanelHeader";
 import { PromptPresetPanel } from "./PromptPresetPanel";
 import type { ConversationSummary } from "../conversation";
-import type {
-	SwipeBrowsing,
-	ThemePreference,
-} from "../workspace";
+import type { SwipeBrowsing, ThemePreference } from "../workspace";
 import { SettingsPanel } from "./SettingsPanel";
 import { ConnectionSettingsPanel } from "./ConnectionSettingsPanel";
 import { GenerationPanel } from "./GenerationPanel";
@@ -40,8 +37,12 @@ const sharedHeaderTitles = {
 } satisfies Record<Exclude<PrimaryPanel, "chats" | "prompts" | "lorebooks" | PromptBoxReference | `box-settings:${string}` | null>, string>;
 const isBoxSettings = (panel: PrimaryPanel): panel is `box-settings:${string}` => panel?.startsWith("box-settings:") === true;
 const isBoxPanel = (panel: PrimaryPanel): panel is PromptBoxReference => panel !== null && boxIdOf(panel) !== undefined;
-const parsePanel = (panel: PrimaryPanel) => isBoxSettings(panel) ? { kind: "settings", id: panel.slice("box-settings:".length) } as const
-	: isBoxPanel(panel) ? { kind: "box", id: boxIdOf(panel) } as const : { kind: "native", panel } as const;
+const parsePanel = (panel: PrimaryPanel) =>
+	isBoxSettings(panel)
+		? ({ kind: "settings", id: panel.slice("box-settings:".length) } as const)
+		: isBoxPanel(panel)
+			? ({ kind: "box", id: boxIdOf(panel) } as const)
+			: ({ kind: "native", panel } as const);
 
 export function PrimaryPanelView({
 	panel,
@@ -95,15 +96,14 @@ export function PrimaryPanelView({
 	const BoxSettings = settingsBox === undefined ? undefined : boxClient(settingsBox)?.Settings;
 	const box = parsed.kind === "box" ? parsed.id : undefined;
 	const BoxPanel = box === undefined || conversation === null || !boxPresent(conversation, box) ? undefined : boxClient(box)?.PrimaryPanel;
-	const headerTitle = parsed.kind !== "native" ? boxMetadata(parsed.id).label
-		: parsed.panel === null || parsed.panel === "chats" || parsed.panel === "prompts" || parsed.panel === "lorebooks" ? undefined : sharedHeaderTitles[parsed.panel];
+	const headerTitle =
+		parsed.kind !== "native"
+			? boxMetadata(parsed.id).label
+			: parsed.panel === null || parsed.panel === "chats" || parsed.panel === "prompts" || parsed.panel === "lorebooks"
+				? undefined
+				: sharedHeaderTitles[parsed.panel];
 	return (
-		<aside
-			className="primary-panel"
-			data-open={Boolean(panel)}
-			data-preview-locked={mutationsDisabled}
-			aria-hidden={!panel}
-		>
+		<aside className="primary-panel" data-open={Boolean(panel)} data-preview-locked={mutationsDisabled} aria-hidden={!panel}>
 			{/* @approved The Chats host stays mounted across panel toggles so the staged
 			 import flow survives; every other panel renders its own header. */}
 			<ImportChatHost
@@ -119,38 +119,59 @@ export function PrimaryPanelView({
 			/>
 			{panel !== null && panel !== "chats" && (
 				<>
-					{headerTitle !== undefined && (
-						<PanelHeader title={headerTitle} onClose={onClose} />
-					)}
-					{BoxPanel !== undefined && box !== undefined && conversation !== null && <>
-						<Button type="button" size="sm" variant="ghost" className="mx-3 mt-3 w-fit text-muted-foreground" onClick={() => onOpenPanel("boxes")}><ChevronLeft aria-hidden="true" /> Boxes</Button>
-						<BoxOffNotice conversation={conversation} box={box} disabled={mutationsDisabled} onConversationChange={onConversationChange} className="mx-5 mt-2 w-auto" />
-						<BoxBoundary key={`${conversation.id}:${box}`} box={box}>
-							<BoxPanel
+					{headerTitle !== undefined && <PanelHeader title={headerTitle} onClose={onClose} />}
+					{BoxPanel !== undefined && box !== undefined && conversation !== null && (
+						<>
+							<Button
+								type="button"
+								size="sm"
+								variant="ghost"
+								className="mx-3 mt-3 w-fit text-muted-foreground"
+								onClick={() => onOpenPanel("boxes")}
+							>
+								<ChevronLeft aria-hidden="true" /> Boxes
+							</Button>
+							<BoxOffNotice
 								conversation={conversation}
-								onConversationChange={onConversationChange}
+								box={box}
 								disabled={mutationsDisabled}
+								onConversationChange={onConversationChange}
+								className="mx-5 mt-2 w-auto"
 							/>
-						</BoxBoundary>
-					</>}
+							<BoxBoundary key={`${conversation.id}:${box}`} box={box}>
+								<BoxPanel conversation={conversation} onConversationChange={onConversationChange} disabled={mutationsDisabled} />
+							</BoxBoundary>
+						</>
+					)}
 					{panel === "characters" && (
 						<div className="panel-fill" inert={mutationsDisabled || undefined} aria-disabled={mutationsDisabled}>
-							<CharactersPanel
-								key={activeChatId}
-								conversation={conversation}
-								onConversationChange={onConversationChange}
-							/>
+							<CharactersPanel key={activeChatId} conversation={conversation} onConversationChange={onConversationChange} />
 						</div>
 					)}
-					{panel === "gallery" && <div className="panel-body"><Gallery key={activeChatId} conversationId={Number(activeChatId)} /></div>}
+					{panel === "gallery" && (
+						<div className="panel-body">
+							<Gallery key={activeChatId} conversationId={Number(activeChatId)} />
+						</div>
+					)}
 					{panel === "boxes" && <BoxHeldNotices disabled={mutationsDisabled} />}
 					{panel === "boxes" && conversation !== null && (
-						<BoxManager key={conversation.id} conversation={conversation} disabled={mutationsDisabled} onConversationChange={onConversationChange}
-							onOpenPanel={onOpenPanel} onOpenWindow={onOpenWindow} />
+						<BoxManager
+							key={conversation.id}
+							conversation={conversation}
+							disabled={mutationsDisabled}
+							onConversationChange={onConversationChange}
+							onOpenPanel={onOpenPanel}
+							onOpenWindow={onOpenWindow}
+						/>
 					)}
 					{panel === "lorebooks" && (
 						<div className="panel-fill">
-							<LorebookPanel conversationId={Number(activeChatId)} cast={conversation?.cast ?? []} onClose={onClose} mutationsDisabled={mutationsDisabled} />
+							<LorebookPanel
+								conversationId={Number(activeChatId)}
+								cast={conversation?.cast ?? []}
+								onClose={onClose}
+								mutationsDisabled={mutationsDisabled}
+							/>
 						</div>
 					)}
 					{panel === "settings" && (
@@ -165,12 +186,19 @@ export function PrimaryPanelView({
 					)}
 					{BoxSettings !== undefined && settingsBox !== undefined && (
 						<div className="panel-fill">
-							<BoxBoundary key={settingsBox} box={settingsBox}><BoxSettings /></BoxBoundary>
+							<BoxBoundary key={settingsBox} box={settingsBox}>
+								<BoxSettings />
+							</BoxBoundary>
 						</div>
 					)}
 					{panel === "connections" && (
 						<div className="panel-fill" inert={mutationsDisabled || undefined} aria-disabled={mutationsDisabled}>
-							<ConnectionSettingsPanel key={delegateTarget?.request} delegateBox={delegateTarget?.box} controller={connectionSettings} activeProfileId={generationSettings.settings?.connectionProfileId ?? null} />
+							<ConnectionSettingsPanel
+								key={delegateTarget?.request}
+								delegateBox={delegateTarget?.box}
+								controller={connectionSettings}
+								activeProfileId={generationSettings.settings?.connectionProfileId ?? null}
+							/>
 						</div>
 					)}
 					{panel === "prompts" && (

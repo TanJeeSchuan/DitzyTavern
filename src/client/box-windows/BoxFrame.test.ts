@@ -29,7 +29,14 @@ test("staged Moves reach the composer as a JSON copy, within the Box's schema an
 test("an upload asked for while another is in flight is refused, and the next one after it settles runs", async () => {
 	const started: number[] = [];
 	const pending = Promise.withResolvers<void>();
-	const upload = oneAtATime(async (index: number) => { started.push(index); await pending.promise; return `uploaded ${index}`; }, () => "busy");
+	const upload = oneAtATime(
+		async (index: number) => {
+			started.push(index);
+			await pending.promise;
+			return `uploaded ${index}`;
+		},
+		() => "busy",
+	);
 	const first = upload(1);
 	expect(await Promise.all([upload(2), upload(3)])).toEqual(["busy", "busy"]);
 	pending.resolve();
@@ -44,7 +51,10 @@ test("an applied frame commit delivers its saved read before acknowledging the g
 	const result = completeFrameCommit(null, read.promise, (current) => {
 		expect(current).toEqual({ snapshot: 2, status: null, view: { saved: true } });
 		delivered.push("read");
-	}).then((outcome) => { delivered.push("reply"); return outcome; });
+	}).then((outcome) => {
+		delivered.push("reply");
+		return outcome;
+	});
 	await Promise.resolve();
 	expect(delivered).toEqual([]);
 	read.resolve({ snapshot: 2, status: null, view: { saved: true } });
@@ -64,11 +74,14 @@ test("a frame commit that did not land returns its refusal and current read with
 	const current = { snapshot: 3, status: null, view: { saved: false } };
 	for (const outcome of ["conflict", "refused"] as const) {
 		const delivered: unknown[] = [];
-		expect(await completeFrameCommit({ outcome, reason: "changed" }, Promise.resolve(current), (read) => delivered.push(read))).toEqual({ outcome, reason: "changed", current });
+		expect(await completeFrameCommit({ outcome, reason: "changed" }, Promise.resolve(current), (read) => delivered.push(read))).toEqual({
+			outcome,
+			reason: "changed",
+			current,
+		});
 		expect(delivered).toEqual([]);
 	}
 });
-
 
 test("a late placeholder cannot replace a newer frame read, while same-revision delegate updates still arrive", () => {
 	const saved = { snapshot: 5, status: null, view: { phase: "running" } };

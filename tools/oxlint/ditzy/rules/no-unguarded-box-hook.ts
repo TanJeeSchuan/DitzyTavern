@@ -3,8 +3,21 @@ import { memberName, unwrapExpression } from "../members.ts";
 import { isTestFile, repositoryPath } from "../path.ts";
 
 const hooks = new Set([
-	"setupError", "dependencies", "exports", "importSillyTavernNote", "read", "routes", "status", "upgrade",
-	"moves.render", "records.fold", "records.foldAll", "advance.run", "advance.fingerprint", "records.digest.run", "delegate.apply",
+	"setupError",
+	"dependencies",
+	"exports",
+	"importSillyTavernNote",
+	"read",
+	"routes",
+	"status",
+	"upgrade",
+	"moves.render",
+	"records.fold",
+	"records.foldAll",
+	"advance.run",
+	"advance.fingerprint",
+	"records.digest.run",
+	"delegate.apply",
 ]);
 const guardOwners = new Set(["src/server/box/registry.ts", "src/server/box/sandboxed.ts"]);
 const boxHolders = new Set(["checked", "loaded", "participating"]);
@@ -47,8 +60,13 @@ export const noUnguardedBoxHookRule = defineRule({
 				const callee = unwrapExpression(node.callee);
 				if (callee.type !== "MemberExpression") return;
 				const hook = boxMemberPath(callee.object) === "exports" ? "exports" : boxMemberPath(callee);
-				if (hook === undefined || !hooks.has(hook) || existingCalls.get(path)?.includes(hook) ||
-					(hook === "setupError" && path === "src/server/box/setup.ts")) return;
+				if (
+					hook === undefined ||
+					!hooks.has(hook) ||
+					existingCalls.get(path)?.includes(hook) ||
+					(hook === "setupError" && path === "src/server/box/setup.ts")
+				)
+					return;
 				context.report({ node, messageId: "unguarded", data: { hook } });
 			},
 		};

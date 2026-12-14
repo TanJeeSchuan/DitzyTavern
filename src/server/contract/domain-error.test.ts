@@ -54,9 +54,9 @@ describe("domain error presentation", () => {
 		const error = new InvalidConversationCommandError("Declared reason");
 		Object.assign(error, { reason: "Incidental field", current: { id: 1 } });
 		expect(presentDomainError(error, { 200: notFoundOutcome, 422: invalidOutcome })).toMatchObject({
-			code: 422, response: { outcome: "invalid", reason: "Declared reason" },
+			code: 422,
+			response: { outcome: "invalid", reason: "Declared reason" },
 		});
 		expect(Object.keys(presentDomainError(error, { 422: invalidOutcome }).response)).toEqual(["outcome", "reason"]);
 	});
-
 });

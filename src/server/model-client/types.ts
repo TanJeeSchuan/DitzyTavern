@@ -11,11 +11,7 @@
 import type { JSONSchema7 } from "@ai-sdk/provider";
 import type { PromptPlan } from "../prompt-compiler";
 import type { ChatApiFormat, SystemPlacement } from "../connection-settings/types";
-import type {
-	GenerationEvent,
-	GenerationFailureKind,
-	GenerationUsage,
-} from "../../shared/contract/generation-events";
+import type { GenerationEvent, GenerationFailureKind, GenerationUsage } from "../../shared/contract/generation-events";
 import type { ModelClientGenerationSettings } from "./generation-settings";
 
 export type ModelClientEvent = GenerationEvent;
@@ -38,10 +34,7 @@ export interface ModelClientGenerationInput {
 	responseSchema?: JSONSchema7;
 }
 
-export type ModelFetch = (
-	input: RequestInfo | URL,
-	init?: RequestInit,
-) => Promise<Response>;
+export type ModelFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
 // Safe connection identity only. URLs, credentials, and custom header values
 // are intentionally absent so this shape is safe for events and provenance.
@@ -57,10 +50,8 @@ export interface ModelClientConnectionSnapshot {
 	textOnlyModels: readonly string[];
 }
 
-export const shouldSendImages = (
-	connection: ModelClientConnectionSnapshot | null | undefined,
-	modelId: string,
-): boolean => connection?.textOnlyModels.includes(modelId) !== true;
+export const shouldSendImages = (connection: ModelClientConnectionSnapshot | null | undefined, modelId: string): boolean =>
+	connection?.textOnlyModels.includes(modelId) !== true;
 
 export interface ModelClient {
 	generate(input: ModelClientGenerationInput): AsyncIterable<ModelClientEvent>;

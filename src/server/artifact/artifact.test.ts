@@ -20,12 +20,9 @@ import { InvalidConversationCreationError } from "../conversation";
 import { artifactTable, conversationTable } from "../database/schema";
 import { openInitializedDatabase } from "../database/database";
 
-const sha256Hex = (bytes: Buffer) =>
-	createHash("sha256").update(bytes).digest("hex");
+const sha256Hex = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 
-const artifactSeed = (
-	overrides: Partial<ConversationArtifactSeed> = {},
-): ConversationArtifactSeed => ({
+const artifactSeed = (overrides: Partial<ConversationArtifactSeed> = {}): ConversationArtifactSeed => ({
 	namespace: "test.artifact",
 	key: "source.exact",
 	relativePath: uniqueManagedRelativePath("lantern-house.jsonl"),
@@ -53,10 +50,7 @@ describe("Conversation artifacts", () => {
 		rmSync(root, { recursive: true, force: true });
 	});
 
-	const createWithArtifact = (
-		seed: ConversationArtifactSeed,
-		bytes: Buffer = Buffer.alloc(seed.byteLength),
-	) => {
+	const createWithArtifact = (seed: ConversationArtifactSeed, bytes: Buffer = Buffer.alloc(seed.byteLength)) => {
 		// The physical copy is placed at the managed relative path first,
 		// exactly as the import orchestration does before creation.
 		writeFileSync(join(root, seed.relativePath), bytes);
@@ -66,8 +60,7 @@ describe("Conversation artifacts", () => {
 		});
 	};
 
-	const countRows = (table: typeof conversationTable | typeof artifactTable) =>
-		drizzle(database).select().from(table).all().length;
+	const countRows = (table: typeof conversationTable | typeof artifactTable) => drizzle(database).select().from(table).all().length;
 
 	test("commits the generic artifact record through the Conversation creation seam", () => {
 		const bytes = Buffer.from("exact source bytes\n", "utf8");
@@ -83,22 +76,20 @@ describe("Conversation artifacts", () => {
 		});
 
 		// The metadata row exists with every generic field.
-		const row = drizzle(database)
-			.select()
-			.from(artifactTable)
-			.where(eq(artifactTable.conversation_id, created.id))
-			.get();
+		const row = drizzle(database).select().from(artifactTable).where(eq(artifactTable.conversation_id, created.id)).get();
 		expect(row).toBeDefined();
-		expect(row && {
-			conversation_id: row.conversation_id,
-			namespace: row.namespace,
-			key: row.key,
-			relative_path: row.relative_path,
-			original_filename: row.original_filename,
-			media_type: row.media_type,
-			byte_length: row.byte_length,
-			sha256: row.sha256,
-		}).toEqual({
+		expect(
+			row && {
+				conversation_id: row.conversation_id,
+				namespace: row.namespace,
+				key: row.key,
+				relative_path: row.relative_path,
+				original_filename: row.original_filename,
+				media_type: row.media_type,
+				byte_length: row.byte_length,
+				sha256: row.sha256,
+			},
+		).toEqual({
 			conversation_id: created.id,
 			namespace: "test.artifact",
 			key: "source.exact",
@@ -146,12 +137,8 @@ describe("Conversation artifacts", () => {
 		});
 
 		// Both Conversations own their own metadata row and physical copy.
-		expect(
-			module.getArtifact(first.id, "test.artifact", "source.exact")?.availability,
-		).toEqual({ status: "available" });
-		expect(
-			module.getArtifact(second.id, "test.artifact", "source.exact")?.availability,
-		).toEqual({ status: "available" });
+		expect(module.getArtifact(first.id, "test.artifact", "source.exact")?.availability).toEqual({ status: "available" });
+		expect(module.getArtifact(second.id, "test.artifact", "source.exact")?.availability).toEqual({ status: "available" });
 		expect(first.id).not.toBe(second.id);
 	});
 
@@ -191,7 +178,14 @@ describe("Conversation artifacts", () => {
 		expect(serialized).not.toContain("uuid-source.bin");
 		expect(serialized).not.toContain("opaque artifact payload");
 		// The record is only reachable through the artifact seam.
-		expect(snapshot?.data.map(({ namespace }) => namespace)).toEqual(["box:author-note", "box:author-note", "box:character-drafter", "box:character-drafter", "box:memory", "box:memory"]);
+		expect(snapshot?.data.map(({ namespace }) => namespace)).toEqual([
+			"box:author-note",
+			"box:author-note",
+			"box:character-drafter",
+			"box:character-drafter",
+			"box:memory",
+			"box:memory",
+		]);
 	});
 
 	test("reports missing artifacts as cleaned up without throwing", () => {
@@ -230,9 +224,10 @@ describe("Conversation artifacts", () => {
 		// Overwrite with different bytes of a different length.
 		writeFileSync(join(root, seed.relativePath), Buffer.from("tampered!"));
 
-		expect(
-			module.getArtifact(owner.id, "test.artifact", "source.exact")?.availability,
-		).toEqual({ status: "cleaned-up", reason: "corrupt" });
+		expect(module.getArtifact(owner.id, "test.artifact", "source.exact")?.availability).toEqual({
+			status: "cleaned-up",
+			reason: "corrupt",
+		});
 		expect(module.downloadArtifact(owner.id, "test.artifact", "source.exact")).toEqual({
 			status: "cleaned-up",
 			artifact: expect.objectContaining({ chatId: owner.id }),
@@ -273,12 +268,8 @@ describe("Conversation artifacts", () => {
 			name: "Escaping Artifact",
 			artifacts: [seed],
 		});
-		expect(() =>
-			module.getArtifact(created.id, "test.artifact", "source.exact"),
-		).toThrow(ArtifactStoreError);
-		expect(() =>
-			module.downloadArtifact(created.id, "test.artifact", "source.exact"),
-		).toThrow(ArtifactStoreError);
+		expect(() => module.getArtifact(created.id, "test.artifact", "source.exact")).toThrow(ArtifactStoreError);
+		expect(() => module.downloadArtifact(created.id, "test.artifact", "source.exact")).toThrow(ArtifactStoreError);
 	});
 
 	test("derives media types from filenames and unique managed paths per copy", () => {
@@ -286,13 +277,9 @@ describe("Conversation artifacts", () => {
 		expect(mediaTypeFromFilename("export.ndjson")).toBe("application/x-ndjson");
 		expect(mediaTypeFromFilename("export.json")).toBe("application/json");
 		expect(mediaTypeFromFilename("export.bin")).toBe("application/octet-stream");
-		expect(attachmentDisposition("plain.jsonl")).toBe(
-			'attachment; filename="plain.jsonl"',
-		);
+		expect(attachmentDisposition("plain.jsonl")).toBe('attachment; filename="plain.jsonl"');
 		// Each copy gets a fresh unique path even for identical filenames.
-		expect(uniqueManagedRelativePath("same.jsonl")).not.toBe(
-			uniqueManagedRelativePath("same.jsonl"),
-		);
+		expect(uniqueManagedRelativePath("same.jsonl")).not.toBe(uniqueManagedRelativePath("same.jsonl"));
 		expect(uniqueManagedRelativePath("same.jsonl").endsWith(".jsonl")).toBe(true);
 	});
 });

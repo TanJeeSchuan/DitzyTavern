@@ -10,22 +10,24 @@ export interface SseActivityMonitorOptions {
 	readonly signal: AbortSignal;
 }
 
-export function monitorSseActivity(
-	response: Response,
-	options: SseActivityMonitorOptions,
-): Response {
+export function monitorSseActivity(response: Response, options: SseActivityMonitorOptions): Response {
 	if (response.body === null) return response;
 	const reader = response.body.getReader();
 	const decoder = new TextDecoder();
 	const parser = createParser({
 		onComment: options.onActivity,
 		onEvent: ({ data }) => {
-			if (data === "[DONE]") { options.onActivity(); return; }
+			if (data === "[DONE]") {
+				options.onActivity();
+				return;
+			}
 			try {
 				const parsed: unknown = JSON.parse(data);
 				if (!Value.Check(providerActivityFrame, parsed)) return;
 				if (Value.Check(providerActivityChoice, parsed.choices?.[0]) || parsed.usage !== undefined) options.onActivity();
-			} catch { /* @approved The AI SDK owns malformed provider payloads. */ }
+			} catch {
+				/* @approved The AI SDK owns malformed provider payloads. */
+			}
 		},
 	});
 	const cancelReader = () => {

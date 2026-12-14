@@ -13,24 +13,32 @@ const prompt = emptyPromptChannels();
 
 describe("scoped Lore activation", () => {
 	let database: Database;
-	beforeEach(() => { database = openObservedDatabase(); });
+	beforeEach(() => {
+		database = openObservedDatabase();
+	});
 	afterEach(() => database.close());
 
 	test("inherits Character uses, resolves scope before deduplication, and scans pending text", () => {
 		const characters = createCharacterLibraryModule(database);
-		const character = characters.execute({ type: "create", definition: { name: "Keeper", prompt, sendAppearanceImages: true, openings: [] } });
+		const character = characters.execute({
+			type: "create",
+			definition: { name: "Keeper", prompt, sendAppearanceImages: true, openings: [] },
+		});
 		const book = importNativeLorebook(database, {
 			name: "World",
 			description: "",
 			entries: [loreEntryFixture({ title: "Keep", content: "The silver keep.", keywords: ["Silver Keep"], priority: 1 })],
 		});
-		characters.execute({ type: "attach-lorebook", characterId: character.id, expectedRevision: character.revision, bookId: book.id, scope: "controlled-participant" });
+		characters.execute({
+			type: "attach-lorebook",
+			characterId: character.id,
+			expectedRevision: character.revision,
+			bookId: book.id,
+			scope: "controlled-participant",
+		});
 		const chat = createConversationWithHistory(database, {
 			name: "Story",
-			participants: [
-				participantSeed("Keeper", { sourceCharacterId: character.id }),
-				participantSeed("Writer"),
-			],
+			participants: [participantSeed("Keeper", { sourceCharacterId: character.id }), participantSeed("Writer")],
 			control: { human: 1, model: 0 },
 		});
 		executeConversationCommand(database, {
@@ -47,12 +55,15 @@ describe("scoped Lore activation", () => {
 		const evidence = result.activation.evidence;
 		if (!Array.isArray(evidence)) throw new Error("Lore activation evidence is not an array.");
 		expect(evidence[0]).toMatchObject({
-			books: [{
-				bookId: book.id,
-				selectedAttachmentId: uses[0]?.id,
-				deduplicatedAttachmentIds: [uses[1]?.id],
-				reason: "The first eligible use was selected; later eligible uses were deduplicated because this book is evaluated once by book identity.",
-			}],
+			books: [
+				{
+					bookId: book.id,
+					selectedAttachmentId: uses[0]?.id,
+					deduplicatedAttachmentIds: [uses[1]?.id],
+					reason:
+						"The first eligible use was selected; later eligible uses were deduplicated because this book is evaluated once by book identity.",
+				},
+			],
 		});
 		expect(evidence[1]).toMatchObject({
 			attachmentIds: uses.filter((use) => use.eligible).map((use) => use.id),
@@ -64,16 +75,20 @@ describe("scoped Lore activation", () => {
 	});
 	test("stores the scan window once while retaining matched and unmatched entry evidence", () => {
 		const book = importNativeLorebook(database, {
-			name: "World", description: "",
-			entries: ["matched", "unmatched", "also unmatched"].map((title) => loreEntryFixture({ title, content: "Lore.", keywords: [title === "matched" ? "signal" : "absent"], priority: 1 })),
+			name: "World",
+			description: "",
+			entries: ["matched", "unmatched", "also unmatched"].map((title) =>
+				loreEntryFixture({ title, content: "Lore.", keywords: [title === "matched" ? "signal" : "absent"], priority: 1 }),
+			),
 		});
 		const chat = createConversationWithHistory(database, {
 			name: "Story",
-			participants: ["Keeper", "Writer"].map((name) => (participantSeed(name))),
+			participants: ["Keeper", "Writer"].map((name) => participantSeed(name)),
 			control: { human: 1, model: 0 },
 		});
 		executeConversationCommand(database, {
-			conversationId: chat.id, expectedRevision: chat.revision,
+			conversationId: chat.id,
+			expectedRevision: chat.revision,
 			action: { type: "attach-chat", bookId: book.id },
 		});
 		const window = "distinctive-scan-window signal";
@@ -82,5 +97,4 @@ describe("scoped Lore activation", () => {
 		expect(activation.evidence).toHaveLength(4);
 		expect(JSON.stringify(activation).split(window)).toHaveLength(2);
 	});
-
 });

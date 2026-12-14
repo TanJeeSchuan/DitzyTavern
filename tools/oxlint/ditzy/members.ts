@@ -6,11 +6,14 @@ export const memberName = (node: ESTree.MemberExpression): string | undefined =>
 
 export const unwrapExpression = (node: ESTree.Expression): ESTree.Expression => {
 	switch (node.type) {
-		case "ChainExpression": return unwrapExpression(node.expression);
+		case "ChainExpression":
+			return unwrapExpression(node.expression);
 		case "TSAsExpression":
 		case "TSNonNullExpression":
 		case "TSSatisfiesExpression":
-		case "TSTypeAssertion": return unwrapExpression(node.expression);
-		default: return node;
+		case "TSTypeAssertion":
+			return unwrapExpression(node.expression);
+		default:
+			return node;
 	}
 };

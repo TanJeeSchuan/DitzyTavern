@@ -14,7 +14,10 @@ const sendPlan = async (page: Page, reply: string) => {
 	await expect(story(page).getByText(reply, { exact: true })).toBeVisible();
 };
 
-test("a disabled Phone has no prompt item and keeps its dock tab and window, with its sent texts and its Moves unavailable, and comes back as it was", async ({ page, llm }) => {
+test("a disabled Phone has no prompt item and keeps its dock tab and window, with its sent texts and its Moves unavailable, and comes back as it was", async ({
+	page,
+	llm,
+}) => {
 	await llm.chat({ chunks: ["One."] }, { chunks: ["Two."] }, { chunks: ["Three."] });
 	await page.goto("/");
 	await insertBox(page, "Phone");

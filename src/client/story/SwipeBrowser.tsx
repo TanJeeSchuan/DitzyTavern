@@ -16,13 +16,23 @@ type Browse = { disabled: boolean; variants: StoryVariant[]; shownIndex: number;
  * @approved A Message's Swipes in a dialog, as a held fan of cards or as a plain list. The Message mounts it only
  * while it is open; closing it by Escape or an outside tap changes nothing and returns focus to the counter.
  */
-export function SwipeBrowser({ mode, returnFocus, onClose, ...browse }: Browse & {
+export function SwipeBrowser({
+	mode,
+	returnFocus,
+	onClose,
+	...browse
+}: Browse & {
 	mode: SwipeBrowsing;
 	returnFocus: RefObject<HTMLElement | null>;
 	onClose: () => void;
 }) {
 	return (
-		<Dialog.Root open onOpenChange={(open) => { if (!open) onClose(); }}>
+		<Dialog.Root
+			open
+			onOpenChange={(open) => {
+				if (!open) onClose();
+			}}
+		>
 			<Dialog.Portal>
 				<Dialog.Overlay className="swipe-browser-overlay" />
 				<Dialog.Content
@@ -33,16 +43,22 @@ export function SwipeBrowser({ mode, returnFocus, onClose, ...browse }: Browse &
 						returnFocus.current?.focus({ preventScroll: true });
 					}}
 				>
-					{mode === "fan" ? <>
-						<Dialog.Title className="sr-only">Swipes</Dialog.Title>
-						<Deck {...browse} onDismiss={onClose} />
-					</> : <>
-						<header>
-							<Dialog.Title>Swipes</Dialog.Title>
-							<Dialog.Close className="icon-button" aria-label="Close"><X aria-hidden="true" /></Dialog.Close>
-						</header>
-						<List {...browse} />
-					</>}
+					{mode === "fan" ? (
+						<>
+							<Dialog.Title className="sr-only">Swipes</Dialog.Title>
+							<Deck {...browse} onDismiss={onClose} />
+						</>
+					) : (
+						<>
+							<header>
+								<Dialog.Title>Swipes</Dialog.Title>
+								<Dialog.Close className="icon-button" aria-label="Close">
+									<X aria-hidden="true" />
+								</Dialog.Close>
+							</header>
+							<List {...browse} />
+						</>
+					)}
 				</Dialog.Content>
 			</Dialog.Portal>
 		</Dialog.Root>
@@ -51,7 +67,16 @@ export function SwipeBrowser({ mode, returnFocus, onClose, ...browse }: Browse &
 
 // @approved
 //  One Swipe as a card: its position, whether it is the shown Swipe, and its prose. Enter or Space picks it.
-function Card({ disabled, variant, index, count, current, onSelect, ref, ...props }: {
+function Card({
+	disabled,
+	variant,
+	index,
+	count,
+	current,
+	onSelect,
+	ref,
+	...props
+}: {
 	disabled: boolean;
 	variant: StoryVariant;
 	index: number;
@@ -69,7 +94,13 @@ function Card({ disabled, variant, index, count, current, onSelect, ref, ...prop
 	const prose = useRef<HTMLDivElement>(null);
 	// @approved
 	//  The excerpt is inert, but Radix still counts its links and image buttons when it wraps Tab inside the dialog.
-	useEffect(() => prose.current?.querySelectorAll<HTMLElement>("a[href], button").forEach((element) => { element.tabIndex = -1; }), [variant.content]);
+	useEffect(
+		() =>
+			prose.current?.querySelectorAll<HTMLElement>("a[href], button").forEach((element) => {
+				element.tabIndex = -1;
+			}),
+		[variant.content],
+	);
 	return (
 		<div
 			{...props}
@@ -87,7 +118,9 @@ function Card({ disabled, variant, index, count, current, onSelect, ref, ...prop
 			}}
 		>
 			<header>
-				<span>{index + 1} of {count}</span>
+				<span>
+					{index + 1} of {count}
+				</span>
 				{current && <span className="swipe-card-current">Current</span>}
 			</header>
 			<div ref={prose} id={id} className="swipe-card-prose prose" data-empty-variant={variant.empty} inert>
@@ -124,7 +157,9 @@ function List({ disabled, variants, shownIndex, onSelect }: Browse) {
 						index={index}
 						count={variants.length}
 						current={index === shownIndex}
-						ref={(node) => { cards.current[index] = node; }}
+						ref={(node) => {
+							cards.current[index] = node;
+						}}
 						className="swipe-card"
 						tabIndex={0}
 						onClick={() => onSelect(index)}
@@ -171,7 +206,10 @@ function Deck({ disabled, variants, shownIndex, onSelect, onDismiss }: Browse & 
 					event.currentTarget.setPointerCapture(event.pointerId);
 				}
 				if (press.current !== "drag") return;
-				samples.current = [...samples.current.filter((sample) => event.timeStamp - sample.t < 100), { x: event.clientX, t: event.timeStamp }];
+				samples.current = [
+					...samples.current.filter((sample) => event.timeStamp - sample.t < 100),
+					{ x: event.clientX, t: event.timeStamp },
+				];
 				const next = drag.from - dx / CARD_STEP;
 				setPosition(next < 0 ? next / 3 : next > last ? last + (next - last) / 3 : next);
 			}}
@@ -181,7 +219,7 @@ function Deck({ disabled, variants, shownIndex, onSelect, onDismiss }: Browse & 
 				if (press.current !== "drag") return;
 				const first = samples.current.find((sample) => event.timeStamp - sample.t < 100);
 				const speed = first === undefined ? 0 : (event.clientX - first.x) / Math.max(1, event.timeStamp - first.t);
-				setPosition(clamp(Math.round(position - speed * FLICK_MS / CARD_STEP)));
+				setPosition(clamp(Math.round(position - (speed * FLICK_MS) / CARD_STEP)));
 			}}
 			onPointerCancel={(event) => {
 				if (drag?.pointer !== event.pointerId) return;
@@ -214,21 +252,25 @@ function Deck({ disabled, variants, shownIndex, onSelect, onDismiss }: Browse & 
 							index={index}
 							count={variants.length}
 							current={index === shownIndex}
-							ref={(node) => { cards.current[index] = node; }}
+							ref={(node) => {
+								cards.current[index] = node;
+							}}
 							className="swipe-card variant-card"
 							tabIndex={index === front ? 0 : -1}
 							data-front={index === front}
 							// @approved
 							// SAFETY: React passes custom properties through to the style; CSSProperties only lacks their names.
-							style={{
-								"--offset": offset,
-								"--distance": Math.abs(offset),
-								"--deal": Math.min(Math.abs(index - shownIndex), 4),
-								zIndex: variants.length - Math.round(Math.abs(offset)),
-								// @approved
-								//  The CSS fades a card out by this distance; past it, it must not catch taps meant to dismiss.
-								pointerEvents: Math.abs(offset) >= 3.2 ? "none" : undefined,
-							} as CSSProperties}
+							style={
+								{
+									"--offset": offset,
+									"--distance": Math.abs(offset),
+									"--deal": Math.min(Math.abs(index - shownIndex), 4),
+									zIndex: variants.length - Math.round(Math.abs(offset)),
+									// @approved
+									//  The CSS fades a card out by this distance; past it, it must not catch taps meant to dismiss.
+									pointerEvents: Math.abs(offset) >= 3.2 ? "none" : undefined,
+								} as CSSProperties
+							}
 							onClick={() => (index === front ? onSelect(index) : setPosition(index))}
 							onSelect={() => onSelect(index)}
 						/>

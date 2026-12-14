@@ -4,24 +4,39 @@ import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-quer
 import { api } from "./lib/eden";
 import { requestData } from "./lib/request-outcome";
 import { requestOutcome } from "./lib/request-route-outcome";
-import { illustrationsResponse, galleryResponse, paintingCommandResponse, type PaintingCommand, type IllustrationsRead, type ReferenceSet } from "../shared/contract/painting";
+import {
+	illustrationsResponse,
+	galleryResponse,
+	paintingCommandResponse,
+	type PaintingCommand,
+	type IllustrationsRead,
+	type ReferenceSet,
+} from "../shared/contract/painting";
 import { followsChanges } from "./server-changes";
 
 export const illustrationsKey = (conversationId: number | null) => ["illustrations", conversationId] as const;
-export const useIllustrations = (conversationId: number | null, variantId?: number) => useQuery({
-	queryKey: illustrationsKey(conversationId), enabled: conversationId !== null, meta: followsChanges, refetchOnMount: variantId === undefined,
-	select: (read: IllustrationsRead) => variantId === undefined ? read : { ...read, paintings: read.paintings.filter((painting) => painting.variantId === variantId) },
-	queryFn: () => {
-		if (conversationId === null) throw new Error("No Chat selected.");
-		return requestData(api.api.conversations({ id: conversationId }).illustrations.get(), illustrationsResponse[200]);
-	},
-});
-export const useGallery = (conversationId: number) => useQuery({
-	queryKey: ["gallery", conversationId], meta: followsChanges,
-	queryFn: () => requestData(api.api.conversations({ id: conversationId }).gallery.get(), galleryResponse[200]),
-});
+export const useIllustrations = (conversationId: number | null, variantId?: number) =>
+	useQuery({
+		queryKey: illustrationsKey(conversationId),
+		enabled: conversationId !== null,
+		meta: followsChanges,
+		refetchOnMount: variantId === undefined,
+		select: (read: IllustrationsRead) =>
+			variantId === undefined ? read : { ...read, paintings: read.paintings.filter((painting) => painting.variantId === variantId) },
+		queryFn: () => {
+			if (conversationId === null) throw new Error("No Chat selected.");
+			return requestData(api.api.conversations({ id: conversationId }).illustrations.get(), illustrationsResponse[200]);
+		},
+	});
+export const useGallery = (conversationId: number) =>
+	useQuery({
+		queryKey: ["gallery", conversationId],
+		meta: followsChanges,
+		queryFn: () => requestData(api.api.conversations({ id: conversationId }).gallery.get(), galleryResponse[200]),
+	});
 
-const commandPainting = (conversationId: number, command: PaintingCommand) => requestOutcome(api.api.conversations({ id: conversationId }).illustrations.commands.post(command), paintingCommandResponse);
+const commandPainting = (conversationId: number, command: PaintingCommand) =>
+	requestOutcome(api.api.conversations({ id: conversationId }).illustrations.commands.post(command), paintingCommandResponse);
 
 export function usePaintingCommand(conversationId: number) {
 	const client = useQueryClient();
@@ -33,30 +48,50 @@ export function usePaintingCommand(conversationId: number) {
 		try {
 			const result = await commandPainting(conversationId, command);
 			if (result.outcome === "available") await client.invalidateQueries({ queryKey: illustrationsKey(conversationId) });
-			else setError(result.outcome === "invalid" || result.outcome === "unusable" ? result.reason : "The painting could not be updated. Try again.");
+			else
+				setError(
+					result.outcome === "invalid" || result.outcome === "unusable" ? result.reason : "The painting could not be updated. Try again.",
+				);
 			return result.outcome === "available";
-		} finally { setPending(false); }
+		} finally {
+			setPending(false);
+		}
 	};
 	return { submit, pending, error };
 }
 
 export type PaintTarget = { variantId: number; brief: string; ask: string; requestId: string };
 
-type ReferenceSaves = { pending: ReadonlyMap<string, string>; locked: boolean; timer?: ReturnType<typeof setTimeout>; saving: Promise<string | null>; listeners: Set<() => void> };
+type ReferenceSaves = {
+	pending: ReadonlyMap<string, string>;
+	locked: boolean;
+	timer?: ReturnType<typeof setTimeout>;
+	saving: Promise<string | null>;
+	listeners: Set<() => void>;
+};
 const referenceSaves = new Map<number, ReferenceSaves>();
 const savesOf = (conversationId: number) => {
-	const saves: ReferenceSaves = referenceSaves.get(conversationId) ?? { pending: new Map(), locked: false, saving: Promise.resolve(null), listeners: new Set() };
+	const saves: ReferenceSaves = referenceSaves.get(conversationId) ?? {
+		pending: new Map(),
+		locked: false,
+		saving: Promise.resolve(null),
+		listeners: new Set(),
+	};
 	referenceSaves.set(conversationId, saves);
 	return saves;
 };
-const notify = (saves: ReferenceSaves) => { for (const listener of saves.listeners) listener(); };
+const notify = (saves: ReferenceSaves) => {
+	for (const listener of saves.listeners) listener();
+};
 /** Runs one action that changes the selected set; any other started meanwhile is refused. */
 const exclusively = async (conversationId: number, action: () => Promise<boolean>) => {
 	const saves = savesOf(conversationId);
 	if (saves.locked) return false;
 	saves.locked = true;
 	notify(saves);
-	try { return await action(); } finally {
+	try {
+		return await action();
+	} finally {
 		saves.locked = false;
 		notify(saves);
 	}
@@ -76,8 +111,12 @@ const flushReferences = (client: QueryClient, conversationId: number): Promise<s
 		for (let next = saves.pending.entries().next(); !next.done; next = saves.pending.entries().next()) {
 			const [id, references] = next.value;
 			const result = await commandPainting(conversationId, { type: "save-reference-set", id, references });
-			if (result.outcome !== "available") return result.outcome === "invalid" || result.outcome === "unusable" ? result.reason : "The References could not be saved.";
-			client.setQueryData<IllustrationsRead>(illustrationsKey(conversationId), (read) => read && { ...read, referenceSets: read.referenceSets.map((set) => set.id === id ? { ...set, references } : set) });
+			if (result.outcome !== "available")
+				return result.outcome === "invalid" || result.outcome === "unusable" ? result.reason : "The References could not be saved.";
+			client.setQueryData<IllustrationsRead>(
+				illustrationsKey(conversationId),
+				(read) => read && { ...read, referenceSets: read.referenceSets.map((set) => (set.id === id ? { ...set, references } : set)) },
+			);
 			if (saves.pending.get(id) === references) setPending(saves, id, undefined);
 			await client.invalidateQueries({ queryKey: illustrationsKey(conversationId) });
 		}
@@ -91,7 +130,9 @@ export function useReferenceDraft(conversationId: number, selected: ReferenceSet
 	const saves = savesOf(conversationId);
 	const subscribe = (listener: () => void) => {
 		saves.listeners.add(listener);
-		return () => { saves.listeners.delete(listener); };
+		return () => {
+			saves.listeners.delete(listener);
+		};
 	};
 	const pending = useSyncExternalStore(subscribe, () => saves.pending);
 	const locked = useSyncExternalStore(subscribe, () => saves.locked);
@@ -127,7 +168,7 @@ export function useAdoptReferences(conversationId: number) {
 			if (!references.trim()) return true;
 			const failure = await flushReferences(client, conversationId);
 			setSaveError(failure);
-			if (failure !== null || !await submit({ type: "adopt-reference-set", name, references })) return false;
+			if (failure !== null || !(await submit({ type: "adopt-reference-set", name, references }))) return false;
 			const read = client.getQueryData<IllustrationsRead>(illustrationsKey(conversationId));
 			if (read?.referenceSets.find(({ id }) => id === read.referenceSetId)?.references === references) return true;
 			setSaveError("The References could not be loaded. Try again.");

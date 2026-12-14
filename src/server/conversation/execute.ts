@@ -38,24 +38,10 @@ import { selectPromptPreset } from "./commands/select-prompt-preset";
 import { selectVariant } from "./commands/select-variant";
 import { setGenerationModel } from "./commands/set-generation-model";
 import { updateConversationGenerationSettings } from "./generation-settings";
-import {
-	ConversationNotPlayableError,
-} from "./errors";
-import {
-	isPlayable,
-	readControlAssignment,
-	requireConversationRevision,
-	type ConversationDatabase,
-} from "./internal";
-import {
-	advanceConversationRevision,
-	runConversationTransaction,
-} from "./commands/transaction";
-import type {
-	ConversationAction,
-	ConversationCommand,
-	ConversationSummary,
-} from "./types";
+import { ConversationNotPlayableError } from "./errors";
+import { isPlayable, readControlAssignment, requireConversationRevision, type ConversationDatabase } from "./internal";
+import { advanceConversationRevision, runConversationTransaction } from "./commands/transaction";
+import type { ConversationAction, ConversationCommand, ConversationSummary } from "./types";
 import type { ConversationWriteChange } from "../../shared/contract/conversation-write-change";
 
 type ConversationCommandInput<K extends ConversationAction["type"]> = {
@@ -85,8 +71,12 @@ const handlers = {
 	"put-data": putData,
 	"commit-box": commitBox,
 	"delete-data": deleteData,
-	"update-generation-settings": (db, input) => { updateConversationGenerationSettings(db, input.conversationId, input.settings); },
-	"set-generation-model": (db, input) => { setGenerationModel(db, input); },
+	"update-generation-settings": (db, input) => {
+		updateConversationGenerationSettings(db, input.conversationId, input.settings);
+	},
+	"set-generation-model": (db, input) => {
+		setGenerationModel(db, input);
+	},
 	"select-prompt-preset": selectPromptPreset,
 	"select-paint-preset": selectPaintPreset,
 	"set-brief-message-count": setBriefMessageCount,
@@ -96,7 +86,12 @@ const handlers = {
 	"set-box-record": setBoxRecord,
 	"reset-box-record": resetBoxRecord,
 	"rename-conversation": renameConversation,
-	"unlink-fork": (db, input) => { db.update(conversationTable).set({ forked_from_conversation_id: null, forked_from_message_id: null }).where(eq(conversationTable.id, input.conversationId)).run(); },
+	"unlink-fork": (db, input) => {
+		db.update(conversationTable)
+			.set({ forked_from_conversation_id: null, forked_from_message_id: null })
+			.where(eq(conversationTable.id, input.conversationId))
+			.run();
+	},
 	"set-background": setBackground,
 	"attach-chat": attachConversationLorebook,
 	"detach-chat": detachConversationLorebook,
@@ -107,22 +102,11 @@ const handlers = {
 
 const playOnly = new Set<ConversationAction["type"]>(["create-message"]);
 
-export function executeConversationCommand(
-	database: Database,
-	command: ConversationCommand,
-): ConversationSummary {
+export function executeConversationCommand(database: Database, command: ConversationCommand): ConversationSummary {
 	return runConversationTransaction(database, (db, reportChange) => {
-		requireConversationRevision(
-			db,
-			command.conversationId,
-			command.expectedRevision,
-			"conversation",
-		);
+		requireConversationRevision(db, command.conversationId, command.expectedRevision, "conversation");
 		generationGate(db, command.conversationId, command.action);
-		if (
-			playOnly.has(command.action.type) &&
-			!isPlayable(readControlAssignment(db, command.conversationId))
-		) {
+		if (playOnly.has(command.action.type) && !isPlayable(readControlAssignment(db, command.conversationId))) {
 			throw new ConversationNotPlayableError(command.conversationId);
 		}
 

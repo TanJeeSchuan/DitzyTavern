@@ -18,7 +18,13 @@ import type {
 	GenerationStatePayload,
 	GenerationStatus,
 } from "../shared/contract/generation-events";
-import { awaitsGenerationAcceptance, generationStartAt, reduceGenerationStart, type GenerationStart, type GenerationStartEvent } from "./generation-start";
+import {
+	awaitsGenerationAcceptance,
+	generationStartAt,
+	reduceGenerationStart,
+	type GenerationStart,
+	type GenerationStartEvent,
+} from "./generation-start";
 import type { GenerationStreamResult } from "./conversation-stream";
 
 // @approved
@@ -81,9 +87,7 @@ export interface GenerationSessionsState {
 // maps the transport's stop results onto it.
 export type GenerationStopCommandOutcome =
 	// The Generations the command stopped; a Stop All can miss one that settled first.
-	| { outcome: "stopped"; generationIds: readonly number[] }
-	| { outcome: "not-found" }
-	| { outcome: "failed"; reason: string };
+	{ outcome: "stopped"; generationIds: readonly number[] } | { outcome: "not-found" } | { outcome: "failed"; reason: string };
 
 export type GenerationSessionsAction =
 	// @approved
@@ -156,7 +160,7 @@ export const MAX_SESSION_RECONNECTS = 5;
 // 0.5, 1, 2, 4, 8 s span a server restart; after that a proxy may recover
 // without the browser noticing, so retries continue at a slow pace.
 const SLOW_RETRY_MS = 30_000;
-const reconnectDelayMs = (attempt: number) => attempt > MAX_SESSION_RECONNECTS ? SLOW_RETRY_MS : 500 * 2 ** (attempt - 1);
+const reconnectDelayMs = (attempt: number) => (attempt > MAX_SESSION_RECONNECTS ? SLOW_RETRY_MS : 500 * 2 ** (attempt - 1));
 
 // A session past its quick reconnects: its stream stays lost, and it shows why.
 const lostStream = (session: GenerationSession) => session.reconnects > MAX_SESSION_RECONNECTS;
@@ -184,10 +188,14 @@ const unchanged = (state: GenerationSessionsState): GenerationSessionsTransition
 
 const terminalFromStatus = (state: GenerationStatus): GenerationSessionTerminal | null => {
 	switch (state.status) {
-		case "active": return null;
-		case "complete": return { outcome: "applied" };
-		case "stopped": return { outcome: "stopped" };
-		case "failed": return { outcome: "failed", reason: state.reason, imageModel: state.imageModel };
+		case "active":
+			return null;
+		case "complete":
+			return { outcome: "applied" };
+		case "stopped":
+			return { outcome: "stopped" };
+		case "failed":
+			return { outcome: "failed", reason: state.reason, imageModel: state.imageModel };
 	}
 };
 
@@ -213,9 +221,7 @@ const detachConversationSessions = (
 	return { sessions: next, effects };
 };
 
-const dropTerminalSessions = (
-	sessions: ReadonlyMap<number, GenerationSession>,
-): Map<number, GenerationSession> => {
+const dropTerminalSessions = (sessions: ReadonlyMap<number, GenerationSession>): Map<number, GenerationSession> => {
 	const next = new Map(sessions);
 	for (const [generationId, session] of next) {
 		if (session.terminal !== null) next.delete(generationId);
@@ -225,7 +231,8 @@ const dropTerminalSessions = (
 
 const reconcileTargets = (
 	state: GenerationSessionsState,
-	action: Extract<GenerationSessionsAction, { type: "targets-observed" }> | { type: "generation-accepted"; target: GenerationAttemptTarget },
+	action:
+		Extract<GenerationSessionsAction, { type: "targets-observed" }> | { type: "generation-accepted"; target: GenerationAttemptTarget },
 ): GenerationSessionsTransition => {
 	const effects: GenerationSessionEffect[] = [];
 	let sessions: Map<number, GenerationSession> = new Map(state.sessions);
@@ -251,10 +258,7 @@ const reconcileTargets = (
 		const existing = sessions.get(target.generationId);
 		if (existing !== undefined && existing.conversationId === conversationId) {
 			const initialEventId = target.initialEventId ?? 0;
-			if (
-				existing.terminal === null &&
-				initialEventId > existing.lastEventId
-			) {
+			if (existing.terminal === null && initialEventId > existing.lastEventId) {
 				changed = true;
 				sessions.set(target.generationId, {
 					...existing,
@@ -308,7 +312,8 @@ const reconcileTargets = (
 };
 
 const switchConversation = (state: GenerationSessionsState): GenerationSessionsTransition => {
-	if (state.activeConversationId === null) return state.start === null ? unchanged(state) : { state: { ...state, start: null }, effects: [] };
+	if (state.activeConversationId === null)
+		return state.start === null ? unchanged(state) : { state: { ...state, start: null }, effects: [] };
 	const effects: GenerationSessionEffect[] = [];
 	const detached = detachConversationSessions(state.sessions, state.activeConversationId);
 	const sessions = dropTerminalSessions(detached.sessions);
@@ -316,16 +321,9 @@ const switchConversation = (state: GenerationSessionsState): GenerationSessionsT
 	return { state: { ...state, activeConversationId: null, start: null, sessions }, effects };
 };
 
-const activeSession = (
-	state: GenerationSessionsState,
-	generationId: number,
-): GenerationSession | null => {
+const activeSession = (state: GenerationSessionsState, generationId: number): GenerationSession | null => {
 	const session = state.sessions.get(generationId);
-	if (
-		session === undefined ||
-		state.activeConversationId !== session.conversationId ||
-		session.terminal !== null
-	) {
+	if (session === undefined || state.activeConversationId !== session.conversationId || session.terminal !== null) {
 		return null;
 	}
 	return session;
@@ -336,10 +334,7 @@ const activeSession = (
 // Active Generation and currently holding a live subscription. Detached
 // sessions accept commands (such as Stop) but no observations; reattachment
 // is reconcile's job alone.
-const observingSession = (
-	state: GenerationSessionsState,
-	generationId: number,
-): GenerationSession | null => {
+const observingSession = (state: GenerationSessionsState, generationId: number): GenerationSession | null => {
 	const session = activeSession(state, generationId);
 	if (session === null || session.phase === "detached") return null;
 	return session;
@@ -364,7 +359,9 @@ const observeEvent = (
 	const effects: GenerationSessionEffect[] = [];
 	if (action.event.type === "content") {
 		effects.push({
-			kind: "story", mode: "append", stream: "content",
+			kind: "story",
+			mode: "append",
+			stream: "content",
 			messageId: session.messageId,
 			variantId: session.variantId,
 			text: action.event.text,
@@ -374,7 +371,9 @@ const observeEvent = (
 	}
 	if (action.event.type === "reasoning") {
 		effects.push({
-			kind: "story", mode: "append", stream: "reasoning",
+			kind: "story",
+			mode: "append",
+			stream: "reasoning",
 			messageId: session.messageId,
 			variantId: session.variantId,
 			text: action.event.text,
@@ -406,7 +405,8 @@ const observeState = (
 	const terminal = terminalFromStatus(action.state);
 	const effects: GenerationSessionEffect[] = [
 		{
-			kind: "story", mode: "replace",
+			kind: "story",
+			mode: "replace",
 			messageId: session.messageId,
 			variantId: session.variantId,
 			content: action.state.content,
@@ -442,11 +442,7 @@ const settleSubscription = (
 	if (session === null || session.phase === "detached") return unchanged(state);
 	const effects: GenerationSessionEffect[] = [];
 	let next: GenerationSession;
-	if (
-		action.result.outcome === "applied" ||
-		action.result.outcome === "stopped" ||
-		action.result.outcome === "not-found"
-	) {
+	if (action.result.outcome === "applied" || action.result.outcome === "stopped" || action.result.outcome === "not-found") {
 		next = {
 			...session,
 			phase: "terminal",
@@ -467,10 +463,16 @@ const settleSubscription = (
 			phase: "subscribing",
 			reconnects,
 			// Reported once per outage: later retries keep a dismissal, or a Stop failure, in place.
-			error: reconnects === MAX_SESSION_RECONNECTS + 1 ? session.error ?? `${action.result.reason} Retrying every ${SLOW_RETRY_MS / 1_000} s.` : session.error,
+			error:
+				reconnects === MAX_SESSION_RECONNECTS + 1
+					? (session.error ?? `${action.result.reason} Retrying every ${SLOW_RETRY_MS / 1_000} s.`)
+					: session.error,
 		});
 		const reconnect = subscribeEffect(session, reconnectDelayMs(reconnects));
-		return { state: { ...state, sessions }, effects: lost ? [reconnect, { kind: "refresh-conversation", conversationId: session.conversationId }] : [reconnect] };
+		return {
+			state: { ...state, sessions },
+			effects: lost ? [reconnect, { kind: "refresh-conversation", conversationId: session.conversationId }] : [reconnect],
+		};
 	} else {
 		// @approved
 		//  A server-declared failure is a terminal outcome, not a lost stream:
@@ -489,10 +491,7 @@ const settleSubscription = (
 	return { state: { ...state, sessions }, effects };
 };
 
-const startStop = (
-	state: GenerationSessionsState,
-	generationId: number,
-): GenerationSessionsTransition => {
+const startStop = (state: GenerationSessionsState, generationId: number): GenerationSessionsTransition => {
 	const session = activeSession(state, generationId);
 	if (session === null || session.stopPending) return unchanged(state);
 	const sessions = new Map(state.sessions);
@@ -502,10 +501,7 @@ const startStop = (
 
 const startStopAll = (state: GenerationSessionsState): GenerationSessionsTransition => {
 	const pending = [...state.sessions.values()].filter(
-		(session) =>
-			session.conversationId === state.activeConversationId &&
-			session.terminal === null &&
-			!session.stopPending,
+		(session) => session.conversationId === state.activeConversationId && session.terminal === null && !session.stopPending,
 	);
 	if (pending.length < 2) return unchanged(state);
 	const sessions = new Map(state.sessions);
@@ -539,7 +535,11 @@ const settleStopped = (
 	outcome: GenerationStopCommandOutcome,
 ): GenerationSessionEffect[] => {
 	if (outcome.outcome === "failed") {
-		sessions.set(session.generationId, { ...session, stopPending: false, error: session.terminal === null ? outcome.reason : session.error });
+		sessions.set(session.generationId, {
+			...session,
+			stopPending: false,
+			error: session.terminal === null ? outcome.reason : session.error,
+		});
 		return [];
 	}
 	// Not found may mean a provider settled it first, which a live stream still
@@ -549,21 +549,31 @@ const settleStopped = (
 		sessions.set(session.generationId, { ...session, stopPending: false });
 		return [];
 	}
-	sessions.set(session.generationId, { ...session, stopPending: false, phase: "terminal", terminal: { outcome: outcome.outcome === "not-found" ? "not-found" : "stopped" }, error: null });
-	const effects: GenerationSessionEffect[] = livePhases.has(session.phase) ? [{ kind: "unsubscribe", generationId: session.generationId }] : [];
-	if (session.conversationId === state.activeConversationId) effects.push({ kind: "refresh-conversation", conversationId: session.conversationId });
+	sessions.set(session.generationId, {
+		...session,
+		stopPending: false,
+		phase: "terminal",
+		terminal: { outcome: outcome.outcome === "not-found" ? "not-found" : "stopped" },
+		error: null,
+	});
+	const effects: GenerationSessionEffect[] = livePhases.has(session.phase)
+		? [{ kind: "unsubscribe", generationId: session.generationId }]
+		: [];
+	if (session.conversationId === state.activeConversationId)
+		effects.push({ kind: "refresh-conversation", conversationId: session.conversationId });
 	return effects;
 };
 
-const settleStopAll = (
-	state: GenerationSessionsState,
-	outcome: GenerationStopCommandOutcome,
-): GenerationSessionsTransition => {
+const settleStopAll = (state: GenerationSessionsState, outcome: GenerationStopCommandOutcome): GenerationSessionsTransition => {
 	const sessions = new Map(state.sessions);
 	const effects = [...state.sessions.values()]
 		// Every Generation the server stopped settles, even one this page began
 		// observing after the click.
-		.filter((session) => session.stopPending || (outcome.outcome === "stopped" && session.terminal === null && outcome.generationIds.includes(session.generationId)))
+		.filter(
+			(session) =>
+				session.stopPending ||
+				(outcome.outcome === "stopped" && session.terminal === null && outcome.generationIds.includes(session.generationId)),
+		)
 		.flatMap((session) => settleStopped(state, sessions, session, outcome));
 	const unsubscribes = effects.filter((effect) => effect.kind !== "refresh-conversation");
 	const refresh = effects.find((effect) => effect.kind === "refresh-conversation");
@@ -592,10 +602,7 @@ const acknowledgeErrors = (state: GenerationSessionsState): GenerationSessionsTr
 	return { state: { ...state, sessions }, effects: [] };
 };
 
-export function reduceGenerationSessions(
-	state: GenerationSessionsState,
-	action: GenerationSessionsAction,
-): GenerationSessionsTransition {
+export function reduceGenerationSessions(state: GenerationSessionsState, action: GenerationSessionsAction): GenerationSessionsTransition {
 	switch (action.type) {
 		case "targets-observed":
 			return reconcileTargets(state, action);
@@ -665,11 +672,7 @@ export const firstActiveGenerationSessionFailure = (
 
 export const hasPendingGenerationStop = (state: GenerationSessionsState): boolean => {
 	for (const session of state.sessions.values()) {
-		if (
-			session.conversationId === state.activeConversationId &&
-			session.terminal === null &&
-			session.stopPending
-		) return true;
+		if (session.conversationId === state.activeConversationId && session.terminal === null && session.stopPending) return true;
 	}
 	return false;
 };

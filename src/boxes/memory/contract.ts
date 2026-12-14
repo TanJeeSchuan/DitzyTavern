@@ -6,9 +6,21 @@ import { boxCatchUp, boxSlotStatus, invalidOutcome, numericWire, MessageId, Vari
 // schema is what rejects a blank claim, attribution or person label.
 const memoryText = Type.String({ minLength: 1, maxLength: 1024, pattern: "\\S" });
 export const memoryCandidate = Type.Object({
-	claim: memoryText, attribution: memoryText, people: Type.Array(Type.String({ pattern: "\\S" }), { uniqueItems: true }),
+	claim: memoryText,
+	attribution: memoryText,
+	people: Type.Array(Type.String({ pattern: "\\S" }), { uniqueItems: true }),
 	evidence: Type.Array(Type.Object({ messageId: MessageId, excerpt: Type.String({ maxLength: 1024 }) }), { maxItems: 3 }),
-	judgment: Type.Object({ support: Type.Union([Type.Literal("supported"), Type.Literal("contradicted"), Type.Literal("not_established")]), attribution: Type.Union([Type.Literal("correct"), Type.Literal("misattributed"), Type.Literal("unclear")]), usefulness: Type.Union([Type.Literal("retain"), Type.Literal("omit")]), probabilities: Type.Record(Type.String(), Type.Number()), confidence: Type.Object({ support: Type.Optional(Type.Number()), attribution: Type.Optional(Type.Number()), usefulness: Type.Optional(Type.Number()) }) }),
+	judgment: Type.Object({
+		support: Type.Union([Type.Literal("supported"), Type.Literal("contradicted"), Type.Literal("not_established")]),
+		attribution: Type.Union([Type.Literal("correct"), Type.Literal("misattributed"), Type.Literal("unclear")]),
+		usefulness: Type.Union([Type.Literal("retain"), Type.Literal("omit")]),
+		probabilities: Type.Record(Type.String(), Type.Number()),
+		confidence: Type.Object({
+			support: Type.Optional(Type.Number()),
+			attribution: Type.Optional(Type.Number()),
+			usefulness: Type.Optional(Type.Number()),
+		}),
+	}),
 	writerMaintained: Type.Optional(Type.Boolean()),
 });
 export type MemoryCandidateJudgment = Static<typeof memoryCandidate>;
@@ -16,11 +28,19 @@ export type MemoryCandidateJudgment = Static<typeof memoryCandidate>;
 export const memoryRecord = Type.Object({ claims: Type.Array(memoryCandidate) });
 export type MemoryRecord = Static<typeof memoryRecord>;
 export const memoryPerson = Type.String({ minLength: 1, maxLength: 1024 });
-const memoryIdentity = Type.Union([Type.Object({ kind: Type.Literal("themselves") }), Type.Object({ kind: Type.Literal("excluded") }), Type.Object({ kind: Type.Literal("plays"), person: memoryPerson })]);
+const memoryIdentity = Type.Union([
+	Type.Object({ kind: Type.Literal("themselves") }),
+	Type.Object({ kind: Type.Literal("excluded") }),
+	Type.Object({ kind: Type.Literal("plays"), person: memoryPerson }),
+]);
 export type MemoryIdentity = Static<typeof memoryIdentity>;
 const memoryIdentities = Type.Record(ParticipantKey, memoryIdentity);
 export type MemoryIdentities = Static<typeof memoryIdentities>;
-export const memoryIdentityCommand = Type.Object({ expectedRevision: Type.String(), participantId: Type.Integer(), identity: memoryIdentity });
+export const memoryIdentityCommand = Type.Object({
+	expectedRevision: Type.String(),
+	participantId: Type.Integer(),
+	identity: memoryIdentity,
+});
 export type MemoryIdentityCommand = Static<typeof memoryIdentityCommand>;
 const memoryLabelMerge = Type.Object({ from: Type.String(), to: Type.String() });
 export type MemoryLabelMerge = Static<typeof memoryLabelMerge>;
@@ -29,8 +49,11 @@ const memoryLabelMerges = Type.Array(memoryLabelMerge);
 //  One Variant as the Memories panel lists it: its effective claims as stored
 // (labels apply when shown) and its slot status.
 const memorySource = Type.Object({
-	messageId: MessageId, variantId: VariantId, selected: Type.Boolean(),
-	claims: Type.Union([Type.Array(memoryCandidate), Type.Null()]), status: boxSlotStatus,
+	messageId: MessageId,
+	variantId: VariantId,
+	selected: Type.Boolean(),
+	claims: Type.Union([Type.Array(memoryCandidate), Type.Null()]),
+	status: boxSlotStatus,
 });
 export type MemorySourceView = Static<typeof memorySource>;
 // @approved
@@ -38,14 +61,29 @@ export type MemorySourceView = Static<typeof memorySource>;
 // `embeddingReady` whether an embedding model is, without which no claim is
 // recalled.
 export const conversationMemories = Type.Object({
-	revision: Type.Integer(), labelRevision: Type.String(), identities: memoryIdentities,
+	revision: Type.Integer(),
+	labelRevision: Type.String(),
+	identities: memoryIdentities,
 	cast: Type.Array(Type.Object({ id: Type.Integer(), names: Type.Array(Type.String(), { minItems: 1, uniqueItems: true }) })),
-	labelMerges: memoryLabelMerges, sources: Type.Array(memorySource),
-	path: Type.Array(Type.Object({ messageId: MessageId, author: Type.Union([Type.String(), Type.Null()]), authorParticipantId: Type.Union([Type.Integer(), Type.Null()]) })),
-	digestReady: Type.Boolean(), embeddingReady: Type.Boolean(), catchUp: Type.Union([boxCatchUp, Type.Null()]),
+	labelMerges: memoryLabelMerges,
+	sources: Type.Array(memorySource),
+	path: Type.Array(
+		Type.Object({
+			messageId: MessageId,
+			author: Type.Union([Type.String(), Type.Null()]),
+			authorParticipantId: Type.Union([Type.Integer(), Type.Null()]),
+		}),
+	),
+	digestReady: Type.Boolean(),
+	embeddingReady: Type.Boolean(),
+	catchUp: Type.Union([boxCatchUp, Type.Null()]),
 });
 export type ConversationMemories = Static<typeof conversationMemories>;
-export const memoryLabelMergeCommand = Type.Object({ expectedRevision: Type.String(), labels: Type.Array(Type.String({ minLength: 1 }), { minItems: 1, uniqueItems: true }), destination: Type.String({ minLength: 1, maxLength: 1024 }) });
+export const memoryLabelMergeCommand = Type.Object({
+	expectedRevision: Type.String(),
+	labels: Type.Array(Type.String({ minLength: 1 }), { minItems: 1, uniqueItems: true }),
+	destination: Type.String({ minLength: 1, maxLength: 1024 }),
+});
 export type MemoryLabelMergeCommand = Static<typeof memoryLabelMergeCommand>;
 export const memoryLabelsMerged = Type.Object({ outcome: Type.Literal("applied"), memories: conversationMemories });
 export const memoryLabelsConflict = Type.Object({ outcome: Type.Literal("conflict"), memories: conversationMemories });
@@ -56,7 +94,12 @@ export const conversationMemoryAllowanceCommand = Type.Object({ expectedRevision
 export type ConversationMemoryAllowanceCommand = Static<typeof conversationMemoryAllowanceCommand>;
 export const conversationMemoryNoteCommand = Type.Object({ expectedRevision: Type.String(), note: Type.String() });
 export const conversationMemoryAllowanceApplied = Type.Object({ outcome: Type.Literal("applied"), settings: conversationMemoryAllowance });
-export const conversationMemoryAllowanceConflict = Type.Object({ outcome: Type.Literal("conflict"), expectedRevision: Type.String(), actualRevision: Type.String(), currentSettings: conversationMemoryAllowance });
+export const conversationMemoryAllowanceConflict = Type.Object({
+	outcome: Type.Literal("conflict"),
+	expectedRevision: Type.String(),
+	actualRevision: Type.String(),
+	currentSettings: conversationMemoryAllowance,
+});
 export type ConversationMemoryAllowance = Static<typeof conversationMemoryAllowance>;
 // @approved
 //  Memory's stored per-Chat values in conversation_data under `box:memory`;
@@ -64,12 +107,23 @@ export type ConversationMemoryAllowance = Static<typeof conversationMemoryAllowa
 export const memoryChatSettings = Type.Omit(conversationMemoryAllowance, ["revision"]);
 export const memoryLabels = Type.Object({ identities: memoryIdentities, merges: memoryLabelMerges });
 
-export const memoryExtractionResponse = Type.Object({
-	candidates: Type.Array(Type.Object({
-		claim: Type.String(), attribution: Type.String(), people: Type.Array(Type.String()),
-		evidence: Type.Array(Type.Object({ messageId: Type.Integer(), excerpt: Type.String() }, { additionalProperties: false })),
-	}, { additionalProperties: false }), { maxItems: 16 }),
-}, { additionalProperties: false });
+export const memoryExtractionResponse = Type.Object(
+	{
+		candidates: Type.Array(
+			Type.Object(
+				{
+					claim: Type.String(),
+					attribution: Type.String(),
+					people: Type.Array(Type.String()),
+					evidence: Type.Array(Type.Object({ messageId: Type.Integer(), excerpt: Type.String() }, { additionalProperties: false })),
+				},
+				{ additionalProperties: false },
+			),
+			{ maxItems: 16 },
+		),
+	},
+	{ additionalProperties: false },
+);
 export type MemoryExtractionResponse = Static<typeof memoryExtractionResponse>;
 export type MemoryCandidate = MemoryExtractionResponse["candidates"][number];
 /** @approved A Message as extraction reads it: `speaker` is its captured author name. */
@@ -102,7 +156,10 @@ export type MemorySettingsPayload = Static<typeof memorySettingsResponse>;
 
 export const memorySettingsApplied = Type.Object({ outcome: Type.Literal("applied"), settings: memorySettingsResponse });
 export const memorySettingsConflict = Type.Object({
-	outcome: Type.Literal("conflict"), expectedRevision: Type.Integer(), actualRevision: Type.Integer(), currentSettings: memorySettingsResponse,
+	outcome: Type.Literal("conflict"),
+	expectedRevision: Type.Integer(),
+	actualRevision: Type.Integer(),
+	currentSettings: memorySettingsResponse,
 });
 
 // @approved
@@ -130,21 +187,24 @@ const memoryAdmissionReason = Type.Union([
 	Type.Literal("request-limit"),
 ]);
 
-const memoryRecallCandidate = Type.Object({
-	identity: Type.String(),
-	messageId: MessageId,
-	variantId: VariantId,
-	writer: Type.Boolean(),
-	sourceChanged: Type.Boolean(),
-	claimIndex: Type.Integer(),
-	sourcePosition: Type.Integer(),
-	semanticSimilarity: Type.Union([Type.Number(), Type.Null()]),
-	semanticRank: Type.Union([Type.Integer(), Type.Null()]),
-	recentRank: Type.Union([Type.Integer(), Type.Null()]),
-	relevance: Type.Union([memoryRelevanceScore, Type.Null()]),
-	relevanceScore: Type.Union([Type.Number(), Type.Null()]),
-	admission: memoryAdmissionReason,
-}, { additionalProperties: false });
+const memoryRecallCandidate = Type.Object(
+	{
+		identity: Type.String(),
+		messageId: MessageId,
+		variantId: VariantId,
+		writer: Type.Boolean(),
+		sourceChanged: Type.Boolean(),
+		claimIndex: Type.Integer(),
+		sourcePosition: Type.Integer(),
+		semanticSimilarity: Type.Union([Type.Number(), Type.Null()]),
+		semanticRank: Type.Union([Type.Integer(), Type.Null()]),
+		recentRank: Type.Union([Type.Integer(), Type.Null()]),
+		relevance: Type.Union([memoryRelevanceScore, Type.Null()]),
+		relevanceScore: Type.Union([Type.Number(), Type.Null()]),
+		admission: memoryAdmissionReason,
+	},
+	{ additionalProperties: false },
+);
 
 /** @approved Memory's trace: what recall read and how it ranked each claim. The host keeps the text it admitted beside it. */
 export const memoryActivationRecord = Type.Object({
@@ -162,7 +222,8 @@ export const memoryActivationRecord = Type.Object({
 	readyRecordCount: Type.Integer(),
 	embeddingModel: Type.String(),
 	embeddingDeadlineMs: Type.Integer(),
-	decisionProfileName: Type.Union([Type.String(), Type.Null()]), decisionModel: Type.String(),
+	decisionProfileName: Type.Union([Type.String(), Type.Null()]),
+	decisionModel: Type.String(),
 	decisionConfigured: Type.Boolean(),
 	relevanceMinimum: Type.Number(),
 	pendingSourceCount: Type.Integer(),
@@ -187,7 +248,8 @@ const idList = Type.String({ pattern: "^(\\d+(,\\d+)*)?$" });
 export const memorySourcesQuery = Type.Object({ messageIds: idList, variantIds: idList });
 const publicClaim = Type.Pick(memoryCandidate, ["claim", "attribution", "people", "evidence"]);
 export const memorySources = Type.Object({
-	messageIds: Type.Array(Type.Integer()), variantIds: Type.Array(Type.Integer()),
+	messageIds: Type.Array(Type.Integer()),
+	variantIds: Type.Array(Type.Integer()),
 	records: Type.Array(Type.Object({ variantId: VariantId, fingerprint: Type.String(), claims: Type.Array(publicClaim) })),
 });
 export type MemorySources = Static<typeof memorySources>;

@@ -2,15 +2,8 @@ import type { Database } from "bun:sqlite";
 import { and, count, eq } from "drizzle-orm";
 import { referencedDefinitionBlocks } from "../prompt-compiler";
 import { readConversationPromptPresetRecipeFromConnection, readPromptPresetRecipe } from "../prompt-preset";
-import {
-	messageTable,
-	messageVariantTable,
-} from "../database/schema";
-import {
-	readActiveCast,
-	readControlAssignment,
-	type ActiveCastRow,
-} from "./internal";
+import { messageTable, messageVariantTable } from "../database/schema";
+import { readActiveCast, readControlAssignment, type ActiveCastRow } from "./internal";
 import { runConversationReadTransaction } from "./commands/transaction";
 import {
 	isAuthoredTextSlot,
@@ -71,11 +64,8 @@ export const readConversationPromptPreset = (
 		const recipe = presetId === undefined ? selected : readPromptPresetRecipe(database, presetId);
 		if (recipe === undefined) return undefined;
 		const control = readControlAssignment(db, conversationId);
-		const controlledIds = [control.humanParticipantId, control.modelParticipantId]
-			.filter((id): id is number => id !== null);
-		const cast = controlledIds.length === 0
-			? []
-			: readActiveCast(db, conversationId, controlledIds);
+		const controlledIds = [control.humanParticipantId, control.modelParticipantId].filter((id): id is number => id !== null);
+		const cast = controlledIds.length === 0 ? [] : readActiveCast(db, conversationId, controlledIds);
 		const owners = {
 			human: cast.find((participant) => participant.id === control.humanParticipantId),
 			model: cast.find((participant) => participant.id === control.modelParticipantId),
@@ -84,14 +74,12 @@ export const readConversationPromptPreset = (
 		//  A selected Variant is one history entry. Count it in SQL instead of
 		// materializing all Messages and alternative Variants just to inspect the
 		// resolved recipe.
-		const historyEntryCount = db
-			.select({ value: count(messageTable.id) })
-			.from(messageTable)
-			.innerJoin(messageVariantTable, and(
-				eq(messageVariantTable.message_id, messageTable.id),
-				eq(messageVariantTable.selected, true),
-			))
-			.where(eq(messageTable.conversation_id, conversationId))
-			.get()?.value ?? 0;
+		const historyEntryCount =
+			db
+				.select({ value: count(messageTable.id) })
+				.from(messageTable)
+				.innerJoin(messageVariantTable, and(eq(messageVariantTable.message_id, messageTable.id), eq(messageVariantTable.selected, true)))
+				.where(eq(messageTable.conversation_id, conversationId))
+				.get()?.value ?? 0;
 		return projectPromptPreset(recipe, { owners, historyEntryCount });
 	});

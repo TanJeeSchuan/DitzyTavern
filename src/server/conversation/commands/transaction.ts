@@ -2,14 +2,8 @@ import type { Database } from "bun:sqlite";
 import { eq, sql } from "drizzle-orm";
 import { conversationTable } from "../../database/schema";
 import type { ConversationWriteChange } from "../../../shared/contract/conversation-write-change";
-import {
-	ConversationNotFoundError,
-	ConversationWriteObserverMissingError,
-} from "../errors";
-import {
-	connectConversationDatabase,
-	type ConversationDatabase,
-} from "../internal";
+import { ConversationNotFoundError, ConversationWriteObserverMissingError } from "../errors";
+import { connectConversationDatabase, type ConversationDatabase } from "../internal";
 import { readConversationSummaryFromConnection } from "../snapshot";
 import type { ConversationSummary } from "../types";
 
@@ -26,7 +20,7 @@ const revisionAdvanceSet = (lastMessageTime: string | undefined) =>
 		: {
 				revision: sql`${conversationTable.revision} + 1`,
 				last_message_time: lastMessageTime,
-		};
+			};
 
 /** @approved
  * The application-installed consumer of Conversation's reported write
@@ -38,17 +32,11 @@ const revisionAdvanceSet = (lastMessageTime: string | undefined) =>
  * database so parallel compositions in one process never observe one
  * another's writes.
  */
-type ConversationWriteObserver = (
-	database: Database,
-	change: ConversationWriteChange,
-) => () => void;
+type ConversationWriteObserver = (database: Database, change: ConversationWriteChange) => () => void;
 
 const writeObservers = new WeakMap<Database, ConversationWriteObserver>();
 
-export function observeConversationWrites(
-	database: Database,
-	observer: ConversationWriteObserver,
-): void {
+export function observeConversationWrites(database: Database, observer: ConversationWriteObserver): void {
 	writeObservers.set(database, observer);
 }
 
@@ -61,26 +49,18 @@ export function observeConversationWrites(
  */
 export function runConversationTransaction<T>(
 	database: Database,
-	work: (
-		db: ConversationDatabase,
-		reportChange: (change: ConversationWriteChange) => void,
-	) => T,
+	work: (db: ConversationDatabase, reportChange: (change: ConversationWriteChange) => void) => T,
 ): T {
 	let reported: ConversationWriteChange | undefined;
 	let publish: (() => void) | undefined;
 	const result = database
 		.transaction(() => {
-			const result = work(
-				connectConversationDatabase(database),
-				(change) => {
-					if (reported !== undefined) {
-						throw new Error(
-							"One Conversation write reports exactly one change record.",
-						);
-					}
-					reported = change;
-				},
-			);
+			const result = work(connectConversationDatabase(database), (change) => {
+				if (reported !== undefined) {
+					throw new Error("One Conversation write reports exactly one change record.");
+				}
+				reported = change;
+			});
 			if (reported !== undefined) {
 				const observer = writeObservers.get(database);
 				if (observer === undefined) throw new ConversationWriteObserverMissingError();
@@ -94,13 +74,8 @@ export function runConversationTransaction<T>(
 }
 
 /** @approved Run one coherent Conversation read without reserving SQLite's write lock. */
-export function runConversationReadTransaction<T>(
-	database: Database,
-	work: (db: ConversationDatabase) => T,
-): T {
-	return database
-		.transaction(() => work(connectConversationDatabase(database)))
-		.deferred();
+export function runConversationReadTransaction<T>(database: Database, work: (db: ConversationDatabase) => T): T {
+	return database.transaction(() => work(connectConversationDatabase(database))).deferred();
 }
 
 /** @approved
@@ -115,17 +90,11 @@ export function advanceConversationRevision(
 	conversationId: number,
 	lastMessageTime?: string,
 ): ConversationSummary {
-	db.update(conversationTable)
-		.set(revisionAdvanceSet(lastMessageTime))
-		.where(eq(conversationTable.id, conversationId))
-		.run();
+	db.update(conversationTable).set(revisionAdvanceSet(lastMessageTime)).where(eq(conversationTable.id, conversationId)).run();
 	return requireConversationSummary(db, conversationId);
 }
 
-export function requireConversationSummary(
-	db: ConversationDatabase,
-	conversationId: number,
-): ConversationSummary {
+export function requireConversationSummary(db: ConversationDatabase, conversationId: number): ConversationSummary {
 	const summary = readConversationSummaryFromConnection(db, conversationId);
 	if (summary === undefined) {
 		throw new ConversationNotFoundError(conversationId);

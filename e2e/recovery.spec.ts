@@ -19,7 +19,9 @@ test.beforeEach(({ page }) => {
 	});
 });
 // Reject hiding any 404 but a reconnect to the Generation the test started.
-test.afterEach(() => { expect(unexpected).toEqual([]); });
+test.afterEach(() => {
+	expect(unexpected).toEqual([]);
+});
 
 const chatCalls = async (llm: import("./harness").E2eServer) => (await llm.log()).calls.filter((call) => call.kind === "chat");
 
@@ -57,14 +59,28 @@ test("a crash keeps the last checkpoint and never retries the provider", async (
 test("a crash after several checkpoints keeps all of them in order", async ({ page, llm }) => {
 	// The second and fourth content events each cross the deadline, so the reply is stored as two deltas.
 	await llm.checkpointClock(0, 0, 1_100, 1_100, 1_100, 2_200);
-	await llm.chat({ chunks: ["The tide turns against the pier.\n\n", "Gulls scatter from the rail.\n\n", "The harbor lights flicker.\n\n", "A bell rings twice.\n\n", "Then the"], hold: true });
+	await llm.chat({
+		chunks: [
+			"The tide turns against the pier.\n\n",
+			"Gulls scatter from the rail.\n\n",
+			"The harbor lights flicker.\n\n",
+			"A bell rings twice.\n\n",
+			"Then the",
+		],
+		hold: true,
+	});
 	await page.goto("/");
 	await send(page, "Wait.");
 	await expect(story(page).getByText("A bell rings twice.")).toBeVisible();
 	await llm.restart("crash");
 	await page.reload();
 	const reply = story(page).locator("article").last();
-	for (const paragraph of ["The tide turns against the pier.", "Gulls scatter from the rail.", "The harbor lights flicker.", "A bell rings twice."]) {
+	for (const paragraph of [
+		"The tide turns against the pier.",
+		"Gulls scatter from the rail.",
+		"The harbor lights flicker.",
+		"A bell rings twice.",
+	]) {
 		await expect(reply.getByText(paragraph)).toBeVisible();
 	}
 	await expect(reply.getByText("Then the", { exact: true })).toHaveCount(0);
@@ -86,11 +102,15 @@ test("a crash before any checkpoint removes the provisional reply but keeps the 
 	expect(await chatCalls(llm)).toHaveLength(1);
 });
 
-for (const mode of ["graceful", "crash"] as const) test(`an open page settles an interrupted Generation once the server is back after ${mode} restart`, async ({ page, llm }) => {
+for (const mode of ["graceful", "crash"] as const)
+	test(`an open page settles an interrupted Generation once the server is back after ${mode} restart`, async ({ page, llm }) => {
 		// The eighth content event crosses the one-second deadline, so the paragraphs before it are
 		// the durable checkpoint and the ninth leaves an uncheckpointed fragment.
 		await llm.checkpointClock(0, 0, 0, 0, 0, 0, 0, 0, 1_100);
-		await llm.chat({ chunks: ["The tide ", "turns ", "against ", "the pier.\n\n", "Gulls ", "scatter ", "from ", "the rail.\n\n", "Then the"], hold: true });
+		await llm.chat({
+			chunks: ["The tide ", "turns ", "against ", "the pier.\n\n", "Gulls ", "scatter ", "from ", "the rail.\n\n", "Then the"],
+			hold: true,
+		});
 		await page.goto("/");
 		await send(page, "Wait.");
 		await expect(story(page).getByText("Gulls scatter from the rail.")).toBeVisible();

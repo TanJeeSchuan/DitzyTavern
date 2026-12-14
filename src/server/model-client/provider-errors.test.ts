@@ -1,9 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-	formatProviderError,
-	snapshotProviderError,
-	snapshotProviderResponse,
-} from "./provider-errors";
+import { formatProviderError, snapshotProviderError, snapshotProviderResponse } from "./provider-errors";
 
 /**
  * Wraps a Response so every body-consuming method is recorded and rejects. The
@@ -50,9 +46,7 @@ describe("snapshotProviderResponse", () => {
 
 		expect(bodyReads).toEqual([]);
 		expect(snapshot.bodyBytes).toBe(4096);
-		expect(formatProviderError(snapshot)).toBe(
-			"The provider request failed with HTTP 429 (4096-byte response body).",
-		);
+		expect(formatProviderError(snapshot)).toBe("The provider request failed with HTTP 429 (4096-byte response body).");
 	});
 
 	test("treats an unparsable Content-Length as absent", async () => {
@@ -103,8 +97,6 @@ describe("snapshotProviderError", () => {
 		expect(snapshot.contentType).toBe("application/json");
 		expect(snapshot.body).toBe("abcd");
 		expect(snapshot.bodyBytes).toBe(4);
-		expect(formatProviderError(snapshot)).toBe(
-			"The provider request failed with HTTP 401 (4-byte response body).",
-		);
+		expect(formatProviderError(snapshot)).toBe("The provider request failed with HTTP 401 (4-byte response body).");
 	});
 });

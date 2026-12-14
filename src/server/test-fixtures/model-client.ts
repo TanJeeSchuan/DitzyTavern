@@ -1,16 +1,8 @@
-import type {
-	ModelClient,
-	ModelClientEvent,
-	ModelClientGenerationInput,
-} from "../model-client";
+import type { ModelClient, ModelClientEvent, ModelClientGenerationInput } from "../model-client";
 
-type FakeModelClientEvents =
-	| readonly ModelClientEvent[]
-	| AsyncIterable<ModelClientEvent>;
+type FakeModelClientEvents = readonly ModelClientEvent[] | AsyncIterable<ModelClientEvent>;
 
-type FakeModelClientReply = (
-	input: ModelClientGenerationInput,
-) => string | FakeModelClientEvents | Promise<string | FakeModelClientEvents>;
+type FakeModelClientReply = (input: ModelClientGenerationInput) => string | FakeModelClientEvents | Promise<string | FakeModelClientEvents>;
 
 // @approved
 //  Deterministic, network-free Model Client for tests. The callback receives the exact generation input, which makes it

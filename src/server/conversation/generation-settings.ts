@@ -2,11 +2,7 @@ import { TransformDecodeCheckError, Value } from "@sinclair/typebox/value";
 import type { Database } from "bun:sqlite";
 import { eq, sql } from "drizzle-orm";
 import { conversationGenerationSettingsTable } from "../database/schema";
-import {
-	connectConversationDatabase,
-	findConversation,
-	type ConversationDatabase,
-} from "./internal";
+import { connectConversationDatabase, findConversation, type ConversationDatabase } from "./internal";
 import { InvalidConversationCommandError } from "./errors";
 import {
 	canonicalGenerationSettings,
@@ -14,11 +10,7 @@ import {
 	type CanonicalGenerationSettings,
 	type GenerationSettingsField,
 } from "../../shared/contract/generation-settings";
-import type {
-	ConversationGenerationSettings,
-	ConversationGenerationSettingsInput,
-	ContinuationPrefillSuffix,
-} from "./types";
+import type { ConversationGenerationSettings, ConversationGenerationSettingsInput, ContinuationPrefillSuffix } from "./types";
 
 // @approved
 //  The domain default derives from the canonical Generation Settings
@@ -55,10 +47,7 @@ export function insertConversationGenerationSettings(
 		.run();
 }
 
-export function readConversationGenerationSettings(
-	database: Database,
-	conversationId: number,
-): ConversationGenerationSettings | undefined {
+export function readConversationGenerationSettings(database: Database, conversationId: number): ConversationGenerationSettings | undefined {
 	const db = connectConversationDatabase(database);
 	if (findConversation(db, conversationId) === undefined) return undefined;
 	return readConversationGenerationSettingsFromConnection(db, conversationId);
@@ -104,9 +93,7 @@ export function updateConversationGenerationSettings(
 // stated, so validation cannot silently skip a field. Error messages and
 // accepted values are the established domain semantics.
 type SettingsFieldNormalizer = {
-	readonly [K in GenerationSettingsField]: (
-		value: CanonicalGenerationSettings[K],
-	) => CanonicalGenerationSettings[K];
+	readonly [K in GenerationSettingsField]: (value: CanonicalGenerationSettings[K]) => CanonicalGenerationSettings[K];
 };
 
 const normalizeSettingsField: SettingsFieldNormalizer = {
@@ -125,27 +112,20 @@ const normalizeSettingsField: SettingsFieldNormalizer = {
 	responseBudget: (value) => requirePositiveWholeNumber("Response budget", value),
 	safetyAllowance: (value) => {
 		if (!Number.isInteger(value) || value < 0) {
-			throw new InvalidConversationCommandError(
-				"Safety allowance must be a non-negative whole number.",
-			);
+			throw new InvalidConversationCommandError("Safety allowance must be a non-negative whole number.");
 		}
 		return value;
 	},
-	siblingGenerationLimit: (value) =>
-		requirePositiveWholeNumber("Sibling Generation limit", value),
+	siblingGenerationLimit: (value) => requirePositiveWholeNumber("Sibling Generation limit", value),
 	continuationStrategy: (value) => {
 		if (value !== "instruction" && value !== "assistant-prefill") {
-			throw new InvalidConversationCommandError(
-				"Continuation strategy must be instruction or assistant prefill.",
-			);
+			throw new InvalidConversationCommandError("Continuation strategy must be instruction or assistant prefill.");
 		}
 		return value;
 	},
 	continuationInstruction: (value) => {
 		if (value.trim() === "") {
-			throw new InvalidConversationCommandError(
-				"Continuation instruction must not be blank.",
-			);
+			throw new InvalidConversationCommandError("Continuation instruction must not be blank.");
 		}
 		return value;
 	},
@@ -161,9 +141,7 @@ const normalizeSettingsField: SettingsFieldNormalizer = {
 
 const requireSampling = (label: string, value: number | null): number | null => {
 	if (value !== null && (!Number.isFinite(value) || value < -2 || value > 2)) {
-		throw new InvalidConversationCommandError(
-			`${label} must be null or a finite value between -2 and 2.`,
-		);
+		throw new InvalidConversationCommandError(`${label} must be null or a finite value between -2 and 2.`);
 	}
 	return value;
 };
@@ -175,9 +153,7 @@ const requirePositiveWholeNumber = (label: string, value: number): number => {
 	return value;
 };
 
-const normalizeGenerationSettings = (
-	draft: CanonicalGenerationSettings,
-): CanonicalGenerationSettings => ({
+const normalizeGenerationSettings = (draft: CanonicalGenerationSettings): CanonicalGenerationSettings => ({
 	modelId: normalizeSettingsField.modelId(draft.modelId),
 	temperature: normalizeSettingsField.temperature(draft.temperature),
 	topP: normalizeSettingsField.topP(draft.topP),
@@ -199,9 +175,12 @@ const readGenerationSettingsRow = (row: SettingsRow): ConversationGenerationSett
 		const settings = Value.Decode<typeof canonicalGenerationSettings>(canonicalGenerationSettings, JSON.parse(row.settings_json));
 		return { ...settings, connectionProfileId: row.connection_profile_id };
 	} catch (cause) {
-		const reason = cause instanceof TransformDecodeCheckError && cause.error?.path.startsWith("/requestOverrides")
-			? `Conversation ${row.conversation_id} Generation Request Overrides are corrupt.`
-			: cause instanceof Error ? cause.message : "invalid stored row";
+		const reason =
+			cause instanceof TransformDecodeCheckError && cause.error?.path.startsWith("/requestOverrides")
+				? `Conversation ${row.conversation_id} Generation Request Overrides are corrupt.`
+				: cause instanceof Error
+					? cause.message
+					: "invalid stored row";
 		throw new Error(`Conversation ${row.conversation_id} Generation Settings are corrupt: ${reason}`, { cause });
 	}
 };
@@ -223,13 +202,9 @@ export function updateConversationModelSelection(
 	if (updated === undefined) throw missingGenerationSettings(conversationId);
 }
 
-function validateContinuationPrefillSuffix(
-	value: ContinuationPrefillSuffix,
-): ContinuationPrefillSuffix {
+function validateContinuationPrefillSuffix(value: ContinuationPrefillSuffix): ContinuationPrefillSuffix {
 	if (value === "" || value === " " || value === "\n" || value === "\n\n") return value;
-	throw new InvalidConversationCommandError(
-		"Continuation prefill suffix must be none, a space, a newline, or a double newline.",
-	);
+	throw new InvalidConversationCommandError("Continuation prefill suffix must be none, a space, a newline, or a double newline.");
 }
 
 function cloneRequestOverrides(

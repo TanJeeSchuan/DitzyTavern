@@ -13,10 +13,22 @@ export function useLoreMatchTester() {
 		staleTime: Infinity,
 	});
 	return {
-		testWriting: writing, testResult: query.data ?? null, testError: query.error?.message ?? null,
+		testWriting: writing,
+		testResult: query.data ?? null,
+		testError: query.error?.message ?? null,
 		testPending: query.isFetching,
-		reset: () => { void client.cancelQueries({ queryKey: ["lorebook-match"] }); setSubmitted(null); },
-		setTestWriting: (value: string) => { void client.cancelQueries({ queryKey: ["lorebook-match"] }); setSubmitted(null); setWriting(value); },
-		runMatchTest: (bookId: number) => { void client.invalidateQueries({ queryKey: ["lorebook-match", bookId, writing] }); setSubmitted({ bookId, writing }); },
+		reset: () => {
+			void client.cancelQueries({ queryKey: ["lorebook-match"] });
+			setSubmitted(null);
+		},
+		setTestWriting: (value: string) => {
+			void client.cancelQueries({ queryKey: ["lorebook-match"] });
+			setSubmitted(null);
+			setWriting(value);
+		},
+		runMatchTest: (bookId: number) => {
+			void client.invalidateQueries({ queryKey: ["lorebook-match", bookId, writing] });
+			setSubmitted({ bookId, writing });
+		},
 	};
 }

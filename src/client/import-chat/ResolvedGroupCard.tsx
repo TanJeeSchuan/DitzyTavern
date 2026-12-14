@@ -1,16 +1,7 @@
-import {
-	Check,
-	ChevronDown,
-	ChevronUp,
-	FileUp,
-	TriangleAlert,
-} from "lucide-react";
+import { Check, ChevronDown, ChevronUp, FileUp, TriangleAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 import { AppSelect } from "@/components/ui/select";
-import type {
-	ChatImportFlowAction,
-	ImportGroupDraft,
-} from "../import-chat-flow";
+import type { ChatImportFlowAction, ImportGroupDraft } from "../import-chat-flow";
 import { variantCountForGroup } from "../import-chat-flow";
 import { UNKNOWN_IMPORTED_AUTHOR_NAME } from "../../shared/imported-author";
 
@@ -38,13 +29,8 @@ export function ResolvedGroupCard({
 	const blankAffected = group.messages.some((message) => message.isBlankSource);
 	const selected = group.selectedPositions;
 	const selectedVariantCount = useMemo(() => {
-		const byPosition = new Map(
-			group.messages.map((message) => [message.position, message.variantCount]),
-		);
-		return selected.reduce(
-			(total, position) => total + (byPosition.get(position) ?? 0),
-			0,
-		);
+		const byPosition = new Map(group.messages.map((message) => [message.position, message.variantCount]));
+		return selected.reduce((total, position) => total + (byPosition.get(position) ?? 0), 0);
 	}, [group.messages, selected]);
 
 	const splitAffordance = selected.length > 0;
@@ -55,9 +41,7 @@ export function ResolvedGroupCard({
 				<div>
 					<strong>
 						{group.isBlank ? "Unnamed author" : group.key}
-						{group.isBlank && (
-							<span className="import-blank-tag">name missing</span>
-						)}
+						{group.isBlank && <span className="import-blank-tag">name missing</span>}
 					</strong>
 					<small>
 						{group.messages.length} Message
@@ -66,11 +50,7 @@ export function ResolvedGroupCard({
 					</small>
 				</div>
 				<label className="import-merge-toggle" title="Select for merging">
-					<input
-						type="checkbox"
-						checked={mergeSelected}
-						onChange={(event) => onMergeToggle(event.target.checked)}
-					/>
+					<input type="checkbox" checked={mergeSelected} onChange={(event) => onMergeToggle(event.target.checked)} />
 					<span>Merge</span>
 				</label>
 			</header>
@@ -79,11 +59,7 @@ export function ResolvedGroupCard({
 				<span>Participant name</span>
 				<input
 					value={group.participantName}
-					placeholder={
-						group.isBlank
-							? UNKNOWN_IMPORTED_AUTHOR_NAME
-							: "Name this Participant"
-					}
+					placeholder={group.isBlank ? UNKNOWN_IMPORTED_AUTHOR_NAME : "Name this Participant"}
 					onChange={(event) =>
 						onDispatch({
 							type: "group-name-changed",
@@ -106,8 +82,7 @@ export function ResolvedGroupCard({
 						//  The radio alone never approves: the pre-filled suggestion
 						// or the first library Character becomes the fork target and
 						// stays unconfirmed until the explicit approval action.
-						const characterId =
-							group.suggestion?.characterId ?? characters[0]?.id;
+						const characterId = group.suggestion?.characterId ?? characters[0]?.id;
 						if (characterId === undefined) return;
 						onDispatch({
 							type: "outcome-changed",
@@ -116,13 +91,7 @@ export function ResolvedGroupCard({
 						});
 					}}
 				/>
-				{group.outcome.type === "fork" && (
-					<ForkPicker
-						group={group}
-						characters={characters}
-						onDispatch={onDispatch}
-					/>
-				)}
+				{group.outcome.type === "fork" && <ForkPicker group={group} characters={characters} onDispatch={onDispatch} />}
 				<OutcomeChoice
 					label="Create a new Character"
 					hint="Creates a Character from this Participant"
@@ -154,10 +123,7 @@ export function ResolvedGroupCard({
 			{blankAffected && (
 				<div className="import-blank-confirm">
 					<TriangleAlert aria-hidden="true" />
-					<span>
-						This Participant includes Messages with no author name. Confirm or
-						edit the name before importing.
-					</span>
+					<span>This Participant includes Messages with no author name. Confirm or edit the name before importing.</span>
 					{!group.blankNameConfirmed && (
 						<button
 							className="secondary-button"
@@ -181,14 +147,8 @@ export function ResolvedGroupCard({
 				onClick={() => setMessagesOpen((current) => !current)}
 				aria-expanded={messagesOpen}
 			>
-				<span>
-					Inspect Messages ({group.messages.length})
-				</span>
-				{messagesOpen ? (
-					<ChevronUp aria-hidden="true" />
-				) : (
-					<ChevronDown aria-hidden="true" />
-				)}
+				<span>Inspect Messages ({group.messages.length})</span>
+				{messagesOpen ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
 			</button>
 
 			{messagesOpen && (
@@ -209,9 +169,7 @@ export function ResolvedGroupCard({
 							/>
 							<span>
 								Message {message.position}
-								{message.isBlankSource && (
-									<small className="import-blank-source">blank name</small>
-								)}
+								{message.isBlankSource && <small className="import-blank-source">blank name</small>}
 							</span>
 							<small>
 								{message.variantCount} Variant
@@ -233,9 +191,12 @@ export function ResolvedGroupCard({
 						value={splitTarget}
 						onValueChange={setSplitTarget}
 						aria-label="Split target"
-						options={[{ value: "new", label: "into a new Participant" }, ...groups
-							.filter((candidate) => candidate.id !== group.id)
-							.map((candidate) => ({ value: candidate.id, label: `into ${candidate.participantName.trim() || candidate.key}` }))]}
+						options={[
+							{ value: "new", label: "into a new Participant" },
+							...groups
+								.filter((candidate) => candidate.id !== group.id)
+								.map((candidate) => ({ value: candidate.id, label: `into ${candidate.participantName.trim() || candidate.key}` })),
+						]}
 					/>
 					<button
 						className="secondary-button"
@@ -263,21 +224,16 @@ export function ResolvedGroupCard({
 				</div>
 			)}
 
-			{mergeTargets.length > 1 &&
-				mergeTargets.some((candidate) => candidate.id === group.id) && (
-					<div className="import-merge-bar">
-					<span>
-						Merge {mergeTargets.length} selected groups into one Participant:
-					</span>
+			{mergeTargets.length > 1 && mergeTargets.some((candidate) => candidate.id === group.id) && (
+				<div className="import-merge-bar">
+					<span>Merge {mergeTargets.length} selected groups into one Participant:</span>
 					<AppSelect
 						value={group.id}
 						onValueChange={(targetId) => {
 							onDispatch({
 								type: "merge-into",
 								targetId,
-								sourceIds: mergeTargets
-									.map((candidate) => candidate.id)
-									.filter((id) => id !== targetId),
+								sourceIds: mergeTargets.map((candidate) => candidate.id).filter((id) => id !== targetId),
 							});
 							onMerged();
 						}}
@@ -295,17 +251,9 @@ export function ResolvedGroupCard({
 							? `Suggested Character: ${group.suggestion.name} (${group.suggestion.match} name match)`
 							: "Choose a Character; the selection is confirmed when you confirm it."}
 					</span>
-					<button
-						className="primary-button"
-						type="button"
-						onClick={() =>
-							onDispatch({ type: "suggestion-approved", id: group.id })
-						}
-					>
+					<button className="primary-button" type="button" onClick={() => onDispatch({ type: "suggestion-approved", id: group.id })}>
 						<Check aria-hidden="true" />
-						{group.suggestion !== null &&
-						group.outcome.type === "fork" &&
-						group.outcome.characterId === group.suggestion.characterId
+						{group.suggestion !== null && group.outcome.type === "fork" && group.outcome.characterId === group.suggestion.characterId
 							? "Approve"
 							: "Confirm Character"}
 					</button>
@@ -336,13 +284,7 @@ function OutcomeChoice({
 }) {
 	return (
 		<label className="import-outcome-choice" data-checked={checked}>
-			<input
-				type="radio"
-				name={name}
-				checked={checked}
-				disabled={disabled}
-				onChange={onSelect}
-			/>
+			<input type="radio" name={name} checked={checked} disabled={disabled} onChange={onSelect} />
 			<span>
 				<strong>{label}</strong>
 				<small>{hint}</small>
@@ -360,10 +302,8 @@ function ForkPicker({
 	characters: { id: number; name: string }[];
 	onDispatch: (action: ChatImportFlowAction) => void;
 }) {
-	const suggestionId =
-		group.suggestion === null ? null : group.suggestion.characterId;
-	const currentId =
-		group.outcome.type === "fork" ? group.outcome.characterId : suggestionId;
+	const suggestionId = group.suggestion === null ? null : group.suggestion.characterId;
+	const currentId = group.outcome.type === "fork" ? group.outcome.characterId : suggestionId;
 	const options = useMemo(() => {
 		const list = [...characters];
 		const known = new Set(list.map((character) => character.id));
@@ -394,7 +334,10 @@ function ForkPicker({
 				}}
 				emptyLabel={options.length === 0 ? "No Characters yet" : "Choose a Character"}
 				disabled={options.length === 0}
-				options={options.map((character) => ({ value: character.id, label: `${character.name}${character.id === suggestionId ? " (Suggested)" : ""}` }))}
+				options={options.map((character) => ({
+					value: character.id,
+					label: `${character.name}${character.id === suggestionId ? " (Suggested)" : ""}`,
+				}))}
 			/>
 		</label>
 	);

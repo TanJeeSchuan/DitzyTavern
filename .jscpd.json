@@ -1,10 +1,7 @@
 {
 	"minLines": 4,
 	"minTokens": 35,
-	"reporters": [
-		"console",
-		"sarif"
-	],
+	"reporters": ["console", "sarif"],
 	"output": ".reports/jscpd",
 	"ignore": [
 		"**/node_modules/**",

@@ -136,7 +136,9 @@
 	opacity: 0;
 	pointer-events: none;
 	transform: translateY(-0.2rem);
-	transition: opacity 120ms ease, transform 120ms ease;
+	transition:
+		opacity 120ms ease,
+		transform 120ms ease;
 }
 
 .box-window-action:hover .box-window-action-label,

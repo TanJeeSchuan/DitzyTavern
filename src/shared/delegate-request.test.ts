@@ -10,7 +10,9 @@ test("a request is lifted from the prose around it, trimmed", () => {
 });
 
 test("several requests in one passage join in order into one request", () => {
-	expect(delegateRequest("<scene>light the lantern</scene> She turns. <scene>open the door</scene>", "scene", [])).toBe("light the lantern\nopen the door");
+	expect(delegateRequest("<scene>light the lantern</scene> She turns. <scene>open the door</scene>", "scene", [])).toBe(
+		"light the lantern\nopen the door",
+	);
 });
 
 test("nested tags stay raw prose, whole, and run nothing", () => {
@@ -44,5 +46,7 @@ test("a request inside another Box's element, or holding one, stays raw, as the 
 	expect(delegateRequest('<sms from="Ann" to="Bo"><scene>open the door</scene></sms>', "scene", others)).toBeUndefined();
 	expect(delegateRequest("<scene>place <lights>dim</lights> by the door</scene>", "scene", others)).toBeUndefined();
 	expect(delegateRequest("<scene>place <lights>dim</lights> by the door</scene>", "lights", ["scene"])).toBeUndefined();
-	expect(delegateRequest("<thought>Dark.</thought> <scene>light the lamp</scene> <thought>unclosed", "scene", others)).toBe("light the lamp");
+	expect(delegateRequest("<thought>Dark.</thought> <scene>light the lamp</scene> <thought>unclosed", "scene", others)).toBe(
+		"light the lamp",
+	);
 });

@@ -140,9 +140,7 @@ export const createPromptPresetRoutes = (database: Database) =>
 		)
 		.post(
 			"/api/prompt-presets/:presetId/blocks/patches",
-			({ params, body }) =>
-				recipeResponse(() =>
-						savePromptPresetBlockPatches(database, params.presetId, body.patches)),
+			({ params, body }) => recipeResponse(() => savePromptPresetBlockPatches(database, params.presetId, body.patches)),
 			{
 				params: presetIdParams,
 				body: promptPresetBlockPatchesBody,
@@ -168,14 +166,7 @@ export const createPromptPresetRoutes = (database: Database) =>
 		)
 		.post(
 			"/api/prompt-presets/:presetId/blocks/:blockId/move",
-			({ params, body }) =>
-				recipeResponse(() =>
-						movePromptPresetBlock(
-							database,
-							params.presetId,
-							params.blockId,
-							body.toPosition,
-						)),
+			({ params, body }) => recipeResponse(() => movePromptPresetBlock(database, params.presetId, params.blockId, body.toPosition)),
 			{
 				params: blockIdParams,
 				body: movePromptPresetBlockBody,
@@ -184,14 +175,7 @@ export const createPromptPresetRoutes = (database: Database) =>
 		)
 		.post(
 			"/api/prompt-presets/:presetId/blocks/:blockId/toggle",
-			({ params, body }) =>
-				recipeResponse(() =>
-						setPromptPresetBlockEnabled(
-							database,
-							params.presetId,
-							params.blockId,
-							body.enabled,
-						)),
+			({ params, body }) => recipeResponse(() => setPromptPresetBlockEnabled(database, params.presetId, params.blockId, body.enabled)),
 			{
 				params: blockIdParams,
 				body: setPromptPresetBlockEnabledBody,
@@ -200,9 +184,7 @@ export const createPromptPresetRoutes = (database: Database) =>
 		)
 		.post(
 			"/api/prompt-presets/:presetId/blocks/:blockId/duplicate",
-			({ params }) =>
-				recipeResponse(() =>
-						duplicatePromptPresetBlock(database, params.presetId, params.blockId)),
+			({ params }) => recipeResponse(() => duplicatePromptPresetBlock(database, params.presetId, params.blockId)),
 			{
 				params: blockIdParams,
 				response: promptPresetRecipeResponse,
@@ -210,9 +192,7 @@ export const createPromptPresetRoutes = (database: Database) =>
 		)
 		.delete(
 			"/api/prompt-presets/:presetId/blocks/:blockId",
-			({ params }) =>
-				recipeResponse(() =>
-						removePromptPresetBlock(database, params.presetId, params.blockId)),
+			({ params }) => recipeResponse(() => removePromptPresetBlock(database, params.presetId, params.blockId)),
 			{
 				params: blockIdParams,
 				response: promptPresetRecipeResponse,
@@ -220,9 +200,7 @@ export const createPromptPresetRoutes = (database: Database) =>
 		)
 		.post(
 			"/api/prompt-presets/:presetId/instructions",
-			({ params }) =>
-				recipeResponse(() =>
-						addPromptPresetInstruction(database, params.presetId)),
+			({ params }) => recipeResponse(() => addPromptPresetInstruction(database, params.presetId)),
 			{
 				params: presetIdParams,
 				response: promptPresetRecipeResponse,

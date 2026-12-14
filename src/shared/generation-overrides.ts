@@ -20,18 +20,10 @@ export const FIRST_CLASS_SAMPLING_WIRE_KEYS = [
 // owns them: messages are built from the Prompt Plan, the model comes from
 // Generation Settings, streaming is the transport mode, and n is managed by
 // the adapter.
-export const STRUCTURAL_CHAT_COMPLETIONS_WIRE_KEYS = [
-	"messages",
-	"model",
-	"stream",
-	"n",
-] as const satisfies readonly string[];
+export const STRUCTURAL_CHAT_COMPLETIONS_WIRE_KEYS = ["messages", "model", "stream", "n"] as const satisfies readonly string[];
 
 // @approved
 //  Output-limit keys the Chat Completions merge skips and re-derives from the
 // Conversation response budget (see the Connection Profile's output-token
 // representation).
-export const OUTPUT_LIMIT_CHAT_COMPLETIONS_WIRE_KEYS = [
-	"max_tokens",
-	"max_completion_tokens",
-] as const satisfies readonly string[];
+export const OUTPUT_LIMIT_CHAT_COMPLETIONS_WIRE_KEYS = ["max_tokens", "max_completion_tokens"] as const satisfies readonly string[];

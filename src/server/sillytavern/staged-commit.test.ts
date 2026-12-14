@@ -6,21 +6,12 @@ import { stageImportBytes } from "../test-fixtures/chat-import";
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
-import {
-	mkdtempSync,
-	readFileSync,
-	readdirSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { eq } from "drizzle-orm";
-import {
-	createCharacterLibraryModule,
-	type CharacterDefinition,
-} from "../character-library";
+import { createCharacterLibraryModule, type CharacterDefinition } from "../character-library";
 import { openInitializedDatabase } from "../database/database";
 import {
 	artifactTable,
@@ -32,12 +23,7 @@ import {
 	messageVariantTable,
 	participantTable,
 } from "../database/schema";
-import {
-	STAGED_IMPORT_SESSION_TTL_MS,
-	createChatImportModule,
-	type ChatImportCommitInput,
-	type ChatImportModule,
-} from "./staged";
+import { STAGED_IMPORT_SESSION_TTL_MS, createChatImportModule, type ChatImportCommitInput, type ChatImportModule } from "./staged";
 import { processStateFor } from "../application/process-state";
 import { UNKNOWN_IMPORTED_AUTHOR_NAME } from "./import-projection";
 import {
@@ -75,8 +61,7 @@ const definition = (name: string, overrides: Partial<CharacterDefinition> = {}):
 	...overrides,
 });
 
-const sha256Of = (bytes: Buffer) =>
-	createHash("sha256").update(bytes).digest("hex");
+const sha256Of = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 
 const chatOnly = (name: string, messagePositions: number[]): ChatImportCommitInput["participants"][number] => ({
 	name,
@@ -138,11 +123,7 @@ describe("staged SillyTavern chat import commit", () => {
 			definition: definition(overrides.name ?? "Maren Voss", overrides),
 		});
 
-	const commit = (
-		token: string,
-		sha256: string,
-		overrides: Partial<ChatImportCommitInput> = {},
-	) =>
+	const commit = (token: string, sha256: string, overrides: Partial<ChatImportCommitInput> = {}) =>
 		module.commit(token, {
 			sha256,
 			title: "Lantern House",
@@ -186,11 +167,7 @@ describe("staged SillyTavern chat import commit", () => {
 		]);
 
 		// Every resulting Participant is in the initial Roster and Cast.
-		expect(conversation.cast.map((participant) => participant.name)).toEqual([
-			"Writer",
-			"Rulership",
-			UNKNOWN_IMPORTED_AUTHOR_NAME,
-		]);
+		expect(conversation.cast.map((participant) => participant.name)).toEqual(["Writer", "Rulership", UNKNOWN_IMPORTED_AUTHOR_NAME]);
 		expect(conversation.cast.every((participant) => participant.id > 0)).toBe(true);
 
 		// Native Author Stamps capture the resolved Participant identifier and
@@ -209,9 +186,7 @@ describe("staged SillyTavern chat import commit", () => {
 				capturedName: UNKNOWN_IMPORTED_AUTHOR_NAME,
 			},
 		]);
-		expect(
-			requireSnapshot(database, conversation.id).messages.every((message) => message.historicalContext === null),
-		).toBe(true);
+		expect(requireSnapshot(database, conversation.id).messages.every((message) => message.historicalContext === null)).toBe(true);
 		// The source-selected Swipe initialized the selected Variant.
 		expect(
 			requireSnapshot(database, conversation.id).messages.every(
@@ -231,11 +206,7 @@ describe("staged SillyTavern chat import commit", () => {
 		expect(archive?.namespace).toBe("archive");
 		expect(archive?.value).toContain('"name":"Writer"');
 
-		const artifactRow = data
-			.select()
-			.from(artifactTable)
-			.where(eq(artifactTable.conversation_id, conversation.id))
-			.all();
+		const artifactRow = data.select().from(artifactTable).where(eq(artifactTable.conversation_id, conversation.id)).all();
 		expect(artifactRow).toHaveLength(1);
 		expect(artifactRow[0]).toMatchObject({
 			original_filename: "lantern-house.jsonl",
@@ -247,9 +218,7 @@ describe("staged SillyTavern chat import commit", () => {
 		// claims the staged file in place, and no second copy exists.
 		expect(managedFiles()).toHaveLength(1);
 		expect(artifactRow[0]?.relative_path).toBe(managedFiles()[0]);
-		const claimed = readFileSync(
-			join(artifactDirectory, artifactRow[0]?.relative_path ?? ""),
-		);
+		const claimed = readFileSync(join(artifactDirectory, artifactRow[0]?.relative_path ?? ""));
 		expect(claimed).toEqual(staged.bytes);
 		expect(sha256Of(claimed)).toBe(preview.sha256);
 	});
@@ -275,9 +244,7 @@ describe("staged SillyTavern chat import commit", () => {
 		// Altered staged bytes fail verification before any write.
 		const stagedPath = join(artifactDirectory, managedFiles()[0] ?? "");
 		writeFileSync(stagedPath, Buffer.from("other bytes", "utf8"));
-		expect(() => commit(token, preview.sha256)).toThrow(
-			StagedChatImportUnavailableError,
-		);
+		expect(() => commit(token, preview.sha256)).toThrow(StagedChatImportUnavailableError);
 		expect(rowCounts()).toEqual({
 			chats: 0,
 			participants: 0,
@@ -288,9 +255,7 @@ describe("staged SillyTavern chat import commit", () => {
 		});
 
 		rmSync(stagedPath);
-		expect(() => commit(token, preview.sha256)).toThrow(
-			StagedChatImportUnavailableError,
-		);
+		expect(() => commit(token, preview.sha256)).toThrow(StagedChatImportUnavailableError);
 	});
 
 	test("forking an existing Character uses the Profile's current name and creates an independent Participant without a live link", async () => {
@@ -304,10 +269,7 @@ describe("staged SillyTavern chat import commit", () => {
 			},
 			sendAppearanceImages: true,
 		});
-		const staged = await stageText([
-			header,
-			{ ...writer, name: "Maren", send_date: "2026-08-08T12:54:00.000Z" },
-		]);
+		const staged = await stageText([header, { ...writer, name: "Maren", send_date: "2026-08-08T12:54:00.000Z" }]);
 		const { conversation, receipt } = commit(staged.token, staged.preview.sha256, {
 			participants: [
 				{
@@ -325,9 +287,7 @@ describe("staged SillyTavern chat import commit", () => {
 		expect(participant?.portrait).toEqual(portrait);
 		expect(participant?.name).toBe("Maren Voss");
 		expect(participant?.sourceCharacterId).toBe(character.id);
-		expect(participant?.prompt.identity).toBe(
-			"A lighthouse keeper who reads the weather in birdsong.",
-		);
+		expect(participant?.prompt.identity).toBe("A lighthouse keeper who reads the weather in birdsong.");
 		expect(requireSnapshot(database, conversation.id).messages[0]?.author).toEqual({
 			participantId: participant?.id,
 			capturedName: "Maren Voss",
@@ -344,11 +304,7 @@ describe("staged SillyTavern chat import commit", () => {
 		// The library already holds a Profile with the requested name; the
 		// import creates a second independent Profile without any suffix.
 		addCharacter({ name: "Vesper" });
-		const staged = await stageText([
-			header,
-			{ ...writer, name: "Vesper", send_date: "2026-08-08T12:54:00.000Z" },
-			rulership,
-		]);
+		const staged = await stageText([header, { ...writer, name: "Vesper", send_date: "2026-08-08T12:54:00.000Z" }, rulership]);
 		const { conversation, receipt } = commit(staged.token, staged.preview.sha256, {
 			participants: [
 				{
@@ -364,9 +320,7 @@ describe("staged SillyTavern chat import commit", () => {
 		const profiles = library.list().filter((entry) => entry.name === "Vesper");
 		expect(profiles).toHaveLength(2);
 
-		const participant = conversation.cast.find(
-			(entry) => entry.name === "Vesper",
-		);
+		const participant = conversation.cast.find((entry) => entry.name === "Vesper");
 		// The new Profile is the Participant's immutable provenance source,
 		// and the Participant carries the minimal editable empty Prompt.
 		expect(participant?.sourceCharacterId).toBe(profiles[1]?.id);
@@ -397,16 +351,10 @@ describe("staged SillyTavern chat import commit", () => {
 			writer,
 		]);
 		const { conversation } = commit(staged.token, staged.preview.sha256, {
-			participants: [
-				chatOnly("Maren Voss", [1, 2]),
-				chatOnly("Writer", [3]),
-			],
+			participants: [chatOnly("Maren Voss", [1, 2]), chatOnly("Writer", [3])],
 		});
 
-		expect(conversation.cast.map((entry) => entry.name)).toEqual([
-			"Maren Voss",
-			"Writer",
-		]);
+		expect(conversation.cast.map((entry) => entry.name)).toEqual(["Maren Voss", "Writer"]);
 		expect(
 			requireSnapshot(database, conversation.id).messages.map((message) => ({
 				author: message.author?.capturedName,
@@ -427,10 +375,7 @@ describe("staged SillyTavern chat import commit", () => {
 		]);
 		const splitResult = commit(split.token, split.preview.sha256, {
 			title: "Split plan",
-			participants: [
-				chatOnly("Operator", [1]),
-				chatOnly("Assistant", [2]),
-			],
+			participants: [chatOnly("Operator", [1]), chatOnly("Assistant", [2])],
 		});
 		expect(requireSnapshot(database, splitResult.conversation.id).messages.map((message) => message.author?.capturedName)).toEqual([
 			"Operator",
@@ -454,10 +399,7 @@ describe("staged SillyTavern chat import commit", () => {
 		expect(() =>
 			commit(token, preview.sha256, {
 				title: "Overlap",
-				participants: [
-					chatOnly("Writer", [1, 2]),
-					chatOnly("Rulership", [2]),
-				],
+				participants: [chatOnly("Writer", [1, 2]), chatOnly("Rulership", [2])],
 			}),
 		).toThrow(StagedChatImportPlanError);
 
@@ -465,10 +407,7 @@ describe("staged SillyTavern chat import commit", () => {
 		expect(() =>
 			commit(token, preview.sha256, {
 				title: "Out of range",
-				participants: [
-					chatOnly("Writer", [1]),
-					chatOnly("Rulership", [2, 9]),
-				],
+				participants: [chatOnly("Writer", [1]), chatOnly("Rulership", [2, 9])],
 			}),
 		).toThrow(StagedChatImportPlanError);
 
@@ -476,10 +415,7 @@ describe("staged SillyTavern chat import commit", () => {
 		expect(() =>
 			commit(token, preview.sha256, {
 				title: "Blank name",
-				participants: [
-					chatOnly("Writer", [1]),
-					{ name: "   ", outcome: { type: "chat-only" }, messagePositions: [2] },
-				],
+				participants: [chatOnly("Writer", [1]), { name: "   ", outcome: { type: "chat-only" }, messagePositions: [2] }],
 			}),
 		).toThrow(StagedChatImportPlanError);
 
@@ -534,16 +470,12 @@ describe("staged SillyTavern chat import commit", () => {
 		// is expired and no second Chat is ever created for the token.
 		setSystemTime(realNow + STAGED_IMPORT_SESSION_TTL_MS + 1_000);
 		try {
-			expect(() =>
-				commit(staged.token, staged.preview.sha256, plan),
-			).toThrow(StagedChatImportExpiredError);
+			expect(() => commit(staged.token, staged.preview.sha256, plan)).toThrow(StagedChatImportExpiredError);
 		} finally {
 			setSystemTime(realNow);
 		}
 		expect(rowCounts().chats).toBe(1);
-		expect(first.receipt.conversationId).toBe(
-			drizzle(database).select().from(conversationTable).all()[0]!.id,
-		);
+		expect(first.receipt.conversationId).toBe(drizzle(database).select().from(conversationTable).all()[0]!.id);
 	});
 
 	test("a failed database commit leaves no orphaned artifact: the unclaimed staged bytes are collected at expiry", async () => {
@@ -586,20 +518,8 @@ describe("staged SillyTavern chat import commit", () => {
 		expect(db.select().from(artifactTable).all()).toEqual([]);
 		// The rolled-back Profile is gone: no Character named "Vesper" exists
 		// (queried by table so the dropped participant table cannot interfere).
-		expect(
-			db
-				.select()
-				.from(characterTable)
-				.where(eq(characterTable.name, "Vesper"))
-				.all(),
-		).toEqual([]);
-		expect(
-			db
-				.select()
-				.from(characterTable)
-				.where(eq(characterTable.name, "Maren Voss"))
-				.all(),
-		).toHaveLength(1);
+		expect(db.select().from(characterTable).where(eq(characterTable.name, "Vesper")).all()).toEqual([]);
+		expect(db.select().from(characterTable).where(eq(characterTable.name, "Maren Voss")).all()).toHaveLength(1);
 
 		// The commit never moved or copied the staged bytes: the immutable
 		// staged path is still the untouched upload, so the failed flow keeps

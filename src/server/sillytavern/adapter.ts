@@ -30,12 +30,7 @@ import {
 	type SillyTavernImportReport,
 	type SillyTavernImportSource,
 } from "./adapter/types";
-import {
-	decodeHeader,
-	decodeMessages,
-	decodeRecords,
-	sourceIntegrity,
-} from "./adapter/messages";
+import { decodeHeader, decodeMessages, decodeRecords, sourceIntegrity } from "./adapter/messages";
 
 export * from "./adapter/types";
 export { decodeSillyTavernSourceBytes } from "./adapter/messages";
@@ -54,11 +49,7 @@ export const toSillyTavernImportSource = (input: {
 		filename: input.filename,
 		sha256: input.sha256,
 	};
-	if (
-		input.integrity !== undefined &&
-		input.integrity !== null &&
-		input.integrity !== ""
-	) {
+	if (input.integrity !== undefined && input.integrity !== null && input.integrity !== "") {
 		source.integrity = input.integrity;
 	}
 	return source;
@@ -68,9 +59,7 @@ export const toSillyTavernImportSource = (input: {
 //  One decoder defines whether persisted canonical import provenance is
 // readable. Import Details and duplicate classification share it so corrupt
 // report JSON cannot remain usable through a stale flat query index.
-export const decodeSillyTavernImportReport = (
-	value: string,
-): SillyTavernImportReport | null => {
+export const decodeSillyTavernImportReport = (value: string): SillyTavernImportReport | null => {
 	let parsed: unknown;
 	try {
 		parsed = JSON.parse(value);
@@ -110,30 +99,19 @@ export const decodeSillyTavernImportReport = (
 	};
 };
 
-type JsonValue =
-	| null
-	| boolean
-	| number
-	| string
-	| JsonValue[]
-	| { [key: string]: JsonValue | undefined };
+type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue | undefined };
 type JsonObject = { [key: string]: JsonValue | undefined };
 
-const isJsonObject = (value: unknown): value is JsonObject =>
-	typeof value === "object" && value !== null && !Array.isArray(value);
+const isJsonObject = (value: unknown): value is JsonObject => typeof value === "object" && value !== null && !Array.isArray(value);
 
 const isJsonString = (value: unknown): value is string => typeof value === "string";
 
-const isJsonInteger = (value: unknown): value is number =>
-	typeof value === "number" && Number.isInteger(value);
+const isJsonInteger = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value);
 
 // @approved
 //  Preview and commit decode the same staged bytes, with identical validation,
 // counts, archive, report, and captured author values.
-export function decodeSillyTavernImportSource(
-	sourceText: string,
-	meta: SillyTavernImportMeta,
-): SillyTavernDecodedImportSource {
+export function decodeSillyTavernImportSource(sourceText: string, meta: SillyTavernImportMeta): SillyTavernDecodedImportSource {
 	const records = decodeRecords(sourceText);
 	const [headerRecord, ...messageRecords] = records;
 	if (headerRecord === undefined) {
@@ -141,21 +119,29 @@ export function decodeSillyTavernImportSource(
 	}
 	const header = decodeHeader(headerRecord);
 	const metadata = isJsonObject(header.chat_metadata) ? header.chat_metadata : null;
-	const authorNote = isJsonString(metadata?.note_prompt) && metadata.note_prompt.trim() !== "" ? translateCommentsAndMacros(metadata.note_prompt) : "";
+	const authorNote =
+		isJsonString(metadata?.note_prompt) && metadata.note_prompt.trim() !== "" ? translateCommentsAndMacros(metadata.note_prompt) : "";
 	const integrity = sourceIntegrity(header);
 	const { messages, warnings, authors } = decodeMessages(messageRecords);
 	if (authorNote !== "") {
-		if ((metadata?.note_position !== undefined && metadata.note_position !== 1) || (metadata?.note_depth !== undefined && metadata.note_depth !== 0)) {
-			const placement = [metadata?.note_position === undefined ? null : `position ${metadata.note_position}`, metadata?.note_depth === undefined ? null : `depth ${metadata.note_depth}`].filter((setting) => setting !== null).join(", ");
+		if (
+			(metadata?.note_position !== undefined && metadata.note_position !== 1) ||
+			(metadata?.note_depth !== undefined && metadata.note_depth !== 0)
+		) {
+			const placement = [
+				metadata?.note_position === undefined ? null : `position ${metadata.note_position}`,
+				metadata?.note_depth === undefined ? null : `depth ${metadata.note_depth}`,
+			]
+				.filter((setting) => setting !== null)
+				.join(", ");
 			warnings.push(`Author's Note placement (${placement}) was not kept; the default Author Note slot is after history.`);
 		}
-		if (metadata?.note_role !== undefined && metadata.note_role !== 0) warnings.push(`Author's Note role (${metadata.note_role}) was not kept; the default Author Note slot uses the system role.`);
-		if (metadata?.note_interval !== undefined && metadata.note_interval !== 1) warnings.push(`Author's Note interval (${metadata.note_interval}) was not kept; the Author Note applies to every Generation.`);
+		if (metadata?.note_role !== undefined && metadata.note_role !== 0)
+			warnings.push(`Author's Note role (${metadata.note_role}) was not kept; the default Author Note slot uses the system role.`);
+		if (metadata?.note_interval !== undefined && metadata.note_interval !== 1)
+			warnings.push(`Author's Note interval (${metadata.note_interval}) was not kept; the Author Note applies to every Generation.`);
 	}
-	const variantCount = messages.reduce(
-		(total, message) => total + message.variants.length,
-		0,
-	);
+	const variantCount = messages.reduce((total, message) => total + message.variants.length, 0);
 
 	// @approved
 	//  The canonical archive keeps the parsed header and the complete parsed
@@ -192,10 +178,7 @@ export function decodeSillyTavernImportSource(
 // path (UTF-8 strictness, JSON line errors, header shape, per-record
 // structural defects) plus the exact author values preview groups on. No
 // Participant, Message, or native record is created.
-export function inspectSillyTavernChatJsonl(
-	sourceText: string,
-	meta: SillyTavernImportMeta,
-): SillyTavernChatInspection {
+export function inspectSillyTavernChatJsonl(sourceText: string, meta: SillyTavernImportMeta): SillyTavernChatInspection {
 	const decoded = decodeSillyTavernImportSource(sourceText, meta);
 	return { report: decoded.report, authors: decoded.authors };
 }

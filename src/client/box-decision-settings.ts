@@ -2,8 +2,18 @@ import { api } from "./lib/eden";
 import { requestData } from "./lib/request-outcome";
 import { requestOutcome } from "./lib/request-route-outcome";
 import {
-	DEFAULT_BOX_DELEGATE, boxDecisionSettingsCommandResponse, boxDecisionSettingsReadResponse, boxDelegateSettingsCommandResponse, boxDelegateSettingsReadResponse, installedBoxes,
-	type BoxDecisionSettings, type BoxDecisionSettingsCommand, type BoxDelegateSettings, type BoxDelegateSettingsCommand, type BoxId, type BoxMetadata,
+	DEFAULT_BOX_DELEGATE,
+	boxDecisionSettingsCommandResponse,
+	boxDecisionSettingsReadResponse,
+	boxDelegateSettingsCommandResponse,
+	boxDelegateSettingsReadResponse,
+	installedBoxes,
+	type BoxDecisionSettings,
+	type BoxDecisionSettingsCommand,
+	type BoxDelegateSettings,
+	type BoxDelegateSettingsCommand,
+	type BoxId,
+	type BoxMetadata,
 } from "../shared/contract/box";
 
 const route = (box: BoxId) => api.api.boxes({ box })["decision-settings"];
@@ -32,15 +42,19 @@ const kept = <Shown, Io>(shown: (metadata: BoxMetadata) => Shown | undefined, io
 		return listed;
 	};
 };
-export const boxDecisionClients = kept(({ decision }) => decision && { decision }, (box) => ({
-	load: (): Promise<BoxDecisionSettings> => requestData(route(box).get(), boxDecisionSettingsReadResponse[200]),
-	save: (command: BoxDecisionSettingsCommand) => requestOutcome(route(box).commands.post(command), boxDecisionSettingsCommandResponse),
-}));
+export const boxDecisionClients = kept(
+	({ decision }) => decision && { decision },
+	(box) => ({
+		load: (): Promise<BoxDecisionSettings> => requestData(route(box).get(), boxDecisionSettingsReadResponse[200]),
+		save: (command: BoxDecisionSettingsCommand) => requestOutcome(route(box).commands.post(command), boxDecisionSettingsCommandResponse),
+	}),
+);
 
 const delegateRoute = (box: BoxId) => api.api.boxes({ box })["delegate-settings"];
 const delegateClient = (box: BoxId) => ({
 	load: (): Promise<BoxDelegateSettings> => requestData(delegateRoute(box).get(), boxDelegateSettingsReadResponse[200]),
-	save: (command: BoxDelegateSettingsCommand) => requestOutcome(delegateRoute(box).commands.post(command), boxDelegateSettingsCommandResponse),
+	save: (command: BoxDelegateSettingsCommand) =>
+		requestOutcome(delegateRoute(box).commands.post(command), boxDelegateSettingsCommandResponse),
 });
 export const defaultDelegateClient = delegateClient(DEFAULT_BOX_DELEGATE);
 export const boxDelegateClients = kept(({ delegate }) => delegate && { delegate }, delegateClient);

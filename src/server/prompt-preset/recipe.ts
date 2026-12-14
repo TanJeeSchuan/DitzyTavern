@@ -1,11 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { asc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
-import {
-	conversationPromptPresetTable,
-	promptPresetBlockTable,
-	promptPresetTable,
-} from "../database/schema";
+import { conversationPromptPresetTable, promptPresetBlockTable, promptPresetTable } from "../database/schema";
 import {
 	isAuthoredTextSlot,
 	hasEnabledBriefInstruction,
@@ -41,7 +37,7 @@ type StoredPromptPresetBlock = {
 			role: PromptOutgoingRole;
 			name: null;
 			content: null;
-		}
+	  }
 );
 
 /** @approved The one stored-block column selection without the occurrence id,
@@ -66,11 +62,7 @@ const storedPromptPresetBlockSelection = {
 
 /** @approved The identifier of the one Default preset every Conversation starts on. */
 export const readDefaultPromptPresetId = (db: PromptPresetDatabase): number => {
-	const row = db
-		.select({ id: promptPresetTable.id })
-		.from(promptPresetTable)
-		.where(eq(promptPresetTable.is_default, true))
-		.get();
+	const row = db.select({ id: promptPresetTable.id }).from(promptPresetTable).where(eq(promptPresetTable.is_default, true)).get();
 	if (row === undefined) throw new PromptPresetNotInitializedError();
 	return row.id;
 };
@@ -82,10 +74,7 @@ export const readDefaultPaintPresetId = (db: PromptPresetDatabase): number => {
 };
 
 /** @approved Records a new Chat's initial story and Paint selections on their respective built-in presets. */
-export const selectDefaultPromptPreset = (
-	db: PromptPresetDatabase,
-	conversationId: number,
-): void => {
+export const selectDefaultPromptPreset = (db: PromptPresetDatabase, conversationId: number): void => {
 	db.insert(conversationPromptPresetTable)
 		.values({
 			conversation_id: conversationId,
@@ -105,11 +94,7 @@ export const selectConversationPromptPreset = (
 	db: PromptPresetDatabase,
 	{ conversationId, promptPresetId }: { conversationId: number; promptPresetId: number },
 ): void => {
-	const preset = db
-		.select({ id: promptPresetTable.id })
-		.from(promptPresetTable)
-		.where(eq(promptPresetTable.id, promptPresetId))
-		.get();
+	const preset = db.select({ id: promptPresetTable.id }).from(promptPresetTable).where(eq(promptPresetTable.id, promptPresetId)).get();
 	if (preset === undefined) throw new PromptPresetNotFoundError(promptPresetId);
 	db.update(conversationPromptPresetTable)
 		.set({ prompt_preset_id: promptPresetId })
@@ -123,9 +108,7 @@ export const selectConversationPromptPreset = (
 //  including when its content is legitimately empty. The three members are
 //  the stored row's own discriminant; every other projection of it (the
 //  native export) derives from this one instead of restating it.
-const toRecipeSlots = (
-	slots: readonly StoredPromptPresetBlock[],
-): PromptPresetRecipe["slots"] =>
+const toRecipeSlots = (slots: readonly StoredPromptPresetBlock[]): PromptPresetRecipe["slots"] =>
 	slots.map((slot) => {
 		if (slot.reference === "history") {
 			return { id: slot.id, reference: slot.reference, enabled: slot.enabled };
@@ -140,7 +123,8 @@ const toRecipeSlots = (
 				content: slot.content,
 			};
 		}
-		if (isAuthoredTextSlot(slot)) return { id: slot.id, reference: slot.reference, enabled: slot.enabled, role: slot.role, content: slot.content };
+		if (isAuthoredTextSlot(slot))
+			return { id: slot.id, reference: slot.reference, enabled: slot.enabled, role: slot.role, content: slot.content };
 		return {
 			id: slot.id,
 			reference: slot.reference,
@@ -149,10 +133,7 @@ const toRecipeSlots = (
 		};
 	});
 
-const storedOccurrences = (
-	db: PromptPresetDatabase,
-	presetId: number,
-): PromptPresetRecipe["slots"] => {
+const storedOccurrences = (db: PromptPresetDatabase, presetId: number): PromptPresetRecipe["slots"] => {
 	// @approved
 	//  SAFETY: prompt_preset_block_shape_check enforces this discriminated row
 	// shape for every insert and update.
@@ -169,23 +150,15 @@ const storedOccurrences = (
  * One preset's stored header row. Undefined when the preset does not
  * exist.
  */
-const readPromptPresetHeader = (
-	db: PromptPresetDatabase,
-	presetId: number,
-): { id: number; name: string } | undefined =>
+const readPromptPresetHeader = (db: PromptPresetDatabase, presetId: number): { id: number; name: string } | undefined =>
 	db
 		.select({ id: promptPresetTable.id, name: promptPresetTable.name })
 		.from(promptPresetTable)
 		.where(eq(promptPresetTable.id, presetId))
 		.get();
 
-const presetRecipeOf = (
-	preset: { id: number; name: string } | undefined,
-	db: PromptPresetDatabase,
-): PromptPresetRecipe | undefined =>
-	preset === undefined
-		? undefined
-		: { id: preset.id, name: preset.name, slots: storedOccurrences(db, preset.id) };
+const presetRecipeOf = (preset: { id: number; name: string } | undefined, db: PromptPresetDatabase): PromptPresetRecipe | undefined =>
+	preset === undefined ? undefined : { id: preset.id, name: preset.name, slots: storedOccurrences(db, preset.id) };
 
 const recipeForId = (db: PromptPresetDatabase, presetId: number) => presetRecipeOf(readPromptPresetHeader(db, presetId), db);
 
@@ -209,6 +182,7 @@ export const readConversationPromptPresetRecipeFromConnection = (
 
 export const requirePaintPresetRecipe = (db: PromptPresetDatabase, presetId: number): PromptPresetRecipe => {
 	const recipe = recipeForId(db, presetId);
-	if (!recipe || !hasEnabledBriefInstruction(recipe.slots)) throw new InvalidPromptPresetCommandError("Choose a Paint Preset with an enabled Brief instruction.");
+	if (!recipe || !hasEnabledBriefInstruction(recipe.slots))
+		throw new InvalidPromptPresetCommandError("Choose a Paint Preset with an enabled Brief instruction.");
 	return recipe;
 };

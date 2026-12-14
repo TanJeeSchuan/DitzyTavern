@@ -1,4 +1,10 @@
-import { readTestConversationSnapshot, createConversationWithHistory, checkpointFromStart, shortReplyPrompt, participantSeed } from "../test-fixtures/conversation";
+import {
+	readTestConversationSnapshot,
+	createConversationWithHistory,
+	checkpointFromStart,
+	shortReplyPrompt,
+	participantSeed,
+} from "../test-fixtures/conversation";
 import { editMacroVariables, readMacroVariables, executeConversationCommand, readVariantDetails, acceptGeneration } from "./index";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
@@ -6,10 +12,7 @@ import type { Database } from "bun:sqlite";
 // Conversation module; only these durable-transaction tests reach them
 // directly. Production stop flows compose them through the Generation
 // Coordinator's application interface.
-import {
-	stopConversationGeneration,
-	stopConversationGenerations,
-} from "./commands/active-generation";
+import { stopConversationGeneration, stopConversationGenerations } from "./commands/active-generation";
 import { openObservedDatabase, requireSnapshot } from "../test-fixtures/conversation";
 
 const prompt = shortReplyPrompt();
@@ -27,10 +30,7 @@ describe("explicit Conversation Generation Stop", () => {
 		const module = database;
 		const created = createConversationWithHistory(module, {
 			name: "Stop Chat",
-			participants: [
-				participantSeed("Writer", { prompt }),
-				participantSeed("Maren", { prompt, openings: ["Original answer."] }),
-			],
+			participants: [participantSeed("Writer", { prompt }), participantSeed("Maren", { prompt, openings: ["Original answer."] })],
 			control: { human: 0, model: 1 },
 		});
 		const human = created.cast[0];
@@ -40,18 +40,29 @@ describe("explicit Conversation Generation Stop", () => {
 	};
 
 	const acceptTail = (input: ReturnType<typeof setup>, content = "Try this.") =>
-		acceptGeneration(database, {
-			seed: "test-generation-seed",
-			conversationId: input.created.id,
-			timestamp: "2026-08-27T00:00:00.000Z",
-			humanParticipantId: input.humanId,
-			modelParticipantId: input.modelId,
-			capturedHumanName: "Writer",
-			capturedModelName: input.modelName,
-			promptPlan: { blocks: [], warnings: [], images: [] },
-			modelId: "fixture-model",
-			promptInspection: { tokenEstimate: 0, responseBudget: 64, safetyAllowance: 0, contextLimit: 128, totalRequiredTokens: 64, omittedContext: [] },
-		}, { kind: "send", expectedRevision: input.created.revision, content: content });
+		acceptGeneration(
+			database,
+			{
+				seed: "test-generation-seed",
+				conversationId: input.created.id,
+				timestamp: "2026-08-27T00:00:00.000Z",
+				humanParticipantId: input.humanId,
+				modelParticipantId: input.modelId,
+				capturedHumanName: "Writer",
+				capturedModelName: input.modelName,
+				promptPlan: { blocks: [], warnings: [], images: [] },
+				modelId: "fixture-model",
+				promptInspection: {
+					tokenEstimate: 0,
+					responseBudget: 64,
+					safetyAllowance: 0,
+					contextLimit: 128,
+					totalRequiredTokens: 64,
+					omittedContext: [],
+				},
+			},
+			{ kind: "send", expectedRevision: input.created.revision, content: content },
+		);
 
 	test("persists partial Tail output as an interrupted Variant", () => {
 		const input = setup();
@@ -84,11 +95,7 @@ describe("explicit Conversation Generation Stop", () => {
 			{ namespace: "generation", key: "outcome", value: "interrupted" },
 			{ namespace: "generation", key: "reasoning", value: "Private thought." },
 		]);
-		expect(readVariantDetails(input.module,
-			input.created.id,
-			modelMessage.id,
-			variant.id,
-		)?.provenance).toMatchObject({
+		expect(readVariantDetails(input.module, input.created.id, modelMessage.id, variant.id)?.provenance).toMatchObject({
 			status: "interrupted",
 			finishReason: null,
 			interruptionCause: "user-stop",
@@ -117,18 +124,29 @@ describe("explicit Conversation Generation Stop", () => {
 	const acceptSibling = (input: ReturnType<typeof setup>) => {
 		const target = input.created.messages[0];
 		if (target === undefined) throw new Error("Opening target missing.");
-		return acceptGeneration(database, {
-			seed: "test-generation-seed",
-			conversationId: input.created.id,
-			timestamp: "2026-08-27T00:00:01.000Z",
-			humanParticipantId: input.humanId,
-			modelParticipantId: input.modelId,
-			capturedHumanName: "Writer",
-			capturedModelName: input.modelName,
-			promptPlan: { blocks: [], warnings: [], images: [] },
-			modelId: "fixture-model",
-			promptInspection: { tokenEstimate: 0, responseBudget: 64, safetyAllowance: 0, contextLimit: 128, totalRequiredTokens: 64, omittedContext: [] },
-		}, { kind: "sibling", messageId: target.id });
+		return acceptGeneration(
+			database,
+			{
+				seed: "test-generation-seed",
+				conversationId: input.created.id,
+				timestamp: "2026-08-27T00:00:01.000Z",
+				humanParticipantId: input.humanId,
+				modelParticipantId: input.modelId,
+				capturedHumanName: "Writer",
+				capturedModelName: input.modelName,
+				promptPlan: { blocks: [], warnings: [], images: [] },
+				modelId: "fixture-model",
+				promptInspection: {
+					tokenEstimate: 0,
+					responseBudget: 64,
+					safetyAllowance: 0,
+					contextLimit: 128,
+					totalRequiredTokens: 64,
+					omittedContext: [],
+				},
+			},
+			{ kind: "sibling", messageId: target.id },
+		);
 	};
 
 	for (const target of ["human-message", "model-message", "historical-message"] as const) {
@@ -136,12 +154,15 @@ describe("explicit Conversation Generation Stop", () => {
 			const input = setup();
 			const accepted = acceptTail(input);
 			const before = requireSnapshot(database, input.created.id);
-			const messageId = target === "human-message" ? before.messages.at(-2)!.id
-				: target === "model-message" ? accepted.messageId : before.messages[0]!.id;
-			expect(() => executeConversationCommand(database, {
-				conversationId: input.created.id, expectedRevision: before.revision,
-				action: { type: "delete-message", messageId },
-			})).toThrow("Stop the running Generation before deleting Messages or Variants.");
+			const messageId =
+				target === "human-message" ? before.messages.at(-2)!.id : target === "model-message" ? accepted.messageId : before.messages[0]!.id;
+			expect(() =>
+				executeConversationCommand(database, {
+					conversationId: input.created.id,
+					expectedRevision: before.revision,
+					action: { type: "delete-message", messageId },
+				}),
+			).toThrow("Stop the running Generation before deleting Messages or Variants.");
 			checkpointFromStart(database, { conversationId: input.created.id, generationId: accepted.generationId, content: "Still owned." });
 			stopConversationGeneration(database, { cause: "user-stop", conversationId: input.created.id, generationId: accepted.generationId });
 			expect(requireSnapshot(database, input.created.id).messages.at(-1)?.variants[0]?.content).toBe("Still owned.");
@@ -153,12 +174,17 @@ describe("explicit Conversation Generation Stop", () => {
 			const input = setup();
 			const accepted = acceptSibling(input);
 			const variantId = target === "provisional" ? accepted.provisionalVariantId : input.created.messages[0]!.variants[0]!.id;
-			expect(() => executeConversationCommand(database, {
-				conversationId: input.created.id, expectedRevision: accepted.conversation.revision,
-				action: { type: "delete-variant", messageId: accepted.messageId, variantId },
-			})).toThrow("Stop the running Generation before deleting Messages or Variants.");
+			expect(() =>
+				executeConversationCommand(database, {
+					conversationId: input.created.id,
+					expectedRevision: accepted.conversation.revision,
+					action: { type: "delete-variant", messageId: accepted.messageId, variantId },
+				}),
+			).toThrow("Stop the running Generation before deleting Messages or Variants.");
 			stopConversationGeneration(database, { cause: "user-stop", conversationId: input.created.id, generationId: accepted.generationId });
-			expect(requireSnapshot(database, input.created.id).messages[0]?.variants).toMatchObject([{ content: "Original answer.", selected: true }]);
+			expect(requireSnapshot(database, input.created.id).messages[0]?.variants).toMatchObject([
+				{ content: "Original answer.", selected: true },
+			]);
 		});
 	}
 
@@ -166,11 +192,19 @@ describe("explicit Conversation Generation Stop", () => {
 		const input = setup();
 		const accepted = acceptTail(input);
 		const position = requireSnapshot(database, input.created.id).messages.at(-1)!.position;
-		const edit = (position: number, expectedRevision: number) => editMacroVariables(database, {
-			conversationId: input.created.id, expectedRevision, position, promptPresetId: 1,
-			operation: "set", name: "mood", value: "writer value",
-		});
-		expect(() => edit(position, accepted.conversation.revision)).toThrow("Macro Variables cannot change on a Variant while its Generation is running.");
+		const edit = (position: number, expectedRevision: number) =>
+			editMacroVariables(database, {
+				conversationId: input.created.id,
+				expectedRevision,
+				position,
+				promptPresetId: 1,
+				operation: "set",
+				name: "mood",
+				value: "writer value",
+			});
+		expect(() => edit(position, accepted.conversation.revision)).toThrow(
+			"Macro Variables cannot change on a Variant while its Generation is running.",
+		);
 		const initial = edit(0, accepted.conversation.revision);
 		expect(readMacroVariables(database, input.created.id)?.variables).toMatchObject([{ name: "mood", value: "writer value" }]);
 		expect(() => edit(1, initial.conversation.revision)).not.toThrow();
@@ -207,11 +241,7 @@ describe("explicit Conversation Generation Stop", () => {
 			{ namespace: "generation", key: "interruption-cause", value: "user-stop" },
 			{ namespace: "generation", key: "outcome", value: "interrupted" },
 		]);
-		expect(readVariantDetails(input.module,
-			input.created.id,
-			stoppedMessage.id,
-			stoppedVariant.id,
-		)?.provenance).toMatchObject({
+		expect(readVariantDetails(input.module, input.created.id, stoppedMessage.id, stoppedVariant.id)?.provenance).toMatchObject({
 			status: "interrupted",
 			finishReason: null,
 			interruptionCause: "user-stop",
@@ -240,18 +270,30 @@ describe("explicit Conversation Generation Stop", () => {
 		const input = setup();
 		const target = input.created.messages[0];
 		if (target === undefined) throw new Error("Opening target missing.");
-		const accept = (timestamp: string) => acceptGeneration(input.module, {
-			seed: "test-generation-seed",
-			conversationId: input.created.id,
-			timestamp,
-			humanParticipantId: input.humanId,
-			modelParticipantId: input.modelId,
-			capturedHumanName: "Writer",
-			capturedModelName: input.modelName,
-			promptPlan: { blocks: [], warnings: [], images: [] },
-			modelId: "fixture-model",
-			promptInspection: { tokenEstimate: 0, responseBudget: 64, safetyAllowance: 0, contextLimit: 128, totalRequiredTokens: 64, omittedContext: [] },
-		}, { kind: "sibling", messageId: target.id });
+		const accept = (timestamp: string) =>
+			acceptGeneration(
+				input.module,
+				{
+					seed: "test-generation-seed",
+					conversationId: input.created.id,
+					timestamp,
+					humanParticipantId: input.humanId,
+					modelParticipantId: input.modelId,
+					capturedHumanName: "Writer",
+					capturedModelName: input.modelName,
+					promptPlan: { blocks: [], warnings: [], images: [] },
+					modelId: "fixture-model",
+					promptInspection: {
+						tokenEstimate: 0,
+						responseBudget: 64,
+						safetyAllowance: 0,
+						contextLimit: 128,
+						totalRequiredTokens: 64,
+						omittedContext: [],
+					},
+				},
+				{ kind: "sibling", messageId: target.id },
+			);
 		const first = accept("2026-08-27T00:00:01.000Z");
 		const second = accept("2026-08-27T00:00:02.000Z");
 		const revisionBeforeStop = readTestConversationSnapshot(input.module, input.created.id)?.revision;

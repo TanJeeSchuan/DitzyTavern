@@ -35,11 +35,14 @@ const confined = (files: SandboxedFiles, entry: string, packages: ReadonlyMap<st
 			if (importer.startsWith(packagePrefix)) throw new Error(`The package ${importer.slice(packagePrefix.length)} imports ${specifier}.`);
 			if (specifier.startsWith(".")) {
 				const path = posix.normalize(posix.join(posix.dirname(importer), specifier));
-				if (!isModule(path) || !files.has(path)) throw new Error(`${importer || "The build"} imports ${specifier}, which is not a .js or .mjs file of the Box's own.`);
+				if (!isModule(path) || !files.has(path))
+					throw new Error(`${importer || "The build"} imports ${specifier}, which is not a .js or .mjs file of the Box's own.`);
 				return { path, namespace: "box" };
 			}
 			if (packages.has(specifier)) return { path: `${packagePrefix}${specifier}`, namespace: "box" };
-			throw new Error(`${importer} imports ${specifier}; a sandboxed Box imports its own files by relative path and the packages its descriptor.json declares.`);
+			throw new Error(
+				`${importer} imports ${specifier}; a sandboxed Box imports its own files by relative path and the packages its descriptor.json declares.`,
+			);
 		});
 		build.onLoad({ filter: /.*/, namespace: "box" }, ({ path }) => {
 			const contents = path.startsWith(packagePrefix) ? packages.get(path.slice(packagePrefix.length)) : files.get(path);
@@ -51,10 +54,14 @@ const confined = (files: SandboxedFiles, entry: string, packages: ReadonlyMap<st
 
 /** @approved Refuses a part, as written, built or cached, that still imports anything, that exports anything when it is `ui.js`, or that is over its part's cap. */
 const checkedBundle = (id: BoxId, part: Part, code: string) => {
-	const { imports: [left], exports } = transpiler.scan(code);
+	const {
+		imports: [left],
+		exports,
+	} = transpiler.scan(code);
 	if (left !== undefined) throw new Error(`The ${id} Box's ${part}.js still imports ${left.path} once built.`);
 	if (part === "ui" && exports.length > 0) throw new Error(`The ${id} Box's ui.js exports ${exports.join(", ")}; it runs as a script.`);
-	if (Buffer.byteLength(code) > SANDBOXED_BUNDLE_BYTES[part]) throw new Error(`The ${id} Box's ${part}.js builds to more than its ${SANDBOXED_BUNDLE_BYTES[part] / 1024 / 1024} MiB cap.`);
+	if (Buffer.byteLength(code) > SANDBOXED_BUNDLE_BYTES[part])
+		throw new Error(`The ${id} Box's ${part}.js builds to more than its ${SANDBOXED_BUNDLE_BYTES[part] / 1024 / 1024} MiB cap.`);
 	return code;
 };
 
@@ -73,20 +80,31 @@ const build = async (files: SandboxedFiles, id: BoxId, part: Part, packages: Rea
 	// @approved
 	// bun-types does not declare `macros`, which Bun.build reads; spread from a variable, it passes the type check.
 	const untyped = { macros: false };
-	const result = await Bun.build({ ...untyped, entrypoints: [`${part}.js`], target: "browser", format: "esm", minify: true, env: "disable", throw: false, plugins: [confined(files, `${part}.js`, packages)] });
+	const result = await Bun.build({
+		...untyped,
+		entrypoints: [`${part}.js`],
+		target: "browser",
+		format: "esm",
+		minify: true,
+		env: "disable",
+		throw: false,
+		plugins: [confined(files, `${part}.js`, packages)],
+	});
 	if (!result.success) throw refuse(`did not build: ${result.logs.map(({ message }) => message).join("; ")}`);
 	const [output, ...more] = result.outputs;
-	if (output === undefined || more.length > 0) throw refuse(`built ${result.outputs.length} files; a sandboxed Box's ${part}.js builds into one.`);
+	if (output === undefined || more.length > 0)
+		throw refuse(`built ${result.outputs.length} files; a sandboxed Box's ${part}.js builds into one.`);
 	return await output.text();
 };
 
 /** @approved A built `ui.js` runs as a script, in a function so its top-level names cannot meet the Worker prelude's; a built `logic.js` stays the module it is. */
-const script = (part: Part, code: string) => part === "ui" ? `(() => {\n${code}\n})();` : code;
+const script = (part: Part, code: string) => (part === "ui" ? `(() => {\n${code}\n})();` : code);
 
 /** @approved The hash of everything a build reads: the Box's own modules and each pinned package, by name. */
 const inputsHash = (files: SandboxedFiles, packages: ReadonlyMap<string, string>) => {
 	const hash = createHash("sha256");
-	for (const [path, text] of [...files].filter(([path]) => isModule(path)).sort(([a], [b]) => a.localeCompare(b))) hash.update(`${path}\0${text}\0`);
+	for (const [path, text] of [...files].filter(([path]) => isModule(path)).sort(([a], [b]) => a.localeCompare(b)))
+		hash.update(`${path}\0${text}\0`);
 	for (const [name, source] of [...packages].sort(([a], [b]) => a.localeCompare(b))) hash.update(`${packagePrefix}${name}\0${source}\0`);
 	return hash.digest("hex");
 };
@@ -99,9 +117,21 @@ const inputsHash = (files: SandboxedFiles, packages: ReadonlyMap<string, string>
 // hash of the inputs it was built from; the loader reuses a bundle whose hash
 // still matches and rebuilds it otherwise. A reused bundle passes the same
 // checks as a fresh one.
-export const sandboxedSources = async (folder: string, id: BoxId, withUi: boolean, files: SandboxedFiles, dependencies: Readonly<Record<string, string>> = {}, origin = esmOrigin, signal?: AbortSignal) => {
+export const sandboxedSources = async (
+	folder: string,
+	id: BoxId,
+	withUi: boolean,
+	files: SandboxedFiles,
+	dependencies: Readonly<Record<string, string>> = {},
+	origin = esmOrigin,
+	signal?: AbortSignal,
+) => {
 	let prepared: Promise<{ readonly packages: ReadonlyMap<string, string>; readonly hash: string }> | undefined;
-	const prepare = () => prepared ??= pinnedPackages(folder, id, files, dependencies, origin, signal).then((packages) => ({ packages, hash: inputsHash(files, packages) }));
+	const prepare = () =>
+		(prepared ??= pinnedPackages(folder, id, files, dependencies, origin, signal).then((packages) => ({
+			packages,
+			hash: inputsHash(files, packages),
+		})));
 	const source = async (part: Part) => {
 		const written = files.get(`${part}.js`);
 		if (written === undefined) throw new Error(`The ${id} Box has no ${part}.js.`);

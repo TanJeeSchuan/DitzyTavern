@@ -41,13 +41,21 @@ export const startE2eServer = async () => {
 		rmSync(boxes, { recursive: true, force: true });
 	};
 	const launch = async (env: Record<string, string> = {}) => {
-		const child = spawn("bun", ["e2e/server.ts"], { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, E2E_ROOT: directory, E2E_BOXES: boxes, ...env } });
-		const killOnExit = () => { child.kill("SIGKILL"); };
-		const removeCleanup = () => { process.off("exit", killOnExit); };
+		const child = spawn("bun", ["e2e/server.ts"], {
+			cwd: ROOT,
+			stdio: ["ignore", "pipe", "pipe"],
+			env: { ...process.env, E2E_ROOT: directory, E2E_BOXES: boxes, ...env },
+		});
+		const killOnExit = () => {
+			child.kill("SIGKILL");
+		};
+		const removeCleanup = () => {
+			process.off("exit", killOnExit);
+		};
 		process.once("exit", killOnExit);
 		child.once("exit", removeCleanup);
 		child.once("error", removeCleanup);
-		child.stderr.on("data", (chunk) => stderr += chunk);
+		child.stderr.on("data", (chunk) => (stderr += chunk));
 		const lines = createInterface({ input: child.stdout });
 		const ready = Promise.withResolvers<string>();
 		const timer = setTimeout(() => ready.reject(new Error("E2E server did not start within 30 seconds.")), 30_000);
@@ -75,11 +83,27 @@ export const startE2eServer = async () => {
 	const first = await launch();
 	const url = first.url;
 	let child = first.child;
-	const call = async (path: string, body?: ImageReply[] | AuthoringReply[] | ChatReply[] | DecisionRule[] | MemoryClaim[] | string[][] | string[] | number[] | string | UpdateScenario) => (await fetch(`${url}/__e2e/${path}`, {
-		method: "POST",
-		headers: { "content-type": "application/json" },
-		body: JSON.stringify(body ?? {}),
-	})).json();
+	const call = async (
+		path: string,
+		body?:
+			| ImageReply[]
+			| AuthoringReply[]
+			| ChatReply[]
+			| DecisionRule[]
+			| MemoryClaim[]
+			| string[][]
+			| string[]
+			| number[]
+			| string
+			| UpdateScenario,
+	) =>
+		(
+			await fetch(`${url}/__e2e/${path}`, {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify(body ?? {}),
+			})
+		).json();
 	return {
 		url,
 		reset: () => call("reset"),
@@ -97,8 +121,9 @@ export const startE2eServer = async () => {
 		corruptSecrets: () => call("corrupt-secrets"),
 		installBox: (id: string) => call("install-box", id),
 		directory: (): Promise<string> => call("directory"),
-		log: (): Promise<{ calls: ModelCall[]; registryCalls: string[]; unscripted: string[]; probes: string[]; unsentPlans: string[] }> => call("log"),
-		takeStderr: () => [stderr, stderr = ""][0],
+		log: (): Promise<{ calls: ModelCall[]; registryCalls: string[]; unscripted: string[]; probes: string[]; unsentPlans: string[] }> =>
+			call("log"),
+		takeStderr: () => [stderr, (stderr = "")][0],
 		restart: async (mode: "crash" | "graceful") => {
 			const directory: string = await call("directory");
 			if (mode === "crash") await stopChild(child, "SIGKILL");

@@ -21,16 +21,22 @@ const withoutPrototype = <T extends object>(dictionary: T): T => {
 // it declares none, and the loaded catalog answers for every Box that does.
 export const boxExports = (database: Database, conversationId: number): BoxExports => {
 	const lifecycles = readBoxLifecycles(drizzle(database), conversationId);
-	return withoutPrototype(Object.fromEntries([...serverBoxes()].flatMap(([id, { box, descriptor }]) => {
-		if (lifecycles[id]?.state !== "enabled" || box.exports === undefined || descriptor.exports === undefined) return [];
-		const declared = descriptor.exports;
-		const byName = Object.fromEntries(Object.entries(box.exports).flatMap(([name, exportOf]) => {
-			const declaration = declared[name];
-			if (declaration === undefined) return [];
-			const { description, input, output } = declaration;
-			const answer = (value?: BoxValue) => exportOf(value, { database, conversationId });
-			return [[name, Object.assign(answer, { description, input, output })]];
-		}));
-		return [[id, withoutPrototype(byName)]];
-	})));
+	return withoutPrototype(
+		Object.fromEntries(
+			[...serverBoxes()].flatMap(([id, { box, descriptor }]) => {
+				if (lifecycles[id]?.state !== "enabled" || box.exports === undefined || descriptor.exports === undefined) return [];
+				const declared = descriptor.exports;
+				const byName = Object.fromEntries(
+					Object.entries(box.exports).flatMap(([name, exportOf]) => {
+						const declaration = declared[name];
+						if (declaration === undefined) return [];
+						const { description, input, output } = declaration;
+						const answer = (value?: BoxValue) => exportOf(value, { database, conversationId });
+						return [[name, Object.assign(answer, { description, input, output })]];
+					}),
+				);
+				return [[id, withoutPrototype(byName)]];
+			}),
+		),
+	);
 };

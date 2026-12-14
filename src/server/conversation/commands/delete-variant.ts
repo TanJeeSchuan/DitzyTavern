@@ -12,16 +12,8 @@ export interface DeleteVariantInput {
 	variantId: number;
 }
 
-export function deleteVariant(
-	db: ConversationDatabase,
-	input: DeleteVariantInput,
-): ConversationWriteChange {
-	const variant = requireVariant(
-		db,
-		input.conversationId,
-		input.messageId,
-		input.variantId,
-	);
+export function deleteVariant(db: ConversationDatabase, input: DeleteVariantInput): ConversationWriteChange {
+	const variant = requireVariant(db, input.conversationId, input.messageId, input.variantId);
 	const siblings = db
 		.select({ id: messageVariantTable.id })
 		.from(messageVariantTable)
@@ -30,26 +22,16 @@ export function deleteVariant(
 		.all();
 	const [firstSibling] = siblings;
 	if (firstSibling === undefined) {
-		throw new InvalidConversationCommandError(
-			"The final Variant of a Message cannot be deleted.",
-		);
+		throw new InvalidConversationCommandError("The final Variant of a Message cannot be deleted.");
 	}
 
 	const replacementId = variant.selected ? firstSibling.id : undefined;
 	if (replacementId !== undefined) {
-		db.update(messageVariantTable)
-			.set({ selected: false })
-			.where(eq(messageVariantTable.id, variant.id))
-			.run();
-		db.update(messageVariantTable)
-			.set({ selected: true })
-			.where(eq(messageVariantTable.id, replacementId))
-			.run();
+		db.update(messageVariantTable).set({ selected: false }).where(eq(messageVariantTable.id, variant.id)).run();
+		db.update(messageVariantTable).set({ selected: true }).where(eq(messageVariantTable.id, replacementId)).run();
 	}
 
-	db.delete(messageVariantTable)
-		.where(eq(messageVariantTable.id, input.variantId))
-		.run();
+	db.delete(messageVariantTable).where(eq(messageVariantTable.id, input.variantId)).run();
 	resequence(
 		db,
 		messageVariantTable,

@@ -12,11 +12,7 @@ import type {
 	CharacterSnapshot,
 } from "./types";
 
-export {
-	CharacterNotFoundError,
-	InvalidCharacterCommandError,
-	InvalidCharacterDefinitionError,
-} from "./errors";
+export { CharacterNotFoundError, InvalidCharacterCommandError, InvalidCharacterDefinitionError } from "./errors";
 // @approved
 //  Narrow garbage-collection hook for the Conversation domain: removes an
 // already-tombstoned Character when its final provenance reference disappears.
@@ -29,36 +25,21 @@ export { fromPortraitColumns, toPromptChannelRow } from "./prompt-rows";
 //  Canonical copy-into-Conversation seam: the Library validates the
 // revision the caller read and projects the Definition with its provenance.
 export { characterDefinitionOf, forkCharacter } from "./fork";
-export type {
-	CharacterDefinition,
-	CharacterCommand,
-	CharacterLibraryModule,
-	CharacterSnapshot,
-	CharacterLibrarySummary,
-} from "./types";
+export type { CharacterDefinition, CharacterCommand, CharacterLibraryModule, CharacterSnapshot, CharacterLibrarySummary } from "./types";
 
-export function createCharacterLibraryModule(
-	database: Database,
-): CharacterLibraryModule {
+export function createCharacterLibraryModule(database: Database): CharacterLibraryModule {
 	// @approved
 	//  Overloaded binding keeps the module contract precise: a confirmed
 	// deletion returns the typed result, every other command returns the
 	// authoritative Character.
-	function execute(
-		command: CharacterDeletionCommand,
-	): CharacterDeletionResult;
-	function execute(
-		command: CharacterMutationCommand,
-	): CharacterSnapshot;
-	function execute(
-		command: CharacterCommand,
-	): CharacterSnapshot | CharacterDeletionResult {
+	function execute(command: CharacterDeletionCommand): CharacterDeletionResult;
+	function execute(command: CharacterMutationCommand): CharacterSnapshot;
+	function execute(command: CharacterCommand): CharacterSnapshot | CharacterDeletionResult {
 		return executeCharacterCommand(database, command);
 	}
 	return {
 		list: () => listCharacters(connectCharacterLibraryDatabase(database)),
-		get: (characterId) =>
-			readCharacterSnapshot(connectCharacterLibraryDatabase(database), characterId),
+		get: (characterId) => readCharacterSnapshot(connectCharacterLibraryDatabase(database), characterId),
 		execute,
 	};
 }

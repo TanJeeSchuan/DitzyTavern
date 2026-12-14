@@ -21,8 +21,12 @@
 	outline: none;
 }
 
-.swipe-card[aria-disabled="true"] { cursor: not-allowed; }
-.swipe-card[aria-disabled="true"] > header { opacity: 0.46; }
+.swipe-card[aria-disabled="true"] {
+	cursor: not-allowed;
+}
+.swipe-card[aria-disabled="true"] > header {
+	opacity: 0.46;
+}
 
 .swipe-card > header {
 	display: flex;
@@ -87,7 +91,10 @@
 .swipe-list .swipe-card {
 	padding: 0.8rem 1rem 0.2rem;
 	border-color: var(--border);
-	transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+	transition:
+		border-color 150ms ease,
+		background-color 150ms ease,
+		box-shadow 150ms ease;
 }
 
 .swipe-list .swipe-card-prose {
@@ -145,19 +152,27 @@
 	transform-origin: 50% 260%;
 	transform: rotate(calc(var(--offset) * 6deg)) scale(calc(1 - min(var(--distance), 4) * 0.03));
 	opacity: clamp(0, calc(3.2 - var(--distance)), 1);
-	transition: transform 300ms cubic-bezier(0.2, 0, 0, 1), opacity 200ms ease, border-color 150ms ease, box-shadow 150ms ease;
+	transition:
+		transform 300ms cubic-bezier(0.2, 0, 0, 1),
+		opacity 200ms ease,
+		border-color 150ms ease,
+		box-shadow 150ms ease;
 	animation: variant-card-deal 280ms cubic-bezier(0.2, 0, 0, 1) backwards;
 	animation-delay: calc(var(--deal) * 28ms);
 }
 
 .variant-fan-surface[data-dragging="true"] .variant-card {
-	transition: border-color 150ms ease, box-shadow 150ms ease;
+	transition:
+		border-color 150ms ease,
+		box-shadow 150ms ease;
 }
 
 /* The front card holds focus while the fan is open, and is the one a tap or Enter picks. */
 .variant-card[data-front="true"] {
 	border-color: var(--focus);
-	box-shadow: 0 0 0 1px var(--focus), 0 1.2rem 3rem var(--shadow);
+	box-shadow:
+		0 0 0 1px var(--focus),
+		0 1.2rem 3rem var(--shadow);
 }
 
 .variant-card:not([data-front="true"]) .swipe-card-prose {

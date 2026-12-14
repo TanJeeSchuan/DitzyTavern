@@ -1,15 +1,7 @@
 import { variantDataCodecs, MACRO_DATA_NAMESPACE, macroWritesKey } from "../../shared/variant-data-codecs";
-import {
-	isMacroValue,
-	isMacroVariableName,
-	type MacroValue,
-	type MacroVariableWrite,
-} from "../../shared/contract/macro-variable-write";
+import { isMacroValue, isMacroVariableName, type MacroValue, type MacroVariableWrite } from "../../shared/contract/macro-variable-write";
 import type { ConversationDataEntry } from "../conversation";
-import type {
-	MacroVariable,
-	MacroVariableSource,
-} from "../../shared/contract/macro-variables";
+import type { MacroVariable, MacroVariableSource } from "../../shared/contract/macro-variables";
 import { parseGenerationJson } from "../../shared/generation-provenance";
 
 // @approved
@@ -21,13 +13,9 @@ const encodedName = (name: string): string => encodeURIComponent(name);
 
 export const macroInitialValuePrefix = (presetId: number): string => `initial:${presetId}:`;
 
-export const macroInitialValueKey = (presetId: number, name: string): string =>
-	`${macroInitialValuePrefix(presetId)}${encodedName(name)}`;
+export const macroInitialValueKey = (presetId: number, name: string): string => `${macroInitialValuePrefix(presetId)}${encodedName(name)}`;
 
-const parsedInitial = (
-	entry: ConversationDataEntry,
-	presetId: number,
-): { name: string; value: MacroValue } | undefined => {
+const parsedInitial = (entry: ConversationDataEntry, presetId: number): { name: string; value: MacroValue } | undefined => {
 	const prefix = macroInitialValuePrefix(presetId);
 	if (entry.namespace !== MACRO_DATA_NAMESPACE || !entry.key.startsWith(prefix)) return undefined;
 	let name: string;
@@ -42,19 +30,13 @@ const parsedInitial = (
 };
 
 /** @approved Convert one expansion journal into durable Variant records. */
-export const macroWritesToData = (
-	presetId: number,
-	writes: readonly MacroVariableWrite[],
-): ConversationDataEntry | null => {
+export const macroWritesToData = (presetId: number, writes: readonly MacroVariableWrite[]): ConversationDataEntry | null => {
 	if (writes.length === 0) return null;
 	return { namespace: MACRO_DATA_NAMESPACE, key: macroWritesKey(presetId), value: variantDataCodecs.macroWrites.encode(writes) };
 };
 
 /** @approved Read only valid initial values for one Conversation and preset. */
-const readMacroInitialValues = (
-	entries: readonly ConversationDataEntry[],
-	presetId: number,
-): Map<string, MacroValue> => {
+const readMacroInitialValues = (entries: readonly ConversationDataEntry[], presetId: number): Map<string, MacroValue> => {
 	const values = new Map<string, MacroValue>();
 	for (const entry of entries) {
 		const parsed = parsedInitial(entry, presetId);
@@ -66,10 +48,8 @@ const readMacroInitialValues = (
 type MacroWriteRecord = { key: string; writes: MacroVariableWrite[] };
 
 /** @approved Read ordered resolved writes stored on one Variant for one originating preset. */
-export const readMacroWrites = (
-	records: readonly MacroWriteRecord[],
-	presetId: number,
-): MacroVariableWrite[] => records.find((record) => record.key === macroWritesKey(presetId))?.writes ?? [];
+export const readMacroWrites = (records: readonly MacroWriteRecord[], presetId: number): MacroVariableWrite[] =>
+	records.find((record) => record.key === macroWritesKey(presetId))?.writes ?? [];
 
 type SelectedVariant = {
 	selected: boolean;
@@ -87,8 +67,7 @@ const forEachSelectedWrite = <Variant extends SelectedVariant>(
 	}
 };
 
-const compareVariableNames = (left: string, right: string): number =>
-	left < right ? -1 : left > right ? 1 : 0;
+const compareVariableNames = (left: string, right: string): number => (left < right ? -1 : left > right ? 1 : 0);
 
 /** @approved Derive effective state from the baseline and selected narrative path, in Message order. */
 export const deriveMacroState = (input: {
@@ -129,11 +108,11 @@ export const deriveMacroVariables = (input: {
 		values.set(write.name, {
 			value: write.value,
 			source: {
-			type: "variant",
-			messageId: variant.messageId,
-			messagePosition: variant.messagePosition,
-			variantId: variant.variantId,
-			variantPosition: variant.variantPosition,
+				type: "variant",
+				messageId: variant.messageId,
+				messagePosition: variant.messagePosition,
+				variantId: variant.variantId,
+				variantPosition: variant.variantPosition,
 			},
 		});
 	});

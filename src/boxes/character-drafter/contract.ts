@@ -44,9 +44,15 @@ export const drafterConversationParams = Type.Object({ id: numericWire });
 export const draftRequestRefusal = Type.Object({ summary: Type.String() });
 
 /** @approved The `messages` global: the Selected narrative path, in order. */
-export const draftMessages = Type.Array(Type.Object({
-	id: Type.Integer(), index: Type.Integer(), author: Type.Union([Type.String(), Type.Null()]), authorParticipantId: Type.Union([Type.Integer(), Type.Null()]), text: Type.String(),
-}));
+export const draftMessages = Type.Array(
+	Type.Object({
+		id: Type.Integer(),
+		index: Type.Integer(),
+		author: Type.Union([Type.String(), Type.Null()]),
+		authorParticipantId: Type.Union([Type.Integer(), Type.Null()]),
+		text: Type.String(),
+	}),
+);
 export type DraftMessages = Static<typeof draftMessages>;
 /** @approved The `cast` global: each Participant in the Cast, with its current name first and then the other names its Messages were written under. */
 export const draftCast = Type.Array(Type.Object({ id: Type.Integer(), names: Type.Array(Type.String()) }));
@@ -55,5 +61,7 @@ export type DraftCast = Static<typeof draftCast>;
 export const draftClaimPeople = Type.Array(Type.Object({ people: draftPeople }));
 
 /** @approved The `memory` global groups Claims from Memory's Export under the Drafter's labels. */
-export const draftMemory = (claims?: TSchema) => claims === undefined ? Type.Null()
-	: Type.Union([Type.Object({ people: draftPeople, claims: Type.Record(Type.String(), claims) }), Type.Null()]);
+export const draftMemory = (claims?: TSchema) =>
+	claims === undefined
+		? Type.Null()
+		: Type.Union([Type.Object({ people: draftPeople, claims: Type.Record(Type.String(), claims) }), Type.Null()]);
