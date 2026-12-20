@@ -1,6 +1,6 @@
 [install]
 # Refuse versions younger than 3 days: worm releases are pulled within hours.
-minimumReleaseAge = 259200
+minimumReleaseAge = "3d"
 
 [fmt]
 useTabs = true

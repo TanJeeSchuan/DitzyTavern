@@ -94,7 +94,7 @@ test("idle update subscriptions send SSE comments before the server timeout with
 	try {
 		// Bun closes a connection idle for 30 s, the timeout Elysia's listen sets.
 		jest.advanceTimersByTime(29_000);
-		await Promise.resolve();
+		await next;
 		expect(frames).toEqual([": keep-alive\n\n"]);
 		expect(requests).toBe(0);
 	} finally {

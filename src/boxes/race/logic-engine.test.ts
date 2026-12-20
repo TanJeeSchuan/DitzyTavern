@@ -220,7 +220,7 @@ test("no Hidden intent stays unrevealed after the Results Stretch, and each pays
 			return outcomes[payoff! - 1]!.includes("Results Stretch") ? "results" : "charge";
 		});
 	});
-	expect(new Set(checked)).toEqual(new Set(["results", "charge"]));
+	expect(new Set(checked)).toEqual(new Set(["results", "charge"] as const));
 });
 
 test("salient events favour Cast Runners", () => {

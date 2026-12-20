@@ -1,4 +1,4 @@
-FROM --platform=$BUILDPLATFORM oven/bun:1.4.5 AS build
+FROM --platform=$BUILDPLATFORM oven/bun:1.5.0 AS build
 WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile --ignore-scripts
@@ -9,12 +9,12 @@ ARG SOURCE_REVISION
 RUN bun scripts/write-build-metadata.ts
 RUN bun run build
 
-FROM oven/bun:1.4.5 AS dependencies
+FROM oven/bun:1.5.0 AS dependencies
 WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile --production --ignore-scripts
 
-FROM oven/bun:1.4.5-slim AS runtime
+FROM oven/bun:1.5.0-slim AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 ARG DISTRIBUTION=custom
 ARG BUILD_NUMBER
