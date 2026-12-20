@@ -99,7 +99,11 @@ export const insertBox = async (page: Page, title: string) => {
 export const send = async (page: Page, text: string) => {
 	const composer = page.getByRole("textbox", { name: "Message draft" });
 	await expect(composer).toHaveAttribute("contenteditable", "true");
-	await composer.fill(text);
+	// Under CI load, fill can return before its text reaches the page; Generate would then submit an empty draft.
+	await expect(async () => {
+		await composer.fill(text);
+		await expect(composer).toHaveText(text, { timeout: 1_000 });
+	}).toPass({ timeout: 10_000 });
 	await page.getByRole("button", { name: "Generate Variant" }).click();
 	await page.getByRole("button", { name: "Send exact plan" }).click();
 };
