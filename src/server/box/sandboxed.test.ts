@@ -17,7 +17,7 @@ import type { ConversationAction } from "../conversation";
 import type { DigestContext } from "./contract";
 import { readConversationSummaryFromConnection, readSelectedHistoryFromConnection, runConversationReadTransaction } from "../conversation";
 import type { BoxWindowRead } from "./contract";
-import { SANDBOX_JSON_BYTES, sandboxedBox } from "./sandboxed";
+import { SANDBOX_JSON_BYTES, guestRuntime, sandboxedBox } from "./sandboxed";
 
 const loaded: (() => void)[] = [];
 afterEach(() => {
@@ -37,6 +37,16 @@ test("a fold that loops forever stops at the deadline with an error naming the B
 	expect(() => box.records?.foldAll?.(0, [{ n: -1 }], undefined)).toThrow("The probe Box's records.fold ran past its 100 ms limit.");
 	expect(performance.now() - started).toBeLessThan(1000);
 	expect(box.records?.foldAll?.(0, [{ n: 2 }, { n: 3 }], undefined)).toBe(5);
+});
+
+test("a guest can finish its entry after the host thread was blocked past the CPU budget", async () => {
+	const guest = await guestRuntime(64 * 1024 * 1024, 100);
+	using runtime = guest.runtime;
+	using vm = runtime.newContext();
+	vm.newFunction("block", () => void Bun.sleepSync(150)).consume((block) => vm.setProp(vm.global, "block", block));
+	guest.enter();
+	using result = vm.unwrapResult(vm.evalCode("block(); let i = 0; while (i < 100000) i++; i"));
+	expect(vm.getNumber(result)).toBe(100000);
 });
 
 test("a runaway allocation stops at the Box's heap limit, and the Box still answers afterwards", async () => {

@@ -124,17 +124,22 @@ const quickjs = async (heapBytes: number) =>
 	);
 const mebibytes = (bytes: number) => `${bytes / 1024 / 1024} MiB`;
 
+const threadCpuMs = () => {
+	const { user, system } = process.threadCpuUsage();
+	return (user + system) / 1000;
+};
+
 /** @approved A QuickJS runtime on its own module instance and capped memory, with the deadline each entry into its guest arms. */
 export const guestRuntime = async (heapBytes: number, entryMs: number) => {
 	const runtime = (await quickjs(heapBytes)).newRuntime();
 	let deadline = 0;
-	const expired = () => performance.now() > deadline;
+	const expired = () => threadCpuMs() > deadline;
 	runtime.setInterruptHandler(expired);
 	return {
 		runtime,
 		expired,
 		enter: () => {
-			deadline = performance.now() + entryMs;
+			deadline = threadCpuMs() + entryMs;
 		},
 	};
 };

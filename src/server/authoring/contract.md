@@ -137,7 +137,7 @@ A Box with a window and no `decision` declares `read`. It returns `{ view, statu
 | Limit | Value |
 |---|---|
 | heap | 64 MiB per operation runtime |
-| guest time | 100 ms per entry: evaluating `logic.js`, each hook call, each job pump |
+| guest time | 100 ms of thread CPU time per entry (evaluating `logic.js`, each hook call, each job pump) |
 | JSON | 4 MiB per call, each way |
 | `logic.js` built | 1 MiB |
 | `ui.js` built | 4 MiB |

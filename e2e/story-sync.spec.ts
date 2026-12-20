@@ -1,6 +1,6 @@
 import { withDeadline } from "../src/shared/test-fixtures/deadline";
 import type { Page } from "@playwright/test";
-import { test, expect, story } from "./fixtures";
+import { test, expect, fillHistory, openMemoryCoverageAtStart, story } from "./fixtures";
 
 test.use({ allowedBrowserErrors: /status of (404|409)/ });
 
@@ -17,6 +17,33 @@ const focus = (page: Page, visibilityState: "hidden" | "visible") =>
 		Object.defineProperty(document, "visibilityState", { configurable: true, value });
 		window.dispatchEvent(new Event("visibilitychange"));
 	}, visibilityState);
+
+test("Load more pressed during a history refresh loads the older page once the refresh lands", async ({ page, request }) => {
+	const { activeChatId } = await (await request.get("/api/workspace")).json();
+	const url = `/api/conversations/${activeChatId}`;
+	await fillHistory(request, url, 75);
+	await page.goto("/");
+	const messages = story(page).locator("article[data-message-id]");
+	await expect(messages).toHaveCount(50);
+	const refreshing = Promise.withResolvers<void>();
+	const held = Promise.withResolvers<void>();
+	await page.route(
+		(target) => target.pathname === `${url}/history` && target.searchParams.get("page") === "1",
+		async (route) => {
+			refreshing.resolve();
+			await withDeadline(held.promise, "release of the held history refresh");
+			await route.continue();
+		},
+		{ times: 1 },
+	);
+	await fillHistory(request, url, 76);
+	await focus(page, "hidden");
+	await focus(page, "visible");
+	await withDeadline(refreshing.promise, "the history refresh after a change");
+	await story(page).getByRole("button", { name: "Load more Messages", exact: true }).click();
+	held.resolve();
+	await expect(messages).toHaveCount(76);
+});
 
 test("an inline Save uses refreshed history after an unrelated write", async ({ page, request }) => {
 	const { activeChatId } = await (await request.get("/api/workspace")).json();
@@ -301,9 +328,7 @@ for (const [scenario, title] of [
 		await page.goto("/");
 		const transcript = story(page);
 		await expect(transcript.getByText("Newer passage 64.")).toBeVisible();
-		await page.getByRole("button", { name: "Memories", exact: true }).click();
-		const coverage = page.getByRole("slider", { name: "Messages by Memory state" });
-		await coverage.press("Home");
+		const coverage = await openMemoryCoverageAtStart(page);
 		await coverage.press("Enter");
 		const row = transcript.locator(`[data-message-id="${edited.id}"]`);
 		await row.hover();
@@ -361,23 +386,7 @@ for (const [scenario, title] of [
 test("conflict and focus refresh every loaded history page across two tabs", async ({ page, context, request }) => {
 	const { activeChatId } = await (await request.get("/api/workspace")).json();
 	const url = `/api/conversations/${activeChatId}`;
-	let conversation = await (await request.get(url)).json();
-	const initial = await (await request.get(`${url}/history`)).json();
-	for (let position = initial.page.totalMessages + 1; position <= 75; position++) {
-		const response = await request.post(`${url}/commands`, {
-			data: {
-				expectedRevision: conversation.revision,
-				action: {
-					type: "create-message",
-					timestamp: new Date(Date.UTC(2026, 0, 1, 0, position)).toISOString(),
-					authorParticipantId: conversation.control.humanParticipantId,
-					variantContents: [`Passage ${position}.`],
-				},
-			},
-		});
-		expect(response.ok()).toBe(true);
-		({ conversation } = await response.json());
-	}
+	await fillHistory(request, url, 75);
 	const history = await (await request.get(`${url}/history`)).json();
 	const editedId = history.messages.at(-1).id;
 	const conflictId = history.messages.at(-2).id;
