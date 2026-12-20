@@ -29,8 +29,21 @@ export const test = base.extend<
 			server.takeStderr();
 			const problems: string[] = [];
 			page.on("pageerror", (error) => problems.push(error.message));
-			page.on("console", (message) => message.type() === "error" && problems.push(message.text()));
+			page.on("console", (message) => message.type() === "error" && problems.push(`${message.text()} ${message.location().url}`));
+			const serverErrors: Promise<string>[] = [];
+			page.on("response", (response) => {
+				if (response.status() < 500) return;
+				const status = `${response.status()} ${response.url()}`;
+				serverErrors.push(
+					response.text().then(
+						(body) => `${status}: ${body}`,
+						() => status,
+					),
+				);
+			});
 			await use(server);
+			if (serverErrors.length > 0)
+				await testInfo.attach("server-errors.txt", { body: (await Promise.all(serverErrors)).join("\n"), contentType: "text/plain" });
 			const log = await server.log();
 			await testInfo.attach("model-calls.json", { body: JSON.stringify(log, null, 2), contentType: "application/json" });
 			await testInfo.attach("server-stderr.txt", { body: server.takeStderr(), contentType: "text/plain" });
@@ -63,6 +76,34 @@ export const test = base.extend<
 
 export const story = (page: Page) => page.getByRole("main", { name: "Active Chat" });
 
+export const fillHistory = async (request: APIRequestContext, url: string, through: number) => {
+	let conversation = await (await request.get(url)).json();
+	const initial = await (await request.get(`${url}/history`)).json();
+	for (let position = initial.page.totalMessages + 1; position <= through; position++) {
+		const response = await request.post(`${url}/commands`, {
+			data: {
+				expectedRevision: conversation.revision,
+				action: {
+					type: "create-message",
+					timestamp: new Date(Date.UTC(2026, 0, 1, 0, position)).toISOString(),
+					authorParticipantId: conversation.control.humanParticipantId,
+					variantContents: [`Passage ${position}.`],
+				},
+			},
+		});
+		expect(response.ok()).toBe(true);
+		({ conversation } = await response.json());
+	}
+};
+
+export const openMemoryCoverageAtStart = async (page: Page) => {
+	await page.getByRole("button", { name: "Memories", exact: true }).click();
+	const coverage = page.getByRole("slider", { name: "Messages by Memory state" });
+	await coverage.press("Home");
+	await expect(coverage).toHaveAttribute("aria-valuenow", "1");
+	return coverage;
+};
+
 export const openBoxes = async (page: Page) => {
 	await expect(story(page)).toBeVisible({ timeout: 15_000 });
 	const boxes = page.getByRole("group", { name: "Boxes", exact: true });
@@ -88,10 +129,8 @@ export const closeBoxes = async (page: Page) => {
 /** A new Chat holds only the Author Note and Memory; a spec inserts any other Box through the Box manager, which adds an absent Box and turns a disabled one back on. */
 export const insertBox = async (page: Page, title: string) => {
 	const boxes = await openBoxes(page);
-	await expect(boxes.getByRole("listitem").first()).toBeVisible();
 	const add = boxes.getByRole("button", { name: `Add ${title}`, exact: true });
-	if ((await add.count()) > 0) await add.click();
-	else await boxes.getByRole("switch", { name: `${title} in this Chat` }).click();
+	await add.or(boxes.getByRole("switch", { name: `${title} in this Chat`, checked: false })).click();
 	await expect(boxes.getByRole("switch", { name: `${title} in this Chat` })).toBeChecked();
 	await closeBoxes(page);
 };
@@ -99,7 +138,6 @@ export const insertBox = async (page: Page, title: string) => {
 export const send = async (page: Page, text: string) => {
 	const composer = page.getByRole("textbox", { name: "Message draft" });
 	await expect(composer).toHaveAttribute("contenteditable", "true");
-	// Under CI load, fill can return before its text reaches the page; Generate would then submit an empty draft.
 	await expect(async () => {
 		await composer.fill(text);
 		await expect(composer).toHaveText(text, { timeout: 1_000 });

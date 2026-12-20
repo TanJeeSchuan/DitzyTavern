@@ -377,13 +377,17 @@ export function useConversationSession({ initialChatId }: { initialChatId: strin
 
 	const loadMoreHistory = async (direction: "older" | "newer" = "older") => {
 		const active = navigation.current;
-		if (active.getPaging() !== null || active.jumps.size > 0 || signal.aborted || client.isFetching({ queryKey: refreshKey }) > 0) return;
+		if (active.getPaging() !== null || active.jumps.size > 0 || signal.aborted) return;
 		const current = client.getQueryData<HistorySnapshot>(windowKey);
 		if (current === undefined || historyEdge(current, direction) === undefined) return;
 		const paging = new AbortController();
 		active.setPaging(paging);
+		const owner = AbortSignal.any([signal, paging.signal]);
 		try {
-			await runHistory({ kind: "page", direction }, AbortSignal.any([signal, paging.signal]));
+			const refresh = client.getQueryCache().find({ queryKey: refreshKey, fetchStatus: "fetching" });
+			if (refresh) await refresh.promise;
+			owner.throwIfAborted();
+			await runHistory({ kind: "page", direction }, owner);
 		} catch {
 			return;
 		} finally {
