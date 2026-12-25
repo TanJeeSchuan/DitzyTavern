@@ -110,10 +110,11 @@ test("an import that reaches outside the Box's sources, or a macro, fails the bu
 		const { parent, box } = boxIn({
 			"evil.js": `export const pwn = () => require("node:fs").writeFileSync(${JSON.stringify(pwned)}, "x");`,
 		});
-		writeFileSync(join(box, "logic.js"), logic.replace("%parent%", parent));
+		const importable = parent.replaceAll("\\", "/");
+		writeFileSync(join(box, "logic.js"), logic.replace("%parent%", importable));
 		reasons[name] = await sources(box, false).then(
 			({ logic: built }) => (built.includes("host secret") ? "read the host" : "built"),
-			(error: Error) => error.message.replace(parent, "<parent>"),
+			(error: Error) => error.message.replace(importable, "<parent>"),
 		);
 		if (reasons[name] !== "built") expect(existsSync(join(box, "logic.bundle.js"))).toBe(false);
 	}

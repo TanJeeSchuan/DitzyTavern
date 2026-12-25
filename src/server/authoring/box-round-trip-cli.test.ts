@@ -188,7 +188,7 @@ test("export prints commands with no glob that a shell passes the export folder 
 	const submitted = await cli(app, "box-submit", box, scenario("tips.json", tips(1)));
 	const apostrophe = join(root, "it's");
 	expect([(await cli(app, "box-export", submitted.session, apostrophe)).code, existsSync(apostrophe)]).toEqual([2, false]);
-	const out = join(root, "out $HOME `x` *");
+	const out = join(root, process.platform === "win32" ? "out $HOME `x`" : "out $HOME `x` *");
 	expect((await cli(app, "box-export", submitted.session, out)).code).toBe(0);
 	// The command spans to ". It runs each scenario", since the folder name itself holds a backtick.
 	const check = (await Bun.file(join(out, "AGENTS.md")).text()).match(/`(bun run box:scenario .+?)`\. It runs/)?.[1] ?? "";
