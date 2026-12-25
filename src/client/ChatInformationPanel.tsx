@@ -46,6 +46,7 @@ export function ChatInformationPanel({
 		download.mutate(undefined, {
 			onSuccess: (outcome) => {
 				if (outcome.outcome === "available") downloadFileInBrowser(outcome.filename, outcome.mediaType, outcome.bytes);
+				if (outcome.outcome === "cleaned-up") void details.refetch();
 			},
 		});
 
@@ -210,12 +211,6 @@ function ImportDetailsSection({
 					<Download aria-hidden="true" />
 					{downloading ? "Preparing download…" : "Download original file"}
 				</button>
-				{downloadOutcome?.outcome === "cleaned-up" && (
-					<p className="import-problem" role="alert">
-						The original file is missing or no longer matches its recorded checksum. You can still read and edit this Chat, but you cannot
-						download the original file.
-					</p>
-				)}
 				{downloadOutcome?.outcome === "network" && (
 					<p className="import-problem" role="alert">
 						The download could not be prepared. Check the connection and try again.
