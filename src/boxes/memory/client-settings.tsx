@@ -90,6 +90,7 @@ export function MemorySettingsEditor() {
 			setState((current) => ({
 				...current,
 				settings: result.currentSettings,
+				draft: draftOf(result.currentSettings),
 				pending: false,
 				notice: "Memory Settings changed elsewhere. Review the current values before saving again.",
 			}));
@@ -137,9 +138,9 @@ export function MemorySettingsEditor() {
 	const profileOf = (id: number | null) => connections?.profiles.find((profile) => profile.id === id);
 	const extractionProfile = profileOf(draft.extractionProfileId);
 	const embeddingProfile = profileOf(draft.embeddingProfileId);
-	const missingProfile = [settings.extractionProfileId, settings.embeddingProfileId].some(
-		(id) => id !== null && profileOf(id) === undefined,
-	);
+	const missingProfile =
+		connections !== null &&
+		[settings.extractionProfileId, settings.embeddingProfileId].some((id) => id !== null && profileOf(id) === undefined);
 	return (
 		<>
 			<div className="panel-body settings-panel-body">

@@ -1,6 +1,6 @@
 import { type PortraitImage } from "@/box-sdk/client";
 import { applyMemoryPeople } from "./shared";
-import { type MemoryCandidateJudgment, type ConversationMemories } from "./contract";
+import { type MemoryCandidateJudgment, type MemoryIdentity, type ConversationMemories } from "./contract";
 
 export type MemorySource = ConversationMemories["sources"][number];
 export type MemoryClaim = MemoryCandidateJudgment;
@@ -21,6 +21,19 @@ export const labelledMemories = (memories: ConversationMemories): ConversationMe
 				},
 	),
 });
+
+export const memoryIdentityChanges = (stored: ConversationMemories, participantId: number, identity: MemoryIdentity) => {
+	const identities = { ...stored.identities, [participantId]: identity };
+	const relabelled = labelledMemories({ ...stored, identities });
+	const ownMessages = new Set(stored.path.filter((entry) => entry.authorParticipantId === participantId).map((entry) => entry.messageId));
+	return labelledMemories(stored).sources.flatMap((source, position) =>
+		(source.claims ?? []).flatMap((claim, index) => {
+			const removed = identity.kind === "excluded" && ownMessages.has(source.messageId);
+			const people = relabelled.sources[position]?.claims?.[index]?.people ?? [];
+			return removed || JSON.stringify(people) !== JSON.stringify(claim.people) ? [{ source, claim, index, removed, people }] : [];
+		}),
+	);
+};
 
 /** @approved One claim as the Memories panel lists it, with its source and its index among that source's claims. */
 export type MemoryEntry = { claim: MemoryClaim; source: MemorySource; index: number };

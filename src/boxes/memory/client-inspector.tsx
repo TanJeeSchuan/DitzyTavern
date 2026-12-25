@@ -268,11 +268,11 @@ export function MemoriesPanel({
 					}}
 				/>
 			)}
-			{identityTarget && memories && (
+			{identityTarget && stored && (
 				<MemoryIdentityDialog
 					conversationId={conversationId}
 					participant={identityTarget.participant}
-					memories={memories}
+					stored={stored}
 					initialKind={identityTarget.kind}
 					onClose={() => setIdentityTarget(null)}
 					onSaved={(updated) => {
