@@ -27,6 +27,13 @@ describe("shared Connection Profile validation", () => {
 			expect(sharedConnectionProfileValidationError(draft, [])).not.toBeNull();
 	});
 
+	test.each([
+		{ apiFormat: "system-one" as const, message: "A System One connection needs a positive timeout." },
+		{ apiFormat: "embeddings" as const, message: "An Embeddings connection needs a positive timeout." },
+	])("names the $apiFormat connection that lacks a timeout", ({ apiFormat, message }) => {
+		expect(sharedConnectionProfileValidationError({ ...validDraft(), apiFormat, timeoutMs: null }, [])).toBe(message);
+	});
+
 	test("rejects transport-owned and duplicate header names", () => {
 		for (const names of [["Host"], ["X One"], ["X-Route", "x-route"]])
 			expect(sharedConnectionHeaderNamesValidationError(names)).not.toBeNull();

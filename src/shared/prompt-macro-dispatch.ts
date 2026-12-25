@@ -39,6 +39,14 @@ const asNumber = (value: string | number): number | undefined => {
 	return Number.isFinite(number) ? number : undefined;
 };
 
+// Prompt text sets these counts, so each needs a ceiling. A count above it is invalid, as a negative one is.
+const MAX_MACRO_COUNT = 1000;
+
+const repeatText = (text: string, argument: string | undefined): string => {
+	const count = Math.trunc(Number(argument ?? 1));
+	return count > 0 && count <= MAX_MACRO_COUNT ? text.repeat(count) : "";
+};
+
 const randomFloat = (environment: MacroEnvironment): number => {
 	const value = environment.random();
 	return Number.isFinite(value) && value >= 0 && value < 1 ? value : Math.abs(value % 1);
@@ -212,16 +220,18 @@ const formatDate = (format: string, environment: MacroEnvironment, timezoneArg?:
 		return new Intl.DateTimeFormat(locale, { timeZone: target.intlTimeZone, year: "numeric", month: "long", day: "numeric" }).format(
 			target.date,
 		);
-	return format
-		.replaceAll("YYYY", parts.year)
-		.replaceAll("MMMM", new Intl.DateTimeFormat(locale, { timeZone: target.intlTimeZone, month: "long" }).format(target.date))
-		.replaceAll("MMM", new Intl.DateTimeFormat(locale, { timeZone: target.intlTimeZone, month: "short" }).format(target.date))
-		.replaceAll("dddd", parts.weekday)
-		.replaceAll("DD", parts.day)
-		.replaceAll("MM", parts.month)
-		.replaceAll("HH", parts.hour)
-		.replaceAll("mm", parts.minute)
-		.replaceAll("ss", parts.second);
+	const values = new Map([
+		["YYYY", parts.year],
+		["MMMM", new Intl.DateTimeFormat(locale, { timeZone: target.intlTimeZone, month: "long" }).format(target.date)],
+		["MMM", new Intl.DateTimeFormat(locale, { timeZone: target.intlTimeZone, month: "short" }).format(target.date)],
+		["dddd", parts.weekday],
+		["DD", parts.day],
+		["MM", parts.month],
+		["HH", parts.hour],
+		["mm", parts.minute],
+		["ss", parts.second],
+	]);
+	return format.replace(/YYYY|MMMM|MMM|dddd|DD|MM|HH|mm|ss/g, (token) => values.get(token) ?? token);
 };
 
 const humanizeDuration = (milliseconds: number): string => {
@@ -245,7 +255,7 @@ const dice = (formula: string, environment: MacroEnvironment): string => {
 	const count = Number(match[1] || 1);
 	const sides = Number(match[2]);
 	const modifier = Number(match[3] ?? 0);
-	if (!Number.isSafeInteger(count) || !Number.isSafeInteger(sides) || count < 1 || sides < 1) return "";
+	if (count > MAX_MACRO_COUNT || !Number.isSafeInteger(sides) || count < 1 || sides < 1) return "";
 	let total = modifier;
 	for (let index = 0; index < count; index += 1) total += randomInteger(environment, sides);
 	return String(total);
@@ -438,8 +448,8 @@ const diceValidation: MacroHandler = (node, args, context) => {
 const macroDefinitions: ReadonlyMap<string, MacroDefinition> = new Map([
 	["self", { handler: (_node, _args, context) => context.environment.self }],
 	["other", { handler: (_node, _args, context) => context.environment.other }],
-	["space", { handler: (_node, args) => " ".repeat(Math.max(0, Math.trunc(Number(args[0] ?? 1) || 0))) }],
-	["newline", { handler: (_node, args) => "\n".repeat(Math.max(0, Math.trunc(Number(args[0] ?? 1) || 0))) }],
+	["space", { handler: (_node, args) => repeatText(" ", args[0]) }],
+	["newline", { handler: (_node, args) => repeatText("\n", args[0]) }],
 	["noop", { handler: () => "" }],
 	["trim", { handler: (node, _args) => (node.scope === undefined ? "" : scopedContent(node.scope, node.flags.includes("#")).trim()) }],
 	[
@@ -566,17 +576,12 @@ const unknownMacro = (node: MacroNode, args: readonly string[], context: MacroDi
 
 const shorthandDefinition: MacroDefinition = {
 	evaluateArgs: false,
-	handler: (node, _args, context) =>
-		evaluateCondition(
-			{
-				nodes: node.args[0]?.nodes ?? [],
-				raw: `${node.name}${node.args[0]?.raw ?? ""}`,
-				start: node.start + 2,
-				end: node.args[0]?.end ?? node.end,
-			},
-			node,
-			context,
-		) ?? node.raw,
+	handler: (node, _args, context) => {
+		const start = context.source.indexOf(node.name, node.start);
+		const end = node.args[0]?.end ?? start + node.name.length;
+		const condition = { nodes: node.args[0]?.nodes ?? [], raw: context.source.slice(start, end), start, end };
+		return evaluateCondition(condition, node, context) ?? node.raw;
+	},
 };
 
 export const dispatchMacro = (node: MacroNode, context: MacroDispatchContext): string => {

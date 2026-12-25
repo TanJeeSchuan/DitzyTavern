@@ -45,6 +45,10 @@ describe("lore entry matching", () => {
 		expect(matchLoreEntry(entry({ keywords: ["Al"] }), [{ content: "Meet Al." }]).active).toBe(true);
 	});
 
+	test("matches a whole-word phrase that overlaps an earlier partial-word hit", () => {
+		expect(matchLoreEntry(entry({ keywords: ["ha ha"] }), [{ content: "aha ha ha" }]).active).toBe(true);
+	});
+
 	test("keeps whole-word boundaries across Unicode code points", () => {
 		expect(matchLoreEntry(entry({ keywords: ["𐐀"] }), [{ content: "𐐀" }]).active).toBe(true);
 		expect(matchLoreEntry(entry({ keywords: ["silver"] }), [{ content: "𐐀silver" }]).active).toBe(false);

@@ -59,6 +59,28 @@ describe("Prompt macro engine", () => {
 		expect(result.writes.at(-1)).toEqual({ name: "count", value: 6, operation: "set" });
 	});
 
+	test.each([
+		{ source: "{{.name = Bob}}[{{getvar::name}}]", text: "[Bob]" },
+		{ source: "{{setvar::name::Bob}}{{.name == Bob}}", text: "true" },
+		{ source: "{{setvar::count::2}}{{ .count += 3 }}{{getvar::count}}", text: "5" },
+	])("ignores spaces around a shorthand operator: $source", ({ source, text }) => {
+		expect(expandMacroText(source, {}, "instruction").text).toBe(text);
+	});
+
+	test("treats an oversized whitespace count as an invalid one", () => {
+		expect(expandMacroText("a{{space::9999999999}}b{{newline::9999999999}}c", {}, "instruction").text).toBe("abc");
+	});
+
+	test("rolls up to 1000 dice and none for an oversized count", () => {
+		let draws = 0;
+		const random = () => {
+			draws += 1;
+			if (draws > 1000) throw new Error("The roll is unbounded.");
+			return 0;
+		};
+		expect(expandMacroText("{{roll::1000d6}}/{{roll::9999999999999d6}}", { random }, "instruction").text).toBe("1000/");
+	});
+
 	test("keeps variable names case-sensitive and supports local aliases and array addition", () => {
 		const variables = new Map<string, import("./prompt-macro-engine").MacroValue>([
 			["Count", 2],
@@ -123,6 +145,11 @@ describe("Prompt macro engine", () => {
 	test("uses the captured clock and client formatting context", () => {
 		const result = expandMacroText("{{isodate}} {{isotime}} {{datetimeformat::YYYY/MM/DD HH:mm}} {{weekday}}", {}, "instruction");
 		expect(result.text).toBe("2026-01-02 15:04 2026/01/02 15:04 Friday");
+	});
+
+	test("keeps a localized month name that contains a format token", () => {
+		const result = expandMacroText("{{datetimeformat::DD MMMM YYYY HH:mm}}", { locale: "fi-FI" }, "instruction");
+		expect(result.text).toBe("02 tammikuu 2026 15:04");
 	});
 
 	test("honors fractional explicit UTC offsets", () => {

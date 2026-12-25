@@ -28,7 +28,7 @@ export const literalMatches = (message: string, expression: string, caseSensitiv
 		const beforeMatches = !needsBeforeBoundary || !isWord(codePointBefore(source, offset));
 		const afterMatches = !needsAfterBoundary || !isWord(codePointAt(source, offset + needle.length));
 		if (beforeMatches && afterMatches) return true;
-		offset = source.indexOf(needle, offset + Math.max(1, needle.length));
+		offset = source.indexOf(needle, offset + 1);
 	}
 	return false;
 };

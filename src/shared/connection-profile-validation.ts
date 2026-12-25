@@ -63,7 +63,7 @@ export function sharedConnectionProfileDraftValidationError(draft: ConnectionPro
 		return "Only the Chat Completions, Images, Embeddings and System One API Formats are available.";
 	}
 	if (draft.apiFormat !== "chat-completions" && !(draft.timeoutMs !== null && draft.timeoutMs > 0)) {
-		return `An ${draft.apiFormat === "embeddings" ? "Embeddings" : draft.apiFormat === "images" ? "Images" : "System One"} connection needs a positive timeout.`;
+		return `${draft.apiFormat === "embeddings" ? "An Embeddings" : draft.apiFormat === "images" ? "An Images" : "A System One"} connection needs a positive timeout.`;
 	}
 	if (draft.apiFormat === "images" && draft.adapter === "deepseek") return "Images needs the OpenRouter or OpenAI-compatible adapter.";
 	return (
