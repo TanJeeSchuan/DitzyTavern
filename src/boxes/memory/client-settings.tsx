@@ -111,7 +111,7 @@ export function MemorySettingsEditor() {
 				current.settings === null ? current : { ...current, draft: draftOf(current.settings), error: null, notice: null },
 			),
 	});
-	if (state.loading || connectionsQuery.isPending)
+	if (state.loading)
 		return (
 			<div className="panel-body settings-panel-body">
 				<section aria-busy="true">
@@ -160,12 +160,12 @@ export function MemorySettingsEditor() {
 							A saved Memory connection no longer exists. Choose an available model.
 						</p>
 					)}
-					{(extractionProfile?.credentialState !== "saved" || draft.extractionModel.length === 0) && (
+					{connections !== null && (extractionProfile?.credentialState !== "saved" || draft.extractionModel.length === 0) && (
 						<p className="settings-feedback" role="status">
 							Memory extraction is not ready. Choose an extraction model whose connection has an API key.
 						</p>
 					)}
-					{(embeddingProfile === undefined || draft.embeddingModel.length === 0) && (
+					{connections !== null && (embeddingProfile === undefined || draft.embeddingModel.length === 0) && (
 						<p className="settings-feedback" role="status">
 							Memory recall is not ready. Choose an embedding model so saved Memories can be recalled.
 						</p>
