@@ -29,11 +29,14 @@ const logic = `export default {
 };`;
 const ui = `let items = [];
 let view = { moves: null, disabled: true };
-const draw = () => host.render('<ul aria-label="Packed items">' + items.map((item) => '<li>' + item + '</li>').join("") + '</ul><button type="button" data-on="pack"' + (view.disabled || view.moves === null ? " disabled" : "") + '>Pack a lantern</button>');
+const draw = () => host.render('<ul aria-label="Packed items">' + items.map((item) => '<li>' + item + '</li>').join("") + '</ul><button type="button" data-on="pack"' + (view.disabled || view.moves === null ? " disabled" : "") + '>Pack a lantern</button><button type="button" data-on="overpack">Pack five lanterns</button>');
 host.onRead((read, next) => { items = read.items; view = next; draw(); });
-host.onEvent(({ type, name }) => { if (type === "click" && name === "pack") host.stageMoves([{ item: "lantern" }]); });
+host.onEvent(({ type, name }) => { if (type === "click") host.stageMoves(Array(name === "overpack" ? 5 : 1).fill({ item: "lantern" })); });
 draw();`;
 const scenario = { cast: ["Night Desk", "Bard"], seed: "e2e", turns: [{ moves: [{ item: "rope" }] }, { moves: [{ item: "lantern" }] }] };
+
+// The refused /steps logs one browser console error.
+test.use({ allowedBrowserErrors: /status of 409/ });
 
 test("a Box written and checked by the coding agent installs without a restart, and resolves its Move into the Prompt Plan", async ({
 	page,
@@ -118,6 +121,23 @@ test("a Box written and checked by the coding agent installs without a restart, 
 	expect(authored[1]?.body.messages.filter(({ role }) => role === "tool").at(-1)?.content).toContain("The pack holds: rope, lantern.");
 	expect(calls.filter(isChatModelCall)).toEqual([]);
 
+	// A refused /steps says so and keeps the limit the session still has.
+	await expect(panel.getByRole("button", { name: "Install" })).toBeEnabled();
+	await page.route(
+		"**/api/authoring/sessions/*/steps",
+		(route) => route.fulfill({ status: 409, json: { outcome: "refused", reason: "" } }),
+		{
+			times: 1,
+		},
+	);
+	await message.fill("/steps 100");
+	await message.press("Enter");
+	await expect(log).toContainText("/steps 100 did not go through: the server answered 409");
+	await message.fill("/steps");
+	await message.press("Enter");
+	await expect(log).toContainText("Steps per message: 40.");
+	await expect(log).not.toContainText("Steps per message: 100.");
+
 	await panel.getByRole("button", { name: "Install" }).click();
 	await expect(log).toContainText("Inventory is installed. Add it to a Chat from the Box manager.");
 	await page.keyboard.press("Escape");
@@ -150,7 +170,12 @@ test("a Box written and checked by the coding agent installs without a restart, 
 	await insertBox(page, "Inventory");
 	await page.getByRole("button", { name: "Inventory", exact: true }).click();
 	const inventory = page.getByRole("dialog", { name: "Inventory" }).frameLocator("iframe");
+	// Valid Moves clear the failure the refused ones left.
+	const refusal = page.getByRole("dialog", { name: "Inventory" }).getByText("It staged Moves that do not match its Move schema.");
+	await inventory.getByRole("button", { name: "Pack five lanterns" }).click();
+	await expect(refusal).toBeVisible();
 	await inventory.getByRole("button", { name: "Pack a lantern" }).click();
+	await expect(refusal).toHaveCount(0);
 	await expect(page.locator("form.composer").getByRole("list", { name: "Inventory Moves" }).getByRole("listitem")).toHaveText([
 		"Pack lantern",
 	]);

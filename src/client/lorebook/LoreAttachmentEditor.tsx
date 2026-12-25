@@ -45,7 +45,8 @@ export function LoreAttachmentEditor({
 				() => true,
 				() => false,
 			);
-			if (!applied || !refreshed) throw new Error("Lorebook attachment could not be saved.");
+			if (!applied) throw new Error("Lorebook attachment could not be saved.");
+			if (!refreshed) throw new Error("Lorebook attachment saved, but the list could not be reloaded.");
 		},
 	});
 	const controlsDisabled = disabled || write.isPending || attachments.isFetching;

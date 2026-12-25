@@ -275,8 +275,9 @@ export function CreateBox({
 			if (argument === undefined) return add("note", `Steps per message: ${steps === "none" ? "no limit" : steps}.`);
 			if (!isStepChoice(argument)) return add("error", "Steps per message is 40, 100 or none.");
 			if (running) return add("error", "Steps change between messages.");
+			const { error } = await api.api.authoring.sessions({ session: current.session }).steps.put({ steps: stepChoices[argument] });
+			if (error !== null) throw new Error(`the server answered ${error.status}`);
 			setSteps(argument);
-			await api.api.authoring.sessions({ session: current.session }).steps.put({ steps: stepChoices[argument] });
 			return add("note", `Steps per message: ${argument === "none" ? "no limit" : argument}.`);
 		}
 		if (name === "/export") {

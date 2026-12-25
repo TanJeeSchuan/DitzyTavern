@@ -165,12 +165,11 @@ export const loadBoxVersions = async ({ boxVersions }: Pinned): Promise<void> =>
 				requestData(api.api.boxes({ box: id }).versions({ version }).get(), boxVersionListing)
 					.then(({ sandboxed }) => sandboxedClient(id, sandboxed, version))
 					.then(
-						(client) => ({ client }),
-						(error: Error) => ({ failure: error.message }),
+						(client) => {
+							versions.set(key, { metadata: latest.metadata, version, client });
+						},
+						() => {}, // A failure is not kept, so the Chat's next read or command asks again.
 					)
-					.then((built) => {
-						versions.set(key, { metadata: latest.metadata, version, ...built });
-					})
 					.finally(() => loadingVersions.delete(key));
 			loadingVersions.set(key, pending);
 			return [pending];

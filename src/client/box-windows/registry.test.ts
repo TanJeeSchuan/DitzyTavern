@@ -1,5 +1,8 @@
-import { installFetch } from "../test-fixtures/conversation";
+import { conversationSummary, installFetch } from "../test-fixtures/conversation";
 import { expect, test } from "bun:test";
+import { QueryClient } from "@tanstack/react-query";
+import { conversationKey, publishConversation } from "../conversation-query";
+import { flushHook } from "../test-fixtures/render-hook";
 import { addBoxClients, boxVersionsBuilt, chatBoxClient, loadBoxVersions, loadedBoxes } from "./registry";
 import tipJar from "../../../e2e/fixtures/boxes/tip-jar-sandboxed/descriptor.json";
 
@@ -33,6 +36,46 @@ test("an earlier version made latest again lists its own label, keeping the clie
 		expect(chatBoxClient({ boxVersions: { jar: v1 } }, "jar")).toBe(client);
 	} finally {
 		globalThis.fetch = original;
+	}
+});
+
+// A failure kept for the version hid the Box from every Chat pinned to it until a reload.
+test("a pinned version whose request failed is built on the Chat's next read", async () => {
+	const pinned = { boxVersions: { mug: "1".repeat(64) } };
+	const descriptor = { ...tipJar, id: "mug" };
+	const listing = [{ id: "mug", label: "Mug", summary: "", instructions: "", sandboxed: descriptor, version: "2".repeat(64) }];
+	let refuse = true;
+	const original = globalThis.fetch;
+	installFetch(async (input: RequestInfo | URL) => {
+		const path = new URL(String(input), "http://localhost").pathname;
+		if (path === "/api/boxes") return Response.json(listing);
+		return refuse ? new Response("Server bug", { status: 500 }) : Response.json({ sandboxed: descriptor });
+	});
+	try {
+		await loadBoxVersions(pinned);
+		expect(chatBoxClient(pinned, "mug")).toBeUndefined();
+		refuse = false;
+		await loadBoxVersions(pinned);
+		expect(chatBoxClient(pinned, "mug")?.descriptor.id).toBe("mug");
+	} finally {
+		globalThis.fetch = original;
+	}
+});
+
+// The server applied the command, so the Chat moves to its new revision even
+// when the Boxes it pins cannot be read; dropping it leaves the old revision,
+// which refuses the next command.
+test("a Chat whose pinned version is not built is still published when the catalog cannot be read", async () => {
+	const client = new QueryClient();
+	const original = globalThis.fetch;
+	installFetch(async () => new Response("Server bug", { status: 500 }));
+	try {
+		publishConversation(client, conversationSummary({ revision: 8, boxVersions: { "authored-new": "c71e" } }));
+		await flushHook();
+		expect(client.getQueryData(conversationKey(1))).toMatchObject({ revision: 8 });
+	} finally {
+		globalThis.fetch = original;
+		client.clear();
 	}
 });
 

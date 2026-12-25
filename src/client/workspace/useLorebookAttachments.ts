@@ -5,6 +5,7 @@ import { runConversationCommand } from "../conversation-command-runner";
 import { addPromptPresetReference, setPromptPresetBlockEnabled } from "../prompt-preset-library";
 import { hasEnabledLoreSlot } from "../../shared/contract/prompt-preset";
 import { publishConversation } from "../conversation-query";
+import { refreshPresetReads } from "../box-windows/BoxBlockNotice";
 
 type LoreAttachmentAction = Extract<
 	ConversationAction,
@@ -54,7 +55,7 @@ export function useLorebookAttachments(conversationId: number) {
 					? await addPromptPresetReference(selectedPreset.id, "lore")
 					: await setPromptPresetBlockEnabled(selectedPreset.id, lore.id, true);
 			if (result.outcome !== "available") throw new Error("The Prompt Preset rejected the Lore block change.");
-			await client.invalidateQueries({ queryKey: ["conversation-preset", conversationId] });
+			await refreshPresetReads(client);
 			return lore === undefined ? "Lore block added to the selected Prompt Preset." : "Lore block enabled in the selected Prompt Preset.";
 		},
 	});

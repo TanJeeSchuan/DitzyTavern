@@ -141,3 +141,23 @@ test.describe("stale Lore conflicts reload their surface", () => {
 		await expect(page.getByText("Harbor · cast · Enabled")).toBeVisible();
 	});
 });
+
+test.describe("a failed attachment list read", () => {
+	test.use({ allowedBrowserErrors: /status of 503/ });
+
+	test("an attachment the server saved is not reported as unsaved", async ({ page, request }) => {
+		await importBook(request, "Harbor");
+		await page.goto("/");
+		await page.getByRole("button", { name: "Characters" }).click();
+		// The Cast row button precedes its row menu, so first() opens the editor.
+		await page
+			.getByRole("button", { name: /Theodora Kline maps coastlines/ })
+			.first()
+			.click();
+		await page.getByRole("combobox", { name: "Lorebook to attach" }).click();
+		await page.getByRole("option", { name: "Harbor" }).click();
+		await page.route("**/api/lorebooks/attachments/participant?*", (route) => route.fulfill({ status: 503 }));
+		await page.getByRole("button", { name: "Attach", exact: true }).click();
+		await expect(page.getByText("Lorebook attachment saved, but the list could not be reloaded.")).toBeVisible();
+	});
+});

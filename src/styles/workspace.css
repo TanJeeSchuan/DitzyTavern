@@ -447,7 +447,9 @@
 	border-radius: 0.55rem;
 	background: var(--surface);
 	color: var(--foreground);
-	font: 0.78rem/1.48 var(--font-prose, inherit);
+	font-family: inherit;
+	font-size: 0.78rem;
+	line-height: 1.48;
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 }

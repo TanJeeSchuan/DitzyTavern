@@ -245,7 +245,10 @@ function BoxFrame(props: FrameProps) {
 			}
 			const accepted = stagedMoves(descriptor, data.moves);
 			if ("refused" in accepted) setFailure(accepted.refused);
-			else staging.onChange(replaceMoves(staging.moves, box, accepted.moves));
+			else {
+				setFailure(undefined);
+				staging.onChange(replaceMoves(staging.moves, box, accepted.moves));
+			}
 		};
 	}, [port, box]);
 	const commit = async (request: unknown) => {

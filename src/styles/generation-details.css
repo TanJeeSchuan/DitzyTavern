@@ -148,6 +148,10 @@
 	white-space: pre-wrap;
 }
 
+.generation-detail-preformatted {
+	white-space: pre-wrap;
+}
+
 .compact-detail-list {
 	margin-top: 0;
 }
