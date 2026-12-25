@@ -3,7 +3,7 @@ import { readdirSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { writeBoxFiles, writeVersionedBox } from "../test-fixtures/versioned-box";
 import { discoverBoxes, unversionedBoxIds } from "./registry";
-import { createVersion, versionFolder } from "./versions";
+import { createVersion, passedCheck, recordCheck, versionFolder } from "./versions";
 
 const root = join(".scratch", `versions-${crypto.randomUUID()}`);
 const versions = join(root, "plugins", "jar", "versions");
@@ -61,5 +61,20 @@ test("a versioned Box whose versions/ is a link is refused before anything in it
 		expect(refused.map(({ reason }) => reason)).toEqual([expect.stringContaining("versions/ is not a plain folder")]);
 	} finally {
 		box.remove();
+	}
+});
+
+test("sessions recording passing checks while a new Box's folder is being made all keep them", async () => {
+	const input = { cast: ["Ann"], seed: "s", turns: [{ prose: "A coin drops." }] };
+	const passed = { ok: true, diagnostics: [], turns: [], swipes: [], records: [], recordBytes: 0 };
+	const sessions = ["a", "b", "c", "d", "e", "f"].map((digit) => digit.repeat(64));
+	for (let round = 0; round < 60; round += 1) {
+		const home = join(root, "plugins", `new-${round}`);
+		const recorded = sessions.map(async (version, turn) => {
+			for (let wait = 0; wait < turn; wait += 1) await new Promise(setImmediate);
+			await recordCheck(home, version, input, passed);
+			return await passedCheck(home, version);
+		});
+		expect(await Promise.all(recorded)).toEqual(sessions.map(() => true));
 	}
 });
