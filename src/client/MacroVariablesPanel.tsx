@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Save, Trash2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { AppSelect } from "@/components/ui/select";
 import {
 	editMacroVariable,
@@ -87,6 +87,23 @@ export function MacroVariablesPanel({
 		placeholderData: (previous, query) => (query?.queryKey[2] === position ? previous : undefined),
 	}).data;
 	const variables = read?.outcome.outcome === "available" ? read.outcome.value : null;
+	const positionField = (disabled: boolean) => (
+		<label className="macro-position-field">
+			<span>History position</span>
+			<AppSelect
+				value={position}
+				onValueChange={(value) => {
+					setPosition(Number(value));
+					setNotice(null);
+				}}
+				disabled={disabled}
+				options={availablePositions.map((value) => ({
+					value,
+					label: value === 0 ? "Before first Message" : `After Message ${value}`,
+				}))}
+			/>
+		</label>
+	);
 
 	return (
 		<aside className="details-panel macro-variables-panel" data-open="true" aria-label="Macro Variables">
@@ -98,9 +115,12 @@ export function MacroVariablesPanel({
 					</p>
 				)}
 				{read !== undefined && read.outcome.outcome !== "available" && (
-					<p className="import-problem" role="alert">
-						{errorText(read.outcome)}
-					</p>
+					<>
+						<p className="import-problem" role="alert">
+							{errorText(read.outcome)}
+						</p>
+						{positionField(false)}
+					</>
 				)}
 				{read !== undefined && variables !== null && (
 					<MacroVariablesReadyView
@@ -109,11 +129,7 @@ export function MacroVariablesPanel({
 						revision={read.revision}
 						variables={variables}
 						position={position}
-						availablePositions={availablePositions}
-						onPositionChange={(next) => {
-							setPosition(next);
-							setNotice(null);
-						}}
+						positionField={positionField}
 						onConversationChange={onConversationChange}
 						onApplied={(applied, { revision }) =>
 							client.setQueryData<MacroVariablesRead>(readKey(revision), { revision, outcome: { outcome: "available", value: applied } })
@@ -136,8 +152,7 @@ function MacroVariablesReadyView({
 	revision,
 	variables,
 	position,
-	availablePositions,
-	onPositionChange,
+	positionField,
 	onConversationChange,
 	onApplied,
 	onNotice,
@@ -147,8 +162,7 @@ function MacroVariablesReadyView({
 	revision: number;
 	variables: MacroVariables;
 	position: number;
-	availablePositions: readonly number[];
-	onPositionChange: (position: number) => void;
+	positionField: (disabled: boolean) => ReactNode;
 	onConversationChange: (conversation: ConversationSummary | null) => void;
 	onApplied: (variables: MacroVariables, conversation: ConversationSummary) => void;
 	onNotice: (notice: string | null) => void;
@@ -189,6 +203,12 @@ function MacroVariablesReadyView({
 		const name = draftName.trim();
 		if (name === "") {
 			setNameError(true);
+			return;
+		}
+		const current = editing && variables.variables.find((variable) => variable.name === editing.name);
+		if (editing && current && displayValue(current.value) !== displayValue(editing.value)) {
+			setEditing(current);
+			onNotice(`${name} changed after you started editing. Its current value is listed above; save again to replace it.`);
 			return;
 		}
 		setSaving(true);
@@ -238,18 +258,7 @@ function MacroVariablesReadyView({
 			<p className="panel-note macro-variables-intro">
 				{variables.promptPresetName} · {position === 0 ? "before the first Message" : `after Message ${position}`}
 			</p>
-			<label className="macro-position-field">
-				<span>History position</span>
-				<AppSelect
-					value={position}
-					onValueChange={(value) => onPositionChange(Number(value))}
-					disabled={saving}
-					options={availablePositions.map((value) => ({
-						value,
-						label: value === 0 ? "Before first Message" : `After Message ${value}`,
-					}))}
-				/>
-			</label>
+			{positionField(saving)}
 			<section className="macro-variable-list" aria-label="Effective Macro Variables">
 				{variables.variables.length === 0 && <p className="panel-note">No effective variables at this position.</p>}
 				{variables.variables.map((variable) => (

@@ -5,8 +5,7 @@ import { LoreAttachmentEditor } from "../lorebook/LoreAttachmentEditor";
 import { useSaveGuard } from "../SaveGuard";
 import { useRevisionedDraft, type DraftSaveResult } from "../lib/revisioned-draft";
 import { ConflictBanner } from "../ConflictBanner";
-import { SaveFooter } from "../SaveFooter";
-import { DefinitionEditor, definitionOf, sameDefinition, submittableDefinition } from "./DefinitionEditor";
+import { DefinitionEditor, DefinitionSaveFooter, definitionOf, sameDefinition, submittableDefinition } from "./DefinitionEditor";
 import type { ParticipantDefinition } from "../../shared/contract/conversation-schema";
 import { BoxBoundary } from "../box-windows/BoxBoundary";
 import { boxClients } from "../box-windows/registry";
@@ -83,15 +82,7 @@ export function ParticipantEditor({
 			onDraftChange={editor.edit}
 			subtitle={subtitle}
 			actions={actions}
-			footer={(named) => (
-				<SaveFooter
-					dirty={editor.dirty}
-					saving={editor.saving}
-					valid={named && !editor.conflict}
-					error={notice}
-					onSave={() => void save()}
-				/>
-			)}
+			footer={(named) => <DefinitionSaveFooter editor={editor} named={named} notice={notice} onSave={save} />}
 			autoSelectName={autoSelectName}
 			onBack={onBack}
 			banner={

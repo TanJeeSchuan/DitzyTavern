@@ -1,3 +1,4 @@
+import type { APIRequestContext } from "@playwright/test";
 import { test, expect, story } from "./fixtures";
 import { firstCall, isChatModelCall } from "./protocol";
 
@@ -95,4 +96,61 @@ test("Macro Variables follow the selected Variant after a Swipe", async ({ page,
 	await message.hover();
 	await message.getByRole("button", { name: back }).click();
 	await expect(list).toContainText("lampState");
+});
+
+const setMacroVariable = async (request: APIRequestContext, url: string, position: number, value: string) => {
+	const { revision } = await (await request.get(url)).json();
+	const { promptPresetId } = await (await request.get(`${url}/macro-variables`)).json();
+	const edited = await request.post(`${url}/macro-variables`, {
+		data: { expectedRevision: revision, promptPresetId, position, operation: "set", name: "lampState", value },
+	});
+	expect(edited.ok()).toBe(true);
+};
+
+test("a Macro Variable changed elsewhere is not replaced until the writer saves again", async ({ page, request }) => {
+	const { activeChatId } = await (await request.get("/api/workspace")).json();
+	const url = `/api/conversations/${activeChatId}`;
+	const position = (await (await request.get(`${url}/history`)).json()).messages.at(-1).position;
+	await setMacroVariable(request, url, position, "burning");
+	await page.goto("/");
+	await expect(story(page).locator("article[data-message-id]").last()).toBeVisible();
+	await page.getByRole("button", { name: "Macro Variables", exact: true }).click();
+	const panel = page.getByRole("complementary", { name: "Macro Variables" });
+	const list = panel.getByRole("region", { name: "Effective Macro Variables" });
+	const row = list.getByRole("article").filter({ hasText: "lampState" });
+	await row.getByRole("button", { name: "Edit", exact: true }).click();
+	const value = panel.getByRole("textbox", { name: "Value", exact: true });
+	await value.fill("smoking");
+
+	await setMacroVariable(request, url, position, "guttering");
+	await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+	await expect(row).toContainText("guttering");
+	const save = panel.getByRole("button", { name: "Save Variable", exact: true });
+	await save.click();
+	await expect(panel.getByRole("alert")).toContainText("lampState changed after you started editing.");
+	await expect(row).toContainText("guttering");
+	await expect(value).toHaveText("smoking");
+	await save.click();
+	await expect(row).toContainText("smoking");
+});
+
+test.describe(() => {
+	test.use({ allowedBrowserErrors: /status of 422/ });
+
+	test("Macro Variables can move to another position after their Message is deleted", async ({ page }) => {
+		await page.goto("/");
+		const message = story(page).locator("article[data-message-id]").last();
+		await expect(message).toBeVisible();
+		await page.getByRole("button", { name: "Macro Variables", exact: true }).click();
+		const panel = page.getByRole("complementary", { name: "Macro Variables" });
+		const list = panel.getByRole("region", { name: "Effective Macro Variables" });
+		await expect(list).toBeVisible();
+		page.once("dialog", (dialog) => void dialog.accept());
+		await message.hover();
+		await message.getByRole("button", { name: "Delete", exact: true }).click();
+		await expect(panel.getByRole("alert")).toHaveText("This history position is not available.");
+		await panel.getByRole("combobox", { name: "History position" }).click();
+		await page.getByRole("option", { name: "Before first Message", exact: true }).click();
+		await expect(list).toBeVisible();
+	});
 });
