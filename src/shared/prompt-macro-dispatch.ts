@@ -231,7 +231,7 @@ const formatDate = (format: string, environment: MacroEnvironment, timezoneArg?:
 		["mm", parts.minute],
 		["ss", parts.second],
 	]);
-	return format.replace(/YYYY|MMMM|MMM|dddd|DD|MM|HH|mm|ss/g, (token) => values.get(token) ?? token);
+	return format.replace(new RegExp([...values.keys()].join("|"), "g"), (token) => values.get(token) ?? token);
 };
 
 const humanizeDuration = (milliseconds: number): string => {
@@ -577,9 +577,9 @@ const unknownMacro = (node: MacroNode, args: readonly string[], context: MacroDi
 const shorthandDefinition: MacroDefinition = {
 	evaluateArgs: false,
 	handler: (node, _args, context) => {
-		const start = context.source.indexOf(node.name, node.start);
-		const end = node.args[0]?.end ?? start + node.name.length;
-		const condition = { nodes: node.args[0]?.nodes ?? [], raw: context.source.slice(start, end), start, end };
+		const raw = `${node.name}${node.args[0]?.raw ?? ""}`;
+		const end = node.args[0]?.end ?? node.end;
+		const condition = { nodes: node.args[0]?.nodes ?? [], raw, start: end - raw.length, end };
 		return evaluateCondition(condition, node, context) ?? node.raw;
 	},
 };

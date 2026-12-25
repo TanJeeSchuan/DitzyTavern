@@ -63,6 +63,7 @@ describe("Prompt macro engine", () => {
 		{ source: "{{.name = Bob}}[{{getvar::name}}]", text: "[Bob]" },
 		{ source: "{{setvar::name::Bob}}{{.name == Bob}}", text: "true" },
 		{ source: "{{setvar::count::2}}{{ .count += 3 }}{{getvar::count}}", text: "5" },
+		{ source: "{{setvar::count::2}}{{.count::++}}", text: "3" },
 	])("ignores spaces around a shorthand operator: $source", ({ source, text }) => {
 		expect(expandMacroText(source, {}, "instruction").text).toBe(text);
 	});
