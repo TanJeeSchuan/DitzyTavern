@@ -10,14 +10,6 @@ import type { ParticipantDefinition } from "../../shared/contract/conversation-s
 import { BoxBoundary } from "../box-windows/BoxBoundary";
 import { boxClients } from "../box-windows/registry";
 
-// @approved
-//  The wording this surface shows for each standard command failure; the
-// runner owns when each notice is shown, the editor owns what it says.
-const EDITOR_NOTICES = {
-	notFound: "The Conversation could not be reached.",
-	unreachable: "The Conversation could not be reached.",
-};
-
 export function ParticipantEditor({
 	conversation,
 	participantId,
@@ -53,7 +45,6 @@ export function ParticipantEditor({
 					definition: submittableDefinition(submitted),
 				},
 				{
-					notices: EDITOR_NOTICES,
 					onApplied: (applied) => {
 						const saved = revisioned(applied);
 						if (saved !== null) result = { outcome: "saved", saved };
