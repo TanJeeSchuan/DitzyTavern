@@ -233,7 +233,10 @@ function BoxFrame(props: FrameProps) {
 			if (data.type === "dirty") setDirty(data.dirty === true);
 			if (data.type === "saved" && typeof data.id === "number") saves.current.get(data.id)?.(data.saved === true);
 			if (data.type === "commit") void commit(data.commit).then((result) => reply(data.id, result));
-			if (data.type === "upload") void upload({ file: data.file, frameToken }).then((result) => reply(data.id, result));
+			if (data.type === "upload")
+				void upload({ file: data.file, frameToken })
+					.catch(() => refused("The image could not be uploaded."))
+					.then((result) => reply(data.id, result));
 			if (data.type !== "stage") return;
 			if (current.boxVersions[box] !== version) {
 				setFailure("It staged Moves for a version this Chat no longer runs.");
