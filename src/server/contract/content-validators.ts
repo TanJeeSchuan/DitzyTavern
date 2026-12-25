@@ -30,20 +30,36 @@ export const revalidatedFile = (request: Request, file: BunFile) =>
 export const revalidatedText = (request: Request, body: string, headers: HeadersInit) =>
 	revalidated(request, `W/"${Bun.hash(body).toString(36)}"`, body, headers);
 
+const compressible = /^(?:text\/(?!event-stream)|application\/(?:json|javascript))/;
+
+const compressed = (request: Request, response: Response) => {
+	const accepted = request.headers.get("accept-encoding")?.includes("gzip") ?? false;
+	if (!accepted || response.status !== 200 || response.body === null || !compressible.test(response.headers.get("content-type") ?? ""))
+		return undefined;
+	const headers = new Headers(response.headers);
+	headers.delete("content-length");
+	headers.set("content-encoding", "gzip");
+	headers.append("vary", "accept-encoding");
+	return new Response(response.body.pipeThrough(new CompressionStream("gzip")), { headers });
+};
+
 export const contentValidators = new Elysia({ name: "content-validators" }).mapResponse(
 	{ as: "global" },
 	({ request, responseValue, set }) => {
-		// @approved A plain object or array is a JSON answer; a Response, file, stream or status envelope keeps Elysia's own mapping.
-		const json = responseValue != null && (Array.isArray(responseValue) || Object.getPrototypeOf(responseValue) === Object.prototype);
-		if (request.method !== "GET" || (set.status ?? 200) !== 200 || !json) return;
-		const body = JSON.stringify(responseValue);
 		// @approved A repeated header, such as two cookies, stays two headers.
 		const headers = Object.entries(set.headers).flatMap(([name, value]) =>
 			[value].flat().map((each): [string, string] => [name, String(each)]),
 		);
-		return revalidatedText(request, body, [
+		if (responseValue instanceof Response) return compressed(request, responseValue);
+		if (responseValue instanceof Blob) return compressed(request, new Response(responseValue, { headers }));
+		// @approved A plain object or array is a JSON answer; a Response, file, stream or status envelope keeps Elysia's own mapping.
+		const json = responseValue != null && (Array.isArray(responseValue) || Object.getPrototypeOf(responseValue) === Object.prototype);
+		if (request.method !== "GET" || (set.status ?? 200) !== 200 || !json) return;
+		const body = JSON.stringify(responseValue);
+		const answer = revalidatedText(request, body, [
 			...headers.filter(([name]) => name.toLowerCase() !== "content-type"),
 			["content-type", "application/json;charset=utf-8"],
 		]);
+		return compressed(request, answer) ?? answer;
 	},
 );

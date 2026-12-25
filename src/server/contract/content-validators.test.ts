@@ -50,3 +50,31 @@ test("a validated answer keeps repeated headers apart", async () => {
 	expect(answer.headers.getSetCookie()).toEqual(["a=1; Path=/", "b=2; Path=/"]);
 	expect(answer.headers.get("etag")).not.toBeNull();
 });
+
+test("text answers compress for a client that accepts gzip, while Images and event streams stay as they are", async () => {
+	const css = "a{color:red}".repeat(500);
+	const app = new Elysia()
+		.use(contentValidators)
+		.get("/json", () => ({ css }))
+		.get("/file", ({ set }) => {
+			set.headers.etag = "kept";
+			return new Blob([css], { type: "text/css" });
+		})
+		.get("/image", () => new Response(css, { headers: { "content-type": "image/png" } }))
+		.get("/events", () => new Response(css, { headers: { "content-type": "text/event-stream" } }));
+	const read = (path: string, encoding = "gzip, br") =>
+		app.handle(new Request(`http://localhost${path}`, { headers: { "accept-encoding": encoding } }));
+	const unzip = async (response: Response) => new TextDecoder().decode(Bun.gunzipSync(await response.arrayBuffer()));
+
+	const json = await read("/json");
+	expect([json.headers.get("content-encoding"), json.headers.get("vary")]).toEqual(["gzip", "accept-encoding"]);
+	expect(json.headers.get("etag")).toBe((await read("/json", "identity")).headers.get("etag"));
+	expect(JSON.parse(await unzip(json))).toEqual({ css });
+	const file = await read("/file");
+	expect([file.headers.get("etag"), file.headers.get("content-type")]).toEqual(["kept", expect.stringContaining("text/css")]);
+	expect(await unzip(file)).toBe(css);
+	for (const plain of [await read("/image"), await read("/events"), await read("/file", "identity")]) {
+		expect(plain.headers.get("content-encoding")).toBeNull();
+		expect(await plain.text()).toBe(css);
+	}
+});
