@@ -56,3 +56,43 @@ test("saving an edit as a new Swipe keeps the original one Swipe back", async ({
 	await message.getByRole("button", { name: "Previous Swipe" }).click();
 	await expect(message.getByText(original, { exact: true })).toBeVisible();
 });
+
+test("Macro Variables follow the selected Variant after a Swipe", async ({ page, request }) => {
+	const { activeChatId } = await (await request.get("/api/workspace")).json();
+	const url = `/api/conversations/${activeChatId}`;
+	const conversation = await (await request.get(url)).json();
+	const created = await request.post(`${url}/commands`, {
+		data: {
+			expectedRevision: conversation.revision,
+			action: {
+				type: "create-message",
+				timestamp: new Date(Date.UTC(2026, 0, 2)).toISOString(),
+				authorParticipantId: conversation.control.modelParticipantId,
+				variantContents: ["The lamp is lit.", "The lamp is out."],
+			},
+		},
+	});
+	expect(created.ok()).toBe(true);
+	const { messages } = await (await request.get(`${url}/history`)).json();
+	const latest = messages.at(-1);
+	const first = latest.variants.find((variant: { selected: boolean }) => variant.selected).position === 1;
+	const [away, back] = first ? ["Next Swipe", "Previous Swipe"] : ["Previous Swipe", "Next Swipe"];
+
+	await page.goto("/");
+	const message = story(page).locator(`[data-message-id="${latest.id}"]`);
+	await expect(message).toBeVisible();
+	await page.getByRole("button", { name: "Macro Variables", exact: true }).click();
+	const panel = page.getByRole("complementary", { name: "Macro Variables" });
+	const list = panel.getByRole("region", { name: "Effective Macro Variables" });
+	await panel.getByRole("textbox", { name: "Name", exact: true }).fill("lampState");
+	await panel.getByRole("textbox", { name: "Value", exact: true }).fill("burning");
+	await panel.getByRole("button", { name: "Add Variable", exact: true }).click();
+	await expect(list).toContainText("lampState");
+
+	await message.hover();
+	await message.getByRole("button", { name: away }).click();
+	await expect(list).not.toContainText("lampState");
+	await message.hover();
+	await message.getByRole("button", { name: back }).click();
+	await expect(list).toContainText("lampState");
+});

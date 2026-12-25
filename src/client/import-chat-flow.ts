@@ -478,7 +478,7 @@ export function reduceChatImportFlow(state: ChatImportFlowState, action: ChatImp
 			// @approved
 			//  Switching outcomes never auto-approves anything: a fork only
 			// becomes approved through the explicit approval action.
-			return updateGroup(state, action.id, (group) => ({ ...group, outcome: action.outcome }));
+			return updateGroup(state, action.id, (group) => ({ ...group, outcome: action.outcome, suggestedApproved: false }));
 		case "blank-name-confirmed":
 			if (!inStagedFlow(state)) return state;
 			return updateGroup(state, action.id, (group) => ({ ...group, blankNameConfirmed: true }));

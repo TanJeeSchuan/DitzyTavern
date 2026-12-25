@@ -141,14 +141,14 @@ describe("reduceChatImportFlow", () => {
 		expect(state.groups[0]?.outcome).toEqual({ type: "fork", characterId: 1 });
 		expect(resolutionReady(state)).toBe(false); // blank group still pending
 
-		// Choosing a different Character through the picker is an explicit
-		// confirmation of that choice; the blank group and title keep the
-		// gate from passing until they are resolved too.
-		state = apply(state, {
-			type: "outcome-changed",
-			id: "group-0",
-			outcome: { type: "fork", characterId: 7 },
-		});
+		// The picker sends its choice together with the explicit approval; the
+		// blank group and title keep the gate from passing until they are
+		// resolved too.
+		state = apply(
+			state,
+			{ type: "outcome-changed", id: "group-0", outcome: { type: "fork", characterId: 7 } },
+			{ type: "suggestion-approved", id: "group-0" },
+		);
 		expect(state.groups[0]?.suggestedApproved).toBe(true);
 		expect(state.groups[0]?.outcome).toEqual({ type: "fork", characterId: 7 });
 
@@ -160,7 +160,25 @@ describe("reduceChatImportFlow", () => {
 			outcome: { type: "chat-only" },
 		});
 		expect(state.groups[0]?.outcome).toEqual({ type: "chat-only" });
-		expect(state.groups[0]?.suggestedApproved).toBe(true);
+		expect(resolutionReady(apply(state, { type: "blank-name-confirmed", id: "group-1" }))).toBe(true);
+	});
+
+	test("a fork the writer has not confirmed blocks the review after a split or a return from Chat-only", () => {
+		const fork = (id: string): ChatImportFlowAction => ({ type: "outcome-changed", id, outcome: { type: "fork", characterId: 1 } });
+		const resolved = resolveBlankSegment(toPreview());
+		expect(resolutionReady(resolved)).toBe(true);
+
+		const returned = apply(resolved, { type: "outcome-changed", id: "group-0", outcome: { type: "chat-only" } }, fork("group-0"));
+		expect(resolutionReady(returned)).toBe(false);
+		expect(resolutionReady(apply(returned, { type: "suggestion-approved", id: "group-0" }))).toBe(true);
+
+		const split = apply(
+			resolved,
+			{ type: "split-new", fromId: "group-0", positions: [1], newId: "split-a" },
+			{ type: "group-name-changed", id: "split-a", name: "The Other Writer" },
+		);
+		expect(resolutionReady(split)).toBe(true);
+		expect(resolutionReady(apply(split, fork("split-a")))).toBe(false);
 	});
 
 	test("blank captured names cannot commit until the name is confirmed or edited", () => {

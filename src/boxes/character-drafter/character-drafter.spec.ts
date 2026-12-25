@@ -1,4 +1,5 @@
-import type { APIRequestContext } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
+import type { E2eServer } from "../../../e2e/harness";
 import { test, expect, enableDecisionModels, send, story } from "../../../e2e/fixtures";
 import type { DecisionRule } from "../../../e2e/protocol";
 import { emptyPromptChannels } from "../../shared/definition";
@@ -273,13 +274,11 @@ test("a Cast member drafted from their Participant editor replaces their Definit
 	expect(replaced.openings).toEqual(openings);
 });
 
-test.describe("a Replace sent after the Participant changed elsewhere", () => {
+test.describe("a Replace sent after the Chat changed elsewhere", () => {
 	test.use({ allowedBrowserErrors: /status of 409/ });
 
-	test("conflicts instead of reverting the newer Openings, and replaces once the writer loads them", async ({ page, request, llm }) => {
+	const openDraft = async (page: Page, request: APIRequestContext, llm: E2eServer) => {
 		await chooseAgentModel(request, llm.url);
-		const { activeChatId } = await (await request.get("/api/workspace")).json();
-		const url = `/api/conversations/${activeChatId}`;
 		await llm.authoring({
 			tools: [
 				{
@@ -297,8 +296,33 @@ test.describe("a Replace sent after the Participant changed elsewhere", () => {
 			.click();
 		await page.getByRole("region", { name: "Character Drafter" }).getByRole("button", { name: "Draft from story", exact: true }).click();
 		await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Dr. Theodora Kline");
+		const { activeChatId } = await (await request.get("/api/workspace")).json();
+		const url = `/api/conversations/${activeChatId}`;
+		return { url, opened: await (await request.get(url)).json() };
+	};
+	const replace = async (page: Page) => {
+		await page.getByRole("button", { name: "Replace Theodora Kline's Definition", exact: true }).click();
+		await page
+			.getByRole("dialog", { name: "Replace Theodora Kline's Definition?" })
+			.getByRole("button", { name: "Replace", exact: true })
+			.click();
+	};
 
-		const opened = await (await request.get(url)).json();
+	test("goes through when only the rest of the Chat changed", async ({ page, request, llm }) => {
+		const { url, opened } = await openDraft(page, request, llm);
+		const renamed = await request.post(`${url}/commands`, {
+			data: { expectedRevision: opened.revision, action: { type: "rename-conversation", name: "Renamed elsewhere" } },
+		});
+		expect(renamed.ok()).toBe(true);
+		await replace(page);
+		await expect(page.getByText("Changes stay in this Chat", { exact: false })).toBeVisible();
+		const { name, cast } = await (await request.get(url)).json();
+		expect(name).toBe("Renamed elsewhere");
+		expect(cast.map((participant: { name: string }) => participant.name)).toContain("Dr. Theodora Kline");
+	});
+
+	test("conflicts instead of reverting the newer Openings, and replaces once the writer loads them", async ({ page, request, llm }) => {
+		const { url, opened } = await openDraft(page, request, llm);
 		const theodora = opened.cast.find(({ name }: { name: string }) => name === "Theodora Kline");
 		const openings = [...theodora.openings, "The dome creaks open."];
 		expect(
@@ -319,14 +343,7 @@ test.describe("a Replace sent after the Participant changed elsewhere", () => {
 		await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
 		await refreshed;
 
-		const replace = async () => {
-			await page.getByRole("button", { name: "Replace Theodora Kline's Definition", exact: true }).click();
-			await page
-				.getByRole("dialog", { name: "Replace Theodora Kline's Definition?" })
-				.getByRole("button", { name: "Replace", exact: true })
-				.click();
-		};
-		await replace();
+		await replace(page);
 		await expect(
 			page.getByText("Theodora Kline changed elsewhere after this draft opened, so nothing was replaced.", { exact: false }),
 		).toBeVisible();
@@ -336,7 +353,7 @@ test.describe("a Replace sent after the Participant changed elsewhere", () => {
 
 		await page.getByRole("button", { name: "Load saved version", exact: true }).click();
 		await expect(page.getByRole("textbox", { name: `Opening ${openings.length}` })).toContainText("The dome creaks open.");
-		await replace();
+		await replace(page);
 		await expect(page.getByText("Changes stay in this Chat", { exact: false })).toBeVisible();
 		const replaced = (await (await request.get(url)).json()).cast.find(({ id }: { id: number }) => id === theodora.id);
 		expect(replaced.name).toBe("Dr. Theodora Kline");

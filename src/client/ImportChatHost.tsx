@@ -4,6 +4,7 @@ import type { ConversationSummary } from "./conversation";
 import { ImportChatPanel } from "./ImportChatPanel";
 import { discardStagedImport } from "./import-chat";
 import { createChatImportFlowState, reduceChatImportFlow } from "./import-chat-flow";
+import { useVisitSignal } from "./lib/visit";
 import { PanelHeader } from "./PanelHeader";
 
 // @approved
@@ -41,6 +42,8 @@ export function ImportChatHost({
 }: ImportChatHostProps) {
 	const [chatsNested, setChatsNested] = useState<"list" | "import">("list");
 	const [importFlow, dispatchImportFlow] = useReducer(reduceChatImportFlow, undefined, createChatImportFlowState);
+	// An upload or commit outlives a closed panel; only leaving the import drops its result.
+	const signal = useVisitSignal(chatsNested);
 
 	if (!open) return null;
 
@@ -49,6 +52,7 @@ export function ImportChatHost({
 			<div className="panel-fill" inert={mutationsDisabled || undefined} aria-disabled={mutationsDisabled}>
 				<ImportChatPanel
 					flow={importFlow}
+					signal={signal}
 					onDispatch={dispatchImportFlow}
 					onImportLaunched={(conversationId) => {
 						onImportLaunched(conversationId);

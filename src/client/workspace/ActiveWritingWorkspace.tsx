@@ -573,6 +573,7 @@ export function ActiveWritingWorkspace({
 								{!assemblyActive && panelState.detailsSurface === "macro-variables" && session.conversation !== null && (
 									<ViewTransition>
 										<MacroVariablesPanel
+											key={session.conversation.id}
 											conversationId={session.conversation.id}
 											conversation={session.conversation}
 											historyPositions={story.messages.map((message) => message.position)}

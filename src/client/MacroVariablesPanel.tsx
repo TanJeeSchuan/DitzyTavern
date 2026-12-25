@@ -1,5 +1,6 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Save, Trash2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { AppSelect } from "@/components/ui/select";
 import {
 	editMacroVariable,
@@ -11,16 +12,14 @@ import {
 } from "./conversation";
 import { isMacroValue } from "../shared/contract/macro-variables";
 import type { MacroValue } from "../shared/contract/macro-variables";
-import { useAsyncEffect } from "./lib/use-async";
 import { ProseEditor } from "./editor/ProseEditor";
 import { projectImageAnchors } from "../shared/image-reference";
 import { PanelHeader } from "./PanelHeader";
 
-type PanelState = { status: "loading" } | { status: "ready"; variables: MacroVariables } | { status: "error"; message: string };
+type MacroVariablesReadOutcome = Awaited<ReturnType<typeof loadMacroVariables>>;
+type MacroVariablesRead = { revision: number; outcome: MacroVariablesReadOutcome };
 
-type MacroVariablesReadOutcome = Exclude<Awaited<ReturnType<typeof loadMacroVariables>>, { outcome: "available" }>;
-
-const errorText = (outcome: MacroVariablesReadOutcome) =>
+const errorText = (outcome: Exclude<MacroVariablesReadOutcome, { outcome: "available" }>) =>
 	outcome.outcome === "not-found"
 		? "Macro Variables are no longer available for this Chat."
 		: outcome.outcome === "invalid"
@@ -55,7 +54,7 @@ function handleMacroVariableOutcome(
 		outcome.outcome === "invalid" || outcome.outcome === "unusable"
 			? outcome.reason
 			: outcome.outcome === "conflict"
-				? "The Conversation changed elsewhere; reopen this panel to continue."
+				? "The Conversation changed elsewhere; the current values were loaded."
 				: outcome.outcome === "not-found"
 					? "Macro Variables are no longer available for this Chat."
 					: "Macro Variables could not be changed.",
@@ -78,49 +77,47 @@ export function MacroVariablesPanel({
 }) {
 	const availablePositions = useMemo(() => [...new Set([0, ...historyPositions])].sort((left, right) => left - right), [historyPositions]);
 	const [position, setPosition] = useState(() => Math.max(0, ...historyPositions));
-	const [state, setState] = useState<PanelState>({ status: "loading" });
 	const [notice, setNotice] = useState<string | null>(null);
-
-	useAsyncEffect(
-		(isCancelled) => {
-			setState({ status: "loading" });
-			setNotice(null);
-			void loadMacroVariables(conversationId, { position }).then((outcome) => {
-				if (isCancelled()) return;
-				if (outcome.outcome === "available") {
-					setState({ status: "ready", variables: outcome.value });
-					return;
-				}
-				setState({ status: "error", message: errorText(outcome) });
-			});
-		},
-		[conversationId, position],
-	);
+	const client = useQueryClient();
+	const readKey = (revision: number) => ["macro-variables", conversationId, position, revision];
+	// The previous revision's values stay up while the next are read, so a draft survives an unrelated change.
+	const read = useQuery<MacroVariablesRead>({
+		queryKey: readKey(conversation.revision),
+		queryFn: async () => ({ revision: conversation.revision, outcome: await loadMacroVariables(conversationId, { position }) }),
+		placeholderData: (previous, query) => (query?.queryKey[2] === position ? previous : undefined),
+	}).data;
+	const variables = read?.outcome.outcome === "available" ? read.outcome.value : null;
 
 	return (
 		<aside className="details-panel macro-variables-panel" data-open="true" aria-label="Macro Variables">
 			<PanelHeader title="Macro Variables" onClose={onClose} />
 			<div className="panel-body macro-variables-body">
-				{state.status === "loading" && (
+				{read === undefined && (
 					<p className="panel-note" role="status">
 						Loading Macro Variables…
 					</p>
 				)}
-				{state.status === "error" && (
+				{read !== undefined && read.outcome.outcome !== "available" && (
 					<p className="import-problem" role="alert">
-						{state.message}
+						{errorText(read.outcome)}
 					</p>
 				)}
-				{state.status === "ready" && (
+				{read !== undefined && variables !== null && (
 					<MacroVariablesReadyView
+						key={[position, variables.promptPresetId, variables.target.type === "variant" ? variables.target.variantId : 0].join(":")}
 						conversationId={conversationId}
-						conversation={conversation}
-						variables={state.variables}
+						revision={read.revision}
+						variables={variables}
 						position={position}
 						availablePositions={availablePositions}
-						onPositionChange={setPosition}
+						onPositionChange={(next) => {
+							setPosition(next);
+							setNotice(null);
+						}}
 						onConversationChange={onConversationChange}
-						onVariablesChange={(variables) => setState({ status: "ready", variables })}
+						onApplied={(applied, { revision }) =>
+							client.setQueryData<MacroVariablesRead>(readKey(revision), { revision, outcome: { outcome: "available", value: applied } })
+						}
 						onNotice={setNotice}
 					/>
 				)}
@@ -136,23 +133,24 @@ export function MacroVariablesPanel({
 
 function MacroVariablesReadyView({
 	conversationId,
-	conversation,
+	revision,
 	variables,
 	position,
 	availablePositions,
 	onPositionChange,
 	onConversationChange,
-	onVariablesChange,
+	onApplied,
 	onNotice,
 }: {
 	conversationId: number;
-	conversation: ConversationSummary;
+	/** The Conversation revision `variables` were read at. */
+	revision: number;
 	variables: MacroVariables;
 	position: number;
 	availablePositions: readonly number[];
 	onPositionChange: (position: number) => void;
 	onConversationChange: (conversation: ConversationSummary | null) => void;
-	onVariablesChange: (variables: MacroVariables) => void;
+	onApplied: (variables: MacroVariables, conversation: ConversationSummary) => void;
 	onNotice: (notice: string | null) => void;
 }) {
 	const [draftName, setDraftName] = useState("");
@@ -169,14 +167,6 @@ function MacroVariablesReadyView({
 		onNotice(null);
 	};
 
-	useEffect(() => {
-		setEditing(null);
-		setDraftName("");
-		setNameError(false);
-		setDraftValue("");
-		onNotice(null);
-	}, [position, variables.promptPresetId]);
-
 	const beginEdit = (variable: MacroVariable) => {
 		setEditing(variable);
 		setDraftName(variable.name);
@@ -188,8 +178,8 @@ function MacroVariablesReadyView({
 	const settle = (outcome: MacroVariableEditResult) =>
 		handleMacroVariableOutcome(outcome, {
 			onApplied: (nextVariables, nextConversation) => {
+				onApplied(nextVariables, nextConversation);
 				onConversationChange(nextConversation);
-				onVariablesChange(nextVariables);
 			},
 			onConflict: onConversationChange,
 			onNotice,
@@ -217,7 +207,7 @@ function MacroVariablesReadyView({
 			}
 		}
 		const outcome = await editMacroVariable(conversationId, {
-			expectedRevision: conversation.revision,
+			expectedRevision: revision,
 			promptPresetId: variables.promptPresetId,
 			position,
 			operation: "set",
@@ -233,7 +223,7 @@ function MacroVariablesReadyView({
 		setSaving(true);
 		onNotice(null);
 		const outcome = await editMacroVariable(conversationId, {
-			expectedRevision: conversation.revision,
+			expectedRevision: revision,
 			promptPresetId: variables.promptPresetId,
 			position,
 			operation: "delete",

@@ -15,7 +15,6 @@ import { boxClients } from "../box-windows/registry";
 //  The wording this surface shows for each standard command failure; the
 // runner owns when each notice is shown, the editor owns what it says.
 const EDITOR_NOTICES = {
-	conflict: "The Conversation changed elsewhere; the current state was loaded.",
 	notFound: "The Conversation could not be reached.",
 	unreachable: "The Conversation could not be reached.",
 };
@@ -62,6 +61,8 @@ export function ParticipantEditor({
 						setNotice(null);
 					},
 					onConflict: (current) => {
+						// The banner reports a conflict; a notice would outlast it.
+						setNotice(null);
 						const theirs = revisioned(current);
 						if (theirs !== null) result = { outcome: "conflict", theirs };
 					},
@@ -87,7 +88,7 @@ export function ParticipantEditor({
 					dirty={editor.dirty}
 					saving={editor.saving}
 					valid={named && !editor.conflict}
-					error={editor.conflict ? null : notice}
+					error={notice}
 					onSave={() => void save()}
 				/>
 			)}

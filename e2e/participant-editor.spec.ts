@@ -45,6 +45,7 @@ test("a Participant saved after it changed elsewhere conflicts instead of overwr
 	await expect(page.getByRole("textbox", { name: "Name" })).toHaveValue("Theodora Mine");
 
 	await page.getByRole("button", { name: "Keep my edits" }).click();
+	await expect(page.locator(".save-footer").getByRole("status")).toHaveText("Unsaved changes");
 	await page.getByRole("button", { name: "Save", exact: true }).click();
 	await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 	const kept = await (await request.get(url)).json();

@@ -49,10 +49,10 @@ export function DraftDefinitionEditor({
 	});
 	const [initial] = useState(() => ({
 		definition: definitionOf({ name: request.draft.name, prompt: request.draft.prompt, ...kept(replaced) }),
-		revision: conversation.revision,
+		base: { replaced, revision: conversation.revision },
 	}));
 	const [draft, setDraft] = useState<ParticipantDefinition>(initial.definition);
-	const [keptRevision, setKeptRevision] = useState(initial.revision);
+	const [base, setBase] = useState(initial.base);
 	const [conflict, setConflict] = useState(false);
 	const [pending, setPending] = useState(false);
 	const [notice, setNotice] = useState<string | null>(null);
@@ -62,7 +62,7 @@ export function DraftDefinitionEditor({
 		saving: pending,
 		discard: () => {
 			setDraft(initial.definition);
-			setKeptRevision(initial.revision);
+			setBase(initial.base);
 			setConflict(false);
 			setNotice(null);
 		},
@@ -96,25 +96,33 @@ export function DraftDefinitionEditor({
 			if (outcome.outcome === "available" && "character" in outcome.value) onKept({ kind: "character", id: outcome.value.character.id });
 			else setNotice(outcome.outcome === "invalid" || outcome.outcome === "unusable" ? outcome.reason : LIBRARY_UNREACHABLE_NOTICE);
 		});
-	const replace = (participantId: number) =>
-		pend(async () => {
-			await runConversationCommand(
-				{ ...surface, revision: () => keptRevision, exact: true },
-				{
-					type: "update-participant-definition",
-					participantId,
-					definition: submittableDefinition(draft),
+	const sendReplace = async (participantId: number, revision: number): Promise<void> => {
+		let unchangedAt: number | null = null;
+		await runConversationCommand(
+			{ ...surface, revision: () => revision, exact: true },
+			{
+				type: "update-participant-definition",
+				participantId,
+				definition: submittableDefinition(draft),
+			},
+			{
+				notices: { ...NOTICES, notFound: "That Participant is no longer in this Cast." },
+				onApplied: () => onKept({ kind: "participant", id: participantId }),
+				onConflict: (current) => {
+					const theirs = current.cast.find(({ id }) => id === participantId);
+					if (theirs !== undefined && base.replaced !== undefined && sameDefinition(definitionOf(theirs), definitionOf(base.replaced))) {
+						unchangedAt = current.revision;
+						setNotice(null);
+					} else setConflict(true);
 				},
-				{
-					notices: { ...NOTICES, notFound: "That Participant is no longer in this Cast." },
-					onApplied: () => onKept({ kind: "participant", id: participantId }),
-					onConflict: () => setConflict(true),
-				},
-			);
-		});
+			},
+		);
+		// The whole Chat shares one revision: a change that left this Participant alone is no conflict.
+		if (unchangedAt !== null) await sendReplace(participantId, unchangedAt);
+	};
 	const resolve = (load: boolean) => {
 		if (load) setDraft((current) => ({ ...current, ...kept(replaced) }));
-		setKeptRevision(conversation.revision);
+		setBase({ replaced, revision: conversation.revision });
 		setConflict(false);
 		setNotice(null);
 	};
@@ -182,7 +190,7 @@ export function DraftDefinitionEditor({
 								disabled={pending}
 								onClick={() => {
 									setConfirming(false);
-									void replace(replaced.id);
+									void pend(() => sendReplace(replaced.id, base.revision));
 								}}
 							>
 								Replace
