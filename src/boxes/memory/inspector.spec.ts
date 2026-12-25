@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { test, expect, insertBox, story, openBoxes, closeBoxes } from "../../../e2e/fixtures";
 
 test("Memory inspector, settings and participant identity stay available while Memory is off", async ({ page, request }) => {
@@ -66,4 +67,67 @@ test("Memory traces render in previews, active Generations and saved details eve
 	await reply.hover();
 	await reply.getByRole("button", { name: "Details", exact: true }).click();
 	await expect(details.getByRole("heading", { name: "Memory recall" })).toBeVisible();
+});
+
+const openMemorySettings = (page: Page) =>
+	page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Memory", exact: true }).click();
+
+test("an emptied Memory Allowance is not saved as zero, and a typed zero is", async ({ page }) => {
+	await page.goto("/");
+	await page.getByRole("group", { name: "Chat tools" }).getByRole("button", { name: "Memories", exact: true }).click();
+	await page.getByRole("button", { name: "Memory Allowance" }).click();
+	const field = page.getByRole("spinbutton", { name: "Estimated tokens" });
+	const save = page.getByRole("dialog").getByRole("button", { name: "Save", exact: true });
+	await field.fill("500");
+	await save.click();
+	await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+	await field.fill("");
+	await save.click();
+	await expect(field).toHaveValue("");
+	await expect(field).toBeFocused();
+	await field.fill("0");
+	await save.click();
+	await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+	await expect(field).toHaveValue("0");
+});
+
+test("a Memory Settings conflict shows the other tab's values, so saving again keeps them", async ({ page, request }) => {
+	await page.goto("/");
+	await openMemorySettings(page);
+	const limit = page.getByRole("spinbutton", { name: "Context limit", exact: true });
+	const reserve = page.getByRole("spinbutton", { name: "Output reserve", exact: true });
+	await expect(limit).toBeVisible();
+	const { revision, ...settings } = await (await request.get("/api/boxes/memory/settings")).json();
+	const elsewhere = settings.outputReserve + 11;
+	const saved = await request.post("/api/boxes/memory/settings/commands", {
+		data: { ...settings, outputReserve: elsewhere, expectedRevision: revision },
+	});
+	expect(saved.ok()).toBe(true);
+	await limit.fill("4096");
+	await page.getByRole("button", { name: "Save", exact: true }).click();
+	await expect(page.getByText("Memory Settings changed elsewhere.")).toBeVisible();
+	await expect(reserve).toHaveValue(String(elsewhere));
+	await limit.fill("4096");
+	await page.getByRole("button", { name: "Save", exact: true }).click();
+	await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+	const after = await (await request.get("/api/boxes/memory/settings")).json();
+	expect([after.contextLimit, after.outputReserve]).toEqual([4096, elsewhere]);
+});
+
+test.describe("failed Connection Settings read", () => {
+	test.use({ allowedBrowserErrors: /status of 503/ });
+	test("is not reported as a deleted Memory connection", async ({ page, request }) => {
+		const { profiles } = await (await request.get("/api/connection-settings")).json();
+		const { revision, ...settings } = await (await request.get("/api/boxes/memory/settings")).json();
+		const profile = profiles.find(({ apiFormat }: { apiFormat: string }) => apiFormat === "chat-completions");
+		const saved = await request.post("/api/boxes/memory/settings/commands", {
+			data: { ...settings, extractionProfileId: profile.id, extractionModel: "e2e-model", expectedRevision: revision },
+		});
+		expect(saved.ok()).toBe(true);
+		await page.route("**/api/connection-settings", (route) => route.fulfill({ status: 503, json: { message: "Unavailable" } }));
+		await page.goto("/");
+		await openMemorySettings(page);
+		await expect(page.getByText("Connection Settings could not be loaded.")).toBeVisible();
+		await expect(page.getByText("A saved Memory connection no longer exists.")).toHaveCount(0);
+	});
 });

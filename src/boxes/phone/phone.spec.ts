@@ -1,4 +1,4 @@
-import { test, expect, story, insertBox } from "../../../e2e/fixtures";
+import { test, expect, story, insertBox, send } from "../../../e2e/fixtures";
 
 const sms = (from: string, to: string, text: string) => `<sms from="${from}" to="${to}">${text}</sms>`;
 
@@ -126,4 +126,34 @@ test("reading a Phone thread updates the already-mounted Box status", async ({ p
 	await row.getByRole("button", { name: "Phone", exact: true }).click();
 	await expect(page.getByRole("dialog", { name: "Phone" }).getByRole("listitem")).toHaveText(["still here?"]);
 	await expect(row).toContainText("No unread texts");
+});
+
+test("a text stays unread when the open contact had left and the writer never opened its thread", async ({ page, llm }) => {
+	await llm.chat({ chunks: ["The hall empties."] }, { chunks: ["A phone buzzes."] });
+	const thread = (contact: string, ...texts: string[]) => ({
+		contact,
+		texts: texts.map((text, index) => ({ key: `${contact}:${index}`, from: contact, to: "Night Desk", text })),
+	});
+	let threads = [thread("Ann"), thread("Bea"), thread("Theodora Kline")];
+	await page.route("**/api/conversations/*/boxes/phone", async (route) => {
+		const response = await route.fetch();
+		await route.fulfill({ response, json: { ...(await response.json()), threads } });
+	});
+	await page.goto("/");
+	await insertBox(page, "Phone");
+	await page.getByRole("button", { name: "Phone", exact: true }).click();
+	const phone = page.getByRole("dialog", { name: "Phone" });
+	await phone.getByRole("radio", { name: "Theodora Kline" }).click();
+	await expect(phone.getByRole("list", { name: "Texts with Theodora Kline" })).toBeVisible();
+
+	threads = [thread("Ann"), thread("Bea")];
+	await send(page, "Everyone out.");
+	await expect(story(page).getByText("The hall empties.")).toBeVisible();
+	await expect(phone.getByRole("list", { name: "Texts with Ann" })).toBeVisible();
+
+	threads = [thread("Ann"), thread("Bea", "still here?")];
+	await send(page, "Wait.");
+	await expect(story(page).getByText("A phone buzzes.")).toBeVisible();
+	await phone.getByRole("button", { name: "Minimize Phone" }).click();
+	await expect(page.getByRole("button", { name: /^Phone: / })).toContainText("1 unread");
 });
