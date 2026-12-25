@@ -67,9 +67,8 @@ export async function createApp(options: AppOptions) {
 			await staticPlugin({
 				assets: "dist",
 				prefix: "/",
-				indexHTML: true,
 				alwaysStatic: true,
-				ignorePatterns: [/[\\/]dist[\\/](?:assets|host|boxes)[\\/]/],
+				ignorePatterns: [/^[\\/](?:index\.html$|(?:assets|host|boxes)[\\/])/],
 			}),
 		)
 		.use(await staticPlugin({ assets: "dist/assets", prefix: "/assets", alwaysStatic: true, directive: "immutable", maxAge: 31536000 }))
