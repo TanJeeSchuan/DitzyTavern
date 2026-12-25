@@ -46,7 +46,6 @@ export function ChatInformationPanel({
 		download.mutate(undefined, {
 			onSuccess: (outcome) => {
 				if (outcome.outcome === "available") downloadFileInBrowser(outcome.filename, outcome.mediaType, outcome.bytes);
-				if (outcome.outcome === "cleaned-up") void details.refetch();
 			},
 		});
 
@@ -129,7 +128,7 @@ function ImportDetailsSection({
 	downloadOutcome: ChatSourceDownloadOutcome | undefined;
 	onDownload: () => void;
 }) {
-	const availability = details.artifact?.availability.status;
+	const availability = downloadOutcome?.outcome === "cleaned-up" ? "cleaned-up" : details.artifact?.availability.status;
 	const duplicates = [...details.duplicates.exact, ...details.duplicates.related];
 
 	return (
