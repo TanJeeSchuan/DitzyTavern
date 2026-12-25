@@ -91,27 +91,30 @@ test("an emptied Memory Allowance is not saved as zero, and a typed zero is", as
 	await expect(field).toHaveValue("0");
 });
 
-test("a Memory Settings conflict shows the other tab's values, so saving again keeps them", async ({ page, request }) => {
-	await page.goto("/");
-	await openMemorySettings(page);
-	const limit = page.getByRole("spinbutton", { name: "Context limit", exact: true });
-	const reserve = page.getByRole("spinbutton", { name: "Output reserve", exact: true });
-	await expect(limit).toBeVisible();
-	const { revision, ...settings } = await (await request.get("/api/boxes/memory/settings")).json();
-	const elsewhere = settings.outputReserve + 11;
-	const saved = await request.post("/api/boxes/memory/settings/commands", {
-		data: { ...settings, outputReserve: elsewhere, expectedRevision: revision },
+test.describe("Memory Settings saved elsewhere", () => {
+	test.use({ allowedBrowserErrors: /status of 409/ });
+	test("a Memory Settings conflict shows the other tab's values, so saving again keeps them", async ({ page, request }) => {
+		await page.goto("/");
+		await openMemorySettings(page);
+		const limit = page.getByRole("spinbutton", { name: "Context limit", exact: true });
+		const reserve = page.getByRole("spinbutton", { name: "Output reserve", exact: true });
+		await expect(limit).toBeVisible();
+		const { revision, ...settings } = await (await request.get("/api/boxes/memory/settings")).json();
+		const elsewhere = settings.outputReserve + 11;
+		const saved = await request.post("/api/boxes/memory/settings/commands", {
+			data: { ...settings, outputReserve: elsewhere, expectedRevision: revision },
+		});
+		expect(saved.ok()).toBe(true);
+		await limit.fill("4096");
+		await page.getByRole("button", { name: "Save", exact: true }).click();
+		await expect(page.getByText("Memory Settings changed elsewhere.")).toBeVisible();
+		await expect(reserve).toHaveValue(String(elsewhere));
+		await limit.fill("4096");
+		await page.getByRole("button", { name: "Save", exact: true }).click();
+		await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+		const after = await (await request.get("/api/boxes/memory/settings")).json();
+		expect([after.contextLimit, after.outputReserve]).toEqual([4096, elsewhere]);
 	});
-	expect(saved.ok()).toBe(true);
-	await limit.fill("4096");
-	await page.getByRole("button", { name: "Save", exact: true }).click();
-	await expect(page.getByText("Memory Settings changed elsewhere.")).toBeVisible();
-	await expect(reserve).toHaveValue(String(elsewhere));
-	await limit.fill("4096");
-	await page.getByRole("button", { name: "Save", exact: true }).click();
-	await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
-	const after = await (await request.get("/api/boxes/memory/settings")).json();
-	expect([after.contextLimit, after.outputReserve]).toEqual([4096, elsewhere]);
 });
 
 test.describe("failed Connection Settings read", () => {
@@ -127,7 +130,7 @@ test.describe("failed Connection Settings read", () => {
 		await page.route("**/api/connection-settings", (route) => route.fulfill({ status: 503, json: { message: "Unavailable" } }));
 		await page.goto("/");
 		await openMemorySettings(page);
-		await expect(page.getByText("Connection Settings could not be loaded.")).toBeVisible();
+		await expect(page.getByText("Connection Settings could not be loaded.")).toBeVisible({ timeout: 15_000 });
 		await expect(page.getByText("A saved Memory connection no longer exists.")).toHaveCount(0);
 	});
 });

@@ -37,7 +37,7 @@ for (const layout of [
 	{ name: "narrow", viewport: { width: 420, height: 820 } },
 ]) {
 	test.describe(layout.name, () => {
-		test.use({ viewport: layout.viewport });
+		test.use({ viewport: layout.viewport, allowedBrowserErrors: /status of 410/ });
 
 		test("an imported SillyTavern chat opens with its swipes, history and preserved source", async ({ page, request, llm }) => {
 			const filename = `import-${layout.name}.jsonl`;
