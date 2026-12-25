@@ -95,7 +95,6 @@ export function forkConversation(database: Database, input: ForkConversationBody
 					.returning({ id: participantTable.id })
 					.get().id,
 			);
-		const remap = (id: number | null) => (id === null ? null : participantMap.get(id)!);
 		for (const participant of participants) {
 			const id = participantMap.get(participant.id)!;
 			const prompt = db.select().from(participantPromptTable).where(eq(participantPromptTable.participant_id, participant.id)).get();
@@ -128,36 +127,31 @@ export function forkConversation(database: Database, input: ForkConversationBody
 			db.insert(conversationControlTable)
 				.values({ ...row, conversation_id: fork.id, participant_id: participantMap.get(row.participant_id)! })
 				.run();
-		for (const { id, ...row } of messages) {
-			const newId = db
-				.insert(messageTable)
-				.values({
-					...row,
-					conversation_id: fork.id,
-					author_participant_id: remap(row.author_participant_id),
-					context_human_participant_id: remap(row.context_human_participant_id),
-					context_model_participant_id: remap(row.context_model_participant_id),
-				})
-				.returning({ id: messageTable.id })
-				.get().id;
-			messageMap.set(id, newId);
-			const variants = db
-				.select()
-				.from(messageVariantTable)
-				.where(eq(messageVariantTable.message_id, id))
-				.orderBy(asc(messageVariantTable.position))
-				.all();
-			for (const { id: variantId, ...variant } of variants) {
-				const isSelected = id === point.id ? variantId === selected.id : variant.selected;
-				if (input.trimVariants && !isSelected) continue;
-				const copied = db
-					.insert(messageVariantTable)
-					.values({ ...variant, message_id: newId, selected: isSelected, position: input.trimVariants ? 1 : variant.position })
-					.returning({ id: messageVariantTable.id })
-					.get();
-				variantMap.set(variantId, copied.id);
-			}
-		}
+		const copies = JSON.stringify(Object.fromEntries(participantMap));
+		const copyOf = (column: string) => sql`${copies} ->> CAST(${sql.identifier(column)} AS TEXT)`;
+		const copiedAt = new Map(
+			db
+				.all<{ id: number; position: number }>(
+					sql`
+						INSERT INTO messages (conversation_id, position, timestamp, author_participant_id, author_name, context_human_participant_id, context_model_participant_id)
+						SELECT ${fork.id}, position, timestamp, ${copyOf("author_participant_id")}, author_name, ${copyOf("context_human_participant_id")}, ${copyOf("context_model_participant_id")}
+						FROM messages WHERE conversation_id = ${input.conversationId} AND position <= ${messages.at(-1)?.position ?? -1}
+						ORDER BY position
+						RETURNING id, position`,
+				)
+				.map(({ id, position }) => [position, id]),
+		);
+		for (const { id, position } of messages) messageMap.set(id, copiedAt.get(position)!);
+		const isSelected = sql`CASE WHEN m.id = ${point.id} THEN v.id = ${selected.id} ELSE v.selected END`;
+		const position = input.trimVariants ? sql`1` : sql`v.position`;
+		const pairs = sql`messages m JOIN messages copy ON copy.conversation_id = ${fork.id} AND copy.position = m.position JOIN message_variant v ON v.message_id = m.id`;
+		const copied = sql`m.conversation_id = ${input.conversationId} AND ${input.trimVariants ? isSelected : sql`TRUE`} ORDER BY m.position, v.position`;
+		db.run(sql`
+			INSERT INTO message_variant (message_id, position, content, timestamp, selected)
+			SELECT copy.id, ${position}, v.content, v.timestamp, ${isSelected} FROM ${pairs} WHERE ${copied}`);
+		for (const { id, copyId } of db.all<{ id: number; copyId: number }>(sql`
+			SELECT v.id, c.id AS copyId FROM ${pairs} JOIN message_variant c ON c.message_id = copy.id AND c.position = ${position} WHERE ${copied}`))
+			variantMap.set(id, copyId);
 		const omitted = new Set<string>();
 		// @approved
 		//  Each Box value is rewritten with the schemas of the version the source
