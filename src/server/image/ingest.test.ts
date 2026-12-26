@@ -27,6 +27,8 @@ describe("Image ingest", () => {
 		expect(image.bytes.includes("Private Camera")).toBe(false);
 		expect(Buffer.from(await transformExif(image.bytes)).equals(jpeg)).toBe(true);
 		expect((await ingestImage(phonePhoto(jpeg, orientation, !littleEndian))).hash).toBe(image.hash);
+		const scan = jpeg.indexOf(Buffer.from([0xff, 0xda]));
+		expect((await ingestImage(phonePhoto(jpeg, orientation, littleEndian, scan))).hash).toBe(image.hash);
 		expect((await ingestImage(image.bytes)).hash).toBe(image.hash);
 	});
 

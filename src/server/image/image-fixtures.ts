@@ -27,7 +27,7 @@ export const pngFixture = (options: { card?: string; width?: number; height?: nu
 
 const jpegSegment = (marker: number, data: Uint8Array) => concat(Buffer.from([0xff, marker]), u16be(data.byteLength + 2), data);
 
-export const phonePhoto = (jpeg: Buffer, orientation: number, littleEndian: boolean) => {
+export const phonePhoto = (jpeg: Buffer, orientation: number, littleEndian: boolean, offset = 2) => {
 	const short = littleEndian ? u16le : u16be;
 	const long = littleEndian ? u32le : u32be;
 	const header = concat(ascii(littleEndian ? "II" : "MM"), short(42), long(8));
@@ -35,7 +35,7 @@ export const phonePhoto = (jpeg: Buffer, orientation: number, littleEndian: bool
 	const maker = concat(short(0x010f), short(2), long(name.length), long(38));
 	const direction = concat(short(0x0112), short(3), long(1), short(orientation), short(0));
 	const exif = jpegSegment(0xe1, concat(ascii("Exif\0\0"), header, short(2), maker, direction, long(0), name));
-	return concat(jpeg.subarray(0, 2), exif, jpeg.subarray(2));
+	return concat(jpeg.subarray(0, offset), exif, jpeg.subarray(offset));
 };
 
 export const jpegFixture = (options: { gps?: boolean; width?: number; height?: number } = {}) => {

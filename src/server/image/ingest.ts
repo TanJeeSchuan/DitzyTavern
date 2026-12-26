@@ -52,22 +52,24 @@ const orientJpeg = (stripped: Uint8Array, orientation: number) => {
 const jpegHeader = (view: DataView): ImageHeader | undefined => {
 	let offset = 2;
 	let orientation = 1;
+	let frame: number | undefined;
 	while (offset + 9 <= view.byteLength) {
 		if (view.getUint8(offset) !== 0xff) return undefined;
 		const marker = view.getUint8(offset + 1);
+		if (marker === 0xda || marker === 0xd9) break;
 		if (marker === 0xff) {
 			offset += 1;
 			continue;
 		}
 		const isFrameHeader = marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
-		if (isFrameHeader) return { height: view.getUint16(offset + 5), width: view.getUint16(offset + 7), orientation };
+		if (isFrameHeader) frame ??= offset;
 		const next = offset + 2 + view.getUint16(offset + 2);
 		if (marker === 0xe1 && next >= offset + 4 && next <= view.byteLength && orientation === 1) {
 			orientation = exifOrientation(new DataView(view.buffer, view.byteOffset + offset + 4, next - offset - 4));
 		}
 		offset = next;
 	}
-	return undefined;
+	return frame === undefined ? undefined : { height: view.getUint16(frame + 5), width: view.getUint16(frame + 7), orientation };
 };
 
 const webpSize = (view: DataView): ImageHeader | undefined => {
