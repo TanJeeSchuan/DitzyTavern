@@ -1,5 +1,6 @@
 import { queryOptions, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
+import { refreshPresetReads } from "../../box-windows/BoxBlockNotice";
 import { loadConversationPromptPreset, type ConversationSummary } from "../../conversation";
 import { runConversationCommand } from "../../conversation-command-runner";
 import { cancellableFetch, conversationKey } from "../../conversation-query";
@@ -84,7 +85,7 @@ export function usePromptPresetEditor({
 	const revision = () => client.getQueryData<ConversationSummary | null>(conversationKey(id))?.revision ?? conversation.revision;
 	const refreshRecipe = async () => {
 		await client.cancelQueries({ queryKey: recipeKey });
-		await client.invalidateQueries({ queryKey: recipeKey });
+		await refreshPresetReads(client);
 		if (signal.aborted) return null;
 		const options = presetRecipeQuery(id, revision(), presetId);
 		const state = client.getQueryState(options.queryKey);
