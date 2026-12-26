@@ -8,7 +8,7 @@ import {
 } from "../database/schema";
 import { getConnectionSecretKey } from "../connection-secrets";
 import { guardRevision, StaleRevisionError } from "../revision";
-import { ConnectionCredentialConfirmationError, InvalidConnectionProfileError } from "./errors";
+import { ConnectionCredentialConfirmationError, InvalidConnectionProfileError, UnreadableConnectionSecretError } from "./errors";
 import { listConnectionPresets } from "./presets";
 import { connectionProfileDraftOf } from "../../shared/contract/connection-settings";
 import type { ModelClientConnectionSnapshot } from "../model-client/types";
@@ -18,7 +18,6 @@ import {
 	ensureProfileNameAvailable,
 	readSettingsRow,
 	readProfile,
-	readSecret,
 	readSecretState,
 	requireProfile,
 	toProfileRow,
@@ -112,7 +111,8 @@ export function createConnectionSettingsModule(
 	const getProfileSecrets = (profileId: number): ConnectionProfileSecretSnapshot | null => {
 		const db = connect(database);
 		const profile = requireProfile(db, profileId);
-		const secret = readSecret(db, profile.id, getKey());
+		const secret = readSecretState(db, profile.id, getKey());
+		if (secret === "unreadable") throw new UnreadableConnectionSecretError(profile.display_name);
 		if (secret === null) return null;
 		return {
 			credential: secret.credential,

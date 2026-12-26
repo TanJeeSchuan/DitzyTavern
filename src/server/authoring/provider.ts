@@ -105,7 +105,7 @@ export const resolveLibfxProvider = (database: Database, choice: CodingModel) =>
 	try {
 		secrets = connections.getProfileSecrets(profile.id);
 	} catch (error) {
-		return refused(`${profile.displayName}'s saved credentials cannot be read: ${error instanceof Error ? error.message : String(error)}`);
+		return refused(error instanceof Error ? error.message : String(error));
 	}
 	return libfxProvider(profile, secrets, choice);
 };

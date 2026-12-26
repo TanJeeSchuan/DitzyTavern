@@ -5,7 +5,7 @@ import { connectionProfileTable, connectionSecretTable } from "../database/schem
 import { openInitializedDatabase } from "../database/database";
 import { connectionSnapshotOf, createConnectionSettingsModule, InvalidConnectionProfileError } from ".";
 import { StaleRevisionError } from "../revision";
-import { ConnectionSecretDecryptionError } from "../connection-secrets";
+import { UnreadableConnectionSecretError } from "./errors";
 import type { ConnectionProfileDraft } from "./types";
 import { readConversationGenerationSettings } from "../conversation";
 import { pairChat } from "../test-fixtures/conversation";
@@ -276,7 +276,7 @@ describe("Connection Settings", () => {
 		});
 		const [unreadable, healthy] = created.profiles;
 		expect([unreadable?.credentialState, unreadable?.headers, healthy?.credentialState]).toEqual(["unreadable", [], "saved"]);
-		expect(() => settings.getProfileSecrets(1)).toThrow(ConnectionSecretDecryptionError);
+		expect(() => settings.getProfileSecrets(1)).toThrow(UnreadableConnectionSecretError);
 
 		const renamed = settings.applyProfile({
 			expectedRevision: created.revision,

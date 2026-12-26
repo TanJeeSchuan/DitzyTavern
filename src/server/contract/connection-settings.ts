@@ -58,10 +58,10 @@ export const createConnectionSettingsRoutes = (database: Database, options: Conn
 				if (profile.modelsUrl.trim().length === 0) {
 					return invalidResponse("Refresh requires an exact Models URL.");
 				}
-				const discovered = await discoverModels({ profile, secrets: settings.getProfileSecrets(profile.id) }, { fetch: options.fetch });
-				if (discovered.outcome === "failure") return discovered;
 				let replaced: ConnectionSettingsSnapshot["profiles"][number];
 				try {
+					const discovered = await discoverModels({ profile, secrets: settings.getProfileSecrets(profile.id) }, { fetch: options.fetch });
+					if (discovered.outcome === "failure") return discovered;
 					replaced = settings.replaceDiscoveryCatalog(body.profileId, discovered.catalog, snapshot.revision, profile.modelsUrl);
 				} catch (error) {
 					return presentDomainError(error, connectionDiscoveryResponse);

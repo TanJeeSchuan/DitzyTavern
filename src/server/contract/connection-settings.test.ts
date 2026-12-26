@@ -328,6 +328,34 @@ describe("Connection Settings transport adapter", () => {
 		expect(afterBody.profiles[0]?.credential).toBeUndefined();
 	});
 
+	test("Test and Refresh say to enter a key again when the saved one cannot be read", async () => {
+		await post({ type: "create-profile", expectedRevision: 0, profile: deepSeekProfile, credential: "old-secret" });
+		const otherKey = createConnectionSettingsRoutes(database, {
+			masterKey: new Uint8Array(32).fill(12),
+			fetch: async () => {
+				throw new Error("No request may be sent without the saved key.");
+			},
+		});
+		const requests = {
+			"test-connection": { profileId: 1, profile: deepSeekProfile, modelId: "deepseek-chat" },
+			discovery: { profileId: 1 },
+		};
+		for (const [path, body] of Object.entries(requests)) {
+			const response = await otherKey.handle(
+				new Request(`http://localhost/api/connection-settings/${path}`, {
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify(body),
+				}),
+			);
+			expect(response.status).toBe(422);
+			expect(await response.json()).toEqual({
+				outcome: "invalid",
+				reason: `${deepSeekProfile.displayName}'s saved API key cannot be read. In Connections, enter it and any custom headers again, then save.`,
+			});
+		}
+	});
+
 	test("tests a generic exact endpoint with redacted custom-header replacement drafts", async () => {
 		const fakeFetch = async (_input: RequestInfo | URL, init?: RequestInit) => {
 			const headers = new Headers(init?.headers);
