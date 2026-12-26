@@ -60,7 +60,7 @@ export function usePaintingCommand(conversationId: number) {
 	return { submit, pending, error };
 }
 
-export type PaintTarget = { variantId: number; brief: string; ask: string; requestId: string };
+export type PaintTarget = { variantId: number; brief: string; ask: string; requestId: number };
 
 type ReferenceSaves = {
 	pending: ReadonlyMap<string, string>;

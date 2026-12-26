@@ -132,6 +132,7 @@ test("an import that finishes saving while Chats is closed shows its receipt whe
 });
 
 test("Messages chosen for a Participant that was merged away move into a new Participant", async ({ page }) => {
+	await page.addInitScript(() => Reflect.deleteProperty(Crypto.prototype, "randomUUID"));
 	const source = [
 		{ chat_metadata: { integrity: "e2e-merged-target" }, user_name: "Ada", character_name: "Brin" },
 		...["Ada", "Brin", "Cato", "Ada"].map((name, index) => ({

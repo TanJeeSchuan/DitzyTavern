@@ -196,6 +196,7 @@ test.describe("References", () => {
 		page,
 		llm,
 	}) => {
+		await page.addInitScript(() => Reflect.deleteProperty(Crypto.prototype, "randomUUID"));
 		await selectImageModel(page);
 		const upload = async (width: number) => {
 			const base64 = pngFixture({ width, height: 32 }).toString("base64");
