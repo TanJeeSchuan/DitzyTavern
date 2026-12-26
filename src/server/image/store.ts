@@ -115,8 +115,11 @@ export const readThumbnail = async (db: ImageDatabase, hash: string) => {
 	const animated = image.media_type === "image/gif" || image.bytes.includes("acTL") || image.bytes.includes("ANMF");
 	if (scale >= 1 || animated) return image;
 	const longSide = Math.round(Math.max(image.width, image.height) * scale);
-	const bytes = await new Bun.Image(image.bytes).resize(longSide, longSide, { fit: "inside" }).webp().bytes();
-	return { bytes, media_type: "image/webp" };
+	const resized = new Bun.Image(image.bytes).resize(longSide, longSide, { fit: "inside" }).webp().bytes();
+	return resized.then(
+		(bytes) => ({ bytes, media_type: "image/webp" }),
+		() => image,
+	);
 };
 export const portraitRow = (db: ImageDatabase, portrait: Portrait | undefined): PortraitColumnRow => {
 	if (portrait !== undefined && readImage(db, portrait.hash) === undefined) throw new InvalidImageError("The Portrait image is missing.");

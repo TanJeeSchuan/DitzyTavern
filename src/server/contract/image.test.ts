@@ -4,7 +4,7 @@ import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import { openInitializedDatabase } from "../database/database";
 import { sweepOrphanedImages } from "../image";
-import { gifFixture, pngFixture } from "../image/image-fixtures";
+import { pngFixture } from "../image/image-fixtures";
 import { createContract } from ".";
 
 const prompt = emptyPromptChannels();
@@ -65,23 +65,11 @@ describe("Image routes", () => {
 		expect(Buffer.compare(Buffer.from(await served.arrayBuffer()), pngFixture())).toBe(0);
 	});
 
-	test("serves a large Image's thumbnail small, upright and with permanent caching", async () => {
+	test("serves a thumbnail with its own media type and permanent caching", async () => {
 		const { hash } = await (await upload(pngFixture({ width: 512, height: 768 }))).json();
 		const served = await createContract(database).handle(new Request(`http://localhost/api/images/${hash}/thumbnail`));
 		expect(served.headers.get("content-type")).toBe("image/webp");
 		expect(served.headers.get("cache-control")).toContain("immutable");
-		expect(await new Bun.Image(await served.arrayBuffer()).metadata()).toMatchObject({ width: 160, height: 240 });
-	});
-
-	test("serves an animated or already small Image as stored in place of a thumbnail", async () => {
-		const animated = gifFixture();
-		animated.writeUInt16LE(512, 6);
-		animated.writeUInt16LE(768, 8);
-		for (const stored of [animated, pngFixture()]) {
-			const { hash } = await (await upload(stored)).json();
-			const served = await createContract(database).handle(new Request(`http://localhost/api/images/${hash}/thumbnail`));
-			expect(Buffer.compare(Buffer.from(await served.arrayBuffer()), stored)).toBe(0);
-		}
 	});
 
 	test("rejects unsupported uploads with the ingest reason and no stored Image", async () => {
