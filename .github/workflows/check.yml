@@ -54,7 +54,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     concurrency:
       group: e2e-${{ matrix.shard }}-${{ github.ref }}
       cancel-in-progress: true
@@ -63,7 +63,7 @@ jobs:
       - *bun
       - *install
       - run: bun x --bun --no-install playwright install --only-shell chromium
-      - run: bun run test:e2e --shard=${{ matrix.shard }}/${{ strategy.job-total }} --workers=3
+      - run: bun run test:e2e --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
