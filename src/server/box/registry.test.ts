@@ -1,6 +1,6 @@
+import { testDirectory } from "../test-fixtures/scratch";
 import { afterEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { boxDescriptor, boxDescriptors } from "../../shared/contract/box";
@@ -111,7 +111,7 @@ afterEach(async () => {
 // the host's Elysia by its resolved path, as an installed one does by name.
 const elysia = `import { Elysia } from ${JSON.stringify(Bun.resolveSync("elysia", import.meta.dir))};`;
 const installPlugins = (plugins: Record<string, { readonly fields?: string; readonly server?: string }>) => {
-	const root = mkdtempSync(join(tmpdir(), "ditzy-boxes-"));
+	const root = testDirectory("boxes");
 	pluginFolders.push(root);
 	for (const [name, { fields = "", server = "export default {};" }] of Object.entries(plugins)) {
 		mkdirSync(join(root, name));
@@ -188,7 +188,7 @@ test("a plugin Box that cannot load is refused with its reason, and the rest sti
 });
 
 test("a sandboxed Box loads from its descriptor.json, logic.js and ui.js, and a folder that breaks the sandboxed rules is refused", async () => {
-	const root = mkdtempSync(join(tmpdir(), "ditzy-boxes-"));
+	const root = testDirectory("boxes");
 	pluginFolders.push(root);
 	const tip = { type: "object", properties: { coins: { type: "integer", minimum: 1 } }, required: ["coins"] };
 	const descriptor = (id: string, fields: { readonly [key: string]: BoxValue } = {}) =>
@@ -557,7 +557,7 @@ test("reinserting a participating Box makes its inspected Prompt Plan stale", as
 });
 
 test("a capture reads in one transaction while another connection commits", async () => {
-	const folder = mkdtempSync(join(tmpdir(), "ditzy-capture-"));
+	const folder = testDirectory("capture");
 	pluginFolders.push(folder);
 	const path = join(folder, "capture.sqlite");
 	const database = openInitializedDatabase({ path });

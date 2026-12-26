@@ -1,10 +1,9 @@
+import { testDirectory } from "../server/test-fixtures/scratch";
 import { installFetch } from "./test-fixtures/conversation";
 import { emptyPromptChannels } from "../shared/definition";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { rmSync } from "node:fs";
 import { createChatImportRoutes } from "../server/contract/chat-import";
 import { createCharacterLibraryModule } from "../server/character-library";
 import { headerFixture as header, jsonl, rulershipFixture, writerFixture as writer } from "../server/sillytavern/fixtures";
@@ -22,15 +21,12 @@ const { commitImport, discardStagedImport, previewImport, stageImport } = await 
 
 describe("Chat import client boundary", () => {
 	let database: Database;
-	let files: string[];
 	let artifactDirectory: string;
 	let stageRequestCount: number;
 
 	beforeEach(() => {
 		database = openInitializedDatabase({ path: ":memory:" });
-		const directory = mkdtempSync(join(tmpdir(), "ditzytavern-client-"));
-		files = [directory];
-		artifactDirectory = join(directory, "managed-artifacts");
+		artifactDirectory = testDirectory("client");
 		const app = createChatImportRoutes(database, artifactDirectory);
 		stageRequestCount = 0;
 		installFetch((input, init) => {
@@ -42,7 +38,7 @@ describe("Chat import client boundary", () => {
 	});
 	afterEach(() => {
 		database.close();
-		for (const path of files) rmSync(path, { recursive: true, force: true });
+		rmSync(artifactDirectory, { recursive: true, force: true });
 	});
 
 	const file = (records: unknown[]) => new Blob([jsonl(records)]);

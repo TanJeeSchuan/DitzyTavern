@@ -1,6 +1,7 @@
+import { testDirectory } from "../test-fixtures/scratch";
 import { emptyPromptChannels } from "../../shared/definition";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, rmSync, mkdtempSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { createCharacterLibraryModule } from "../character-library";
@@ -17,8 +18,7 @@ describe("Database seed and teardown", () => {
 	let databasePath: string;
 
 	beforeEach(() => {
-		mkdirSync(".scratch", { recursive: true });
-		directory = mkdtempSync(join(".scratch", "ditzytavern-teardown-"));
+		directory = testDirectory("teardown");
 		databasePath = join(directory, "test.sqlite");
 	});
 

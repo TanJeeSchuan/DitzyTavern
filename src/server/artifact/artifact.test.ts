@@ -1,9 +1,9 @@
+import { testDirectory } from "../test-fixtures/scratch";
 import { countRows, readTestConversationSnapshot, createConversationWithHistory } from "../test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
 	createArtifactModule,
@@ -37,7 +37,7 @@ describe("Conversation artifacts", () => {
 
 	beforeEach(() => {
 		database = openInitializedDatabase({ path: ":memory:" });
-		root = mkdtempSync(join(tmpdir(), "ditzytavern-artifact-"));
+		root = testDirectory("artifact");
 		module = createArtifactModule(database, { directory: root });
 		createConversationWithHistory(database, { name: "Artifact Holder" });
 	});

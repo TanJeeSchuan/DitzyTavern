@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { testDirectory } from "../test-fixtures/scratch";
+import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { boxDescriptor } from "../../shared/contract/box";
@@ -353,9 +354,7 @@ test("one operation shares its module across Moves and fold chunks, then the nex
 });
 
 const installedProbe = async () => {
-	const scratch = join(import.meta.dir, "../../../.scratch");
-	mkdirSync(scratch, { recursive: true });
-	const folder = mkdtempSync(join(scratch, "sandbox-operations-"));
+	const folder = testDirectory("sandbox-operations");
 	mkdirSync(join(folder, "probe"));
 	await Bun.write(
 		join(folder, "probe/descriptor.json"),

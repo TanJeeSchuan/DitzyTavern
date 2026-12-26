@@ -1,7 +1,7 @@
+import { testDirectory } from "../test-fixtures/scratch";
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { writeBoxFiles } from "../test-fixtures/versioned-box";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sandboxedBox } from "./sandboxed";
 import { sandboxedSources } from "./sandboxed-build";
@@ -14,7 +14,7 @@ afterEach(() => {
 
 /** @approved A Box folder inside a parent that also holds host files, each of which would build if it were read. */
 const boxIn = (files: Record<string, string>) => {
-	const parent = mkdtempSync(join(tmpdir(), "ditzy-build-"));
+	const parent = testDirectory("build");
 	parents.push(parent);
 	for (const name of ["secret.js", "secret.txt"]) writeFileSync(join(parent, name), 'export default "host secret";');
 	const box = join(parent, "probe");
@@ -89,7 +89,7 @@ test("a Box with no imports runs its files as written and builds nothing", async
 // dangling name, and a `sqlite` import is left in the output, which the
 // output check refuses. Every other attribute reaches the plugin.
 test("an import that reaches outside the Box's sources, or a macro, fails the build without reading or running anything on the host", async () => {
-	const pwned = join(tmpdir(), "ditzy-pwned");
+	const pwned = join(import.meta.dir, "../../../.scratch/ditzy-pwned");
 	const attacks = {
 		macro: 'import { pwn } from "./evil.js" with { type: "macro" };\nexport default pwn();',
 		uncalledMacro: 'import pwn from "../secret.js" with { type: "macro" };\nexport default pwn;',
