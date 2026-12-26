@@ -1,6 +1,7 @@
+import { testDirectory } from "../test-fixtures/scratch";
 import { afterEach, expect, test } from "bun:test";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { Value } from "@sinclair/typebox/value";
 import { authoringMeta, authoringSessions, type ScenarioInput } from "../../shared/contract/authoring";
 import { builtInBoxes, loadBoxes } from "../box/registry";
@@ -21,8 +22,7 @@ afterEach(async () => {
 // beside it the folder an outside agent works in, holding a copy of the
 // sandboxed Tip Jar fixture and scenario files.
 const fixture = () => {
-	mkdirSync(".scratch", { recursive: true });
-	const root = resolve(mkdtempSync(join(".scratch", "box-round-trip-")));
+	const root = testDirectory("box-round-trip");
 	roots.push(root);
 	const app = join(root, "app");
 	mkdirSync(app);

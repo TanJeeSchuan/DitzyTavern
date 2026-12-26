@@ -1,3 +1,4 @@
+import { testDirectory } from "../test-fixtures/scratch";
 import type { ForkConversationBody } from "../../shared/contract/conversation-schema";
 import { emptyPromptChannels } from "../../shared/definition";
 import { afterEach, beforeEach, expect, test } from "bun:test";
@@ -24,7 +25,6 @@ import type { Database } from "bun:sqlite";
 import { Value } from "@sinclair/typebox/value";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { mkdirSync, mkdtempSync } from "node:fs";
 import { importChatFixture } from "../test-fixtures/chat-import";
 import { createChatImportModule } from "../sillytavern/staged";
 import { headerFixture, jsonl, rulershipFixture, writerFixture } from "../sillytavern/fixtures";
@@ -551,8 +551,7 @@ test("a non-trimmed fork keeps every Variant while selecting the requested one",
 });
 
 test("a fork of an imported Chat copies none of its import provenance or source artifacts", async () => {
-	mkdirSync(".scratch", { recursive: true });
-	const artifactDirectory = mkdtempSync(join(".scratch", "fork-import-"));
+	const artifactDirectory = testDirectory("fork-import");
 	try {
 		const { conversation: source } = await importChatFixture(
 			createChatImportModule(database, { artifactDirectory }),

@@ -1,6 +1,7 @@
+import { testDirectory } from "../test-fixtures/scratch";
 import { emptyPromptChannels } from "../../shared/definition";
 import { afterEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { formatImageReference } from "../../shared/image-reference";
@@ -37,9 +38,8 @@ const fixture = async (
 	const database = openObservedDatabase();
 	cleanup.push(() => database.close());
 	const portrait = await uploadImage(database, pngFixture({ width: 10 }));
-	const scratch = join(import.meta.dir, "../../../.scratch");
-	mkdirSync(scratch, { recursive: true });
-	const folder = mkdtempSync(join(scratch, "box-prompt-images-"));
+
+	const folder = testDirectory("box-prompt-images");
 	mkdirSync(join(folder, "probe"));
 	await Bun.write(
 		join(folder, "probe/descriptor.json"),

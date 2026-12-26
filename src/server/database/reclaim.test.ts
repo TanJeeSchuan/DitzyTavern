@@ -1,6 +1,6 @@
+import { testDirectory } from "../test-fixtures/scratch";
 import { expect, test } from "bun:test";
-import { mkdtemp, rm, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { openInitializedDatabase } from "./database";
 
@@ -12,7 +12,7 @@ const pragma = (database: ReturnType<typeof openInitializedDatabase>, name: "pag
 	database.query<Record<string, number>, []>(`PRAGMA ${name}`).get()?.[name] ?? 0;
 
 test("reclaims the dead pages a previous open left behind, and only those", async () => {
-	const directory = await mkdtemp(join(tmpdir(), "ditzy-reclaim-"));
+	const directory = testDirectory("reclaim");
 	const path = join(directory, "app.sqlite");
 	try {
 		const seeded = openInitializedDatabase({ path });
