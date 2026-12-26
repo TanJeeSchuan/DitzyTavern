@@ -111,5 +111,10 @@ export const ingestImage = async (original: Uint8Array): Promise<IngestedImage> 
 	const { width, height, orientation = 1 } = header;
 	const size = orientation >= 5 ? { width: height, height: width } : { width, height };
 	const bytes = orientation === 1 ? Buffer.from(stripped) : orientJpeg(stripped, orientation);
+	if (mediaType === "image/webp" && bytes.length < original.byteLength) {
+		bytes.writeUInt32LE(bytes.length - 8, 4);
+		const exifAndXmp = 0x08 | 0x04;
+		if (bytes.toString("ascii", 12, 16) === "VP8X") bytes[20] = bytes[20]! & ~exifAndXmp;
+	}
 	return { hash: createHash("sha256").update(bytes).digest("hex"), bytes, mediaType, ...size };
 };

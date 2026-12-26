@@ -41,10 +41,14 @@ describe("Image ingest", () => {
 		}
 	});
 
-	test("strips WebP XMP while keeping the pixel chunk", async () => {
-		const image = await ingestImage(webpFixture({ xmp: true }));
-		expect(includes(image.bytes, "xmpmeta")).toBe(false);
-		expect(Buffer.from(image.bytes).includes(Buffer.from([0x2f, 0x00, 0x00, 0x00, 0x00, 0x11, 0x22, 0x33]))).toBe(true);
+	test("a WebP stays decodable with its color profile and pixels after stripping EXIF and XMP", async () => {
+		const { webp, pixels } = await webpFixture();
+		const image = await ingestImage(webp);
+		expect(image.bytes.includes("GPS")).toBe(false);
+		expect(image.bytes.includes("sRGB profile")).toBe(true);
+		expect(image.bytes.includes(pixels)).toBe(true);
+		expect([image.bytes.readUInt32LE(4), image.bytes[20]]).toEqual([image.bytes.length - 8, 0x20]);
+		expect(await new Bun.Image(image.bytes).png().toBuffer()).toEqual(await new Bun.Image(webp).png().toBuffer());
 		expect(image).toMatchObject({ mediaType: "image/webp", width: 6, height: 4 });
 	});
 
