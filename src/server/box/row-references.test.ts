@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { Type } from "@sinclair/typebox";
 import { MessageId, ParticipantId, ParticipantKey, VariantId } from "../../box-sdk/shared";
-import { rewriteRowReferences } from "./row-references";
+import { participantReferencesOf, rewriteRowReferences } from "./row-references";
 
 /* eslint-disable ditzy/no-contract-definition-outside-contract -- Exercises the Box schema boundary. */
 const schema = Type.Object({
@@ -54,6 +54,11 @@ test("fails on Row References it cannot rewrite", () => {
 		"ParticipantKey",
 	);
 	expect(() => rewriteRowReferences(Type.Tuple([ParticipantId]), [3], maps, { keepMissing: false })).toThrow("Tuple");
+	const names = Type.Record(ParticipantKey, Type.String());
+	expect(() => rewriteRowReferences(Type.Tuple([names]), [{ "3": "Maren" }], maps, { keepMissing: false })).toThrow("Tuple");
+	expect(() => participantReferencesOf(Type.Intersect([Type.Object({ names }), Type.Object({})]), { names: { "3": "Maren" } })).toThrow(
+		"Intersect",
+	);
 	expect(() =>
 		rewriteRowReferences(Type.Intersect([Type.Object({ a: MessageId }), Type.Object({ b: Type.String() })]), { a: 1, b: "" }, maps, {
 			keepMissing: false,
