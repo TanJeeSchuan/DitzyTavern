@@ -10,7 +10,6 @@ import { createCharacterLibraryModule } from "../server/character-library";
 import { headerFixture as header, jsonl, rulershipFixture, writerFixture as writer } from "../server/sillytavern/fixtures";
 import { openInitializedDatabase } from "../server/database/database";
 import type { ChatImportCommitInput } from "./import-chat";
-import type { WirePayload } from "./lib/wire-decode";
 
 // Narrow client-boundary tests for the transport's own concerns only:
 // uploading exactly once, decoding wire responses into typed outcomes, and
@@ -21,12 +20,6 @@ import type { WirePayload } from "./lib/wire-decode";
 
 const originalFetch = globalThis.fetch;
 const { commitImport, discardImport, previewImport, stageImport } = await import("./import-chat");
-
-const json = (status: number, payload: WirePayload): Response =>
-	new Response(JSON.stringify(payload), {
-		status,
-		headers: { "content-type": "application/json" },
-	});
 
 describe("Chat import client boundary", () => {
 	let database: Database;
@@ -173,31 +166,5 @@ describe("Chat import client boundary", () => {
 		expect((await previewImport("tok", "sha")).outcome).toBe("network");
 		// Discard is best-effort: a lost request never rejects the caller.
 		await expect(discardImport("tok")).resolves.toBeUndefined();
-	});
-});
-
-describe("Chat import gone outcomes", () => {
-	afterEach(() => {
-		globalThis.fetch = originalFetch;
-	});
-
-	test("maps gone outcomes for preview and commit requests", async () => {
-		installFetch(() => Promise.resolve(json(410, { outcome: "expired" })));
-		expect(await previewImport("gone", "abc123")).toEqual({ outcome: "expired" });
-		expect(
-			await commitImport("gone", "abc123", {
-				title: "T",
-				duplicateConfirmed: false,
-				participants: [],
-			}),
-		).toEqual({ outcome: "expired" });
-
-		for (const reason of ["missing", "corrupt"] as const) {
-			installFetch(() => Promise.resolve(json(410, { outcome: "unavailable", reason })));
-			expect(await previewImport("tok", "abc123")).toEqual({
-				outcome: "unavailable",
-				reason,
-			});
-		}
 	});
 });

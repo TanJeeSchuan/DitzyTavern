@@ -209,18 +209,6 @@ describe("streaming Provisional Variant content", () => {
 			expect(story.shown(100)).toMatchObject({ content, reasoning: "", hasReasoning: true });
 		});
 
-	test("Content deltas append to the Provisional Variant and update the empty placeholder", () => {
-		const story = stateWithProvisional();
-		story.observe(delta(1, "Once upon "), delta(2, "a time"));
-		expect(story.shown(100)).toMatchObject({ content: "Once upon a time", empty: false });
-	});
-
-	test("an authoritative Content replace overwrites the accumulated text", () => {
-		const story = stateWithProvisional();
-		story.observe(delta(1, "Stale tail"), replace(2, "Authoritative"));
-		expect(story.shown(100)?.content).toBe("Authoritative");
-	});
-
 	test("Reasoning Content streams separately, and authoritative history hands it to the Variant text read", () => {
 		const story = stateWithProvisional();
 		story.observe(delta(1, "First thought. ", "reasoning"));

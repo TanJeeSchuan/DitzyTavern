@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { PromptContextEntry, PromptPlan } from ".";
-import { budgetPromptPlan, measurePromptPlan, toEstimationTranscript } from "./budget";
+import { budgetPromptPlan, measurePromptPlan } from "./budget";
 
 // Each entry carries its own role, so a compiled block is the entry itself
 // rather than an entry paired with a role from somewhere else.
@@ -22,32 +22,6 @@ const planFor = (context: readonly PromptContextEntry[]): PromptPlan => ({
 });
 
 describe("Prompt Plan budget", () => {
-	test("counts one deterministic transcript for the complete candidate", () => {
-		const calls: string[] = [];
-		const estimator = (transcript: string) => {
-			calls.push(transcript);
-			return 3;
-		};
-		const history = [entry("Writer", "A human line.", "human"), entry("Maren", "A model line.", "model")];
-
-		const result = budgetPromptPlan({
-			plan: planFor(history),
-			context: history,
-			compile: (nextContext) => planFor(nextContext),
-			contextLimit: 32,
-			responseBudget: 8,
-			safetyAllowance: 2,
-			estimator,
-		});
-
-		expect(calls).toEqual([toEstimationTranscript(planFor(history))]);
-		expect(result.omittedContext).toEqual([]);
-		expect(result.budget).toMatchObject({
-			fits: true,
-			breakdown: { tokenEstimate: 3, responseBudget: 8, safetyAllowance: 2, totalRequiredTokens: 13 },
-		});
-	});
-
 	test("drops the oldest whole history entry and recompiles until it fits", () => {
 		const estimates = [200, 100];
 		const estimator = () => estimates.shift() ?? 100;

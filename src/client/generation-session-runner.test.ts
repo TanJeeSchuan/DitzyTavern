@@ -151,7 +151,7 @@ describe("the Generation session runner", () => {
 			const spy = host();
 			const runner = runnerWith(stream, spy);
 			runner.dispatch(observeTargets([7]));
-			stream.requests[0]!.onEvent({ eventId: 12, event: contentEvent("Saved") });
+			stream.requests[0]!.onState(stateSnapshot({ latestEventId: 12, content: "Saved" }));
 			if (loss === "rejected") stream.reject(0);
 			else stream.settle(0, { outcome: "interrupted", reason: "Disconnected" });
 			await flushSubscriptions();

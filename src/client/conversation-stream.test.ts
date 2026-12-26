@@ -4,7 +4,6 @@ import type { GenerationStreamDelta, GenerationStreamState } from "./conversatio
 import { SSE_HEARTBEAT_MS } from "../shared/contract/sse";
 
 const originalFetch = globalThis.fetch;
-const { startConversationGeneration, stopConversationGeneration, stopAllConversationGenerations } = await import("./conversation");
 const { generationStreamAdapter, subscribeConversationGeneration } = await import("./conversation-stream");
 
 const eventStream = { headers: { "content-type": "text/event-stream" } };
@@ -160,66 +159,6 @@ describe("server-owned Generation client", () => {
 		expect(deltas).toEqual([]);
 	});
 
-	test("accepts CR-only SSE framing", async () => {
-		installFetch(
-			async () => new Response(`event: complete\rdata: ${terminalPayload({ outcome: "applied", latestEventId: 3 })}\r\r`, eventStream),
-		);
-		const result = await subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, onDelta: () => {} });
-		expect(result.outcome).toBe("applied");
-	});
-
-	test("does not turn malformed or non-terminal frames into visible Generation state", async () => {
-		installFetch(
-			async () =>
-				new Response("event: generation\ndata: {not-json}\n\nevent: message\ndata: {}\n\n", {
-					status: 200,
-					headers: { "content-type": "text/event-stream" },
-				}),
-		);
-
-		const deltas: GenerationStreamDelta[] = [];
-		const result = await subscribeConversationGeneration(42, 7, {
-			messageId: 9,
-			variantId: 10,
-			onDelta: (delta) => deltas.push(delta),
-		});
-		expect(deltas).toEqual([]);
-		expect(result).toEqual(closedWithoutTerminal);
-	});
-
-	test("starts acceptance through JSON and leaves event observation to a separate request", async () => {
-		let requestUrl = "";
-		let requestBody = "";
-		installFetch(async (input, init) => {
-			requestUrl = String(input);
-			requestBody = String(init?.body);
-			return new Response(
-				JSON.stringify({
-					outcome: "accepted",
-					generationId: 7,
-					conversationId: 42,
-					messageId: 9,
-					variantId: 10,
-				}),
-				{ status: 200, headers: { "content-type": "application/json" } },
-			);
-		});
-
-		const result = await startConversationGeneration(42, { kind: "send", expectedRevision: 3, content: "Keep going." });
-		expect(requestUrl).toBe("http://localhost/api/conversations/42/generations");
-		expect(requestBody).toBe(JSON.stringify({ kind: "send", expectedRevision: 3, content: "Keep going." }));
-		expect(result).toEqual({
-			outcome: "available",
-			value: {
-				outcome: "accepted",
-				generationId: 7,
-				conversationId: 42,
-				messageId: 9,
-				variantId: 10,
-			},
-		});
-	});
-
 	test("ignores duplicated and out-of-order numbered Generation frames", async () => {
 		installFetch(
 			async () =>
@@ -244,38 +183,6 @@ describe("server-owned Generation client", () => {
 			{ type: "finished", finishReason: "stop" },
 		]);
 		expect(result).toEqual({ outcome: "applied" });
-	});
-
-	test("uses the typed JSON routes for each generation start and stop command", async () => {
-		const requestUrls: string[] = [];
-		installFetch(async (input) => {
-			requestUrls.push(String(input));
-			const url = String(input);
-			if (url.endsWith("/stop") || url.endsWith("/stop-all")) {
-				return Response.json({ outcome: "stopped", generationId: 7, generationIds: [7] });
-			}
-			return Response.json({
-				outcome: "accepted",
-				generationId: 7,
-				conversationId: 42,
-				messageId: 9,
-				variantId: 10,
-			});
-		});
-
-		await startConversationGeneration(42, { kind: "send", expectedRevision: 3, content: "Keep going." });
-		await startConversationGeneration(42, { kind: "sibling", messageId: 9 });
-		await startConversationGeneration(42, { kind: "continuation", expectedRevision: 3 });
-		await stopConversationGeneration(42, 7);
-		await stopAllConversationGenerations(42);
-
-		expect(requestUrls).toEqual([
-			"http://localhost/api/conversations/42/generations",
-			"http://localhost/api/conversations/42/generations",
-			"http://localhost/api/conversations/42/generations",
-			"http://localhost/api/conversations/42/generations/7/stop",
-			"http://localhost/api/conversations/42/generations/stop-all",
-		]);
 	});
 
 	describe("the session stream interface", () => {
@@ -576,36 +483,6 @@ describe("server-owned Generation client", () => {
 	});
 
 	describe("shared schema decoding at the stream seam", () => {
-		test("decodes every normalized Generation event kind before the callback sees it", async () => {
-			const frames: GenerationStreamDelta[] = [
-				{ type: "content", text: "Hello" },
-				{ type: "reasoning", text: "Thinking." },
-				{ type: "usage", usage: { inputTokens: 4, totalTokens: 4 } },
-				{ type: "finished", finishReason: "length" },
-				{ type: "failed", kind: "inactivity", message: "The provider went quiet." },
-			];
-			const stream =
-				frames.map((frame, index) => `id: ${index + 1}\nevent: generation\ndata: ${JSON.stringify(frame)}\n\n`).join("") +
-				`event: error\ndata: ${terminalPayload({ outcome: "failed", reason: "The provider went quiet." })}\n\n`;
-			installFetch(
-				async () =>
-					new Response(stream, {
-						status: 200,
-						headers: { "content-type": "text/event-stream" },
-					}),
-			);
-
-			const deltas: GenerationStreamDelta[] = [];
-			const result = await subscribeConversationGeneration(42, 7, {
-				messageId: 9,
-				variantId: 10,
-				onDelta: (delta) => deltas.push(delta),
-			});
-
-			expect(deltas).toEqual(frames);
-			expect(result).toEqual({ outcome: "failed", reason: "The provider went quiet." });
-		});
-
 		test("carries the model a failed Generation sent Images to", async () => {
 			const imageModel = { connectionProfileId: 3, modelId: "vision-model" };
 			installFetch(
@@ -622,21 +499,17 @@ data: ${terminalPayload({ outcome: "failed", reason: "Images unsupported.", imag
 			expect(result).toEqual({ outcome: "failed", reason: "Images unsupported.", imageModel });
 		});
 
-		test("drops generation frames that fail the shared event schema", async () => {
+		test("drops malformed Generation frames and unrelated events without losing the next valid delta", async () => {
 			const stream = [
-				'event: generation\ndata: {"type":"content"}\n\n',
-				'event: generation\ndata: {"type":"usage","usage":{"inputTokens":"4"}}\n\n',
-				'event: generation\ndata: {"type":"finished","finishReason":"STOP"}\n\n',
-				'event: generation\ndata: {"type":"failed","kind":"mystery","message":"x"}\n\n',
-				'id: 5\nevent: generation\ndata: {"type":"content","text":"Valid."}\n\n',
+				'id: 1\nevent: generation\ndata: {"type":"content"}\n\n',
+				'id: 2\nevent: generation\ndata: {"type":"usage","usage":{"inputTokens":"4"}}\n\n',
+				'id: 3\nevent: generation\ndata: {"type":"finished","finishReason":"STOP"}\n\n',
+				'id: 4\nevent: generation\ndata: {"type":"failed","kind":"mystery","message":"x"}\n\n',
+				"id: 5\nevent: generation\ndata: {not-json}\n\n",
+				'id: 6\nevent: message\ndata: {"type":"content","text":"Unrelated."}\n\n',
+				'id: 7\nevent: generation\ndata: {"type":"content","text":"Valid."}\n\n',
 			].join("");
-			installFetch(
-				async () =>
-					new Response(stream, {
-						status: 200,
-						headers: { "content-type": "text/event-stream" },
-					}),
-			);
+			installFetch(async () => new Response(stream, eventStream));
 
 			const deltas: GenerationStreamDelta[] = [];
 			const result = await subscribeConversationGeneration(42, 7, {

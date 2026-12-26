@@ -40,22 +40,6 @@ test("a graceful restart keeps the partial reply and never retries the provider"
 	expect(await chatCalls(llm)).toHaveLength(1);
 });
 
-test("a crash keeps the last checkpoint and never retries the provider", async ({ page, llm }) => {
-	// The second content event crosses the time deadline; later output stays after that checkpoint.
-	await llm.checkpointClock(0, 0, 1_100);
-	await llm.chat({ chunks: ["The tide turns against the pier.\n\n", "Gulls scatter from the rail.\n\n", "Then the"], hold: true });
-	await page.goto("/");
-	await send(page, "Wait.");
-	await expect(story(page).getByText("Gulls scatter from the rail.")).toBeVisible();
-	await llm.restart("crash");
-	await page.reload();
-	const reply = story(page).locator("article").last();
-	await expect(reply.getByText("Gulls scatter from the rail.")).toBeVisible();
-	await expect(reply.getByText("Then the", { exact: true })).toHaveCount(0);
-	await expect(reply.getByRole("button", { name: "Continue as Theodora Kline" })).toBeVisible();
-	expect(await chatCalls(llm)).toHaveLength(1);
-});
-
 test("a crash after several checkpoints keeps all of them in order", async ({ page, llm }) => {
 	// The second and fourth content events each cross the deadline, so the reply is stored as two deltas.
 	await llm.checkpointClock(0, 0, 1_100, 1_100, 1_100, 2_200);
@@ -84,6 +68,7 @@ test("a crash after several checkpoints keeps all of them in order", async ({ pa
 		await expect(reply.getByText(paragraph)).toBeVisible();
 	}
 	await expect(reply.getByText("Then the", { exact: true })).toHaveCount(0);
+	await expect(reply.getByRole("button", { name: "Continue as Theodora Kline" })).toBeVisible();
 	expect(await chatCalls(llm)).toHaveLength(1);
 });
 

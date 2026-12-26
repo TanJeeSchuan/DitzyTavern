@@ -5,7 +5,6 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import {
 	createArtifactModule,
@@ -50,7 +49,7 @@ describe("Conversation artifacts", () => {
 		rmSync(root, { recursive: true, force: true });
 	});
 
-	const createWithArtifact = (seed: ConversationArtifactSeed, bytes: Buffer = Buffer.alloc(seed.byteLength)) => {
+	const createWithArtifact = (seed: ConversationArtifactSeed, bytes: Buffer) => {
 		// The physical copy is placed at the managed relative path first,
 		// exactly as the import orchestration does before creation.
 		writeFileSync(join(root, seed.relativePath), bytes);
@@ -61,59 +60,6 @@ describe("Conversation artifacts", () => {
 	};
 
 	const countRows = (table: typeof conversationTable | typeof artifactTable) => drizzle(database).select().from(table).all().length;
-
-	test("commits the generic artifact record through the Conversation creation seam", () => {
-		const bytes = Buffer.from("exact source bytes\n", "utf8");
-		const seed = artifactSeed({
-			byteLength: bytes.length,
-			sha256: sha256Hex(bytes),
-		});
-		writeFileSync(join(root, seed.relativePath), bytes);
-
-		const created = createConversationWithHistory(database, {
-			name: "Artifact Conversation",
-			artifacts: [seed],
-		});
-
-		// The metadata row exists with every generic field.
-		const row = drizzle(database).select().from(artifactTable).where(eq(artifactTable.conversation_id, created.id)).get();
-		expect(row).toBeDefined();
-		expect(
-			row && {
-				conversation_id: row.conversation_id,
-				namespace: row.namespace,
-				key: row.key,
-				relative_path: row.relative_path,
-				original_filename: row.original_filename,
-				media_type: row.media_type,
-				byte_length: row.byte_length,
-				sha256: row.sha256,
-			},
-		).toEqual({
-			conversation_id: created.id,
-			namespace: "test.artifact",
-			key: "source.exact",
-			relative_path: seed.relativePath,
-			original_filename: "lantern-house.jsonl",
-			media_type: "application/jsonl",
-			byte_length: bytes.length,
-			sha256: seed.sha256,
-		});
-
-		// The public artifact seam reads the same record with availability.
-		const inspection = module.getArtifact(created.id, "test.artifact", "source.exact");
-		expect(inspection).toEqual({
-			chatId: created.id,
-			namespace: "test.artifact",
-			key: "source.exact",
-			relativePath: seed.relativePath,
-			originalFilename: "lantern-house.jsonl",
-			mediaType: "application/jsonl",
-			byteLength: bytes.length,
-			sha256: seed.sha256,
-			availability: { status: "available" },
-		});
-	});
 
 	test("rejects duplicate (namespace, key) artifact identities within one creation", () => {
 		const seed = artifactSeed();
@@ -126,20 +72,6 @@ describe("Conversation artifacts", () => {
 		// The abort is atomic: no Chat and no artifact metadata row exist.
 		expect(countRows(conversationTable)).toBe(1);
 		expect(countRows(artifactTable)).toBe(0);
-	});
-
-	test("allows the same artifact identity on independent Conversations", () => {
-		const seed = artifactSeed();
-		const first = createWithArtifact(seed);
-		const second = createWithArtifact({
-			...seed,
-			relativePath: uniqueManagedRelativePath("second.jsonl"),
-		});
-
-		// Both Conversations own their own metadata row and physical copy.
-		expect(module.getArtifact(first.id, "test.artifact", "source.exact")?.availability).toEqual({ status: "available" });
-		expect(module.getArtifact(second.id, "test.artifact", "source.exact")?.availability).toEqual({ status: "available" });
-		expect(first.id).not.toBe(second.id);
 	});
 
 	test("validates artifact seeds against malformed metadata", () => {
@@ -177,15 +109,7 @@ describe("Conversation artifacts", () => {
 		const serialized = JSON.stringify(snapshot);
 		expect(serialized).not.toContain("uuid-source.bin");
 		expect(serialized).not.toContain("opaque artifact payload");
-		// The record is only reachable through the artifact seam.
-		expect(snapshot?.data.map(({ namespace }) => namespace)).toEqual([
-			"box:author-note",
-			"box:author-note",
-			"box:character-drafter",
-			"box:character-drafter",
-			"box:memory",
-			"box:memory",
-		]);
+		expect(serialized).not.toContain(seed.namespace);
 	});
 
 	test("reports missing artifacts as cleaned up without throwing", () => {

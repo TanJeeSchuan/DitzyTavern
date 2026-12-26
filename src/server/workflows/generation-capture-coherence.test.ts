@@ -129,7 +129,6 @@ describe("generation capture coherence", () => {
 			const result = await pending;
 			const capturedBook = result.preparation.lore.sources?.books[0]?.book.entries[0]?.content;
 			expect(capturedBook).toBe("Captured before the edit.");
-			expect(capturedBook).not.toBe("Edited while Jev was pending.");
 			if (kind !== "sibling") {
 				expect(loreText(result.plan.promptPlan)).toContain("Captured before the edit.");
 				expect(loreText(result.plan.promptPlan)).not.toContain("Edited while Jev was pending.");

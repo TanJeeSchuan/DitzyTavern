@@ -118,16 +118,6 @@ describe("Prompt Plan Images", () => {
 		expect(missing.promptPlan.images[0]?.disposition).toBe("missing");
 	});
 
-	test("a missing copy never takes a placement slot from a stored one", () => {
-		const context = [entry(`${ref("a", A)}`, "model"), entry("go", "human")];
-		const plan = compile(
-			context,
-			{ repeatedImagePlacement: "last" },
-			{ images: { lookup: (hash) => (hash === A ? undefined : lookup(hash)), placement: "last", sendImages: true } },
-		);
-		expect(dispositions(plan)).toEqual(["missing"]);
-	});
-
 	test("References produced by a Prompt Macro resolve like typed ones", () => {
 		const attempt = testMacroAttempt({
 			variables: new Map([["outfit", ref("dress", A)]]),

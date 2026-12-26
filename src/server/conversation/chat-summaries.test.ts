@@ -50,15 +50,6 @@ describe("Chat list summaries", () => {
 		]);
 	});
 
-	test("a Participant name containing the old Cast separator stays paired with its Portrait", () => {
-		const name = "Maren\u001fVoss";
-		const chat = createChat("Name", ["Writer", name]);
-		expect(listChatSummaries(database).find((summary) => summary.id === chat.id)?.cast).toEqual([
-			{ name: "Writer", portrait: null },
-			{ name, portrait: null },
-		]);
-	});
-
 	test("excerpts the last Message's selected Variant with whitespace collapsed and a 160-character cap", () => {
 		const chat = createChat("Excerpt", ["Writer", "Maren"]);
 		const first = compose(chat, "2026-09-26T10:00:00Z", ["An earlier Message."]);
@@ -77,7 +68,7 @@ describe("Chat list summaries", () => {
 	});
 
 	test("returns Portraits and nulls in Cast order without removed Participants or invented focal points", () => {
-		const chat = createChat("Portrait Order", ["Writer", "Maren", "Juno", "Nox", "Iris"]);
+		const chat = createChat("Portrait Order", ["Writer", "Maren\u001fVoss", "Juno", "Nox", "Iris"]);
 		const writer = { hash: "a".repeat(64), focalX: 0.25, focalY: 0.75 };
 		const nox = { hash: "b".repeat(64), focalX: 0, focalY: 1 };
 		const setPortrait = database.query(
@@ -99,7 +90,7 @@ describe("Chat list summaries", () => {
 		expect(summary?.cast).toEqual([
 			{ name: "Nox", portrait: nox },
 			{ name: "Writer", portrait: writer },
-			{ name: "Maren", portrait: null },
+			{ name: "Maren\u001fVoss", portrait: null },
 			{ name: "Iris", portrait: null },
 		]);
 	});

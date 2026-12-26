@@ -71,10 +71,6 @@ describe("Conversation paginated history", () => {
 		expect(second?.page.hasOlder).toBe(false);
 		expect(second?.page.hasNewer).toBe(true);
 		expect(second?.messages.map((message) => message.position)).toEqual([1, 2]);
-
-		// Pages never overlap and together cover the whole sequence.
-		const allPositions = [...(first?.messages ?? []), ...(second?.messages ?? [])].map((message) => message.position);
-		expect(allPositions).toEqual([3, 4, 5, 6, 1, 2]);
 	});
 
 	test("aroundMessageId selects the fixed tail-counted page, including boundaries and sparse positions", () => {

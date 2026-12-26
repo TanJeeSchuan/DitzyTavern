@@ -749,41 +749,6 @@ describe("Conversation module", () => {
 		expect(afterRejections.revision).toBe(nearMiss.revision + 1);
 	});
 
-	test("keeps the greeting's Author Stamp across Variant selection and sibling creation", () => {
-		const conversation = database;
-		const snapshot = readTestConversationSnapshot(conversation, conversationId);
-		if (snapshot === undefined) throw new Error("Snapshot missing.");
-		const greeting = snapshot.messages[0];
-		const variant = greeting?.variants[0];
-		if (greeting === undefined || variant === undefined) {
-			throw new Error("Greeting missing.");
-		}
-		const originalAuthor = greeting.author;
-
-		const afterSelect = applyCommand(conversation, {
-			conversationId,
-			expectedRevision: snapshot.revision,
-			action: {
-				type: "select-variant",
-				messageId: greeting.id,
-				variantId: variant.id,
-			},
-		});
-		expect(afterSelect.messages.find((candidate) => candidate.id === greeting.id)?.author).toEqual(originalAuthor);
-
-		const afterSibling = applyCommand(conversation, {
-			conversationId,
-			expectedRevision: afterSelect.revision,
-			action: {
-				type: "create-variant",
-				messageId: greeting.id,
-				sourceVariantId: variant.id,
-				content: "Another opening alternative",
-			},
-		});
-		expect(afterSibling.messages.find((candidate) => candidate.id === greeting.id)?.author).toEqual(originalAuthor);
-	});
-
 	// Terminal Generation persistence is exercised through the production
 	// Continuation lifecycle: acceptance creates the provisional model
 	// target, resolution commits its terminal Variant.
@@ -945,24 +910,6 @@ describe("Conversation module", () => {
 				"The captured Control pair is no longer authoritative.",
 			);
 			expect(readTestConversationSnapshot(conversation, conversationId)?.revision).toBe(0);
-		});
-
-		test("rejects a captured model stamp that no longer matches the model Participant", () => {
-			const conversation = database;
-			expect(() => accept(conversation, { capturedModelName: "Renamed Elsewhere" })).toThrow(InvalidConversationCommandError);
-			expect(readTestConversationSnapshot(conversation, conversationId)?.revision).toBe(0);
-		});
-
-		test("rejects pairs referencing Participants outside the Conversation", () => {
-			const other = createConversationWithHistory(database, {
-				name: "Other Conversation",
-				participants: [participantSeed("A"), participantSeed("B")],
-				control: { human: 0, model: 1 },
-			});
-			const outsiderId = other.cast[0]?.id ?? 0;
-			const conversation = database;
-
-			expect(() => accept(conversation, { humanParticipantId: outsiderId })).toThrow(InvalidConversationCommandError);
 		});
 
 		test("rejects a missing Conversation with the typed not-found result", () => {

@@ -283,19 +283,6 @@ describe("Conversation Cast/Control transport adapters", () => {
 		database.close();
 	});
 
-	test("applies Cast commands and propagates the Conversation revision", async () => {
-		const { id } = setupConversation();
-		const applied = await command(id, 0, {
-			type: "add-participant",
-			definition: adHocDefinition("Juno Ashfeld"),
-		});
-		expect(applied.status).toBe(200);
-		const body = await applied.json();
-		expect(body.outcome).toBe("applied");
-		expect(body.conversation.revision).toBe(1);
-		expect(body.conversation.cast.map((p: { name: string }) => p.name)).toEqual(["Writer", "Maren Voss", "Juno Ashfeld"]);
-	});
-
 	test("the raw command route never accepts client-supplied Character provenance", async () => {
 		// Character-to-Cast forks must flow through the workflow route so
 		// the source Character and destination Conversation revisions are
@@ -373,6 +360,7 @@ describe("Conversation Cast/Control transport adapters", () => {
 				definition: adHocDefinition("Juno Ashfeld"),
 			})
 		).json();
+		expect(withThird).toMatchObject({ outcome: "applied", conversation: { revision: 1 } });
 		const junoId = withThird.conversation.cast.at(-1)?.id;
 		const replaced = await (
 			await command(id, 1, {

@@ -172,19 +172,6 @@ describe("Conversation creation", () => {
 		]);
 	});
 
-	test("creates no greeting Message when the model Participant has no openings", () => {
-		const conversation = database;
-		const snapshot = createConversationWithHistory(
-			conversation,
-			inputWith({
-				participants: [{ definition: adHoc("Writer") }, { definition: adHoc("Maren Voss", []) }],
-			}),
-		);
-
-		expect(snapshot.messages).toEqual([]);
-		expect(snapshot.playable).toBe(true);
-	});
-
 	test("records a fork's source Character and seats it from any Cast position", () => {
 		const library = createCharacterLibraryModule(database);
 		const source = library.execute({

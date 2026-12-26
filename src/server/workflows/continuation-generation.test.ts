@@ -268,7 +268,7 @@ describe("Continuation Generation", () => {
 			suffix: "\n",
 		});
 		expect(promptPlan.blocks.filter((block) => block.kind === "history")).toHaveLength(1);
-		await runGenerationLifecycle(database, {
+		const { messageId, provisionalVariantId } = await runGenerationLifecycle(database, {
 			connection: null,
 			target: { kind: "continuation" },
 			conversationId,
@@ -289,6 +289,12 @@ describe("Continuation Generation", () => {
 		expect(received?.promptPlan.intent).not.toHaveProperty("instruction");
 		expect(currentSnapshot().messages[0]?.variants[0]?.content).toBe("The first scene ends here.");
 		expect(currentSnapshot().messages[1]?.variants[0]?.content).toBe("A new continuation.");
+		expect(readVariantDetails(database, conversationId, messageId, provisionalVariantId)?.provenance?.generationSettings).toMatchObject({
+			continuationStrategy: "assistant-prefill",
+			continuationInstruction: null,
+			continuationPrefillSuffix: "\n",
+			repeatedImagePlacement: "last",
+		});
 	});
 
 	test("retains only the applicable Continuation operand in provenance", async () => {
@@ -311,55 +317,6 @@ describe("Continuation Generation", () => {
 			continuationInstruction: "Continue the narrative naturally without repeating the previous text.",
 			continuationPrefillSuffix: null,
 			repeatedImagePlacement: "first",
-		});
-	});
-
-	test("retains only the Prefill suffix for an assistant-prefill Continuation", async () => {
-		const module = database;
-		const before = readTestConversationSnapshot(module, conversationId);
-		if (before === undefined) throw new Error("Missing Conversation.");
-		const configured = executeConversationCommand(module, {
-			conversationId,
-			expectedRevision: before.revision,
-			action: {
-				type: "update-generation-settings",
-				settings: {
-					modelId: "deepseek-chat",
-					temperature: null,
-					topP: null,
-					frequencyPenalty: null,
-					presencePenalty: null,
-					contextLimit: 32768,
-					responseBudget: 1024,
-					safetyAllowance: 500,
-					siblingGenerationLimit: 4,
-					continuationStrategy: "assistant-prefill",
-					continuationInstruction: "This instruction is not applicable.",
-					continuationPrefillSuffix: "\n",
-					repeatedImagePlacement: "last",
-					requestOverrides: {
-						"chat-completions": {},
-						responses: {},
-						"anthropic-messages": {},
-					},
-				},
-			},
-		});
-		await runGenerationLifecycle(database, {
-			connection: null,
-			target: { kind: "continuation" },
-			conversationId,
-			expectedRevision: configured.revision,
-			modelClient: createFakeModelClient(() => "A prefilled continuation."),
-		});
-		const message = currentSnapshot().messages.at(-1);
-		const variant = message?.variants[0];
-		if (message === undefined || variant === undefined) throw new Error("Variant missing.");
-		expect(readVariantDetails(database, conversationId, message.id, variant.id)?.provenance?.generationSettings).toMatchObject({
-			continuationStrategy: "assistant-prefill",
-			continuationInstruction: null,
-			continuationPrefillSuffix: "\n",
-			repeatedImagePlacement: "last",
 		});
 	});
 

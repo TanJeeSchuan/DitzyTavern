@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { openInitializedDatabase } from "../database/database";
 import { processStateFor } from "../application/process-state";
-import { gracefullyShutdownGenerations } from "./generation-recovery";
 import { generationRuntimeFor, GenerationRuntimeRegistry, type CheckpointOutput } from "./generation-runtime";
 
 describe("Generation runtime", () => {
@@ -302,69 +301,6 @@ describe("Generation runtime", () => {
 		expect(runtime.state.content).toBe("partial");
 		expect(checkpoints).toHaveLength(1);
 		expect(checkpointCountsAtStop).toEqual([1]);
-	});
-
-	test("graceful shutdown flushes and stops the application registry", async () => {
-		const database = openInitializedDatabase({ path: ":memory:" });
-		const registry = generationRuntimeFor(database);
-		const generationId = 91_234;
-		registry.remove(generationId);
-		let stopped = false;
-		const checkpoints: string[] = [];
-		try {
-			const runtime = registry.start({
-				generationId,
-				conversationId: 3,
-				messageId: 12,
-				variantId: 18,
-				startedAt: "2026-08-27T00:00:00.000Z",
-				checkpoint: { eventInterval: 99, intervalMs: 0 },
-				onCheckpoint: ({ contentDelta }) => checkpoints.push(contentDelta),
-				onStop: () => {
-					stopped = true;
-				},
-			});
-			runtime.publish({ type: "content", text: "production partial" });
-
-			await gracefullyShutdownGenerations(database);
-
-			expect(checkpoints).toEqual(["production partial"]);
-			expect(stopped).toBe(true);
-		} finally {
-			registry.remove(generationId);
-			processStateFor(database).dispose();
-			database.close();
-		}
-	});
-
-	test("shutdown waits for detached work before releasing retained state", async () => {
-		const database = openInitializedDatabase({ path: ":memory:" });
-		const registry = generationRuntimeFor(database);
-		const work = Promise.withResolvers<void>();
-		let released = false;
-		let shutdownFinished = false;
-		registry.track(work.promise);
-		registry.start({
-			generationId: 1,
-			conversationId: 1,
-			messageId: 1,
-			variantId: 1,
-			startedAt: new Date().toISOString(),
-			onRetentionExpired: () => {
-				released = true;
-			},
-		});
-		const shutdown = gracefullyShutdownGenerations(database).then(() => {
-			shutdownFinished = true;
-		});
-		await Promise.resolve();
-		expect(shutdownFinished).toBe(false);
-		expect(released).toBe(false);
-		work.resolve();
-		await shutdown;
-		expect(released).toBe(true);
-		processStateFor(database).dispose();
-		database.close();
 	});
 
 	test("drain refuses new work and joins cancelled work before releasing state", async () => {

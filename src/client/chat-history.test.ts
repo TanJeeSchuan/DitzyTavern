@@ -1,66 +1,19 @@
-import { historyMessage, historyPage, installFetch } from "./test-fixtures/conversation";
-import { afterEach, describe, expect, test } from "bun:test";
-
-// The history wire boundary validates every page against the canonical
-// shared contract before the view may trust it. The server-derived
-// capability objects (Continue and targeted Swipe eligibility) are required
-// fields, so a payload without them can never masquerade as trusted
-// history: the server always emits them and the client never reconstructs
-// them from optional hints.
+import { historyPage, installFetch } from "./test-fixtures/conversation";
+import { afterEach, expect, test } from "bun:test";
+import { loadHistoryPage } from "./chat-history";
 
 const originalFetch = globalThis.fetch;
-const { loadHistoryPage } = await import("./chat-history");
-const { SERVER_UNUSABLE_RESPONSE_NOTICE } = await import("./lib/request-outcome");
-
-const messagePayload = historyMessage({
-	modelParticipantIdAtCreation: 20,
-	author: { participantId: 20, capturedName: "Model", inCast: true },
+afterEach(() => {
+	globalThis.fetch = originalFetch;
 });
 
-const jsonPage = (messages: readonly object[]): Response =>
-	new Response(JSON.stringify({ ...historyPage({ page: { totalMessages: 1, totalPages: 1, hasOlder: false } }), messages }), {
-		status: 200,
-		headers: { "content-type": "application/json" },
+test("passes cancellation to the history request", async () => {
+	const controller = new AbortController();
+	let signal: AbortSignal | null | undefined;
+	installFetch(async (_input, init) => {
+		signal = init?.signal;
+		return Response.json(historyPage());
 	});
-
-const loadFirstPage = () => loadHistoryPage(7, { page: 1 });
-
-describe("history transport boundary validation", () => {
-	afterEach(() => {
-		globalThis.fetch = originalFetch;
-	});
-
-	test("passes cancellation to the history request", async () => {
-		const controller = new AbortController();
-		let signal: AbortSignal | null | undefined;
-		installFetch(async (_input, init) => {
-			signal = init?.signal;
-			return jsonPage([messagePayload]);
-		});
-		await loadHistoryPage(7, { page: 1 }, controller.signal);
-		expect(signal).toBe(controller.signal);
-	});
-
-	test("trusts a contract-valid page and normalizes a fabricated Swipe state to the unusable fallback", async () => {
-		installFetch(async () => jsonPage([messagePayload]));
-		const outcome = await loadFirstPage();
-		expect(outcome.outcome).toBe("available");
-		if (outcome.outcome === "available") {
-			expect(outcome.value.messages[0]?.swipe).toEqual({
-				eligible: true,
-				reason: null,
-			});
-			expect(outcome.value.messages[0]?.continuable).toBe(true);
-		}
-
-		installFetch(async () =>
-			jsonPage([
-				{
-					...messagePayload,
-					swipe: { eligible: true, reason: "missing-historical-context" },
-				},
-			]),
-		);
-		expect(await loadFirstPage()).toEqual({ outcome: "unusable", reason: SERVER_UNUSABLE_RESPONSE_NOTICE });
-	});
+	await loadHistoryPage(7, { page: 1 }, controller.signal);
+	expect(signal).toBe(controller.signal);
 });

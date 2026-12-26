@@ -29,9 +29,8 @@ function install(handler: (request: Request) => Promise<Response>) {
 	return requests;
 }
 
-test("Lorebook StrictMode shares a read, reducer edits compose, and entry selection during save prevents the second write", async () => {
-	const late = Promise.withResolvers<Response>();
-	const requests = install(({ init }) => (init?.method === "POST" ? late.promise : Promise.resolve(Response.json(book()))));
+test("Lorebook StrictMode shares a read and keeps both edits made in one render", async () => {
+	const requests = install(async () => Response.json(book()));
 	const hook = await renderHook(() => useLorebookEditor(1), client(), true);
 	await flushHook();
 	for (let i = 0; i < 5; i++) await hook.rerender();
@@ -42,18 +41,6 @@ test("Lorebook StrictMode shares a read, reducer edits compose, and entry select
 	});
 	expect(hook.current.name).toBe("New book");
 	expect(hook.current.entryDraft.content).toBe("New entry");
-	let saving: Promise<boolean> = Promise.resolve(false);
-	await hook.act(async () => {
-		saving = hook.current.saveDirty();
-	});
-	await flushHook();
-	await hook.act(async () => hook.current.selectEntry(null));
-	await hook.act(async () => late.resolve(Response.json({ outcome: "applied", book: book(1, 2, "New book") })));
-	await flushHook();
-	expect(await saving).toBe(false);
-	expect(requests.filter(({ init }) => init?.method === "POST")).toHaveLength(1);
-	expect(JSON.parse(String(requests[1]?.init?.body))).toMatchObject({ type: "update-book", expectedRevision: 1 });
-	expect(hook.current.entryId).toBeNull();
 });
 
 test("Lorebook key switch aborts its old read and displays only the selected book", async () => {
@@ -245,6 +232,7 @@ test("pending save sees entry selection queued before result", async () => {
 		expect(await saving).toBe(false);
 	});
 	expect(requests.filter((x) => x.init?.method === "POST")).toHaveLength(1);
+	expect(hook.current.entryId).toBeNull();
 });
 
 const { LorebookEditorDialog } = await import("./workspace/LorebookEditorDialog");

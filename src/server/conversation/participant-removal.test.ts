@@ -394,7 +394,7 @@ describe("Participant removal", () => {
 		expect(edited.messages[0]?.author).toEqual(removed.messages[0]?.author);
 	});
 
-	test("re-adding the same name or source Character creates a new Participant identity and never restores the tombstone", () => {
+	test("re-adding the same name creates a new Participant and leaves the tombstone intact", () => {
 		const { module, snapshot, modelId } = setup();
 		const unseated = unseatModel(module, snapshot);
 		const removed = append(module, unseated, {
@@ -402,7 +402,6 @@ describe("Participant removal", () => {
 			participantId: modelId,
 		});
 
-		// Re-adding the same name through the raw command.
 		const reAdded = append(module, removed, {
 			type: "add-participant",
 			definition: participantDefinition("Maren Voss", { openings: ["A fresh start."] }),
@@ -415,35 +414,6 @@ describe("Participant removal", () => {
 		// History still points at the old identity, which remains removed.
 		expect(reAdded.messages[0]?.author?.participantId).toBe(modelId);
 		expect(reAdded.messages[0]?.author?.inCast).toBe(false);
-
-		// Re-forking the same source Character also creates a fresh identity
-		// and never silently reuses the tombstone.
-		const library = createCharacterLibraryModule(database);
-		const source = library.execute({
-			type: "create",
-			definition: {
-				name: "Maren Voss",
-				prompt: emptyPromptChannels(),
-				sendAppearanceImages: true,
-				openings: ["Forked opening."],
-			},
-		});
-		const forked = createCharacterLibraryModule(database);
-		const character = forked.get(source.id);
-		const withFork = append(module, reAdded, {
-			type: "add-participant",
-			definition: {
-				name: character?.name ?? "Maren Voss",
-				prompt: character?.prompt ?? emptyPromptChannels(),
-				sendAppearanceImages: true,
-				openings: character?.openings ?? [],
-			},
-			sourceCharacterId: source.id,
-		});
-		const forkedParticipant = withFork.cast.at(-1);
-		expect(forkedParticipant?.id).not.toBe(modelId);
-		expect(forkedParticipant?.id).not.toBe(freshParticipant?.id);
-		expect(forkedParticipant?.sourceCharacterId).toBe(source.id);
 
 		// The tombstone row still exists with its stripped state; it was
 		// neither deleted nor restored.

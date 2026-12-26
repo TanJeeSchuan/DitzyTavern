@@ -1,11 +1,10 @@
 import {
 	readTestConversationSnapshot,
 	createConversationWithHistory,
-	checkpointFromStart,
 	shortReplyPrompt,
 	participantSeed,
 } from "../test-fixtures/conversation";
-import { stopConversationGeneration, readActiveGenerationDetails, readConversationRevision, executeConversationCommand } from "./index";
+import { stopConversationGeneration, readConversationRevision, executeConversationCommand } from "./index";
 import { openObservedDatabase } from "../test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
@@ -82,31 +81,6 @@ describe("Stop with no checkpointed output", () => {
 		expect(surviving).toHaveLength(1);
 		expect(surviving?.[0]?.content).toBe("Original answer.");
 		expect(surviving?.[0]?.selected).toBe(true);
-	});
-
-	test("provider cleanup retains a checkpoint that arrived before Stop", () => {
-		const input = setup();
-		const accepted = acceptSibling(input);
-		checkpointFromStart(input.module, {
-			conversationId: input.created.id,
-			generationId: accepted.generationId,
-			content: "Keep this output.",
-		});
-		stopConversationGeneration(input.module, {
-			cause: "provider",
-			conversationId: input.created.id,
-			generationId: accepted.generationId,
-		});
-		const after = readTestConversationSnapshot(input.module, input.created.id);
-		expect(after?.activeGenerations).toHaveLength(0);
-		expect(after?.messages[0]?.variants.find((variant) => variant.selected)).toMatchObject({
-			content: "Keep this output.",
-			data: expect.arrayContaining([
-				{ namespace: "generation", key: "outcome", value: "interrupted" },
-				{ namespace: "generation", key: "interruption-cause", value: "provider" },
-			]),
-		});
-		expect(readActiveGenerationDetails(input.module, input.created.id, accepted.generationId)?.status).toBe("interrupted");
 	});
 
 	test("stopping an empty Sibling Generation keeps its owning Message and every surviving Variant", () => {

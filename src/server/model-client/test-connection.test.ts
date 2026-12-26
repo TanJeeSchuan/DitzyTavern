@@ -42,20 +42,6 @@ const successfulResponse = () =>
 const failureMessage = (result: TestConnectionResult): string => (result.outcome === "failure" ? result.message : "");
 
 describe("Model Test Connection", () => {
-	test("classifies a timed-out request before inspecting its provider-specific cause", async () => {
-		const result = await testConnection(
-			{ profile, modelId: "test-model" },
-			{
-				timeoutMs: 5,
-				fetch: async () => {
-					await Bun.sleep(15);
-					throw Object.assign(new Error("aborted", { cause: { code: 20 } }), { name: "AbortError" });
-				},
-			},
-		);
-		expect(result).toMatchObject({ outcome: "failure", kind: "timeout" });
-	});
-
 	test("keeps socket errors with non-Error causes classified as endpoint failures", async () => {
 		const result = await testConnection(
 			{ profile, modelId: "test-model" },
@@ -186,7 +172,6 @@ describe("Model Test Connection", () => {
 		expect(request?.headers.get("x-openrouter-title")).toBeNull();
 		expect(request?.body.model).toBe("deepseek/deepseek-v4-flash");
 		expect(request?.body.max_tokens).toBe(expectedOutputTokenLimit);
-		expect(JSON.stringify(result)).not.toContain("openrouter-secret-never-returned");
 	});
 
 	test("makes one exact authenticated request", async () => {

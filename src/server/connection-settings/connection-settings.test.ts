@@ -275,6 +275,7 @@ describe("Connection Settings", () => {
 			credential: "new-secret",
 		});
 		const [unreadable, healthy] = created.profiles;
+		expect(created.revision).toBe(2);
 		expect([unreadable?.credentialState, unreadable?.headers, healthy?.credentialState]).toEqual(["unreadable", [], "saved"]);
 		expect(() => settings.getProfileSecrets(1)).toThrow(ConnectionSecretDecryptionError);
 
@@ -340,21 +341,6 @@ describe("Connection Settings", () => {
 		}
 	});
 
-	test("keeps every saved Profile available", () => {
-		const settings = createConnectionSettingsModule(database, { masterKey: key });
-		const first = settings.createProfile({
-			expectedRevision: 0,
-			profile: deepSeekDraft(),
-		});
-		const second = settings.createProfile({
-			expectedRevision: first.revision,
-			profile: { ...deepSeekDraft(), displayName: "Local", requestUrl: "http://127.0.0.1:8080/v1/" },
-		});
-
-		expect(second.revision).toBe(2);
-		expect(second.profiles.map((profile) => profile.displayName)).toEqual(["Deep Seek", "Local"]);
-	});
-
 	test("deleting the final Profile returns to the unconfigured state", () => {
 		const settings = createConnectionSettingsModule(database, { masterKey: key });
 		const created = settings.createProfile({ expectedRevision: 0, profile: deepSeekDraft() });
@@ -402,5 +388,6 @@ describe("Connection Settings", () => {
 			profile: { ...deepSeekDraft(), requestUrl: "https://gateway.example/v1/", modelsUrl: "https://gateway.example/v1/models" },
 		});
 		expect(afterModelsUrl.profiles[0]?.discoveryCatalog).toEqual([]);
+		expect(afterModelsUrl.profiles[0]?.pinnedModels).toEqual(deepSeekDraft().pinnedModels);
 	});
 });

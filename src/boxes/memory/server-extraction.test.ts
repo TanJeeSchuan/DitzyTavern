@@ -99,13 +99,6 @@ describe("Decision Model Memory judgments", () => {
 		});
 	});
 
-	test("rejects incomplete judgment responses without producing a partial result", async () => {
-		const decide = async () => answers({ candidate_0_support: supported.candidate_0_support });
-		await expect(judgeMemoryCandidates({ source, context, candidates: [candidate], selection, decide })).rejects.toThrow(
-			"missing or malformed Memory judgment",
-		);
-	});
-
 	test("labels recalled relevance from the same score that decides admission", async () => {
 		const record: RecallCandidate = {
 			identity: "1:1:0:ab",

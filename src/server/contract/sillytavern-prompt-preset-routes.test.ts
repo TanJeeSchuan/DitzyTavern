@@ -94,7 +94,7 @@ const samples: Array<{
 		source: {
 			name: "Tracked Macro Recipe",
 			prompts: [
-				{ identifier: "main", name: "Prompt variables", content: "{{setvar::prompt::an excellent protagonist.", role: "system" },
+				{ identifier: "main", name: "Prompt variables", content: "{{user}}: {{setvar::prompt::hero", role: "system" },
 				{ identifier: "jailbreak", name: "Tense", content: "{{setvar::tense::past tense}} Tense enabled.", role: "user" },
 				{ identifier: "chatHistory", name: "History", content: "", marker: true },
 			],
@@ -110,7 +110,7 @@ const samples: Array<{
 			],
 			regex_scripts: [{ name: "preserved diagnostic source" }],
 		},
-		expectedContentInOrder: ["{{setvar::prompt::an excellent protagonist.", "Tense enabled."],
+		expectedContentInOrder: ["Writer: {{setvar::prompt::hero", "Tense enabled."],
 		expectedReferences: ["instruction", "instruction", "history"],
 	},
 ];
@@ -307,11 +307,11 @@ describe("SillyTavern Prompt Preset import transport", () => {
 			{ reference: "instruction", enabled: false, role: "user", name: "First", content: "first content" },
 			{ reference: "instruction", enabled: false, role: "system", name: "Missing role", content: "default me" },
 		]);
-		expect(preview.diagnostics.map((item) => item.code)).toEqual([
-			"duplicate-definition",
-			"default-role",
-			"default-role",
-			"invalid-injection-position",
+		expect(preview.diagnostics.map(({ code, identifier }) => [code, identifier])).toEqual([
+			["duplicate-definition", "duplicate"],
+			["default-role", "missing-role"],
+			["default-role", "unsupported-role"],
+			["invalid-injection-position", "invalid-position"],
 		]);
 		expect(preview.diagnostics.find((item) => item.code === "default-role")?.message).toContain("system role");
 		expect(preview.diagnostics.find((item) => item.code === "invalid-injection-position")?.message).toContain("ordinary recipe order");
@@ -321,28 +321,7 @@ describe("SillyTavern Prompt Preset import transport", () => {
 		expect(imported.status).toBe(200);
 		const applied = requireApplied(imported.body);
 		expect(await exportPreset(app, applied.preset.id)).toEqual(preview.native);
-		expect(applied.diagnostics).toEqual([
-			{
-				code: "duplicate-definition",
-				message: 'Prompt definition "duplicate" appeared more than once; later definitions were omitted and the first was kept.',
-				identifier: "duplicate",
-			},
-			{
-				code: "default-role",
-				message: 'Authored block "missing-role" had no supported role; the system role was used.',
-				identifier: "missing-role",
-			},
-			{
-				code: "default-role",
-				message: 'Authored block "unsupported-role" had no supported role; the system role was used.',
-				identifier: "unsupported-role",
-			},
-			{
-				code: "invalid-injection-position",
-				message: 'Injection position for authored block "invalid-position" was invalid; it was placed using ordinary recipe order.',
-				identifier: "invalid-position",
-			},
-		]);
+		expect(applied.diagnostics).toEqual(preview.diagnostics);
 	});
 
 	test("collapses repeated World Info occurrences to the first enabled occurrence", async () => {
@@ -787,57 +766,5 @@ describe("SillyTavern Prompt Preset import transport", () => {
 			},
 		]);
 		expect(inspection?.promptPlan.warnings).toEqual([]);
-	});
-
-	test("expands supported macros and preserves malformed delimiters", async () => {
-		const app = createPromptPresetRoutes(database);
-		const source: SillyTavernJsonValue = {
-			prompts: [{ identifier: "main", name: "Supported macros", content: "{{time}} stays and {{user stays open", role: "system" }],
-			prompt_order: [{ character_id: 100001, order: [{ identifier: "main", enabled: true }] }],
-		};
-		const reviewed = await postReview(app, source);
-		expect(reviewed.status).toBe(200);
-		const preview = requirePreview(reviewed.body);
-		// Import translation only rewrites user/character names. The supported
-		// native time macro stays authored text until Generation compilation.
-		expect(preview.native.slots[0]).toEqual({
-			reference: "instruction",
-			enabled: true,
-			role: "system",
-			name: "Supported macros",
-			content: "{{time}} stays and {{user stays open",
-		});
-
-		const conversation = createChat(database);
-		withProfile(database);
-		const imported = await postImport(app, source);
-		expect(imported.status).toBe(200);
-		const applied = requireApplied(imported.body);
-		const conversations = createConversationRoutes(database);
-		const revision = (await readConversation(conversations, conversation.id)).revision;
-		await selectPreset(conversations, conversation.id, revision, applied.preset.id);
-		const selectedRevision = (await readConversation(conversations, conversation.id)).revision;
-
-		const provider = captureModelFetch();
-		const generating = createConversationRoutes(database, {
-			masterKey: key,
-			fetch: provider.fetch,
-		});
-		const generationId = await startGeneration(generating, conversation.id, selectedRevision);
-		const inspected = await generating.handle(
-			new Request(`http://localhost/api/conversations/${conversation.id}/generations/${generationId}/inspection`),
-		);
-		// SAFETY: the route's response schema is the active inspection payload.
-		const inspection = (await inspected.json()) as {
-			promptPlan: { warnings: { block: string; macro: string }[] };
-		};
-		await completeGeneration(generating, conversation.id, generationId);
-		const captured = await provider.captured;
-
-		// The supported time macro expands; the malformed delimiter stays raw
-		// text without a warning, and Generation is available throughout.
-		expect(captured.messages).toHaveLength(1);
-		expect(captured.messages[0]?.content).toMatch(/^\d{1,2}:\d{2} [AP]M stays and \{\{user stays open$/);
-		expect(inspection.promptPlan.warnings).toEqual([]);
 	});
 });

@@ -45,7 +45,7 @@ export type GenerationSessionTarget = Omit<GenerationAttemptTarget, "conversatio
 //   a Conversation switch garbage-collects it.
 type GenerationSessionPhase = "subscribing" | "observing" | "detached" | "terminal";
 
-export type GenerationSessionTerminal =
+type GenerationSessionTerminal =
 	| { outcome: "applied" }
 	| { outcome: "stopped" }
 	| { outcome: "not-found" }

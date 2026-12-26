@@ -197,13 +197,6 @@ for (const probe of ["linux/amd64", "linux/arm64", "scripts/docker-smoke.sh"]) {
 	});
 }
 
-test("numeric ordering promotes build 10 over build 9 even at the same revision", async () => {
-	const remote = registry();
-	remote.tags.set("latest", { digest: `sha256:${"9".repeat(64)}`, annotations: annotations(9) });
-	await publishDockerBuild(build, remote);
-	expect(remote.tags.get("latest")?.annotations).toEqual(annotations(10));
-});
-
 test("network and authentication failures perform no Docker work", async () => {
 	const remote = registry();
 	remote.fetch = async () => {

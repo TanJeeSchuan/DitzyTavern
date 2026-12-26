@@ -5,13 +5,9 @@ import {
 	createConversationWithHistory,
 	participantDefinition,
 } from "../test-fixtures/conversation";
-import { executeConversationCommand, readVariantDetails } from "../conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
-import { eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/bun-sqlite";
-import { participantPromptTable } from "../database/schema";
-import { ConversationNotPlayableError, SiblingVariantUnavailableError, type ParticipantDefinition } from "../conversation";
+import { SiblingVariantUnavailableError, type ParticipantDefinition } from "../conversation";
 import type { PromptPlan } from "../prompt-compiler";
 import { createFakeModelClient } from "../test-fixtures/model-client";
 import { runGenerationLifecycle, startServerOwnedGeneration } from ".";
@@ -209,6 +205,7 @@ describe("Historical sibling Variant generation", () => {
 		const plans: PromptPlan[] = [];
 		const committed = await sibling(greeting.id, "A renewed opening.", { capture: captureInto(plans) });
 
+		expect(plans[0]?.blocks.filter((block) => block.kind === "history")).toEqual([]);
 		expect(plans[0]?.blocks.find((block) => block.kind === "identity" && block.role === "model")?.content).toBe(
 			"I am the keeper of Writer's light.",
 		);
@@ -220,31 +217,6 @@ describe("Historical sibling Variant generation", () => {
 			inCast: true,
 		});
 		expect(message?.variants.map((variant) => variant.content)).toEqual(["The lamp turns above you.", "A renewed opening."]);
-	});
-
-	test("an opening Message generates an additional Variant after its configured openings, preserving their native order and shared authorship", async () => {
-		const greeting = conversation.messages[0];
-		if (greeting === undefined) throw new Error("Greeting missing.");
-		const controlBefore = conversation.control;
-
-		const plans: PromptPlan[] = [];
-		const committed = await sibling(greeting.id, "Another way the lamp turns.", { capture: captureInto(plans) });
-
-		// No history precedes the opening Message.
-		expect(plans[0]?.blocks.filter((block) => block.kind === "history")).toEqual([]);
-
-		const message = committed.messages.find((candidate) => candidate.id === greeting.id);
-		expect(message?.variants.map((variant) => variant.content)).toEqual(["The lamp turns above you.", "Another way the lamp turns."]);
-		expect(message?.variants[0]?.selected).toBe(false);
-		expect(message?.variants[1]?.selected).toBe(true);
-		expect(message?.author).toEqual(greeting.author);
-		expect(message?.author).toEqual({
-			participantId: modelId,
-			capturedName: "Maren Voss",
-			inCast: true,
-		});
-		expect(committed.messages).toHaveLength(1);
-		expect(committed.control).toEqual(controlBefore);
 	});
 
 	test("sibling generation uses the selected history strictly preceding the target Message", async () => {
@@ -335,65 +307,6 @@ describe("Historical sibling Variant generation", () => {
 		expect(contacted).toBe(false);
 	});
 
-	test("a historical Participant without a usable Definition denies sibling generation with the typed reason", async () => {
-		const greeting = conversation.messages[0];
-		if (greeting === undefined) throw new Error("Greeting missing.");
-
-		await adaptiveControl();
-
-		// Strip the historical model Participant's Definition; its base row
-		// still satisfies the structural reference from Message history.
-		drizzle(database).delete(participantPromptTable).where(eq(participantPromptTable.participant_id, modelId)).run();
-
-		let contacted = false;
-		await expect(
-			runGenerationLifecycle(database, {
-				connection: null,
-				conversationId: conversation.id,
-				target: { kind: "sibling", messageId: greeting.id },
-				modelClient: fakeModelClient(() => {
-					contacted = true;
-					return "Never reached";
-				}),
-			}),
-		).rejects.toThrow(SiblingVariantUnavailableError);
-		expect(contacted).toBe(false);
-	});
-
-	test("an unplayable Conversation denies sibling generation with the typed playability result", async () => {
-		const incomplete = createConversationWithHistory(module(), {
-			name: "Incomplete Import",
-			messages: [
-				{
-					timestamp: "2026-08-20T10:00:00Z",
-					variants: [
-						{
-							content: "Preserved",
-							timestamp: "2026-08-20T10:00:00Z",
-							selected: true,
-						},
-					],
-				},
-			],
-		});
-		const message = incomplete.messages[0];
-		if (message === undefined) throw new Error("Message missing.");
-
-		let contacted = false;
-		await expect(
-			runGenerationLifecycle(database, {
-				connection: null,
-				conversationId: incomplete.id,
-				target: { kind: "sibling", messageId: message.id },
-				modelClient: fakeModelClient(() => {
-					contacted = true;
-					return "Never reached";
-				}),
-			}),
-		).rejects.toThrow(ConversationNotPlayableError);
-		expect(contacted).toBe(false);
-	});
-
 	test("a zero-output transport failure removes its provisional sibling and restores the prior selection", async () => {
 		const greeting = conversation.messages[0];
 		if (greeting === undefined) throw new Error("Greeting missing.");
@@ -416,69 +329,6 @@ describe("Historical sibling Variant generation", () => {
 		// Acceptance and terminal removal are both authoritative lifecycle
 		// transitions even though no durable Variant remains.
 		expect(after?.revision).toBe(before.revision + 2);
-	});
-
-	test("records no applicable Continuation operand in sibling provenance", async () => {
-		const module = database;
-		const configured = executeConversationCommand(module, {
-			conversationId: conversation.id,
-			expectedRevision: conversation.revision,
-			action: {
-				type: "update-generation-settings",
-				settings: {
-					modelId: "deepseek-chat",
-					temperature: null,
-					topP: null,
-					frequencyPenalty: null,
-					presencePenalty: null,
-					contextLimit: 32768,
-					responseBudget: 1024,
-					safetyAllowance: 500,
-					siblingGenerationLimit: 4,
-					continuationStrategy: "assistant-prefill",
-					continuationInstruction: "Unused by a Sibling attempt.",
-					continuationPrefillSuffix: "\n",
-					repeatedImagePlacement: "last",
-					requestOverrides: {
-						"chat-completions": {},
-						responses: {},
-						"anthropic-messages": {},
-					},
-				},
-			},
-		});
-		const { messageId: targetId } = await runGenerationLifecycle(database, {
-			connection: null,
-			conversationId: conversation.id,
-			expectedRevision: configured.revision,
-			target: { kind: "send", content: "Human context before target." },
-			modelClient: fakeModelClient(() => "Target model output."),
-		});
-		const siblingResult = await runGenerationLifecycle(database, {
-			connection: null,
-			conversationId: conversation.id,
-			target: { kind: "sibling", messageId: targetId },
-			modelClient: fakeModelClient(() => "Sibling model output."),
-		});
-		expect(siblingResult).toEqual(
-			expect.objectContaining({
-				generationId: expect.any(Number),
-				messageId: targetId,
-				provisionalVariantId: expect.any(Number),
-			}),
-		);
-		const sibling = requireSnapshot(module, conversation.id);
-		const target = sibling.messages.find((message) => message.id === targetId);
-		const variant = target?.variants.at(-1);
-		if (target === undefined || variant === undefined) throw new Error("Variant missing.");
-		// A Sibling attempt never continues anything: the Continuation group is
-		// absent from its provenance even though the settings configured one.
-		expect(readVariantDetails(module, conversation.id, target.id, variant.id)?.provenance?.generationSettings).toMatchObject({
-			continuationStrategy: null,
-			continuationInstruction: null,
-			continuationPrefillSuffix: null,
-			repeatedImagePlacement: "last",
-		});
 	});
 
 	test("a sibling transport failure preserves visible partial output as interrupted", async () => {

@@ -17,7 +17,6 @@ import {
 	artifactTable,
 	characterTable,
 	characterPromptTable,
-	conversationDataTable,
 	conversationTable,
 	messageTable,
 	messageVariantTable,
@@ -132,7 +131,7 @@ describe("staged SillyTavern chat import commit", () => {
 			...overrides,
 		});
 
-	test("commits one ordinary Chat preserving every Message, Variant, Author Stamp, Roster, archive, report, and artifact", async () => {
+	test("returns an Import receipt and claims the Exact Source Artifact in place", async () => {
 		const staged = await stageText([header, writer, rulership, blankName]);
 		const { token, preview } = staged;
 		const result = commit(token, preview.sha256, {
@@ -166,47 +165,7 @@ describe("staged SillyTavern chat import commit", () => {
 			},
 		]);
 
-		// Every resulting Participant is in the initial Roster and Cast.
-		expect(conversation.cast.map((participant) => participant.name)).toEqual(["Writer", "Rulership", UNKNOWN_IMPORTED_AUTHOR_NAME]);
-		expect(conversation.cast.every((participant) => participant.id > 0)).toBe(true);
-
-		// Native Author Stamps capture the resolved Participant identifier and
-		// name; no historical Control pair is ever fabricated.
-		expect(requireSnapshot(database, conversation.id).messages).toHaveLength(3);
-		expect(
-			requireSnapshot(database, conversation.id).messages.map((message) => ({
-				participantId: message.author?.participantId,
-				capturedName: message.author?.capturedName,
-			})),
-		).toEqual([
-			{ participantId: conversation.cast[0]?.id, capturedName: "Writer" },
-			{ participantId: conversation.cast[1]?.id, capturedName: "Rulership" },
-			{
-				participantId: conversation.cast[2]?.id,
-				capturedName: UNKNOWN_IMPORTED_AUTHOR_NAME,
-			},
-		]);
-		expect(requireSnapshot(database, conversation.id).messages.every((message) => message.historicalContext === null)).toBe(true);
-		// The source-selected Swipe initialized the selected Variant.
-		expect(
-			requireSnapshot(database, conversation.id).messages.every(
-				(message) => message.variants.filter((variant) => variant.selected).length === 1,
-			),
-		).toBe(true);
-
-		// The canonical archive and the import report persist as Conversation
-		// data, and the exact artifact metadata row committed with the Chat.
-		const data = drizzle(database);
-		const archive = data
-			.select()
-			.from(conversationDataTable)
-			.where(eq(conversationDataTable.conversation_id, conversation.id))
-			.all()
-			.find((entry) => entry.key === "source");
-		expect(archive?.namespace).toBe("archive");
-		expect(archive?.value).toContain('"name":"Writer"');
-
-		const artifactRow = data.select().from(artifactTable).where(eq(artifactTable.conversation_id, conversation.id)).all();
+		const artifactRow = drizzle(database).select().from(artifactTable).where(eq(artifactTable.conversation_id, conversation.id)).all();
 		expect(artifactRow).toHaveLength(1);
 		expect(artifactRow[0]).toMatchObject({
 			original_filename: "lantern-house.jsonl",

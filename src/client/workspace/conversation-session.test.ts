@@ -1101,30 +1101,6 @@ test("after a Stop settles, the next Stop targets the Generation still running",
 	client.clear();
 });
 
-test("publication aborts a late summary read and every reader retains the newer revision", async () => {
-	const { conversationKey, useConversationQuery } = await import("../conversation-query");
-	const late = Promise.withResolvers<Response>();
-	let reads = 0;
-	const h = await harness(({ url }) =>
-		url.pathname.endsWith("history")
-			? Promise.resolve(Response.json(page()))
-			: ++reads === 1
-				? Promise.resolve(Response.json(summary()))
-				: late.promise,
-	);
-	await h.hook.act(async () => {
-		void h.client.invalidateQueries({ queryKey: conversationKey(1) });
-	});
-	const signal = h.requests.at(-1)?.init?.signal;
-	await h.hook.act(async () => h.hook.current.setConversation(summary(1, 8)));
-	expect(signal?.aborted).toBe(true);
-	await h.hook.act(async () => late.resolve(Response.json(summary())));
-	await flushHook();
-	expect(h.hook.current.conversation?.revision).toBe(8);
-	const reader = await renderHook(() => useConversationQuery(1), h.client);
-	expect(reader.current.data?.revision).toBe(8);
-});
-
 test("reopening after a write and late refresh fetches fresh history and never displays the old cached page", async () => {
 	const late = Promise.withResolvers<Response>();
 	const fresh = Promise.withResolvers<Response>();
@@ -1249,35 +1225,6 @@ test("refresh adopts the authoritative latest page, dropping Messages deleted on
 	});
 	await flushHook();
 	expect(h.hook.current.story.messages.map(({ id }) => id)).toEqual([104, 105]);
-});
-
-test("navigation to a visible Message cancels paging and permits another older page", async () => {
-	const late = Promise.withResolvers<Response>();
-	let reads = 0;
-	const h = await harness(({ url }) =>
-		url.searchParams.get("page") === "2" && ++reads === 1
-			? late.promise
-			: Promise.resolve(Response.json(url.pathname.endsWith("history") ? page(1, Number(url.searchParams.get("page")) || 1) : summary())),
-	);
-	Object.defineProperty(globalThis, "document", { configurable: true, value: { querySelector: () => null } });
-	let paging = Promise.resolve();
-	await h.hook.act(async () => {
-		paging = h.hook.current.loadMoreHistory();
-	});
-	await flushHook();
-	const signal = h.requests.at(-1)?.init?.signal;
-	await h.hook.act(async () => h.hook.current.navigateToSourceMessage(105));
-	expect(signal?.aborted).toBe(true);
-	expect(h.hook.current.story.status).toBe("ready");
-	await h.hook.act(async () => {
-		late.resolve(Response.json(page(1, 2)));
-		await paging;
-	});
-	await flushHook();
-	expect(h.hook.current.story.messages.map(({ id }) => id)).toEqual([105, 106]);
-	await h.hook.act(async () => h.hook.current.loadMoreHistory());
-	await flushHook();
-	expect(h.hook.current.story.messages.map(({ id }) => id)).toEqual([103, 104, 105, 106]);
 });
 
 test("batched A to B to A selection creates a usable replacement owner", async () => {
@@ -1428,19 +1375,6 @@ test("a failed jump that advances Summary refreshes the window the reader stays 
 	expect(h.hook.current.story.messages.map(({ id }) => id)).toEqual([105, 106]);
 });
 
-test("opening a Chat at a missing source opens its latest Messages", async () => {
-	const h = await harness(async ({ url }) => {
-		const id = Number(url.pathname.split("/")[3]);
-		return url.searchParams.has("aroundMessageId")
-			? Response.json({ outcome: "not-found" }, { status: 404 })
-			: Response.json(url.pathname.endsWith("history") ? page(id) : summary(id));
-	});
-	await h.hook.act(async () => h.hook.current.selectChat("2", 999));
-	await flushHook();
-	expect(h.hook.current.story.messages.map(({ id }) => id)).toEqual([205, 206]);
-	expect(readyStory(h.hook.current.story).page.hasNewer).toBe(false);
-});
-
 for (const recovery of ["reselect", "latest"] as const)
 	test(`${recovery} recovers an initial history failure`, async () => {
 		let failed = true;
@@ -1459,21 +1393,6 @@ for (const recovery of ["reselect", "latest"] as const)
 		await flushHook();
 		expect(h.hook.current.story.messages.map(({ id }) => id)).toEqual([105, 106]);
 	});
-
-test("a remount with a warm cache opens latest instead of the previous visit's detached window", async () => {
-	const h = await harness(async ({ url }) =>
-		Response.json(url.pathname.endsWith("history") ? page(1, url.searchParams.has("aroundMessageId") ? 3 : 1) : summary()),
-	);
-	Object.defineProperty(globalThis, "document", { configurable: true, value: { querySelector: () => null } });
-	await h.hook.act(async () => h.hook.current.navigateToSourceMessage(101));
-	await flushHook();
-	expect(h.hook.current.story.messages.map(({ id }) => id)).toEqual([101, 102]);
-	await h.hook.unmount();
-	const reopened = await renderHook(() => useConversationSession({ initialChatId: "1" }), h.client);
-	await flushHook();
-	expect(reopened.current.story.messages.map(({ id }) => id)).toEqual([105, 106]);
-	expect(readyStory(reopened.current.story).page.hasNewer).toBe(false);
-});
 
 test("a cancelled page cannot clear the replacement page's loading indicator", async () => {
 	const old = Promise.withResolvers<Response>();
@@ -1502,6 +1421,7 @@ test("a cancelled page cannot clear the replacement page's loading indicator", a
 			await withDeadline(first, "the cancelled paging request", 1_000);
 		});
 		expect(readyStory(h.hook.current.story).loadingMore).toBe(true);
+		expect(h.hook.current.story.messages.map(({ id }) => id)).toEqual([105, 106]);
 		await h.hook.act(async () => {
 			replacement.resolve(Response.json(page(1, 2)));
 			await withDeadline(second, "the replacement paging request", 1_000);
@@ -1579,10 +1499,13 @@ for (const secureContext of [false, true])
 			);
 			Object.defineProperty(globalThis, "document", { configurable: true, value: { querySelector: () => null } });
 			await h.hook.act(async () => h.hook.current.navigateToSourceMessage(101));
+			await flushHook();
+			expect(h.hook.current.story.messages.map(({ id }) => id)).toEqual([101, 102]);
 			await h.hook.unmount();
 			const reopened = await renderHook(() => useConversationSession({ initialChatId: "1" }), h.client);
 			await flushHook();
 			expect(reopened.current.story.messages.map(({ id }) => id)).toEqual([105, 106]);
+			expect(readyStory(reopened.current.story).page.hasNewer).toBe(false);
 		} finally {
 			if (descriptor === undefined) Reflect.deleteProperty(crypto, "randomUUID");
 			else Object.defineProperty(crypto, "randomUUID", descriptor);

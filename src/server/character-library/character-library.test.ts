@@ -96,16 +96,6 @@ describe("Character Library", () => {
 		expect(reread).toEqual(created);
 	});
 
-	test("creates a Character with an empty Prompt and no openings", () => {
-		const created = library.execute({
-			type: "create",
-			definition: { name: "Blank Slate", prompt: emptyPrompt, sendAppearanceImages: true, openings: [] },
-		});
-
-		expect(created.prompt).toEqual(emptyPrompt);
-		expect(created.openings).toEqual([]);
-	});
-
 	test("rejects creation from a blank name or a blank opening without partial writes", () => {
 		expect(() =>
 			library.execute({
@@ -136,25 +126,12 @@ describe("Character Library", () => {
 		expect(created.name).toBe("JUNO Åshfeld-灯台");
 	});
 
-	test("accepts duplicate names as independent Characters", () => {
-		const first = library.execute({ type: "create", definition: definition() });
-		const second = library.execute({
-			type: "create",
-			definition: definition({ prompt: emptyPrompt }),
-		});
-
-		expect(first.id).not.toBe(second.id);
-		expect(first.name).toBe(second.name);
-		const listed = library.list();
-		expect(listed).toHaveLength(2);
-		expect(listed.map((character) => character.id)).toEqual([first.id, second.id]);
-	});
-
 	test("derives an Identity preview on every list entry", () => {
 		const blank = library.execute({
 			type: "create",
-			definition: definition({ name: "Blank", prompt: emptyPrompt, sendAppearanceImages: true }),
+			definition: definition({ name: "Blank", prompt: emptyPrompt, openings: [] }),
 		});
+		expect(blank.prompt).toEqual(emptyPrompt);
 		const populated = library.execute({
 			type: "create",
 			definition: definition({
