@@ -1,6 +1,5 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { testDirectory } from "./scratch";
+import { rmSync } from "node:fs";
 import type { ChatImportResolvedParticipant } from "../../shared/contract/chat-import";
 import { processStateFor } from "../application/process-state";
 import { createChatImportModule, type ChatImportModule } from "../sillytavern/staged";
@@ -8,7 +7,7 @@ import { openObservedDatabase } from "./conversation";
 
 export function openStagedImports() {
 	const database = openObservedDatabase();
-	const artifactDirectory = mkdtempSync(join(tmpdir(), "ditzytavern-import-"));
+	const artifactDirectory = testDirectory("import");
 	return {
 		database,
 		artifactDirectory,

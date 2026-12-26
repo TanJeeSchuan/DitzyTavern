@@ -1,9 +1,8 @@
+import { testDirectory } from "../test-fixtures/scratch";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { rmSync } from "node:fs";
 import { openInitializedDatabase } from "../database/database";
 import { processStateFor } from "../application/process-state";
 import { createChatImportModule } from "../sillytavern/staged";
@@ -14,21 +13,18 @@ import { createConversationRoutes } from "./conversation";
 
 describe("Chat import transport adapters", () => {
 	let database: Database;
-	let files: string[];
 	let artifactDirectory: string;
 	let app: ReturnType<typeof createChatImportRoutes>;
 
 	beforeEach(() => {
 		database = openInitializedDatabase({ path: ":memory:" });
-		const directory = mkdtempSync(join(tmpdir(), "ditzytavern-routes-"));
-		files = [directory];
-		artifactDirectory = join(directory, "managed-artifacts");
+		artifactDirectory = testDirectory("routes");
 		app = createChatImportRoutes(database, artifactDirectory);
 	});
 	afterEach(() => {
 		processStateFor(database).dispose();
 		database.close();
-		for (const path of files) rmSync(path, { recursive: true, force: true });
+		rmSync(artifactDirectory, { recursive: true, force: true });
 	});
 
 	const stage = (bytes: Buffer, filename = "lantern-house.jsonl") =>

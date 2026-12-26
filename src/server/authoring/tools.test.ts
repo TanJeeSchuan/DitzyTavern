@@ -1,14 +1,14 @@
+import { testDirectory } from "../test-fixtures/scratch";
 import { completionReply } from "../test-fixtures/completion-reply";
 import { afterAll, expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { createFxAgent, memory } from "libfx/node";
 import { builtInBoxes } from "../box/registry";
 import { createCandidate } from "./candidate";
 import { authoringTools, fitted, TOOL_RESULT_BYTES } from "./tools";
 
-const root = mkdtempSync(join(tmpdir(), "ditzy-tools-"));
+const root = testDirectory("tools");
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 /** @approved The tools, bound to a fresh candidate no call here writes or checks. */
 const tools = async () =>

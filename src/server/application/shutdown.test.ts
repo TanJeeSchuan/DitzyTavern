@@ -1,7 +1,7 @@
+import { testDirectory } from "../test-fixtures/scratch";
 import { expect, test } from "bun:test";
 import { Elysia } from "elysia";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { openInitializedDatabase } from "../database/database";
 import { headerFixture, jsonl, writerFixture } from "../sillytavern/fixtures";
@@ -108,7 +108,7 @@ test("one process deadline bounds unfinished HTTP, worker, and generation work w
 
 test("graceful shutdown drops the staged import session store, keeping the restart contract", async () => {
 	const database = openInitializedDatabase({ path: ":memory:" });
-	const directory = mkdtempSync(join(tmpdir(), "ditzytavern-shutdown-"));
+	const directory = testDirectory("shutdown");
 	try {
 		const staged = createChatImportModule(database, { artifactDirectory: join(directory, "managed-artifacts") });
 		const { token } = await staged.stageFile({
