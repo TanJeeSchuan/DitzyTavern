@@ -54,8 +54,8 @@ const LOAD_ERROR = "Connection Settings could not be loaded.";
 // mutation can adopt the server's copy for the editor that sent it.
 type ConnectionCommandSubmission =
 	| { type: "apply"; command: ConnectionSettingsCommand; submitted: ProfileEdit }
-	| { type: "delete"; command: ConnectionSettingsCommand; deletedProfileId: number; deletedDisplayName: string }
-	| { type: "reset-credential"; command: ConnectionSettingsCommand };
+	| { type: "delete"; command: Extract<ConnectionSettingsCommand, { type: "delete-profile" }>; deletedDisplayName: string }
+	| { type: "reset-credential"; command: Extract<ConnectionSettingsCommand, { type: "reset-credential" }> };
 
 export type ConnectionSettingsController = {
 	settings: ConnectionSettings | null;
@@ -167,13 +167,22 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 		return current !== undefined && actualRevision < current.revision;
 	};
 
+	const failCommand = (submission: ConnectionCommandSubmission, message: string) => {
+		if (submission.type === "apply") settleApply({ type: "apply-failed", submitted: submission.submitted, message });
+		else
+			dispatch({
+				type: submission.type === "delete" ? "delete-failed" : "profile-error",
+				profileId: submission.command.profileId,
+				message,
+			});
+	};
 	const command = useMutation({
 		mutationKey: ["connection-settings", "command"],
 		mutationFn: (submission: ConnectionCommandSubmission) => saveConnectionCommand(submission.command),
 		onSuccess: (result, submission) => {
 			if (result.outcome === "conflict") {
 				publishConnectionSettings(client, result.current);
-				if (submission.type === "reset-credential") dispatch({ type: "set-error", message: "Credential reset failed." });
+				if (submission.type === "reset-credential") failCommand(submission, "Credential reset failed.");
 				else if (submission.type === "apply") {
 					const id = submission.command.type === "apply-profile" ? submission.command.profileId : null;
 					const current = result.current.profiles.find((profile) => profile.id === id);
@@ -187,7 +196,7 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 							theirs: { value: theirs, revision: result.current.revision },
 							message: APPLY_CONFLICT_ERROR,
 						});
-				} else if (!conflictIsStale(result.actualRevision)) dispatch({ type: "set-error", message: APPLY_CONFLICT_ERROR });
+				} else if (!conflictIsStale(result.actualRevision)) failCommand(submission, APPLY_CONFLICT_ERROR);
 				return;
 			}
 			if (result.outcome !== "available") {
@@ -197,8 +206,7 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 						: result.outcome === "network"
 							? "The connection could not be reached."
 							: PROFILE_NOT_FOUND_ERROR;
-				if (submission.type === "apply") settleApply({ type: "apply-failed", submitted: submission.submitted, message });
-				else dispatch({ type: "set-error", message });
+				failCommand(submission, message);
 				return;
 			}
 			publishConnectionSettings(client, result.value.settings);
@@ -209,16 +217,12 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 			else if (submission.type === "delete")
 				dispatch({
 					type: "delete-succeeded",
-					deletedProfileId: submission.deletedProfileId,
+					deletedProfileId: submission.command.profileId,
 					deletedDisplayName: submission.deletedDisplayName,
 				});
-			else dispatch({ type: "reset-credential-succeeded" });
+			else dispatch({ type: "profile-notice", profileId: submission.command.profileId, notice: "Credential reset." });
 		},
-		onError: (_error, submission) => {
-			const message = "Connection settings could not be saved.";
-			if (submission.type === "apply") settleApply({ type: "apply-failed", submitted: submission.submitted, message });
-			else dispatch({ type: "set-error", message });
-		},
+		onError: (_error, submission) => failCommand(submission, "Connection settings could not be saved."),
 	});
 	const test = useMutation({
 		mutationKey: ["connection-settings", "test"],
@@ -236,7 +240,7 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 				publishConnectionSettings(client, result.current);
 				if (!conflictIsStale(result.actualRevision))
 					dispatch({
-						type: "refresh-failed",
+						type: "profile-error",
 						profileId,
 						message: "Connection Settings changed while models were refreshing. Your draft is preserved.",
 					});
@@ -244,7 +248,7 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 			}
 			if (result.outcome !== "available") {
 				dispatch({
-					type: "refresh-failed",
+					type: "profile-error",
 					profileId,
 					message:
 						result.outcome === "invalid" || result.outcome === "unusable"
@@ -269,20 +273,20 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 				);
 				const count = refreshed.discoveryCatalog.length;
 				dispatch({
-					type: "refresh-succeeded",
+					type: "profile-notice",
 					profileId,
 					notice: `Model catalog refreshed. ${count} ${count === 1 ? "model" : "models"} available.`,
 				});
 				return;
 			}
 			dispatch({
-				type: "refresh-failed",
+				type: "profile-error",
 				profileId,
 				message: result.value.outcome === "failure" ? result.value.message : PROFILE_NOT_FOUND_ERROR,
 			});
 		},
 		onError: (_error, profileId) =>
-			dispatch({ type: "refresh-failed", profileId, message: "Model catalog refresh could not be completed." }),
+			dispatch({ type: "profile-error", profileId, message: "Model catalog refresh could not be completed." }),
 	});
 
 	const setDraft = (value: ConnectionProfileDraft) => dispatch({ type: "set-draft", draft: value });
@@ -422,7 +426,6 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 		await command.mutateAsync({
 			type: "delete",
 			command: { type: "delete-profile", expectedRevision: settings.revision, profileId: pendingDeletionProfile.id },
-			deletedProfileId: pendingDeletionProfile.id,
 			deletedDisplayName: pendingDeletionProfile.displayName,
 		});
 	};

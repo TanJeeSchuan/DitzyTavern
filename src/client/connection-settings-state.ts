@@ -122,14 +122,14 @@ export type ConnectionSettingsControllerAction =
 	| { type: "test-started" }
 	| { type: "test-succeeded"; editor: string; result: TestConnectionResult }
 	| { type: "test-failed"; editor: string; message: string }
-	| { type: "refresh-succeeded"; profileId: number; notice: string }
-	| { type: "refresh-failed"; profileId: number; message: string }
+	| { type: "profile-notice"; profileId: number; notice: string }
+	| { type: "profile-error"; profileId: number; message: string }
 	| { type: "apply-started"; submitted: ProfileEdit }
 	| { type: "apply-succeeded"; settings: ConnectionSettings; submitted: ProfileEdit }
 	| { type: "apply-conflicted"; submitted: ProfileEdit; theirs: Revisioned<ProfileEdit>; message: string }
 	| { type: "apply-failed"; submitted: ProfileEdit; message: string }
 	| { type: "delete-succeeded"; deletedProfileId: number; deletedDisplayName: string }
-	| { type: "reset-credential-succeeded" };
+	| { type: "delete-failed"; profileId: number; message: string };
 
 export function reduceConnectionSettingsController(
 	state: ConnectionSettingsControllerState,
@@ -190,9 +190,9 @@ function reduceEditor(
 			return action.editor === testedEditor(state) ? { ...state, testResult: action.result } : state;
 		case "test-failed":
 			return action.editor === testedEditor(state) ? { ...state, error: action.message } : state;
-		case "refresh-succeeded":
+		case "profile-notice":
 			return action.profileId === state.selectedProfileId ? { ...state, notice: action.notice, error: null } : state;
-		case "refresh-failed":
+		case "profile-error":
 			return action.profileId === state.selectedProfileId ? { ...state, error: action.message } : state;
 		case "apply-started":
 			return { ...draftEvent(state, { type: "save-started", submitted: action.submitted }), notice: null, error: null };
@@ -222,14 +222,14 @@ function reduceEditor(
 		case "apply-failed":
 			return { ...draftEvent(state, { type: "failed", submitted: action.submitted }), error: action.message };
 		case "delete-succeeded":
-			if (state.pendingDeletionProfileId !== null && state.pendingDeletionProfileId !== action.deletedProfileId) return state;
+			if (state.pendingDeletionProfileId !== action.deletedProfileId) return state;
 			return {
 				...state,
 				pendingDeletionProfileId: null,
 				notice: `${action.deletedDisplayName} deleted.`,
 				error: null,
 			};
-		case "reset-credential-succeeded":
-			return { ...state, notice: "Credential reset.", error: null };
+		case "delete-failed":
+			return state.pendingDeletionProfileId === action.profileId ? { ...state, error: action.message } : state;
 	}
 }
