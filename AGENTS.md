@@ -10,4 +10,6 @@
 - Name domain concepts as `GLOSSARY.md` defines them.
 - To change a running app's settings over HTTP, read `docs/agents/http-api.md`.
 - Never write to `/tmp`: it is a small RAM-backed tmpfs shared with the desktop. Put scratch files and temp directories under the repo's gitignored `.scratch/`, and point `TMPDIR` there for tools that need a temp directory.
+- Run one test file under `src/` with `bun run test:files <path>`. There, bare `bun test` skips the preloads and fails.
+- `@approved` on a comment records the owner's sign-off. Never add it yourself; leave a new comment unmarked.
 - After using dev or e2e servers, free ports 3000 and 5173 with `bun run dev:stop`.
