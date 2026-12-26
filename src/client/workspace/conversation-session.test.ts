@@ -10,13 +10,11 @@ import type { ConversationSummary } from "../conversation";
 
 const { useConversationSession } = await import("./useConversationSession");
 const { useStoryMessageActions } = await import("./useStoryMessageActions");
-const originalFetch = globalThis.fetch;
 let originalDocument: PropertyDescriptor | undefined;
 beforeEach(() => {
 	originalDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
 });
 afterEach(() => {
-	globalThis.fetch = originalFetch;
 	onlineManager.setOnline(true);
 	if (originalDocument === undefined) Reflect.deleteProperty(globalThis, "document");
 	else Object.defineProperty(globalThis, "document", originalDocument);
@@ -77,7 +75,13 @@ async function harness(handler?: (request: Request) => Promise<Response>, strict
 		cancelAnimationFrame: () => {},
 	});
 	await flushHook();
+	const scrolls: string[] = [];
+	Object.defineProperty(globalThis, "document", {
+		configurable: true,
+		value: { querySelector: (selector: string) => ({ scrollIntoView: () => scrolls.push(selector), scrollTo() {} }) },
+	});
 	return {
+		scrolls,
 		hook,
 		client,
 		requests,
@@ -233,11 +237,6 @@ test("a newer source position aborts the old window and never scrolls to its lat
 				: Response.json(summary()),
 		),
 	);
-	const scrolls: string[] = [];
-	Object.defineProperty(globalThis, "document", {
-		configurable: true,
-		value: { querySelector: (selector: string) => ({ scrollIntoView: () => scrolls.push(selector) }) },
-	});
 	let older: Promise<void> = Promise.resolve();
 	await h.hook.act(async () => {
 		older = h.hook.current.navigateToSourceMessage(101);
@@ -252,7 +251,7 @@ test("a newer source position aborts the old window and never scrolls to its lat
 	});
 	await flushHook();
 	expect(h.hook.current.story.messages.map(({ id }) => id)).toEqual([103, 104]);
-	expect(scrolls).toEqual(['[data-message-id="103"]']);
+	expect(h.scrolls).toEqual(['[data-message-id="103"]']);
 });
 
 test("a source request can open before the first transcript page arrives", async () => {
@@ -264,11 +263,6 @@ test("a source request can open before the first transcript page arrives", async
 				? Response.json(page(1, 3))
 				: withDeadline(first.promise, "the initial history page", 1_000);
 		});
-		const scrolls: string[] = [];
-		Object.defineProperty(globalThis, "document", {
-			configurable: true,
-			value: { querySelector: (selector: string) => ({ scrollIntoView: () => scrolls.push(selector) }) },
-		});
 		let jump = Promise.resolve();
 		await h.hook.act(async () => {
 			jump = h.hook.current.navigateToSourceMessage(101);
@@ -279,7 +273,7 @@ test("a source request can open before the first transcript page arrives", async
 		});
 		await flushHook();
 		expect(h.hook.current.story.messages.map(({ id }) => id)).toEqual([101, 102]);
-		expect(scrolls).toEqual(['[data-message-id="101"]']);
+		expect(h.scrolls).toEqual(['[data-message-id="101"]']);
 	} finally {
 		first.resolve(Response.json(page()));
 	}
@@ -290,7 +284,6 @@ test("source navigation checks the committed window before React renders it", as
 		if (!url.pathname.endsWith("history")) return Response.json(summary());
 		return Response.json(page(1, url.searchParams.get("aroundMessageId") === "101" ? 3 : 1));
 	});
-	Object.defineProperty(globalThis, "document", { configurable: true, value: { querySelector: () => null } });
 	let second: Promise<void> | undefined;
 	const unsubscribe = h.client.getQueryCache().subscribe((event) => {
 		if (second !== undefined || event.type !== "updated" || event.action.type !== "success" || event.query.queryKey[0] !== "history-window")
@@ -317,16 +310,11 @@ test("a newer source request retires the initial source's pending scroll", async
 		const id = Number(url.pathname.split("/")[3]);
 		return Response.json(url.pathname.endsWith("history") ? page(id, url.searchParams.has("aroundMessageId") ? 3 : 1) : summary(id));
 	});
-	const scrolls: string[] = [];
 	const frames: FrameRequestCallback[] = [];
 	const frame = async () =>
 		h.hook.act(async () => {
 			for (const callback of frames.splice(0)) callback(0);
 		});
-	Object.defineProperty(globalThis, "document", {
-		configurable: true,
-		value: { querySelector: (selector: string) => ({ scrollIntoView: () => scrolls.push(selector) }) },
-	});
 	Object.assign(window, { requestAnimationFrame: (callback: FrameRequestCallback) => frames.push(callback) });
 	try {
 		await h.hook.act(async () => h.hook.current.selectChat("2", 201));
@@ -338,7 +326,7 @@ test("a newer source request retires the initial source's pending scroll", async
 		});
 		for (let i = 0; i < 4; i++) await frame();
 		await withDeadline(jump, "the newer source scroll", 1_000);
-		expect(scrolls).toEqual(['[data-message-id="202"]']);
+		expect(h.scrolls).toEqual(['[data-message-id="202"]']);
 	} finally {
 		for (let i = 0; i < 4 && frames.length > 0; i++) await frame();
 	}
@@ -397,7 +385,6 @@ test("a failed source jump leaves an earlier source read eligible to commit", as
 			if (source === "103") return Response.json({ error: "Server bug" }, { status: 500 });
 			return Response.json(page());
 		});
-		Object.defineProperty(globalThis, "document", { configurable: true, value: { querySelector: () => null } });
 		let jump = Promise.resolve();
 		await h.hook.act(async () => {
 			jump = h.hook.current.navigateToSourceMessage(101);
@@ -497,7 +484,6 @@ test("a source jump cannot replace the displayed window with an older revision",
 				: summary(1, ++summaryReads === 1 ? 5 : 6),
 		),
 	);
-	Object.defineProperty(globalThis, "document", { configurable: true, value: { querySelector: () => null } });
 	expect(readyStory(h.hook.current.story).revision).toBe(6);
 	await h.hook.act(async () => h.hook.current.navigateToSourceMessage(101).catch(() => undefined));
 	await flushHook();
@@ -520,7 +506,6 @@ test("Delete uses the displayed history revision after a source jump", async () 
 			}
 			return Response.json(page());
 		});
-		Object.defineProperty(globalThis, "document", { configurable: true, value: { querySelector: () => null } });
 		await h.hook.act(async () => h.hook.current.navigateToSourceMessage(101));
 		await flushHook();
 		revision = 7;
@@ -587,7 +572,6 @@ test("newer paging extends a detached window and generation refresh retains that
 			Response.json(url.pathname.endsWith("history") ? page(1, index, refreshing ? 6 : 5) : summary(1, refreshing ? 6 : 5)),
 		);
 	});
-	Object.defineProperty(globalThis, "document", { configurable: true, value: { querySelector: () => null } });
 	await h.hook.act(async () => h.hook.current.navigateToSourceMessage(101));
 	await h.hook.act(async () => h.hook.current.loadMoreHistory("newer"));
 	await flushHook();
@@ -624,7 +608,6 @@ for (const loadedLatest of [false, true])
 			}
 			return Response.json(history);
 		});
-		Object.defineProperty(globalThis, "document", { configurable: true, value: { querySelector: () => null } });
 		await h.hook.act(async () => h.hook.current.navigateToSourceMessage(101));
 		await h.hook.act(async () => h.hook.current.loadMoreHistory("newer"));
 		if (loadedLatest) await h.hook.act(async () => h.hook.current.loadMoreHistory("newer"));
@@ -649,7 +632,6 @@ test("newer paging preserves the anchor for deleted-source recovery", async () =
 		if (deleted) history.messages = history.messages.filter(({ id }) => id !== 101);
 		return Response.json(history);
 	});
-	Object.defineProperty(globalThis, "document", { configurable: true, value: { querySelector: () => null } });
 	await h.hook.act(async () => h.hook.current.navigateToSourceMessage(101));
 	await h.hook.act(async () => h.hook.current.loadMoreHistory("newer"));
 	await flushHook();
@@ -693,7 +675,6 @@ test("source navigation retires a refresh without cancelling its shared Summary 
 	});
 	await flushHook();
 	const refreshSignal = h.requests.at(-1)?.init?.signal;
-	Object.defineProperty(globalThis, "document", { configurable: true, value: { querySelector: () => null } });
 	await h.hook.act(async () => h.hook.current.navigateToSourceMessage(101));
 	expect(refreshSignal?.aborted).toBe(false);
 	const count = h.requests.length;
@@ -720,7 +701,6 @@ test("a source jump supersedes paging without allowing the old completion to ext
 		paging = h.hook.current.loadMoreHistory();
 	});
 	const signal = h.requests.at(-1)?.init?.signal;
-	Object.defineProperty(globalThis, "document", { configurable: true, value: { querySelector: () => null } });
 	await h.hook.act(async () => h.hook.current.navigateToSourceMessage(101));
 	expect(signal?.aborted).toBe(true);
 	await h.hook.act(async () => {
@@ -779,7 +759,6 @@ test("jumping to a visible Message preserves the history refresh from an applied
 		await h.hook.act(async () => h.hook.current.setConversation(summary(1, 6)));
 		await flushHook();
 		expect(h.hook.current.conversation?.revision).toBe(6);
-		Object.defineProperty(globalThis, "document", { configurable: true, value: { querySelector: () => null } });
 		await h.hook.act(async () => h.hook.current.navigateToSourceMessage(105));
 		const updated = page(1, 1, 6);
 		updated.messages[0]!.variants[0]!.content = "Applied edit";
@@ -846,7 +825,6 @@ for (const direction of ["older", "newer"] as const) {
 					? withDeadline(late.promise, "the adjacent history page", 1_000)
 					: Promise.resolve(Response.json(page(1, index, revision)));
 			});
-			Object.defineProperty(globalThis, "document", { configurable: true, value: { querySelector: () => null } });
 			await h.hook.act(async () => h.hook.current.navigateToSourceMessage(103));
 			holdPage = true;
 			let paging = Promise.resolve();
@@ -892,11 +870,6 @@ test("a Conversation switch during the render wait suppresses the old jump's scr
 			return frames.length;
 		},
 	});
-	const scrolls: string[] = [];
-	Object.defineProperty(globalThis, "document", {
-		configurable: true,
-		value: { querySelector: (selector: string) => ({ scrollIntoView: () => scrolls.push(selector) }) },
-	});
 	let navigation: Promise<void> = Promise.resolve();
 	await h.hook.act(async () => {
 		navigation = h.hook.current.navigateToSourceMessage(105);
@@ -907,7 +880,7 @@ test("a Conversation switch during the render wait suppresses the old jump's scr
 		frames.shift()?.(0);
 		await navigation;
 	});
-	expect(scrolls).toEqual([]);
+	expect(h.scrolls).toEqual([]);
 	expect(readyStory(h.hook.current.story).conversationId).toBe(2);
 });
 
@@ -946,7 +919,6 @@ test.each([500, 404])("jump to latest reports a %i and keeps the detached transc
 			? Response.json(status === 404 ? { outcome: "not-found" } : { error: "Server bug" }, { status })
 			: Response.json(page());
 	});
-	Object.defineProperty(globalThis, "document", { configurable: true, value: { querySelector: () => null } });
 	await h.hook.act(async () => h.hook.current.navigateToSourceMessage(101));
 	unavailable = true;
 	await h.hook.act(async () => {
@@ -959,6 +931,24 @@ test.each([500, 404])("jump to latest reports a %i and keeps the detached transc
 	await h.hook.act(async () => h.hook.current.jumpToLatest());
 	expect(readyStory(h.hook.current.story).historyFailed).toBe(false);
 	expect(h.hook.current.story.messages.map(({ id }) => id)).toEqual([105, 106]);
+});
+
+const generationOptions = (current: () => ConversationSummary, signal: AbortSignal, activeChatIdRef: { current: string }) => ({
+	signal,
+	conversation: current(),
+	story: readStory({
+		overlays: createStoryOverlays(),
+		window: null,
+		conversationId: current().id,
+		historyFailed: false,
+		loadingMore: false,
+	}),
+	dispatchStory: () => {},
+	activeChatIdRef,
+	refreshStory: async () => current(),
+	ensureLatest: async () => current(),
+	beforeInspect: (inspect: () => void) => inspect(),
+	inspectPromptPlanBeforeGenerating: false,
 });
 
 test("an old Stop mutation cannot settle a newer Stop after A to B to A", async () => {
@@ -975,31 +965,13 @@ test("an old Stop mutation cannot settle a newer Stop after A to B to A", async 
 	const activeGenerations = [{ generationId: 7, messageId: 105, variantId: 1005, startedAt: "2026-01-01T00:00:00.000Z" }];
 	let conversation = { ...summary(), activeGenerations };
 	const activeChatIdRef = { current: "1" };
-	const dispatchStory = () => {};
 	let visit = new AbortController();
 	const reselect = () => {
 		visit.abort();
 		visit = new AbortController();
 	};
 	const hook = await renderHook(
-		() =>
-			useGenerationController({
-				signal: visit.signal,
-				conversation,
-				story: readStory({
-					overlays: createStoryOverlays(),
-					window: null,
-					conversationId: conversation.id,
-					historyFailed: false,
-					loadingMore: false,
-				}),
-				dispatchStory,
-				activeChatIdRef,
-				refreshStory: async () => conversation,
-				ensureLatest: async () => conversation,
-				beforeInspect: (inspect) => inspect(),
-				inspectPromptPlanBeforeGenerating: false,
-			}),
+		() => useGenerationController(generationOptions(() => conversation, visit.signal, activeChatIdRef)),
 		client,
 	);
 	let older: Promise<void> = Promise.resolve();
@@ -1071,23 +1043,7 @@ test("after a Stop settles, the next Stop targets the Generation still running",
 	});
 	const hook = await renderHook(() => {
 		const current = useConversationQuery(conversation.id).data ?? conversation;
-		return useGenerationController({
-			signal: new AbortController().signal,
-			conversation: current,
-			story: readStory({
-				overlays: createStoryOverlays(),
-				window: null,
-				conversationId: conversation.id,
-				historyFailed: false,
-				loadingMore: false,
-			}),
-			dispatchStory: () => {},
-			activeChatIdRef: { current: "1" },
-			refreshStory: async () => current,
-			ensureLatest: async () => current,
-			beforeInspect: (inspect) => inspect(),
-			inspectPromptPlanBeforeGenerating: false,
-		});
+		return useGenerationController(generationOptions(() => current, new AbortController().signal, { current: "1" }));
 	}, client);
 	await hook.act(async () => {
 		await hook.current.cancelGeneration();
@@ -1179,7 +1135,6 @@ test("refresh falls back to latest when the detached source anchor is deleted", 
 				: Response.json(summary(1, deleted ? 6 : 5)),
 		),
 	);
-	Object.defineProperty(globalThis, "document", { configurable: true, value: { querySelector: () => null } });
 	await h.hook.act(async () => h.hook.current.navigateToSourceMessage(101));
 	deleted = true;
 	await h.hook.act(async () => h.hook.current.refreshStory(1));
@@ -1385,7 +1340,6 @@ for (const recovery of ["reselect", "latest"] as const)
 		);
 		expect(h.hook.current.story.status).toBe("error");
 		failed = false;
-		Object.defineProperty(globalThis, "document", { configurable: true, value: { querySelector: () => null } });
 		await h.hook.act(async () => {
 			if (recovery === "reselect") h.hook.current.selectChat("1");
 			else await h.hook.current.jumpToLatest();
@@ -1404,7 +1358,6 @@ test("a cancelled page cannot clear the replacement page's loading indicator", a
 				? withDeadline((++pages === 1 ? old : replacement).promise, "the held older page", 1_000)
 				: Response.json(url.pathname.endsWith("history") ? page() : summary()),
 		);
-		Object.defineProperty(globalThis, "document", { configurable: true, value: { querySelector: () => null } });
 		let first = Promise.resolve();
 		let second = Promise.resolve();
 		await h.hook.act(async () => {
@@ -1497,7 +1450,6 @@ for (const secureContext of [false, true])
 			const h = await harness(async ({ url }) =>
 				Response.json(url.pathname.endsWith("history") ? page(1, url.searchParams.has("aroundMessageId") ? 3 : 1) : summary()),
 			);
-			Object.defineProperty(globalThis, "document", { configurable: true, value: { querySelector: () => null } });
 			await h.hook.act(async () => h.hook.current.navigateToSourceMessage(101));
 			await flushHook();
 			expect(h.hook.current.story.messages.map(({ id }) => id)).toEqual([101, 102]);
@@ -1556,7 +1508,6 @@ test("a successful newer source jump reads its destination once without a spurio
 				? Response.json(page())
 				: withDeadline(oldRefresh.promise, "the superseded history refresh", 1_000).then((response) => response.clone());
 		});
-		Object.defineProperty(globalThis, "document", { configurable: true, value: { querySelector: () => null } });
 		await h.hook.act(async () => h.hook.current.navigateToSourceMessage(101));
 		await flushHook();
 		await h.hook.act(async () => oldRefresh.resolve(Response.json(page(1, 1, 6))));
@@ -1580,7 +1531,6 @@ test("Jump to latest survives cancellation of an unrelated refresh sharing its S
 					? Response.json(summary())
 					: withDeadline(shared.promise, "the shared Summary", 1_000).then((response) => response.clone()),
 		);
-		Object.defineProperty(globalThis, "document", { configurable: true, value: { querySelector: () => null } });
 		await h.hook.act(async () => h.hook.current.navigateToSourceMessage(101));
 		const owner = new AbortController();
 		let refresh: Promise<unknown> = Promise.resolve();
@@ -1637,7 +1587,6 @@ for (const index of [1, 3])
 			const latest = page(id, 1, revision);
 			return Response.json(deleted ? { ...latest, messages: latest.messages.filter(({ id }) => id !== sourceId) } : latest);
 		});
-		Object.defineProperty(globalThis, "document", { configurable: true, value: { querySelector: () => null } });
 		await h.hook.act(async () => h.hook.current.selectChat("2", sourceId));
 		await flushHook();
 		expect(h.hook.current.story.messages.map(({ id }) => id)).toContain(sourceId);

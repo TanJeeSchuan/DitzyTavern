@@ -1,5 +1,5 @@
 import type { APIRequestContext } from "@playwright/test";
-import { test, expect, story, openBoxes, closeBoxes } from "./fixtures";
+import { test, expect, story, openBoxes, closeBoxes, activeChatUrl, command } from "./fixtures";
 
 const MESSAGES = 150;
 const passage = (position: number, take: number) =>
@@ -10,22 +10,22 @@ const passage = (position: number, take: number) =>
 	).join("\n\n");
 
 const writeLongChat = async (request: APIRequestContext) => {
-	const { activeChatId } = await (await request.get("/api/workspace")).json();
-	let conversation = await (await request.get(`/api/conversations/${activeChatId}`)).json();
+	const url = await activeChatUrl(request);
+	let conversation = await (await request.get(url)).json();
 	const { humanParticipantId, modelParticipantId } = conversation.control;
 	for (let position = 1; position <= MESSAGES; position++) {
 		const human = position % 2 === 1;
-		const action = {
-			type: "create-message",
-			timestamp: new Date(Date.UTC(2026, 0, 1, 0, position)).toISOString(),
-			authorParticipantId: human ? humanParticipantId : modelParticipantId,
-			variantContents: human ? [passage(position, 1)] : [1, 2, 3].map((take) => passage(position, take)),
-		};
-		const response = await request.post(`/api/conversations/${activeChatId}/commands`, {
-			data: { expectedRevision: conversation.revision, action },
-		});
-		expect(response.ok()).toBe(true);
-		({ conversation } = await response.json());
+		conversation = await command(
+			request,
+			url,
+			{
+				type: "create-message",
+				timestamp: new Date(Date.UTC(2026, 0, 1, 0, position)).toISOString(),
+				authorParticipantId: human ? humanParticipantId : modelParticipantId,
+				variantContents: human ? [passage(position, 1)] : [1, 2, 3].map((take) => passage(position, take)),
+			},
+			conversation.revision,
+		);
 	}
 };
 

@@ -1,9 +1,5 @@
-import { describe, it } from "node:test";
-import { RuleTester } from "oxlint/plugins-dev";
+import { RuleTester } from "../../rule-tester.ts";
 import { noInterpolatedSqlRule } from "./no-interpolated-sql.ts";
-
-RuleTester.describe = describe;
-RuleTester.it = it;
 
 new RuleTester({ languageOptions: { parserOptions: { lang: "ts" } } }).run("no-interpolated-sql", noInterpolatedSqlRule, {
 	valid: [

@@ -1,16 +1,13 @@
 import { describe, expect, test } from "bun:test";
+import { blankConnectionProfileDraft } from "../../shared/contract/connection-settings";
 import { discoverModels } from "./discovery";
 
 const profile = {
+	...blankConnectionProfileDraft,
 	displayName: "Local",
-	apiFormat: "chat-completions" as const,
 	requestUrl: "http://127.0.0.1:43127/v1/",
 	modelsUrl: "http://127.0.0.1:43127/v1/models?tenant=test",
-	modelBackend: "automatic" as const,
 	adapter: "openai-compatible" as const,
-	outputTokenRepresentation: "automatic" as const,
-	systemPlacement: "strict" as const,
-	timeoutMs: 120_000,
 	pinnedModels: ["custom-model"],
 };
 

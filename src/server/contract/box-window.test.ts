@@ -1,10 +1,10 @@
 import { boxDescriptor } from "../../shared/contract/box";
-import { openObservedDatabase, insertBox, pairChat, acceptTestGeneration } from "../test-fixtures/conversation";
+import { openObservedDatabase, insertBox, insertPassage, pairChat, acceptTestGeneration } from "../test-fixtures/conversation";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { Value } from "@sinclair/typebox/value";
 import type { Database } from "bun:sqlite";
 import { drizzle } from "drizzle-orm/bun-sqlite";
-import { initialWorldClockSetup, worldClockRecord, type WorldClockSetup } from "../../boxes/world-clock/contract";
+import { initialWorldClockSetup, worldClockRecord, type WorldClockSetup, type WorldClockRecord } from "../../boxes/world-clock/contract";
 import { digestRead } from "../../shared/contract/box-digest";
 import { generationPreview, type ConversationAction } from "../../shared/contract/conversation-schema";
 import { readRecordSlots, writeAutomaticRecord, writeDigestError } from "../box/records";
@@ -69,20 +69,13 @@ test("the World Clock runs only while the Chat has it enabled", async () => {
 test("the window read folds the selected passages and reports the dock status", async () => {
 	const chat = createClockChat();
 	const app = createContract(database);
-	const message = database
-		.query<{ id: number }, [number]>("INSERT INTO messages (conversation_id, position, timestamp) VALUES (?, 1, '2026-01-01') RETURNING id")
-		.get(chat.id)!;
-	const variant = database
-		.query<{ id: number }, [number, string]>(
-			"INSERT INTO message_variant (message_id, position, content, timestamp, selected) VALUES (?, 0, ?, '2026-01-01', 1) RETURNING id",
-		)
-		.get(message.id, "*The lamp* turns.\n\nSlowly.")!;
+	const { messageId, variantId } = insertPassage(database, chat.id, { position: 1, content: "*The lamp* turns.\n\nSlowly." });
 	const read = await readClock(app, chat.id);
 	expect(read.status).toBe("8:00 AM");
 	expect(read.passages).toEqual([
 		{
-			messageId: message.id,
-			variantId: variant.id,
+			messageId,
+			variantId,
 			author: null,
 			excerpt: "The lamp turns. Slowly.",
 			record: null,
@@ -98,33 +91,17 @@ test("the window read reports a missing Chat", async () => {
 	expect(await response.json()).toEqual({ outcome: "not-found" });
 });
 
-const addPassage = (conversationId: number, content: string) => {
-	const message = database
-		.query<{ id: number }, [number]>("INSERT INTO messages (conversation_id, position, timestamp) VALUES (?, 1, '2026-01-01') RETURNING id")
-		.get(conversationId);
-	if (message === null) throw new Error("The test Message was not inserted.");
-	const variant = database
-		.query<{ id: number }, [number, string]>(
-			"INSERT INTO message_variant (message_id, position, content, timestamp, selected) VALUES (?, 0, ?, '2026-01-01', 1) RETURNING id",
-		)
-		.get(message.id, content);
-	if (variant === null) throw new Error("The test Variant was not inserted.");
-	return { messageId: message.id, variantId: variant.id };
-};
+const passage = "The lamp turns.";
+const addPassage = (conversationId: number) => insertPassage(database, conversationId, { position: 1, content: passage });
+const digested = (clock: string, variantId: number, record: WorldClockRecord) =>
+	writeAutomaticRecord(drizzle(database), boxDescriptor("world-clock"), clock, variantId, record, sha256(passage));
 
 test("an edit makes the automatic result stale, and it still folds", async () => {
 	const chat = createClockChat();
 	const app = createContract(database);
 	const clock = insertBox(database, chat.id, "world-clock");
-	const { variantId } = addPassage(chat.id, "The lamp turns.");
-	writeAutomaticRecord(
-		drizzle(database),
-		boxDescriptor("world-clock"),
-		clock,
-		variantId,
-		{ minutes: 60, weather: "rain" },
-		sha256("The lamp turns."),
-	);
+	const { variantId } = addPassage(chat.id);
+	digested(clock, variantId, { minutes: 60, weather: "rain" });
 	expect((await readClock(app, chat.id)).passages[0]?.status).toEqual({ kind: "fresh" });
 	database.run("UPDATE message_variant SET content = ? WHERE id = ?", ["The lamp goes dark.", variantId]);
 	const stale = (await readClock(app, chat.id)).passages[0];
@@ -136,8 +113,8 @@ test("a digest failure counts only for the text it failed on, and a Writer overr
 	const chat = createClockChat();
 	const app = createContract(database);
 	const clock = insertBox(database, chat.id, "world-clock");
-	const { messageId, variantId } = addPassage(chat.id, "The lamp turns.");
-	writeDigestError(drizzle(database), boxDescriptor("world-clock"), clock, variantId, sha256("The lamp turns."), "The model refused.");
+	const { messageId, variantId } = addPassage(chat.id);
+	writeDigestError(drizzle(database), boxDescriptor("world-clock"), clock, variantId, sha256(passage), "The model refused.");
 	const failed = { kind: "failed" as const, error: "The model refused.", stale: false };
 	expect((await readClock(app, chat.id)).passages[0]?.status).toEqual(failed);
 	const applied = await command(app, chat.id, chat.revision, {
@@ -158,15 +135,8 @@ test("a Writer override sets the effective value, survives a later automatic dig
 	const chat = createClockChat();
 	const app = createContract(database);
 	const clock = insertBox(database, chat.id, "world-clock");
-	const { messageId, variantId } = addPassage(chat.id, "The lamp turns.");
-	writeAutomaticRecord(
-		drizzle(database),
-		boxDescriptor("world-clock"),
-		clock,
-		variantId,
-		{ minutes: 60, weather: "rain" },
-		sha256("The lamp turns."),
-	);
+	const { messageId, variantId } = addPassage(chat.id);
+	digested(clock, variantId, { minutes: 60, weather: "rain" });
 
 	const override = { minutes: 600, weather: "clear" as const };
 	const applied = await command(app, chat.id, chat.revision, {
@@ -192,14 +162,7 @@ test("a Writer override sets the effective value, survives a later automatic dig
 	// @approved
 	//  A digest still in flight lands after the override and may only fill
 	//  `automatic`; the effective value stays the Writer's.
-	writeAutomaticRecord(
-		drizzle(database),
-		boxDescriptor("world-clock"),
-		clock,
-		variantId,
-		{ minutes: 120, weather: "storm" },
-		sha256("The lamp turns."),
-	);
+	digested(clock, variantId, { minutes: 120, weather: "storm" });
 	expect((await readClock(app, chat.id)).passages[0]).toMatchObject({ record: override, status: { kind: "overridden" } });
 
 	const revision: number = (await applied.json()).conversation.revision;
@@ -215,17 +178,10 @@ test("an override is refused once a digest changed the record it replaces, or wr
 	const chat = createClockChat();
 	const app = createContract(database);
 	const clock = insertBox(database, chat.id, "world-clock");
-	const { messageId, variantId } = addPassage(chat.id, "The lamp turns.");
+	const { messageId, variantId } = addPassage(chat.id);
 	const read = { minutes: 60, weather: "rain" as const };
-	writeAutomaticRecord(drizzle(database), boxDescriptor("world-clock"), clock, variantId, read, sha256("The lamp turns."));
-	writeAutomaticRecord(
-		drizzle(database),
-		boxDescriptor("world-clock"),
-		clock,
-		variantId,
-		{ minutes: 120, weather: "storm" },
-		sha256("The lamp turns."),
-	);
+	digested(clock, variantId, read);
+	digested(clock, variantId, { minutes: 120, weather: "storm" });
 	const override = {
 		type: "set-box-record" as const,
 		box: "world-clock" as const,
@@ -275,24 +231,15 @@ test("an override outside the Box record schema is refused", async () => {
 	const chat = createClockChat();
 	const app = createContract(database);
 	const clock = insertBox(database, chat.id, "world-clock");
-	const { messageId, variantId } = addPassage(chat.id, "The lamp turns.");
-	const response = await app.handle(
-		new Request(`http://localhost/api/conversations/${chat.id}/commands`, {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify({
-				expectedRevision: chat.revision,
-				action: {
-					type: "set-box-record",
-					box: "world-clock",
-					messageId,
-					variantId,
-					record: { minutes: -5, weather: "storm" },
-					expected: null,
-				},
-			}),
-		}),
-	);
+	const { messageId, variantId } = addPassage(chat.id);
+	const response = await command(app, chat.id, chat.revision, {
+		type: "set-box-record",
+		box: "world-clock",
+		messageId,
+		variantId,
+		record: { minutes: -5, weather: "storm" },
+		expected: null,
+	});
 	expect(response.status).toBe(422);
 	expect(readRecordSlots(drizzle(database), "world-clock", worldClockRecord, clock, [variantId]).size).toBe(0);
 });
@@ -413,4 +360,29 @@ test("Box data cannot reach the host's Decision Model settings for that Box", as
 	const settings = await app.handle(new Request("http://localhost/api/boxes/world-clock/decision-settings"));
 	expect(settings.status).toBe(200);
 	expect(await settings.json()).toMatchObject({ decisionModel: "", revision: 0 });
+});
+
+test("an impossible calendar date is rejected instead of rolling into the next month", async () => {
+	const chat = createClockChat();
+	const app = createContract(database);
+	insertBox(database, chat.id, "world-clock");
+	const response = await saveSetup(app, chat.id, chat.revision, { ...initial, start: "2025-02-31T08:00" });
+	expect(response.status).toBe(422);
+	expect(await response.json()).toEqual({ outcome: "invalid", reason: "Enter a real calendar date and time, such as 2025-06-01T08:00." });
+	expect((await readClock(app, chat.id)).status).toBe("8:00 AM");
+});
+
+test("a passage whose prose was cleared leaves the timeline but keeps its record in the status, as in the prompt", async () => {
+	const chat = createClockChat();
+	const app = createContract(database);
+	const clock = insertBox(database, chat.id, "world-clock");
+	const { variantId } = addPassage(chat.id);
+	digested(clock, variantId, { minutes: 60, weather: null });
+	database.run("UPDATE message_variant SET content = '' WHERE id = ?", [variantId]);
+	const read = await readClock(app, chat.id);
+	expect(read.passages).toEqual([]);
+	expect(read.status).toBe("9:00 AM");
+	expect(await (await app.handle(new Request(`http://localhost/api/conversations/${chat.id}/boxes/world-clock/status`))).json()).toEqual({
+		status: "9:00 AM",
+	});
 });

@@ -13,7 +13,7 @@ const compile = (overrides: Partial<Parameters<typeof compileGenerationPlan>[0]>
 		boxes: {},
 		human: { name: "Writer", prompt, sendAppearanceImages: true },
 		model: { name: "Maren", prompt, sendAppearanceImages: true },
-		recipe: [],
+		recipe: [{ reference: "box:memory", enabled: true, role: "system", content: "" }],
 		context: [],
 		lore: [],
 		loreAllowance: 2_048,
@@ -69,8 +69,6 @@ describe("Memory prompt admission", () => {
 	test("admits whole Memory claims against their allowance and records each omission", () => {
 		const candidates = [memoryCandidate("large", "oversized claim"), memoryCandidate("small", "fits")];
 		const plan = compile({
-			recipe: [{ reference: "box:memory", enabled: true, role: "system", content: "" }],
-			context: [],
 			boxes: { "box:memory": memoryItems(memoryActivation(candidates, 6)) },
 			estimator: (transcript) => (transcript.includes("oversized claim") ? 20 : transcript.includes("fits") ? 4 : 0),
 		});
@@ -99,8 +97,6 @@ describe("Memory prompt admission", () => {
 			{ ...memoryCandidate("higher", "higher relevance"), relevanceScore: 2.9 },
 		];
 		const plan = compile({
-			recipe: [{ reference: "box:memory", enabled: true, role: "system", content: "" }],
-			context: [],
 			boxes: { "box:memory": memoryItems(memoryActivation(candidates, 4)) },
 			estimator: (transcript) => (transcript.includes("lower relevance") ? 4 : 0) + (transcript.includes("higher relevance") ? 4 : 0),
 		});
@@ -114,8 +110,6 @@ describe("Memory prompt admission", () => {
 	test("renders recalled Memory claims literally, even while budgeting", () => {
 		const attempt = testMacroAttempt();
 		const plan = compile({
-			recipe: [{ reference: "box:memory", enabled: true, role: "system", content: "" }],
-			context: [],
 			boxes: { "box:memory": memoryItems(memoryActivation([memoryCandidate("macro", "{{setvar::mood::grim}}{{self}} waits")])) },
 			attempt,
 		});

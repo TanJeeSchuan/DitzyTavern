@@ -1,11 +1,10 @@
-import { readTestConversationSnapshot, createConversationWithHistory } from "../test-fixtures/conversation";
+import { countRows, readTestConversationSnapshot, createConversationWithHistory } from "../test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { drizzle } from "drizzle-orm/bun-sqlite";
 import {
 	createArtifactModule,
 	ArtifactStoreError,
@@ -14,8 +13,7 @@ import {
 	mediaTypeFromFilename,
 	uniqueManagedRelativePath,
 } from ".";
-import type { ConversationArtifactSeed } from "../conversation";
-import { InvalidConversationCreationError } from "../conversation";
+import { type ConversationArtifactSeed, InvalidConversationCreationError } from "../conversation";
 import { artifactTable, conversationTable } from "../database/schema";
 import { openInitializedDatabase } from "../database/database";
 
@@ -59,8 +57,6 @@ describe("Conversation artifacts", () => {
 		});
 	};
 
-	const countRows = (table: typeof conversationTable | typeof artifactTable) => drizzle(database).select().from(table).all().length;
-
 	test("rejects duplicate (namespace, key) artifact identities within one creation", () => {
 		const seed = artifactSeed();
 		expect(() =>
@@ -70,8 +66,8 @@ describe("Conversation artifacts", () => {
 			}),
 		).toThrow(InvalidConversationCreationError);
 		// The abort is atomic: no Chat and no artifact metadata row exist.
-		expect(countRows(conversationTable)).toBe(1);
-		expect(countRows(artifactTable)).toBe(0);
+		expect(countRows(database, conversationTable)).toBe(1);
+		expect(countRows(database, artifactTable)).toBe(0);
 	});
 
 	test("validates artifact seeds against malformed metadata", () => {
@@ -93,7 +89,7 @@ describe("Conversation artifacts", () => {
 				}),
 			).toThrow(InvalidConversationCreationError);
 		}
-		expect(countRows(artifactTable)).toBe(0);
+		expect(countRows(database, artifactTable)).toBe(0);
 	});
 
 	test("never places artifact content in ordinary Conversation snapshots", () => {

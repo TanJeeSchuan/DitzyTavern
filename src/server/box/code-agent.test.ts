@@ -2,14 +2,15 @@
 import { afterAll, afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { Type } from "@sinclair/typebox";
-import { createConnectionSettingsModule } from "../connection-settings";
+import { completionReply } from "../test-fixtures/completion-reply";
+import { settled } from "../test-fixtures/settled";
 import { initializeConnectionSecretKey } from "../connection-secrets";
-import { key, profile } from "../contract/prompt-preset-test-fixtures";
+import { key } from "../contract/prompt-preset-test-fixtures";
 import { openObservedDatabase } from "../test-fixtures/conversation";
 import { stubCpuClock } from "../test-fixtures/cpu-clock";
 import { CODE_AGENT_OUTPUT_BYTES, CODE_AGENT_STEPS, runCodeAgent, type CodeAgentCall, type CodeAgentFunction } from "./code-agent";
 import type { CodeAgentActivity } from "../../shared/contract/code-agent";
-import { applyBoxDelegateSettings, readBoxDelegateSettings } from "./delegate-settings";
+import { chooseModel as chooseDelegateModel } from "../test-fixtures/delegate";
 import { DEFAULT_BOX_DELEGATE } from "../../shared/contract/box";
 import { QuickJSContext, QuickJSRuntime } from "quickjs-emscripten-core";
 
@@ -38,49 +39,18 @@ const encoded = (line: string) => JSON.stringify(line).slice(1, -1);
 const replies: Reply[] = [];
 const bodies: Body[] = [];
 const activities: CodeAgentActivity[] = [];
-type ToolCall = {
-	readonly index: number;
-	readonly id: string;
-	readonly type: "function";
-	readonly function: { readonly name: string; readonly arguments: string };
-};
-type Delta = { readonly role?: "assistant"; readonly content?: string; readonly tool_calls?: readonly ToolCall[] };
-const chunk = (delta: Delta, finish: string | null) => {
-	const body = {
-		id: "fake",
-		object: "chat.completion.chunk",
-		created: 0,
-		model: "stage-1",
-		choices: [{ index: 0, delta, finish_reason: finish }],
-	};
-	return `data: ${JSON.stringify(body)}\n\n`;
-};
-const call = (name: string, arguments_: string): Delta => ({
-	role: "assistant",
-	tool_calls: [{ index: 0, id: `call_${bodies.length}`, type: "function", function: { name, arguments: arguments_ } }],
-});
-const scripted = (calls: readonly Scripted[]): readonly ToolCall[] =>
-	calls.map((tool, index) => ({
-		index,
-		id: `call_${bodies.length}_${index}`,
-		type: "function",
-		function: { name: tool.name, arguments: tool.arguments },
-	}));
 const answer = async (reply: Reply | undefined): Promise<Response> => {
 	if (reply === undefined) return new Response("No reply scripted.", { status: 500 });
 	if ("held" in reply) {
 		await reply.held;
 		return await answer(reply.next);
 	}
-	const chunks =
-		"text" in reply
-			? [chunk({ role: "assistant", content: reply.text }, null), chunk({}, reply.finish ?? "stop")]
-			: "calls" in reply
-				? [chunk({ role: "assistant", tool_calls: scripted(reply.calls) }, null), chunk({}, "tool_calls")]
-				: "run" in reply
-					? [chunk(call("run", JSON.stringify({ code: reply.run })), null), chunk({}, "tool_calls")]
-					: [chunk(call("submit", JSON.stringify({ draft: reply.submit })), null), chunk({}, "tool_calls")];
-	return new Response(`${chunks.join("")}data: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } });
+	if ("text" in reply || "calls" in reply) return completionReply(reply);
+	const call =
+		"run" in reply
+			? { name: "run", arguments: JSON.stringify({ code: reply.run }) }
+			: { name: "submit", arguments: JSON.stringify({ draft: reply.submit }) };
+	return completionReply({ calls: [call] });
 };
 const server = Bun.serve({
 	hostname: "127.0.0.1",
@@ -93,11 +63,6 @@ const server = Bun.serve({
 afterAll(async () => {
 	await server.stop(true);
 });
-
-const settled = async (condition: () => boolean) => {
-	for (let attempt = 0; attempt < 2000 && !condition(); attempt += 1) await Bun.sleep(2);
-	if (!condition()) throw new Error("The condition never became true.");
-};
 
 const submitSchema = Type.Object({ name: Type.String() }, { additionalProperties: false });
 const lookupSchema = Type.Function([Type.Integer()], Type.Object({ doubled: Type.Integer() }, { additionalProperties: false }));
@@ -131,21 +96,8 @@ afterEach(() => database.close());
 
 /** @approved The default delegate model every code agent runs on, or a model set for one Box alone, pointed at the fake model. */
 const chooseModel = (requestUrl = `http://127.0.0.1:${server.port}/v1/`, box: string = DEFAULT_BOX_DELEGATE) => {
-	const connections = createConnectionSettingsModule(database, { masterKey: key });
 	const displayName = box === DEFAULT_BOX_DELEGATE ? "Stage" : `Stage for ${box}`;
-	const profileId = connections
-		.createProfile({
-			expectedRevision: connections.get().revision,
-			profile: { ...profile, displayName, requestUrl },
-			credential: "stage-secret",
-		})
-		.profiles.find((created) => created.displayName === displayName)!.id; // @approved The profile was just created.
-	applyBoxDelegateSettings(database, box, {
-		type: "apply",
-		expectedRevision: readBoxDelegateSettings(database, box).revision,
-		profileId,
-		model: "stage-1",
-	});
+	chooseDelegateModel(database, requestUrl, box, displayName);
 };
 
 const run = (over: Partial<CodeAgentCall<typeof submitSchema>> = {}) =>

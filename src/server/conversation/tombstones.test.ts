@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
-import { desc, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { createCharacterLibraryModule } from "../character-library";
 import {
@@ -13,7 +13,6 @@ import {
 	participantOpeningTable,
 	participantDataTable,
 	participantLorebookAttachmentTable,
-	messageTable,
 } from "../database/schema";
 import { importNativeLorebook } from "../lorebook/library";
 import { applyCommand, createConversationWithHistory, openObservedDatabase, participantDefinition } from "../test-fixtures/conversation";
@@ -143,17 +142,10 @@ test("tombstone collection keeps a Participant that a Box value still names", ()
 			authorParticipantId: fork.cast[0]!.id,
 		},
 	});
-	const aside = drizzle(database)
-		.select({ id: messageTable.id })
-		.from(messageTable)
-		.where(eq(messageTable.conversation_id, fork.id))
-		.orderBy(desc(messageTable.position))
-		.limit(1)
-		.get()!;
 	const deleted = applyCommand(database, {
 		conversationId: fork.id,
 		expectedRevision: added.revision,
-		action: { type: "delete-message", messageId: aside.id },
+		action: { type: "delete-message", messageId: added.messages.at(-1)!.id },
 	});
 
 	expect(
@@ -164,17 +156,10 @@ test("tombstone collection keeps a Participant that a Box value still names", ()
 			.all()
 			.map(({ name }) => name),
 	).toContain("Guest");
-	const first = drizzle(database)
-		.select({ id: messageTable.id })
-		.from(messageTable)
-		.where(eq(messageTable.conversation_id, fork.id))
-		.orderBy(messageTable.position)
-		.limit(1)
-		.get()!;
 	const again = forkConversation(database, {
 		conversationId: fork.id,
 		expectedRevision: deleted.revision,
-		at: { through: first.id },
+		at: { through: deleted.messages[0]!.id },
 		name: "Fork again",
 		trimVariants: false,
 	});

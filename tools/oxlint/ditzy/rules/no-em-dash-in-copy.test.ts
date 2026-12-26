@@ -1,9 +1,5 @@
-import { describe, it } from "node:test";
-import { RuleTester } from "oxlint/plugins-dev";
+import { RuleTester } from "../../rule-tester.ts";
 import { noEmDashInCopyRule } from "./no-em-dash-in-copy.ts";
-
-RuleTester.describe = describe;
-RuleTester.it = it;
 
 new RuleTester({ languageOptions: { parserOptions: { lang: "tsx" } } }).run("no-em-dash-in-copy", noEmDashInCopyRule, {
 	valid: [

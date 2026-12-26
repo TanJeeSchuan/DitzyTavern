@@ -1,3 +1,4 @@
+import { defaultGenerationSettings } from "../test-fixtures/conversation";
 import { emptyPromptChannels } from "../../shared/definition";
 import { describe, expect, test } from "bun:test";
 import { assertGenerationPlan, compileGenerationPlan, continuationIntentFor, type GenerationPlan } from ".";
@@ -28,18 +29,9 @@ const model: CompilePromptDefinition = {
 };
 
 const configuredSettings = (overrides: Partial<CanonicalGenerationSettings> = {}): CanonicalGenerationSettings => ({
-	modelId: "deepseek-chat",
-	temperature: null,
-	topP: null,
-	frequencyPenalty: null,
-	presencePenalty: null,
+	...defaultGenerationSettings,
 	contextLimit: 100_000,
-	responseBudget: 1024,
-	safetyAllowance: 500,
-	siblingGenerationLimit: 4,
-	continuationStrategy: "instruction",
 	continuationInstruction: "Carry the scene forward.",
-	continuationPrefillSuffix: "",
 	repeatedImagePlacement: "last",
 	requestOverrides: {
 		"chat-completions": { logit_bias: { "50256": -100 } },
@@ -212,30 +204,20 @@ describe("Generation Plan Compiler", () => {
 
 	test("lets Prompt Preset order decide which dynamic block wins shared context space", () => {
 		const estimate = (transcript: string) => (transcript.includes("lore fact") ? 60 : 0) + (transcript.includes("memory fact") ? 60 : 0);
-		const loreFirst = compile({
-			recipe: [
-				{ reference: "lore", enabled: true, role: "system" },
-				{ reference: "box:memory", enabled: true, role: "system", content: "" },
-			],
-			context: [],
-			lore: [{ content: "lore fact" }],
-			loreAllowance: 100,
-			boxes: { "box:memory": { allowance: 100, items: [{ text: "memory fact", priority: 0 }] } },
-			settings: configuredSettings({ contextLimit: 70, responseBudget: 1, safetyAllowance: 0 }),
-			estimator: estimate,
-		});
-		const memoryFirst = compile({
-			recipe: [
-				{ reference: "box:memory", enabled: true, role: "system", content: "" },
-				{ reference: "lore", enabled: true, role: "system" },
-			],
-			context: [],
-			lore: [{ content: "lore fact" }],
-			loreAllowance: 100,
-			boxes: { "box:memory": { allowance: 100, items: [{ text: "memory fact", priority: 0 }] } },
-			settings: configuredSettings({ contextLimit: 70, responseBudget: 1, safetyAllowance: 0 }),
-			estimator: estimate,
-		});
+		const lore = { reference: "lore", enabled: true, role: "system" } as const;
+		const memory = { reference: "box:memory", enabled: true, role: "system", content: "" } as const;
+		const inOrder = (...recipe: typeof defaultRecipe) =>
+			compile({
+				recipe,
+				context: [],
+				lore: [{ content: "lore fact" }],
+				loreAllowance: 100,
+				boxes: { "box:memory": { allowance: 100, items: [{ text: "memory fact", priority: 0 }] } },
+				settings: configuredSettings({ contextLimit: 70, responseBudget: 1, safetyAllowance: 0 }),
+				estimator: estimate,
+			});
+		const loreFirst = inOrder(lore, memory);
+		const memoryFirst = inOrder(memory, lore);
 
 		expect(loreFirst.promptPlan.blocks.map((block) => block.kind)).toEqual(["lore"]);
 		expect(loreFirst.boxTraces["box:memory"]?.items[0]?.admission).toBe("context-limit");
@@ -304,26 +286,23 @@ describe("Generation Plan Compiler", () => {
 		expect(plan.effectiveSettings.continuationPrefillSuffix).toBeNull();
 	});
 
-	test("compiles an instruction Continuation retaining only the Continuation instruction", () => {
-		const settings = configuredSettings({
-			continuationStrategy: "instruction",
-			continuationInstruction: "Carry the scene forward.",
-			continuationPrefillSuffix: "\n\n",
-			repeatedImagePlacement: "last",
-		});
-		const intent = continuationIntentFor(settings);
-		const plan = compile({ intent, context: [entry("Writer", "h".repeat(400), "human"), entry("Maren", "m".repeat(400), "model")] });
-
-		expect(plan.promptPlan.intent).toEqual({
-			type: "continuation",
-			strategy: "instruction",
+	for (const { intent, inputSuffix, instruction, suffix } of [
+		{
+			intent: { type: "continuation", strategy: "instruction", instruction: "Carry the scene forward." },
+			inputSuffix: "\n\n",
 			instruction: "Carry the scene forward.",
+			suffix: null,
+		},
+		{ intent: { type: "continuation", strategy: "assistant-prefill", suffix: "\n" }, inputSuffix: "\n", instruction: null, suffix: "\n" },
+	] as const)
+		test(`retains only the applicable operand for a ${intent.strategy} Continuation`, () => {
+			const settings = configuredSettings({ continuationStrategy: intent.strategy, continuationPrefillSuffix: inputSuffix });
+			const plan = compile({ intent: continuationIntentFor(settings) });
+			expect(plan.promptPlan.intent).toEqual(intent);
+			expect(plan.effectiveSettings.continuationStrategy).toBe(intent.strategy);
+			expect(plan.effectiveSettings.continuationInstruction).toBe(instruction);
+			expect(plan.effectiveSettings.continuationPrefillSuffix).toBe(suffix);
 		});
-		// The applicable operand is retained; the Prefill suffix is not.
-		expect(plan.effectiveSettings.continuationStrategy).toBe("instruction");
-		expect(plan.effectiveSettings.continuationInstruction).toBe("Carry the scene forward.");
-		expect(plan.effectiveSettings.continuationPrefillSuffix).toBeNull();
-	});
 
 	test("sends a strictly placed instruction Continuation as the trailing user message", () => {
 		const intent = continuationIntentFor(
@@ -338,26 +317,6 @@ describe("Generation Plan Compiler", () => {
 			{ role: "assistant", content: "The lamp turns above you.", providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } } },
 			{ role: "user", content: "Carry the scene forward." },
 		]);
-	});
-
-	test("compiles an assistant-prefill Continuation retaining only the Prefill suffix", () => {
-		const settings = configuredSettings({
-			continuationStrategy: "assistant-prefill",
-			continuationInstruction: "This instruction is not applicable.",
-			continuationPrefillSuffix: "\n",
-			repeatedImagePlacement: "last",
-		});
-		const intent = continuationIntentFor(settings);
-		const plan = compile({ intent, context: [entry("Writer", "h".repeat(400), "human"), entry("Maren", "p".repeat(400), "model")] });
-
-		expect(plan.promptPlan.intent).toEqual({
-			type: "continuation",
-			strategy: "assistant-prefill",
-			suffix: "\n",
-		});
-		expect(plan.effectiveSettings.continuationStrategy).toBe("assistant-prefill");
-		expect(plan.effectiveSettings.continuationInstruction).toBeNull();
-		expect(plan.effectiveSettings.continuationPrefillSuffix).toBe("\n");
 	});
 
 	test("selects Request Overrides only from the active API Format", () => {
@@ -416,20 +375,23 @@ describe("Generation Plan Compiler", () => {
 		expect(plan.promptPlan.blocks[0]?.content).toBe("a");
 	});
 
-	test("protects the prefill prefix instead of the latest human entry", () => {
+	const prefillPlan = (contextLimit: number) => {
 		const settings = configuredSettings({
-			contextLimit: 1000,
+			contextLimit,
 			responseBudget: 10,
 			safetyAllowance: 0,
 			continuationStrategy: "assistant-prefill",
 			continuationPrefillSuffix: " ",
-			repeatedImagePlacement: "last",
 		});
-		const plan = compile({
+		return compile({
 			settings,
 			intent: continuationIntentFor(settings),
 			context: [entry("Writer", "h".repeat(400), "human"), entry("Maren", "p".repeat(400), "model")],
 		});
+	};
+
+	test("protects the prefill prefix instead of the latest human entry", () => {
+		const plan = prefillPlan(1000);
 
 		// The history shrank before the prefix: the human entry was omitted
 		// while the prefill prefix stayed protected.
@@ -441,19 +403,7 @@ describe("Generation Plan Compiler", () => {
 	});
 
 	test("reports an impossible protected prefill prefix as a budget failure", () => {
-		const settings = configuredSettings({
-			contextLimit: 200,
-			responseBudget: 10,
-			safetyAllowance: 0,
-			continuationStrategy: "assistant-prefill",
-			continuationPrefillSuffix: " ",
-			repeatedImagePlacement: "last",
-		});
-		const plan = compile({
-			settings,
-			intent: continuationIntentFor(settings),
-			context: [entry("Writer", "h".repeat(400), "human"), entry("Maren", "p".repeat(400), "model")],
-		});
+		const plan = prefillPlan(200);
 
 		expect(plan.budget.fits).toBe(false);
 		// The failing candidate still protects the prefill prefix and omits

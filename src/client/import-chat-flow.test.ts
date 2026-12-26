@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { ChatImportPreview } from "../shared/contract/chat-import";
+import type { ChatImportGroup, ChatImportPreview } from "../shared/contract/chat-import";
 import { UNKNOWN_IMPORTED_AUTHOR_NAME as UNKNOWN_NAME } from "../shared/imported-author";
 import {
 	buildResolvedParticipants,
@@ -19,6 +19,19 @@ const suggestion = (name: string, characterId = 1) => ({
 	match: "exact" as const,
 });
 
+const group = (
+	key: string,
+	messagePositions: number[],
+	{ variants = messagePositions.map(() => 1), suggested = false }: { variants?: number[]; suggested?: boolean } = {},
+): ChatImportGroup => ({
+	key,
+	isBlank: key === "",
+	messagePositions,
+	messageVariantCounts: variants,
+	participantNameDefault: key || UNKNOWN_NAME,
+	suggestion: suggested ? suggestion(key) : null,
+});
+
 const preview = (overrides: Partial<ChatImportPreview> = {}): ChatImportPreview => ({
 	title: "lantern-house",
 	originalFilename: "lantern-house.jsonl",
@@ -27,24 +40,7 @@ const preview = (overrides: Partial<ChatImportPreview> = {}): ChatImportPreview 
 	integrity: null,
 	counts: { messages: 2, variants: 2 },
 	warnings: [],
-	groups: [
-		{
-			key: "Writer",
-			isBlank: false,
-			messagePositions: [1],
-			messageVariantCounts: [1],
-			participantNameDefault: "Writer",
-			suggestion: suggestion("Writer"),
-		},
-		{
-			key: "",
-			isBlank: true,
-			messagePositions: [2],
-			messageVariantCounts: [1],
-			participantNameDefault: UNKNOWN_NAME,
-			suggestion: null,
-		},
-	],
+	groups: [group("Writer", [1], { suggested: true }), group("", [2])],
 	duplicates: { exact: [], related: [] },
 	...overrides,
 });
@@ -215,32 +211,7 @@ describe("reduceChatImportFlow", () => {
 		// material: "Writer" (position 1) plus " Writer " (position 3).
 		const mergedPreview = preview({
 			counts: { messages: 3, variants: 3 },
-			groups: [
-				{
-					key: "Writer",
-					isBlank: false,
-					messagePositions: [1],
-					messageVariantCounts: [1],
-					participantNameDefault: "Writer",
-					suggestion: suggestion("Writer"),
-				},
-				{
-					key: " Writer ",
-					isBlank: false,
-					messagePositions: [3],
-					messageVariantCounts: [2],
-					participantNameDefault: " Writer ",
-					suggestion: null,
-				},
-				{
-					key: "",
-					isBlank: true,
-					messagePositions: [2],
-					messageVariantCounts: [1],
-					participantNameDefault: UNKNOWN_NAME,
-					suggestion: null,
-				},
-			],
+			groups: [group("Writer", [1], { suggested: true }), group(" Writer ", [3], { variants: [2] }), group("", [2])],
 		});
 		let state = toPreview({ token: "tok-m", preview: mergedPreview });
 
@@ -274,16 +245,7 @@ describe("reduceChatImportFlow", () => {
 	test("splits selected whole Messages into another Participant and undoes the split", () => {
 		const splitPreview = preview({
 			counts: { messages: 2, variants: 3 },
-			groups: [
-				{
-					key: "Writer",
-					isBlank: false,
-					messagePositions: [1, 2],
-					messageVariantCounts: [2, 1],
-					participantNameDefault: "Writer",
-					suggestion: suggestion("Writer"),
-				},
-			],
+			groups: [group("Writer", [1, 2], { variants: [2, 1], suggested: true })],
 		});
 		let state = toPreview({ token: "tok-s", preview: splitPreview });
 
@@ -327,24 +289,7 @@ describe("reduceChatImportFlow", () => {
 	test("splitting into an existing Participant moves the whole Messages and stays undoable", () => {
 		const splitPreview = preview({
 			counts: { messages: 3, variants: 3 },
-			groups: [
-				{
-					key: "Writer",
-					isBlank: false,
-					messagePositions: [1, 3],
-					messageVariantCounts: [1, 1],
-					participantNameDefault: "Writer",
-					suggestion: suggestion("Writer"),
-				},
-				{
-					key: "Rulership",
-					isBlank: false,
-					messagePositions: [2],
-					messageVariantCounts: [1],
-					participantNameDefault: "Rulership",
-					suggestion: null,
-				},
-			],
+			groups: [group("Writer", [1, 3], { suggested: true }), group("Rulership", [2])],
 		});
 		let state = toPreview({ token: "tok-x", preview: splitPreview });
 
@@ -590,32 +535,7 @@ describe("reduceChatImportFlow", () => {
 		// resolved list; the resulting order is the Participant seed order.
 		const mergedPreview = preview({
 			counts: { messages: 3, variants: 3 },
-			groups: [
-				{
-					key: "Writer",
-					isBlank: false,
-					messagePositions: [1],
-					messageVariantCounts: [1],
-					participantNameDefault: "Writer",
-					suggestion: suggestion("Writer"),
-				},
-				{
-					key: "",
-					isBlank: true,
-					messagePositions: [2],
-					messageVariantCounts: [1],
-					participantNameDefault: UNKNOWN_NAME,
-					suggestion: null,
-				},
-				{
-					key: " Writer ",
-					isBlank: false,
-					messagePositions: [3],
-					messageVariantCounts: [1],
-					participantNameDefault: " Writer ",
-					suggestion: null,
-				},
-			],
+			groups: [group("Writer", [1], { suggested: true }), group("", [2]), group(" Writer ", [3])],
 		});
 		let state = toPreview({ token: "tok-o", preview: mergedPreview });
 		state = apply(state, {

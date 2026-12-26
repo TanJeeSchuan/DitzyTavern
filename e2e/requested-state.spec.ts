@@ -1,6 +1,5 @@
-import { withDeadline } from "../src/shared/test-fixtures/deadline";
 import type { APIRequestContext, Page, Route } from "@playwright/test";
-import { test, expect, insertBox, story } from "./fixtures";
+import { test, expect, insertBox, story, activeChatUrl, command, holdRoute } from "./fixtures";
 import type { E2eServer } from "./harness";
 
 test.beforeEach(async ({ page }) => {
@@ -23,20 +22,19 @@ const sendDirect = async (page: Page, text: string) => {
 };
 
 const appendModelMessage = async (request: APIRequestContext, variantContents: string[]) => {
-	const { activeChatId } = await (await request.get("/api/workspace")).json();
-	const conversation = await (await request.get(`/api/conversations/${activeChatId}`)).json();
-	const response = await request.post(`/api/conversations/${activeChatId}/commands`, {
-		data: {
-			expectedRevision: conversation.revision,
-			action: {
-				type: "create-message",
-				timestamp: new Date().toISOString(),
-				authorParticipantId: conversation.control.modelParticipantId,
-				variantContents,
-			},
+	const url = await activeChatUrl(request);
+	const conversation = await (await request.get(url)).json();
+	await command(
+		request,
+		url,
+		{
+			type: "create-message",
+			timestamp: new Date().toISOString(),
+			authorParticipantId: conversation.control.modelParticipantId,
+			variantContents,
 		},
-	});
-	expect(response.ok()).toBe(true);
+		conversation.revision,
+	);
 };
 
 const swipePastLast = async (page: Page, llm: E2eServer) => {
@@ -136,40 +134,26 @@ test("accepted writes disable transcript controls until displayed history catche
 	await expect(story(page).getByText("Theodora reads them.")).toBeVisible();
 	const moves = story(page).locator("article[data-message-id]").nth(-2).getByRole("list", { name: "Phone Moves" });
 	await expect(moves.getByRole("listitem")).toHaveText(["To Theodora Kline: A", "To Theodora Kline: B", "To Theodora Kline: C"]);
-	const { activeChatId } = await (await request.get("/api/workspace")).json();
-	const url = `/api/conversations/${activeChatId}`;
+	const url = await activeChatUrl(request);
 	await expect.poll(async () => (await (await request.get(url)).json()).activeGenerations.length).toBe(0);
 	const conversation = await (await request.get(url)).json();
 	const history = await (await request.get(`${url}/history`)).json();
 	const last = history.messages.at(-1);
-	const extra = await request.post(`${url}/commands`, {
-		data: {
-			expectedRevision: conversation.revision,
-			action: { type: "create-variant", messageId: last.id, sourceVariantId: last.variants[0].id, content: "Another take." },
-		},
-	});
-	expect(extra.ok()).toBe(true);
+	await command(
+		request,
+		url,
+		{ type: "create-variant", messageId: last.id, sourceVariantId: last.variants[0].id, content: "Another take." },
+		conversation.revision,
+	);
 	await page.reload();
 	const reply = story(page).locator("article[data-message-id]").last();
 	await reply.hover();
 	await reply.getByRole("button", { name: "Edit", exact: true }).click();
 	await reply.getByRole("textbox", { name: "Edit Message" }).fill("Draft kept while history loads.");
-	const held = Promise.withResolvers<void>();
-	await page.route(`**${url}/history*`, async (route) => {
-		await withDeadline(held.promise, "release of the held history route");
-		await route.continue();
-	});
-	const releaseCommand = Promise.withResolvers<void>();
+	const held = await holdRoute(page, `**${url}/history*`);
+	const heldCommand = await holdRoute(page, `**${url}/commands`, { times: 1 });
 	const guard = page.getByRole("dialog", { name: "Unsaved changes" });
 	try {
-		await page.route(
-			`**${url}/commands`,
-			async (route) => {
-				await withDeadline(releaseCommand.promise, "release of the held Moves command");
-				await route.continue();
-			},
-			{ times: 1 },
-		);
 		await Promise.all([
 			page.waitForRequest((request) => request.url().endsWith(`${url}/commands`) && request.method() === "POST", { timeout: 5_000 }),
 			moves.getByRole("button", { name: "Remove To Theodora Kline: A" }).click(),
@@ -187,7 +171,7 @@ test("accepted writes disable transcript controls until displayed history catche
 			page.waitForResponse((response) => response.url().endsWith(`${url}/commands`) && response.ok(), { timeout: 5_000 }),
 			page.waitForRequest((sent) => new URL(sent.url()).pathname === `${url}/history`, { timeout: 5_000 }),
 		]);
-		releaseCommand.resolve();
+		heldCommand.release();
 		await refreshed;
 		await expect(browser.getByRole("button", { name: "Swipe 1 of 2", exact: true })).toBeDisabled();
 		await expect(browser.getByRole("button", { name: "Swipe 2 of 2", exact: true })).toBeDisabled();
@@ -202,8 +186,8 @@ test("accepted writes disable transcript controls until displayed history catche
 		await page.getByRole("button", { name: /^The Lantern House/ }).click();
 		await expect(guard.getByRole("button", { name: "Save and leave" })).toBeDisabled();
 	} finally {
-		releaseCommand.resolve();
-		held.resolve();
+		heldCommand.release();
+		held.release();
 	}
 	await expect(guard.getByRole("button", { name: "Save and leave" })).toBeEnabled();
 	await guard.getByRole("button", { name: "Keep editing" }).click();

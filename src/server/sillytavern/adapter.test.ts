@@ -500,92 +500,35 @@ describe("SillyTavern JSONL adapter", () => {
 		]);
 	});
 
-	test("aborts when swipe_info does not match the swipes array", () => {
-		const mismatched = {
-			name: "TANJS",
-			send_date: "2026-08-08T13:04:55.256Z",
-			mes: "x",
-			swipes: ["a", "b"],
-			swipe_id: 0,
-			swipe_info: [{ send_date: "2026-08-08T13:04:55.256Z" }],
-		};
-		expect(() => decodeSillyTavernImportSource(jsonl([header, mismatched]), meta)).toThrow(
-			/swipe_info that does not match its swipes array/,
-		);
-
-		const missing = {
-			name: "TANJS",
-			send_date: "2026-08-08T13:04:55.256Z",
-			mes: "x",
-			swipes: ["a", "b"],
-			swipe_id: 0,
-		};
-		expect(() => decodeSillyTavernImportSource(jsonl([header, missing]), meta)).toThrow(/swipe_info that does not match its swipes array/);
-	});
-
-	test("aborts on an out-of-range swipe_id", () => {
-		const tooHigh = {
-			name: "TANJS",
-			send_date: "2026-08-08T13:04:55.256Z",
-			mes: "x",
-			swipes: ["a", "b"],
-			swipe_id: 2,
-			swipe_info: [{ send_date: "2026-08-08T13:04:55.256Z" }, { send_date: "2026-08-08T13:04:55.256Z" }],
-		};
-		expect(() => decodeSillyTavernImportSource(jsonl([header, tooHigh]), meta)).toThrow(/out-of-range swipe_id/);
-
-		const negative = { ...tooHigh, swipe_id: -1 };
-		expect(() => decodeSillyTavernImportSource(jsonl([header, negative]), meta)).toThrow(/out-of-range swipe_id/);
-
-		const fractional = { ...tooHigh, swipe_id: 1.5 };
-		expect(() => decodeSillyTavernImportSource(jsonl([header, fractional]), meta)).toThrow(/out-of-range swipe_id/);
-
-		const missingId = { ...tooHigh, swipe_id: undefined };
-		expect(() => decodeSillyTavernImportSource(jsonl([header, missingId]), meta)).toThrow(/out-of-range swipe_id/);
-	});
-
-	test("aborts on a non-string Swipe and on a non-array swipes value", () => {
-		const nonStringSwipe = {
-			name: "TANJS",
-			send_date: "2026-08-08T13:04:55.256Z",
-			mes: "x",
-			swipes: ["a", 42],
-			swipe_id: 0,
-			swipe_info: [{ send_date: "2026-08-08T13:04:55.256Z" }, { send_date: "2026-08-08T13:04:55.256Z" }],
-		};
-		expect(() => decodeSillyTavernImportSource(jsonl([header, nonStringSwipe]), meta)).toThrow(/swipe 1 is not a string/);
-
-		const nonArray = {
-			name: "TANJS",
-			send_date: "2026-08-08T13:04:55.256Z",
-			mes: "x",
-			swipes: "nope",
-			swipe_id: 0,
-		};
-		expect(() => decodeSillyTavernImportSource(jsonl([header, nonArray]), meta)).toThrow(/swipes value that is not an array/);
-	});
-
-	test("aborts on invalid Swipe timestamps", () => {
-		const badSendDate = {
-			name: "TANJS",
-			send_date: "2026-08-08T13:04:55.256Z",
-			mes: "x",
-			swipes: ["a"],
-			swipe_id: 0,
-			swipe_info: [{ send_date: "yesterday" }],
-		};
-		expect(() => decodeSillyTavernImportSource(jsonl([header, badSendDate]), meta)).toThrow(/swipe 0 send_date has an invalid timestamp/);
-
-		const badGenStarted = {
-			name: "TANJS",
-			send_date: "2026-08-08T13:04:55.256Z",
-			mes: "x",
-			swipes: ["a"],
-			swipe_id: 0,
-			swipe_info: [{ send_date: "2026-08-08T13:04:55.256Z", gen_started: "soon" }],
-		};
-		expect(() => decodeSillyTavernImportSource(jsonl([header, badGenStarted]), meta)).toThrow(
+	const send_date = "2026-08-08T13:04:55.256Z";
+	const record = {
+		name: "TANJS",
+		send_date,
+		mes: "x",
+		swipes: ["a", "b"],
+		swipe_id: 0,
+		swipe_info: [{ send_date }, { send_date }],
+	};
+	test.each([
+		["mismatched swipe_info", { swipe_info: [{ send_date }] }, /swipe_info that does not match its swipes array/],
+		["missing swipe_info", { swipe_info: undefined }, /swipe_info that does not match its swipes array/],
+		["a swipe_id past the last Swipe", { swipe_id: 2 }, /out-of-range swipe_id/],
+		["a negative swipe_id", { swipe_id: -1 }, /out-of-range swipe_id/],
+		["a fractional swipe_id", { swipe_id: 1.5 }, /out-of-range swipe_id/],
+		["a missing swipe_id", { swipe_id: undefined }, /out-of-range swipe_id/],
+		["a non-string Swipe", { swipes: ["a", 42] }, /swipe 1 is not a string/],
+		["a non-array swipes value", { swipes: "nope", swipe_info: undefined }, /swipes value that is not an array/],
+		[
+			"an invalid Swipe send_date",
+			{ swipes: ["a"], swipe_info: [{ send_date: "yesterday" }] },
+			/swipe 0 send_date has an invalid timestamp/,
+		],
+		[
+			"an invalid Swipe gen_started",
+			{ swipes: ["a"], swipe_info: [{ send_date, gen_started: "soon" }] },
 			/swipe 0 gen_started has an invalid timestamp/,
-		);
+		],
+	] as const)("aborts on %s", (_description, overrides, pattern) => {
+		expect(() => decodeSillyTavernImportSource(jsonl([header, { ...record, ...overrides }]), meta)).toThrow(pattern);
 	});
 });

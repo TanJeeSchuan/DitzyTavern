@@ -4,28 +4,23 @@ import type { Database } from "bun:sqlite";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { Value } from "@sinclair/typebox/value";
 import { openInitializedDatabase } from "../../server/database/database";
-import { messageTable, messageVariantTable } from "../../server/database/schema";
+import { insertPassage } from "../../server/test-fixtures/conversation";
+import { memoryClaim, postMemory } from "./server-test-fixtures";
 import { createChat } from "../../server/contract/prompt-preset-test-fixtures";
 import { memoryRoutes } from "./server-routes";
 import { mergeMemoryLabels, readConversationMemories } from "./server-memories";
 import { sha256 } from "../../server/hash";
 import { writeAutomaticRecord } from "../../server/box/records";
 import { readBoxLifecycles } from "../../server/box/setup";
-import {
-	conversationMemories,
-	memoryLabelsConflict,
-	memoryLabelsMerged,
-	type MemoryCandidateJudgment,
-	type MemoryIdentity,
-} from "./contract";
+import { conversationMemories, memoryLabelsConflict, memoryLabelsMerged, type MemoryIdentity } from "./contract";
 
-const claim = (messageId: number, people: string[]): MemoryCandidateJudgment => ({
-	claim: "Maren promised a key.",
-	attribution: "Narrated event",
-	people,
-	evidence: [{ messageId, excerpt: "I promised a key." }],
-	judgment: { support: "supported", attribution: "correct", usefulness: "retain", probabilities: {}, confidence: {} },
-});
+const claim = (messageId: number, people: string[]) =>
+	memoryClaim(messageId, people, {
+		claim: "Maren promised a key.",
+		attribution: "Narrated event",
+		excerpt: "I promised a key.",
+		confidence: {},
+	});
 const source = (
 	database: Database,
 	conversationId: number,
@@ -35,32 +30,24 @@ const source = (
 	selected = true,
 ) => {
 	const db = drizzle(database);
-	const message = db
-		.insert(messageTable)
-		.values({
-			conversation_id: conversationId,
-			position,
-			timestamp: "2026-10-07T00:00:00Z",
-			author_participant_id: author.id,
-			author_name: author.name,
-		})
-		.returning()
-		.get();
-	const variant = db
-		.insert(messageVariantTable)
-		.values({ message_id: message.id, position: 0, timestamp: message.timestamp, content: "I promised a key.", selected })
-		.returning()
-		.get();
+	const content = "I promised a key.";
+	const { messageId, variantId } = insertPassage(database, conversationId, {
+		position,
+		content,
+		author,
+		selected,
+		timestamp: "2026-10-07T00:00:00Z",
+	});
 	if (people)
 		writeAutomaticRecord(
 			db,
 			boxDescriptor("memory"),
 			readBoxLifecycles(db, conversationId).memory!.instance,
-			variant.id,
-			{ claims: [claim(message.id, people)] },
-			sha256(variant.content),
+			variantId,
+			{ claims: [claim(messageId, people)] },
+			sha256(content),
 		);
-	return { messageId: message.id, variantId: variant.id };
+	return { messageId, variantId };
 };
 const save = (
 	database: Database,
@@ -68,14 +55,7 @@ const save = (
 	participantId: number,
 	identity: MemoryIdentity,
 	expectedRevision = readConversationMemories(database, conversationId).labelRevision,
-) =>
-	memoryRoutes(database).handle(
-		new Request(`http://localhost/conversations/${conversationId}/memories/identity`, {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ participantId, identity, expectedRevision }),
-		}),
-	);
+) => postMemory(database, conversationId, "memories/identity", { participantId, identity, expectedRevision });
 
 describe("Cast Memory identities", () => {
 	let database: Database;

@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { blankConnectionProfileDraft } from "../../shared/contract/connection-settings";
+import { sseReply } from "../contract/prompt-preset-test-fixtures";
 import type { ConnectionProfile } from "../connection-settings/types";
 import { resolvePromptImages, type PromptBlock, type PromptPlan } from "../prompt-compiler";
 import { formatImageReference } from "../../shared/image-reference";
@@ -6,17 +8,12 @@ import type { RepeatedImagePlacement } from "../prompt-compiler/images";
 import { collectModelClientGeneration, createModelClient, type ModelClientGenerationInput } from ".";
 
 const profile: ConnectionProfile = {
+	...blankConnectionProfileDraft,
 	id: 3,
 	displayName: "Local",
-	apiFormat: "chat-completions",
 	requestUrl: "http://127.0.0.1:43127/v1/chat/completions",
-	modelsUrl: "",
-	modelBackend: "automatic",
 	adapter: "openai-compatible",
 	outputTokenRepresentation: "omit",
-	systemPlacement: "strict",
-	timeoutMs: 120_000,
-	pinnedModels: [],
 	discoveryCatalog: [],
 	textOnlyModels: [],
 	credentialState: "none",
@@ -93,14 +90,7 @@ const sentTo = async (
 			calls += 1;
 			// SAFETY: the controlled fake receives the adapter's JSON request body.
 			body = JSON.parse(String(init?.body)) as { messages: WireMessage[] };
-			return new Response(
-				[
-					`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: "OK" }, finish_reason: null }] })}\n\n`,
-					`data: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }] })}\n\n`,
-					"data: [DONE]\n\n",
-				].join(""),
-				{ headers: { "content-type": "text/event-stream" } },
-			);
+			return sseReply([{ content: "OK" }]);
 		},
 	});
 	const result = collectModelClientGeneration(client, { ...input, modelId: "vision-model", generationSettings: settings });

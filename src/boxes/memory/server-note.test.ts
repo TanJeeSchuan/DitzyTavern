@@ -5,28 +5,17 @@ import { openInitializedDatabase } from "../../server/database/database";
 import { createChat } from "../../server/contract/prompt-preset-test-fixtures";
 import { insertBox, openObservedDatabase, setBoxState } from "../../server/test-fixtures/conversation";
 import { memoryRoutes } from "./server-routes";
+import { postMemory } from "./server-test-fixtures";
 import { readMemoryChatSettings } from "./server-chat";
 import { conversationMemoryAllowance, conversationMemoryAllowanceApplied, conversationMemoryAllowanceConflict } from "./contract";
 
 const guidance = '"Trainer" in narration means Tanjs. Track injuries and promises closely.';
 
 const saveNote = (database: Database, conversationId: number, expectedRevision: string, note: string) =>
-	memoryRoutes(database).handle(
-		new Request(`http://localhost/conversations/${conversationId}/note`, {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ expectedRevision, note }),
-		}),
-	);
+	postMemory(database, conversationId, "note", { expectedRevision, note });
 
 const saveAllowance = (database: Database, conversationId: number, expectedRevision: string, allowance: number) =>
-	memoryRoutes(database).handle(
-		new Request(`http://localhost/conversations/${conversationId}/allowance`, {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ expectedRevision, allowance }),
-		}),
-	);
+	postMemory(database, conversationId, "allowance", { expectedRevision, allowance });
 
 describe("Conversation Memory note", () => {
 	let database: Database;

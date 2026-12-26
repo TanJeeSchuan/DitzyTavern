@@ -5,6 +5,8 @@ import {
 	createConversationWithHistory,
 	participantSeed,
 	acceptTestGeneration,
+	openObservedDatabase,
+	applyCommand,
 } from "../test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
@@ -13,29 +15,26 @@ import { drizzle } from "drizzle-orm/bun-sqlite";
 import { messageTable, participantTable } from "../database/schema";
 import { createConversationRoutes } from "../contract/conversation";
 import { deleteConversation, InvalidConversationCommandError } from ".";
-import { openObservedDatabase, applyCommand } from "../test-fixtures/conversation";
 
 const prompt = emptyPromptChannels();
 
 describe("Chat rename and deletion", () => {
 	let database: Database;
-	let module: Database;
 
 	beforeEach(() => {
 		database = openObservedDatabase();
-		module = database;
 	});
 	afterEach(() => database.close());
 
 	const createChat = (name: string) =>
-		createConversationWithHistory(module, {
+		createConversationWithHistory(database, {
 			name,
 			participants: [participantSeed("Writer"), participantSeed("Maren", { openings: ["The lamp turns."] })],
 			control: { human: 0, model: 1 },
 		});
 
 	const rename = (chat: TestConversationSnapshot, name: string) =>
-		applyCommand(module, { conversationId: chat.id, expectedRevision: chat.revision, action: { type: "rename-conversation", name } });
+		applyCommand(database, { conversationId: chat.id, expectedRevision: chat.revision, action: { type: "rename-conversation", name } });
 
 	test("rename stores the trimmed name and advances the revision", () => {
 		const chat = createChat("rescue-1789004168594");
@@ -44,7 +43,7 @@ describe("Chat rename and deletion", () => {
 
 		expect(renamed.name).toBe("Coastal Ride");
 		expect(renamed.revision).toBe(chat.revision + 1);
-		expect(readTestConversationSnapshot(module, chat.id)?.name).toBe("Coastal Ride");
+		expect(readTestConversationSnapshot(database, chat.id)?.name).toBe("Coastal Ride");
 	});
 
 	test("rename rejects a blank name without changing the Chat", () => {
@@ -52,14 +51,14 @@ describe("Chat rename and deletion", () => {
 		const renamed = rename(chat, "Lantern Hall");
 
 		expect(() => rename(renamed, "   ")).toThrow(InvalidConversationCommandError);
-		expect(readTestConversationSnapshot(module, chat.id)?.name).toBe("Lantern Hall");
+		expect(readTestConversationSnapshot(database, chat.id)?.name).toBe("Lantern Hall");
 	});
 
 	test("deleting a Chat with authored history, including a tombstoned Participant, removes only that Chat", () => {
 		const doomed = createChat("Doomed");
 		const kept = createChat("Kept");
 		const writerId = doomed.cast[0]?.id ?? 0;
-		const composed = applyCommand(module, {
+		const composed = applyCommand(database, {
 			conversationId: doomed.id,
 			expectedRevision: doomed.revision,
 			action: {
@@ -69,17 +68,17 @@ describe("Chat rename and deletion", () => {
 				authorParticipantId: writerId,
 			},
 		});
-		const withThird = applyCommand(module, {
+		const withThird = applyCommand(database, {
 			conversationId: doomed.id,
 			expectedRevision: composed.revision,
 			action: { type: "add-participant", definition: { name: "Juno", prompt, sendAppearanceImages: true, openings: [] } },
 		});
-		const reseated = applyCommand(module, {
+		const reseated = applyCommand(database, {
 			conversationId: doomed.id,
 			expectedRevision: withThird.revision,
 			action: { type: "assign-control", seat: "human", participantId: withThird.cast[2]?.id ?? 0 },
 		});
-		applyCommand(module, {
+		applyCommand(database, {
 			conversationId: doomed.id,
 			expectedRevision: reseated.revision,
 			action: { type: "remove-participant", participantId: writerId },
@@ -88,10 +87,10 @@ describe("Chat rename and deletion", () => {
 		deleteConversation(database, doomed.id);
 
 		const db = drizzle(database);
-		expect(readTestConversationSnapshot(module, doomed.id)).toBeUndefined();
+		expect(readTestConversationSnapshot(database, doomed.id)).toBeUndefined();
 		expect(db.select().from(messageTable).where(eq(messageTable.conversation_id, doomed.id)).all()).toEqual([]);
 		expect(db.select().from(participantTable).where(eq(participantTable.conversation_id, doomed.id)).all()).toEqual([]);
-		expect(readTestConversationSnapshot(module, kept.id)?.cast.map((participant) => participant.name)).toEqual(["Writer", "Maren"]);
+		expect(readTestConversationSnapshot(database, kept.id)?.cast.map((participant) => participant.name)).toEqual(["Writer", "Maren"]);
 	});
 
 	test("the delete route answers deleted, not-found, and invalid outcomes", async () => {
@@ -114,6 +113,6 @@ describe("Chat rename and deletion", () => {
 		expect([missing.status, await missing.json()]).toEqual([404, { outcome: "not-found" }]);
 		expect(refused.status).toBe(422);
 		expect(await refused.json()).toEqual({ outcome: "invalid", reason: "Stop the running Generation before deleting this Chat." });
-		expect(readTestConversationSnapshot(module, busy.id)).toBeDefined();
+		expect(readTestConversationSnapshot(database, busy.id)).toBeDefined();
 	});
 });

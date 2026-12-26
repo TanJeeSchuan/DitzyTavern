@@ -1,24 +1,27 @@
 import { emptyPromptChannels } from "../../shared/definition";
 import {
+	testGenerationDefaults,
 	type TestConversationSnapshot,
 	readTestConversationSnapshot,
 	createConversationWithHistory,
 	participantDefinition,
+	openObservedDatabase,
+	requireSnapshot,
 } from "../test-fixtures/conversation";
-import { executeConversationCommand, acceptGeneration, resolveConversationGeneration } from ".";
+import {
+	executeConversationCommand,
+	acceptGeneration,
+	resolveConversationGeneration,
+	ConversationNotFoundError,
+	ConversationNotPlayableError,
+	InvalidConversationCommandError,
+	type ParticipantDefinition,
+} from ".";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { participantPromptTable } from "../database/schema";
-import {
-	ConversationNotFoundError,
-	ConversationNotPlayableError,
-	InvalidConversationCommandError,
-	SiblingVariantUnavailableError,
-	type ParticipantDefinition,
-} from ".";
-import { openObservedDatabase, requireSnapshot } from "../test-fixtures/conversation";
 
 const prompt = (overrides: Partial<ParticipantDefinition["prompt"]> = {}): ParticipantDefinition["prompt"] => ({
 	...emptyPromptChannels(),
@@ -74,29 +77,20 @@ describe("Sibling Generation acceptance and resolution", () => {
 		if (humanId === undefined || modelId === undefined || modelName === undefined) {
 			throw new Error("Control Participants missing.");
 		}
-		return { humanId, modelId, modelName };
+		return { humanId, modelId, modelName, humanName: snapshot.cast[0]!.name };
 	};
 
 	const acceptSibling = (module: Database, input: ReturnType<typeof siblingInput>, control: ReturnType<typeof seats>) =>
 		acceptGeneration(
 			module,
 			{
-				seed: "test-generation-seed",
-				...input,
+				...testGenerationDefaults(),
+				conversationId: input.conversationId,
+				timestamp: input.timestamp,
 				humanParticipantId: control.humanId,
 				modelParticipantId: control.modelId,
-				capturedHumanName: "Writer",
+				capturedHumanName: control.humanName,
 				capturedModelName: control.modelName,
-				promptPlan: { blocks: [], warnings: [], images: [] },
-				modelId: "fixture-model",
-				promptInspection: {
-					tokenEstimate: 0,
-					responseBudget: 64,
-					safetyAllowance: 0,
-					contextLimit: 128,
-					totalRequiredTokens: 64,
-					omittedContext: [],
-				},
 			},
 			{ kind: "sibling", messageId: input.messageId },
 		);
@@ -282,18 +276,7 @@ describe("Sibling Generation acceptance and resolution", () => {
 		const control = seats(imported);
 
 		const denial = () => acceptSibling(module, siblingInput(imported.id, message.id), control);
-		try {
-			denial();
-			throw new Error("Expected the sibling to be denied.");
-		} catch (error) {
-			if (error instanceof SiblingVariantUnavailableError) {
-				expect(error.reason).toBe("missing-historical-context");
-			} else if (error instanceof Error) {
-				throw error;
-			} else {
-				throw new Error("Expected a typed SiblingVariantUnavailableError.");
-			}
-		}
+		expect(denial).toThrow(expect.objectContaining({ name: "SiblingVariantUnavailableError", reason: "missing-historical-context" }));
 		// Nothing committed: no Variant, no revision.
 		expect(readTestConversationSnapshot(module, imported.id)?.revision).toBe(0);
 		expect(readTestConversationSnapshot(module, imported.id)?.messages[0]?.variants).toHaveLength(1);
@@ -305,29 +288,12 @@ describe("Sibling Generation acceptance and resolution", () => {
 		if (target === undefined) throw new Error("Message missing.");
 
 		expect(() =>
-			acceptGeneration(
-				module,
-				{
-					seed: "test-generation-seed",
-					conversationId: snapshot.id,
-					timestamp: "2026-08-20T14:00:00Z",
-					humanParticipantId: modelId,
-					modelParticipantId: humanId,
-					capturedHumanName: "Maren",
-					capturedModelName: "Writer",
-					promptPlan: { blocks: [], warnings: [], images: [] },
-					modelId: "fixture-model",
-					promptInspection: {
-						tokenEstimate: 0,
-						responseBudget: 64,
-						safetyAllowance: 0,
-						contextLimit: 128,
-						totalRequiredTokens: 64,
-						omittedContext: [],
-					},
-				},
-				{ kind: "sibling", messageId: target.id },
-			),
+			acceptSibling(module, siblingInput(snapshot.id, target.id), {
+				humanId: modelId,
+				modelId: humanId,
+				humanName: "Maren",
+				modelName: "Writer",
+			}),
 		).toThrow("The captured historical Control pair does not match the target Message.");
 		expect(readTestConversationSnapshot(module, snapshot.id)?.revision).toBe(snapshot.revision);
 	});
@@ -352,17 +318,8 @@ describe("Sibling Generation acceptance and resolution", () => {
 		drizzle(database).delete(participantPromptTable).where(eq(participantPromptTable.participant_id, control.modelId)).run();
 
 		const denial = () => acceptSibling(module, siblingInput(snapshot.id, greeting.id), control);
-		try {
-			denial();
-			throw new Error("Expected the sibling to be denied.");
-		} catch (error) {
-			if (error instanceof SiblingVariantUnavailableError) {
-				expect(error.reason).toBe("historical-participant-unavailable");
-			} else if (error instanceof Error) {
-				throw error;
-			} else {
-				throw new Error("Expected a typed SiblingVariantUnavailableError.");
-			}
-		}
+		expect(denial).toThrow(
+			expect.objectContaining({ name: "SiblingVariantUnavailableError", reason: "historical-participant-unavailable" }),
+		);
 	});
 });

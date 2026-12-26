@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
-import { openObservedDatabase } from "../../server/test-fixtures/conversation";
+import { insertPassage, openObservedDatabase } from "../../server/test-fixtures/conversation";
 import { initializeConnectionSecretKey } from "../../server/connection-secrets";
 import { createConnectionSettingsModule } from "../../server/connection-settings";
 import { configureDecisionModels } from "../../server/contract/decision-model-test-fixtures";
@@ -110,19 +110,8 @@ describe("Memory's digest", () => {
 	});
 	afterEach(() => database.close());
 
-	const passage = (position: number, content: string, author: { id: number; name: string } = chat.cast[1]!) => {
-		const message = database
-			.query<{ id: number }, [number, number, number, string]>(
-				"INSERT INTO messages (conversation_id, position, timestamp, author_participant_id, author_name) VALUES (?, ?, '2026-10-07T00:00:00Z', ?, ?) RETURNING id",
-			)
-			.get(chat.id, position, author.id, author.name)!;
-		const variant = database
-			.query<{ id: number }, [number, string]>(
-				"INSERT INTO message_variant (message_id, position, content, timestamp, selected) VALUES (?, 0, ?, '2026-10-07T00:00:00Z', 1) RETURNING id",
-			)
-			.get(message.id, content)!;
-		return { messageId: message.id, variantId: variant.id };
-	};
+	const passage = (position: number, content: string, author: { id: number; name: string } = chat.cast[1]!) =>
+		insertPassage(database, chat.id, { position, content, author, timestamp: "2026-10-07T00:00:00Z" });
 	const digest = (variantId: number, fetch: ModelFetch) => digestNow(database, chat.id, "memory", memoryRecord, variantId, fetch);
 
 	test.each([

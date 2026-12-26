@@ -1,7 +1,7 @@
+import type { ModelFetch } from "../model-client";
 import { profile as chatProfile, sseReply } from "./prompt-preset-test-fixtures";
-import { readTestConversationSnapshot, pairChat } from "../test-fixtures/conversation";
+import { readTestConversationSnapshot, pairChat, openObservedDatabase } from "../test-fixtures/conversation";
 import { executeConversationCommand, readConversationGenerationSettings, readConversationRevision } from "../conversation";
-import { openObservedDatabase } from "../test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { createConnectionSettingsModule } from "../connection-settings";
@@ -50,42 +50,42 @@ describe("Text-only Models", () => {
 
 	const chat = (modelId: string) => {
 		const conversation = pairChat(database, "Chat");
-		const conversations = database;
-		executeConversationCommand(conversations, {
+		executeConversationCommand(database, {
 			conversationId: conversation.id,
 			expectedRevision: conversation.revision,
 			action: {
 				type: "update-generation-settings",
-				settings: { ...readConversationGenerationSettings(conversations, conversation.id)!, modelId },
+				settings: { ...readConversationGenerationSettings(database, conversation.id)!, modelId },
 			},
 		});
 		return conversation.id;
 	};
 
-	const sendPicture = async (conversationId: number, hash: string) => {
-		const requests: Wire[] = [];
-		const app = createConversationRoutes(database, {
-			masterKey: key,
-			fetch: async (_url, init) => {
-				// SAFETY: the controlled fake receives the adapter's JSON request body.
-				requests.push(JSON.parse(String(init?.body)) as Wire);
-				return sseReply([{ content: "Seen." }]);
-			},
-		});
+	const send = async (conversationId: number, content: string, fetch: ModelFetch) => {
+		const app = createConversationRoutes(database, { masterKey: key, fetch });
 		const revision = readConversationRevision(database, conversationId) ?? 0;
 		const response = await app.handle(
 			new Request(`http://localhost/api/conversations/${conversationId}/generations`, {
 				method: "POST",
 				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ kind: "send", expectedRevision: revision, content: `Look ${formatImageReference("map", hash)}` }),
+				body: JSON.stringify({ kind: "send", expectedRevision: revision, content }),
 			}),
 		);
 		expect(response.status).toBe(200);
 		// SAFETY: the route's accepted response is this typed shape.
 		const accepted = (await response.json()) as { generationId: number };
-		await (
+		return (
 			await app.handle(new Request(`http://localhost/api/conversations/${conversationId}/generations/${accepted.generationId}/events`))
 		).text();
+	};
+
+	const sendPicture = async (conversationId: number, hash: string) => {
+		const requests: Wire[] = [];
+		await send(conversationId, `Look ${formatImageReference("map", hash)}`, async (_url, init) => {
+			// SAFETY: the controlled fake receives the adapter's JSON request body.
+			requests.push(JSON.parse(String(init?.body)) as Wire);
+			return sseReply([{ content: "Seen." }]);
+		});
 		return requests;
 	};
 
@@ -125,25 +125,8 @@ describe("Text-only Models", () => {
 		const created = createProfile();
 		const conversationId = chat("vision-model");
 		const art = await picture();
-		const failures = async (conversationId: number, content: string) => {
-			const app = createConversationRoutes(database, {
-				masterKey: key,
-				fetch: async () => new Response(JSON.stringify({ error: { message: "no vision" } }), { status: 400 }),
-			});
-			const revision = readConversationRevision(database, conversationId) ?? 0;
-			const response = await app.handle(
-				new Request(`http://localhost/api/conversations/${conversationId}/generations`, {
-					method: "POST",
-					headers: { "content-type": "application/json" },
-					body: JSON.stringify({ kind: "send", expectedRevision: revision, content }),
-				}),
-			);
-			// SAFETY: the route's accepted response is this typed shape.
-			const accepted = (await response.json()) as { generationId: number };
-			return (
-				await app.handle(new Request(`http://localhost/api/conversations/${conversationId}/generations/${accepted.generationId}/events`))
-			).text();
-		};
+		const failures = (conversationId: number, content: string) =>
+			send(conversationId, content, async () => new Response(JSON.stringify({ error: { message: "no vision" } }), { status: 400 }));
 
 		const withImage = await failures(conversationId, `Look ${formatImageReference("map", art.hash)}`);
 		expect(withImage).toContain(`"imageModel":{"connectionProfileId":${created.id},"modelId":"vision-model"}`);
@@ -190,9 +173,8 @@ describe("Text-only Models", () => {
 		createProfile();
 		const conversationId = chat("vision-model");
 		const art = await picture();
-		const conversations = database;
-		const snapshot = readTestConversationSnapshot(conversations, conversationId)!;
-		const withMessage = executeConversationCommand(conversations, {
+		const snapshot = readTestConversationSnapshot(database, conversationId)!;
+		const withMessage = executeConversationCommand(database, {
 			conversationId,
 			expectedRevision: snapshot.revision,
 			action: {
@@ -202,12 +184,12 @@ describe("Text-only Models", () => {
 				authorParticipantId: snapshot.cast[1]!.id,
 			},
 		});
-		const configured = executeConversationCommand(conversations, {
+		const configured = executeConversationCommand(database, {
 			conversationId,
 			expectedRevision: withMessage.revision,
 			action: {
 				type: "update-generation-settings",
-				settings: { ...readConversationGenerationSettings(conversations, conversationId)!, continuationStrategy: "assistant-prefill" },
+				settings: { ...readConversationGenerationSettings(database, conversationId)!, continuationStrategy: "assistant-prefill" },
 			},
 		});
 		let requests = 0;

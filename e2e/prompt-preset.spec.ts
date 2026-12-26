@@ -1,6 +1,6 @@
 import { Value } from "@sinclair/typebox/value";
 import { promptPresetBlockPatchesBody } from "../src/shared/contract/prompt-preset";
-import { test, expect } from "./fixtures";
+import { test, expect, activeChatUrl, command, holdRoute } from "./fixtures";
 
 test("a drafted block name titles its row before the preset is saved", async ({ page }) => {
 	await page.goto("/");
@@ -54,26 +54,16 @@ test("text typed during a Prompt Preset save survives its refresh", async ({ pag
 	await openEditor.click();
 	await instructions.fill("First version.");
 	await editor.getByRole("button", { name: "Done" }).click();
-	const refreshing = Promise.withResolvers<void>();
-	const release = Promise.withResolvers<void>();
-	await page.route(
-		"**/api/conversations/*/prompt-preset",
-		async (route) => {
-			refreshing.resolve();
-			await release.promise;
-			await route.continue();
-		},
-		{ times: 1 },
-	);
+	const refresh = await holdRoute(page, "**/api/conversations/*/prompt-preset", { times: 1 });
 
 	try {
 		await save.click();
-		await refreshing.promise;
+		await refresh.reached();
 		await openEditor.click();
 		await instructions.fill("Second version, typed during the save.");
 		await editor.getByRole("button", { name: "Done" }).click();
 	} finally {
-		release.resolve();
+		refresh.release();
 	}
 
 	await expect(save).toBeEnabled();
@@ -143,14 +133,9 @@ test.describe("failed Prompt Preset reads", () => {
 	});
 
 	test("a Prompt Preset draft survives a failed recipe read for the same Chat", async ({ page, request }) => {
-		const { activeChatId } = await (await request.get("/api/workspace")).json();
-		const chat = `/api/conversations/${activeChatId}`;
+		const chat = await activeChatUrl(request);
 		const renameChat = async (name: string) => {
-			const { revision } = await (await request.get(chat)).json();
-			const renamed = await request.post(`${chat}/commands`, {
-				data: { expectedRevision: revision, action: { type: "rename-conversation", name } },
-			});
-			await expect(renamed).toBeOK();
+			await command(request, chat, { type: "rename-conversation", name });
 			await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
 		};
 		await page.goto("/");

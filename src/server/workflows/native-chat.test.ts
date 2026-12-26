@@ -1,8 +1,7 @@
 import { emptyPromptChannels } from "../../shared/definition";
-import { requireSnapshot, participantDefinition } from "../test-fixtures/conversation";
+import { countRows, requireSnapshot, participantDefinition } from "../test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
-import { drizzle } from "drizzle-orm/bun-sqlite";
 import {
 	conversationTable,
 	conversationControlTable,
@@ -42,16 +41,6 @@ describe("Native New Chat workflow", () => {
 	afterEach(() => {
 		database.close();
 	});
-
-	const countRows = (
-		table:
-			| typeof conversationTable
-			| typeof messageTable
-			| typeof messageVariantTable
-			| typeof participantTable
-			| typeof participantPromptTable
-			| typeof conversationControlTable,
-	) => drizzle(database).select().from(table).all().length;
 
 	const fork = (characterId: number, expectedRevision: number) => ({
 		type: "character" as const,
@@ -153,12 +142,12 @@ describe("Native New Chat workflow", () => {
 		expect((conflict?.current as { name: string } | undefined)?.name).toBe("Renamed Voss");
 
 		// Atomic: no Conversation, Participants, Control, or greeting exist.
-		expect(countRows(conversationTable)).toBe(0);
-		expect(countRows(participantTable)).toBe(0);
-		expect(countRows(participantPromptTable)).toBe(0);
-		expect(countRows(conversationControlTable)).toBe(0);
-		expect(countRows(messageTable)).toBe(0);
-		expect(countRows(messageVariantTable)).toBe(0);
+		expect(countRows(database, conversationTable)).toBe(0);
+		expect(countRows(database, participantTable)).toBe(0);
+		expect(countRows(database, participantPromptTable)).toBe(0);
+		expect(countRows(database, conversationControlTable)).toBe(0);
+		expect(countRows(database, messageTable)).toBe(0);
+		expect(countRows(database, messageVariantTable)).toBe(0);
 	});
 
 	test("a missing fork source fails as not found without partial writes", () => {
@@ -169,7 +158,7 @@ describe("Native New Chat workflow", () => {
 				modelSeat: fork(424242, 0),
 			}),
 		).toThrow(CharacterNotFoundError);
-		expect(countRows(conversationTable)).toBe(0);
-		expect(countRows(participantTable)).toBe(0);
+		expect(countRows(database, conversationTable)).toBe(0);
+		expect(countRows(database, participantTable)).toBe(0);
 	});
 });

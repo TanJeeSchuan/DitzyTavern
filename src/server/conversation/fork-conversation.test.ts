@@ -1,3 +1,4 @@
+import type { ForkConversationBody } from "../../shared/contract/conversation-schema";
 import { emptyPromptChannels } from "../../shared/definition";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import {
@@ -44,6 +45,9 @@ beforeEach(() => {
 });
 afterEach(() => database.close());
 
+const forkAt = (conversationId: number, at: ForkConversationBody["at"], overrides: Partial<Omit<ForkConversationBody, "at">> = {}) =>
+	forkConversation(database, { conversationId, expectedRevision: 1, at, name: "Fork", trimVariants: false, ...overrides });
+
 test("forks through a selected alternative and leaves later Messages behind", () => {
 	const prompt = emptyPromptChannels();
 	const source = pairChat(database, "Source", {
@@ -66,13 +70,11 @@ test("forks through a selected alternative and leaves later Messages behind", ()
 		expectedRevision: withLaterMessage.revision,
 		action: { type: "update-generation-settings", settings },
 	});
-	const result = forkConversation(database, {
-		conversationId: source.id,
-		expectedRevision: configured.revision,
-		at: { through: source.messages[0]!.id, variantId: source.messages[0]!.variants[1]!.id },
-		trimVariants: true,
-		name: "Fork",
-	});
+	const result = forkAt(
+		source.id,
+		{ through: source.messages[0]!.id, variantId: source.messages[0]!.variants[1]!.id },
+		{ expectedRevision: configured.revision, trimVariants: true },
+	);
 	expect(result.conversation.name).toBe("Fork");
 	expect(result.conversation.forkedFrom).toEqual({ conversationId: source.id, messageId: source.messages[0]!.id, name: "Source" });
 	expect(readConversationGenerationSettings(database, result.conversation.id)).toEqual({ ...settings, connectionProfileId });
@@ -104,13 +106,7 @@ const createSource = () => {
 
 test("rewind returns the original draft and an empty history without changing its source", () => {
 	const { source, message } = createSource();
-	const fork = forkConversation(database, {
-		conversationId: source.id,
-		expectedRevision: 1,
-		at: { rewind: message.id },
-		name: "Rewind",
-		trimVariants: false,
-	});
+	const fork = forkAt(source.id, { rewind: message.id }, { name: "Rewind" });
 	expect(fork.rewind).toEqual({ content: "Rewrite me", moves: {} });
 	expect(
 		database
@@ -128,47 +124,23 @@ test("Rewind follows ADR-0035's authorship rule after seats swap", () => {
 		action: { type: "assign-control", seat: "human", participantId: source.cast[1]!.id },
 	});
 	expect(readChatHistory(database, source.id)!.messages[0]!.authorRole).not.toBe("human");
-	expect(() =>
-		forkConversation(database, {
-			conversationId: source.id,
-			expectedRevision: swapped.revision,
-			at: { rewind: message.id },
-			name: "Rewind",
-			trimVariants: false,
-		}),
-	).toThrow("Only a Human-authored Message can be rewound.");
+	expect(() => forkAt(source.id, { rewind: message.id }, { expectedRevision: swapped.revision, name: "Rewind" })).toThrow(
+		"Only a Human-authored Message can be rewound.",
+	);
 });
 
 test("deleting a source with both Fork link columns set clears the link", () => {
 	const { source, message } = createSource();
-	const fork = forkConversation(database, {
-		conversationId: source.id,
-		expectedRevision: 1,
-		at: { through: message.id },
-		name: "Fork",
-		trimVariants: false,
-	}).conversation;
+	const fork = forkAt(source.id, { through: message.id }).conversation;
 	deleteConversation(database, source.id);
 	expect(readConversationSummary(database, fork.id)!.forkedFrom).toBeNull();
 });
 
 test("fork links follow their immediate source, survive message deletion, and clear on source deletion", () => {
 	const { source, message } = createSource();
-	const first = forkConversation(database, {
-		conversationId: source.id,
-		expectedRevision: 1,
-		at: { through: message.id },
-		name: "First",
-		trimVariants: false,
-	}).conversation;
+	const first = forkAt(source.id, { through: message.id }, { name: "First" }).conversation;
 	const firstMessage = database.query<{ id: number }, [number]>("SELECT id FROM messages WHERE conversation_id = ?").get(first.id)!;
-	const second = forkConversation(database, {
-		conversationId: first.id,
-		expectedRevision: 0,
-		at: { through: firstMessage.id },
-		name: "Second",
-		trimVariants: false,
-	}).conversation;
+	const second = forkAt(first.id, { through: firstMessage.id }, { expectedRevision: 0, name: "Second" }).conversation;
 	expect(second.forkedFrom).toEqual({ conversationId: first.id, messageId: firstMessage.id, name: "First" });
 	executeConversationCommand(database, {
 		conversationId: first.id,
@@ -216,13 +188,7 @@ test("revision and fork point validation leave the source and Chat list unchange
 
 test("unlink removes a fork link under revision control", () => {
 	const { source, message } = createSource();
-	const fork = forkConversation(database, {
-		conversationId: source.id,
-		expectedRevision: 1,
-		at: { through: message.id },
-		name: "Fork",
-		trimVariants: false,
-	}).conversation;
+	const fork = forkAt(source.id, { through: message.id }).conversation;
 	expect(() =>
 		executeConversationCommand(database, { conversationId: fork.id, expectedRevision: 1, action: { type: "unlink-fork" } }),
 	).toThrow("Expected Conversation revision 1, but the current revision is 0.");
@@ -236,13 +202,7 @@ test("a Rewind returns the Human Message's Moves without storing the Message", (
 	database
 		.query("INSERT INTO messages_data (message_id, namespace, key, value) VALUES (?, 'box:phone', 'moves', ?)")
 		.run(message.id, JSON.stringify([{ to: "Model", text: "Hello" }]));
-	const fork = forkConversation(database, {
-		conversationId: source.id,
-		expectedRevision: 1,
-		at: { rewind: message.id },
-		name: "Fork",
-		trimVariants: false,
-	});
+	const fork = forkAt(source.id, { rewind: message.id });
 	expect(fork.rewind).toEqual({ content: "Rewrite me", moves: { phone: [{ to: "Model", text: "Hello" }] } });
 	expect(
 		database
@@ -271,15 +231,7 @@ test("fork is refused during an Active Generation", () => {
 		},
 	);
 	const revision = readConversationSummary(database, source.id)!.revision;
-	expect(() =>
-		forkConversation(database, {
-			conversationId: source.id,
-			expectedRevision: revision,
-			at: { through: message.id },
-			name: "Fork",
-			trimVariants: false,
-		}),
-	).toThrow("Active Generation");
+	expect(() => forkAt(source.id, { through: message.id }, { expectedRevision: revision })).toThrow("Active Generation");
 	expect(database.query<{ count: number }, []>("SELECT count(*) AS count FROM conversation").get()!.count).toBe(1);
 });
 
@@ -314,15 +266,9 @@ test("a Memory record citing a Message beyond the fork point rolls back the fork
 	database
 		.query("INSERT INTO message_variant_data (message_variant_id, namespace, key, value) VALUES (?, 'box:memory', ?, ?)")
 		.run(variant.id, `record:${instance}`, JSON.stringify({ writer: { claims: [claim] } }));
-	expect(() =>
-		forkConversation(database, {
-			conversationId: source.id,
-			expectedRevision: revision,
-			at: { through: message.id },
-			name: "Fork",
-			trimVariants: true,
-		}),
-	).toThrow(/memory.*\/writer\/claims\/0\/evidence\/0\/messageId/);
+	expect(() => forkAt(source.id, { through: message.id }, { expectedRevision: revision, trimVariants: true })).toThrow(
+		/memory.*\/writer\/claims\/0\/evidence\/0\/messageId/,
+	);
 	expect(database.query<{ count: number }, []>("SELECT count(*) AS count FROM conversation").get()!.count).toBe(1);
 });
 
@@ -396,13 +342,7 @@ test("Memory traces remap copied IDs and retain IDs of trimmed Variants", () => 
 	database
 		.query("INSERT INTO message_variant_data (message_variant_id, namespace, key, value) VALUES (?, 'generation-box', 'traces', ?)")
 		.run(variant.id, JSON.stringify({ "box:memory": { trace, items: [], automaticText: "", finalText: "" } }));
-	const fork = forkConversation(database, {
-		conversationId: source.id,
-		expectedRevision: 1,
-		at: { through: message.id },
-		name: "Fork",
-		trimVariants: true,
-	});
+	const fork = forkAt(source.id, { through: message.id }, { trimVariants: true });
 	const copied = database.query<{ id: number }, [number]>("SELECT id FROM messages WHERE conversation_id = ?").get(fork.conversation.id)!;
 	const row = database
 		.query<{ value: string }, [number]>(
@@ -460,13 +400,7 @@ test("World Clock and Macro State stop at the fork point", async () => {
 	database
 		.query("INSERT INTO message_variant_data (message_variant_id, namespace, key, value) VALUES (?, 'prompt-macro', 'write:1', ?)")
 		.run(later.id, JSON.stringify([{ name: "turn", operation: "set", value: 5 }]));
-	const fork = forkConversation(database, {
-		conversationId: source.id,
-		expectedRevision: revision,
-		at: { through: message.id },
-		name: "Fork",
-		trimVariants: false,
-	});
+	const fork = forkAt(source.id, { through: message.id }, { expectedRevision: revision });
 	const boxes = createBoxWindowRoutes(database);
 	const readClock = async (id: number) =>
 		(await (await boxes.handle(new Request(`http://localhost/api/conversations/${id}/boxes/world-clock`))).json()).status;
@@ -508,13 +442,7 @@ test("a Race started after the fork point starts at zero in the fork", async () 
 	database
 		.query("INSERT INTO message_variant_data (message_variant_id, namespace, key, value) VALUES (?, 'box:race', ?, ?)")
 		.run(later.id, `record:${race}`, JSON.stringify({ writer: record }));
-	const fork = forkConversation(database, {
-		conversationId: source.id,
-		expectedRevision: revision,
-		at: { through: message.id },
-		name: "Fork",
-		trimVariants: false,
-	});
+	const fork = forkAt(source.id, { through: message.id }, { expectedRevision: revision });
 	/** @approved SAFETY: the fork copied the setup written above, its references rewritten. */
 	expect((fork.conversation.boxSetups.race as typeof setup).slots[0]!.participantId).toBe(fork.conversation.cast[0]!.id);
 	const app = createBoxWindowRoutes(database);
@@ -526,25 +454,13 @@ test("a Race started after the fork point starts at zero in the fork", async () 
 	const laterMessage = database
 		.query<{ id: number }, [number]>("SELECT id FROM messages WHERE conversation_id = ? ORDER BY position DESC LIMIT 1")
 		.get(source.id)!;
-	const afterStretch = forkConversation(database, {
-		conversationId: source.id,
-		expectedRevision: revision,
-		at: { through: laterMessage.id },
-		name: "After",
-		trimVariants: false,
-	});
+	const afterStretch = forkAt(source.id, { through: laterMessage.id }, { expectedRevision: revision, name: "After" });
 	expect(await read(afterStretch.conversation.id)).toEqual(sourceState);
 });
 
 test("editing a fork leaves the source unchanged", () => {
 	const { source, message } = createSource();
-	const fork = forkConversation(database, {
-		conversationId: source.id,
-		expectedRevision: 1,
-		at: { through: message.id },
-		name: "Fork",
-		trimVariants: false,
-	}).conversation;
+	const fork = forkAt(source.id, { through: message.id }).conversation;
 	const copied = database
 		.query<{ message_id: number; id: number }, [number]>(
 			"SELECT m.id AS message_id, v.id FROM messages m JOIN message_variant v ON v.message_id = m.id WHERE m.conversation_id = ?",
@@ -571,15 +487,7 @@ test("a trace without its Box schema fails without creating a fork", () => {
 			variant.id,
 			JSON.stringify({ "box:author-note": { trace: { messageId: message.id }, items: [], automaticText: "", finalText: "" } }),
 		);
-	expect(() =>
-		forkConversation(database, {
-			conversationId: source.id,
-			expectedRevision: 1,
-			at: { through: message.id },
-			name: "Fork",
-			trimVariants: false,
-		}),
-	).toThrow(/author-note.*no schema.*trace/);
+	expect(() => forkAt(source.id, { through: message.id })).toThrow(/author-note.*no schema.*trace/);
 	expect(database.query<{ count: number }, []>("SELECT count(*) AS count FROM conversation").get()!.count).toBe(1);
 });
 
@@ -620,15 +528,7 @@ test("a record citing a trimmed Variant fails with the Box and path", async () =
 		database
 			.query("INSERT INTO message_variant_data (message_variant_id, namespace, key, value) VALUES (?, 'box:citer', 'record:test', ?)")
 			.run(variant.id, JSON.stringify({ writer: { citation: trimmed.id } }));
-		expect(() =>
-			forkConversation(database, {
-				conversationId: source.id,
-				expectedRevision: 1,
-				at: { through: message.id },
-				name: "Fork",
-				trimVariants: true,
-			}),
-		).toThrow(/citer.*\/writer\/citation/);
+		expect(() => forkAt(source.id, { through: message.id }, { trimVariants: true })).toThrow(/citer.*\/writer\/citation/);
 		expect(database.query<{ count: number }, []>("SELECT count(*) AS count FROM conversation").get()!.count).toBe(1);
 	} finally {
 		rmSync(plugins, { recursive: true, force: true });
@@ -641,27 +541,13 @@ test("a non-trimmed fork keeps every Variant while selecting the requested one",
 		participants: [participantSeed("Writer", { prompt }), participantSeed("Model", { prompt, openings: ["First", "Second"] })],
 	});
 	const point = source.messages[0]!;
-	const fork = forkConversation(database, {
-		conversationId: source.id,
-		expectedRevision: 0,
-		at: { through: point.id, variantId: point.variants[1]!.id },
-		name: "Fork",
-		trimVariants: false,
-	});
+	const fork = forkAt(source.id, { through: point.id, variantId: point.variants[1]!.id }, { expectedRevision: 0 });
 	const variants = readTestConversationSnapshot(database, fork.conversation.id)!.messages[0]!.variants;
 	expect(variants.map(({ content, selected }) => ({ content, selected }))).toEqual([
 		{ content: "First", selected: false },
 		{ content: "Second", selected: true },
 	]);
-	expect(() =>
-		forkConversation(database, {
-			conversationId: source.id,
-			expectedRevision: 0,
-			at: { rewind: point.id },
-			name: "Rewind",
-			trimVariants: false,
-		}),
-	).toThrow("Human-authored");
+	expect(() => forkAt(source.id, { rewind: point.id }, { expectedRevision: 0, name: "Rewind" })).toThrow("Human-authored");
 });
 
 test("a fork of an imported Chat copies none of its import provenance or source artifacts", async () => {
@@ -685,13 +571,11 @@ test("a fork of an imported Chat copies none of its import provenance or source 
 				.get(conversationId, conversationId, conversationId, conversationId, conversationId, IMPORT_NAMESPACE, ARCHIVE_NAMESPACE)!.rows;
 		expect(importOwned(source.id)).toBeGreaterThan(0);
 		const last = requireSnapshot(database, source.id).messages.at(-1)!;
-		const fork = forkConversation(database, {
-			conversationId: source.id,
-			expectedRevision: source.revision,
-			at: { through: last.id, variantId: last.variants.find(({ selected }) => selected)!.id },
-			name: "Fork",
-			trimVariants: false,
-		});
+		const fork = forkAt(
+			source.id,
+			{ through: last.id, variantId: last.variants.find(({ selected }) => selected)!.id },
+			{ expectedRevision: source.revision },
+		);
 		expect(requireSnapshot(database, fork.conversation.id).messages).toHaveLength(requireSnapshot(database, source.id).messages.length);
 		expect(importOwned(fork.conversation.id)).toBe(0);
 	} finally {
