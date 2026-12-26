@@ -125,4 +125,10 @@ const sanitizeCharacter = (character: string): string => {
 
 const sanitizeArtifactFilename = (filename: string): string => basename(filename).split("").map(sanitizeCharacter).join("");
 
-export const attachmentDisposition = (filename: string): string => `attachment; filename="${sanitizeArtifactFilename(filename)}"`;
+export const attachmentDisposition = (filename: string): string => {
+	const encoded = encodeURIComponent(sanitizeArtifactFilename(filename)).replace(
+		/['()*]/g,
+		(c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+	);
+	return `attachment; filename*=UTF-8''${encoded}`;
+};

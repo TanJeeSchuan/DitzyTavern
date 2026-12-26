@@ -29,7 +29,12 @@ export const createChatImportRoutes = (database: Database, artifactDirectory: st
 		.post(
 			"/api/imports/chats/stage",
 			async ({ request, status }) => {
-				const originalFilename = request.headers.get("x-import-filename") ?? "";
+				let originalFilename: string;
+				try {
+					originalFilename = decodeURIComponent(request.headers.get("x-import-filename") ?? "");
+				} catch {
+					return status(422, { outcome: "invalid" as const, reason: "The file name is not valid UTF-8." });
+				}
 				if (originalFilename === "") {
 					return status(422, {
 						outcome: "invalid" as const,

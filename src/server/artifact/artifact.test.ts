@@ -254,9 +254,7 @@ describe("Conversation artifacts", () => {
 		// The stored original leaf filename is kept; only the response
 		// metadata is sanitized. The bytes are never altered.
 		expect(download.artifact.originalFilename).toBe('my "quoted"\nimport.jsonl');
-		expect(download.contentDisposition).toContain("my _quoted__import.jsonl");
-		expect(download.contentDisposition).not.toContain("\n");
-		expect(download.contentDisposition).not.toContain("\r");
+		expect(download.contentDisposition).toBe("attachment; filename*=UTF-8''my%20_quoted__import.jsonl");
 		expect(download.bytes).toEqual(bytes);
 	});
 
@@ -277,7 +275,7 @@ describe("Conversation artifacts", () => {
 		expect(mediaTypeFromFilename("export.ndjson")).toBe("application/x-ndjson");
 		expect(mediaTypeFromFilename("export.json")).toBe("application/json");
 		expect(mediaTypeFromFilename("export.bin")).toBe("application/octet-stream");
-		expect(attachmentDisposition("plain.jsonl")).toBe('attachment; filename="plain.jsonl"');
+		expect(attachmentDisposition("O'Brien (2)*.jsonl")).toBe("attachment; filename*=UTF-8''O%27Brien%20%282%29%2A.jsonl");
 		// Each copy gets a fresh unique path even for identical filenames.
 		expect(uniqueManagedRelativePath("same.jsonl")).not.toBe(uniqueManagedRelativePath("same.jsonl"));
 		expect(uniqueManagedRelativePath("same.jsonl").endsWith(".jsonl")).toBe(true);

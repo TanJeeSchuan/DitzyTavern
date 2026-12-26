@@ -42,7 +42,7 @@ for (const layout of [
 		test.use({ viewport: layout.viewport, allowedBrowserErrors: /status of 410/ });
 
 		test("an imported SillyTavern chat opens with its swipes, history and preserved source", async ({ page, request, llm }) => {
-			const filename = `import-${layout.name}.jsonl`;
+			const filename = `夜 - ${layout.name}.jsonl`;
 			const source = exportFile(`e2e-${layout.name}`);
 			await page.goto("/");
 			if (layout.name === "narrow") await page.getByRole("button", { name: "Open navigation" }).click();
