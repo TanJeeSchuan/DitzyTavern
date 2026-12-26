@@ -4,7 +4,7 @@ import type { ConnectionProfileDraft, ConnectionProfileSecretSnapshot } from "..
 import { parseImageReferences, projectImageAnchors } from "../../shared/image-reference";
 import { resolveRequestUrl } from "../../shared/connection-url";
 import { authenticatedHeaders } from "./authenticated-headers";
-import { readProviderDiagnostic, redactProviderDiagnostic } from "./diagnostics";
+import { HEADER_OMITTED, readProviderDiagnostic, redactProviderDiagnostic } from "./diagnostics";
 import { formatProviderError, isTextualContentType, providerErrorFields, snapshotProviderError } from "./provider-errors";
 import type { ModelFetch } from "./model-fetch";
 
@@ -65,7 +65,9 @@ export async function paintImage(input: {
 			];
 		})
 		.filter((secret) => secret.length >= 8);
-	const secretValues = [credential ?? "", ...Object.values(headers), requestUrl, ...querySecrets];
+	const headerValues = Object.values(headers);
+	const shortHeaders = headerValues.filter((value) => value.length > 0 && value.length < 8);
+	const secretValues = [credential ?? "", ...headerValues, requestUrl, ...querySecrets];
 	const model = createImageModelAdapter({
 		adapter: profile.adapter,
 		modelId: input.modelId,
@@ -86,7 +88,7 @@ export async function paintImage(input: {
 				await response.body?.cancel();
 				return new Response(null, { status: response.status });
 			}
-			const diagnostic = await readProviderDiagnostic(response, [credential ?? "", ...Object.values(headers)]);
+			const diagnostic = await readProviderDiagnostic(response, secretValues, shortHeaders);
 			return new Response(diagnostic, { status: response.status, headers: { "content-type": contentType ?? "text/plain" } });
 		},
 	});
@@ -101,6 +103,9 @@ export async function paintImage(input: {
 		return (await generateImage({ model, prompt, ...aspectRatioOptions, n: 1, maxRetries: 0, abortSignal })).image.uint8Array;
 	} catch (error) {
 		if (!(error instanceof Error)) throw error;
+		if (APICallError.isInstance(error) && error.responseBody === HEADER_OMITTED) {
+			throw new Error(`${formatProviderError({ status: error.statusCode, bodyBytes: 0 })} ${HEADER_OMITTED}`);
+		}
 		if (APICallError.isInstance(error) && !error.message.trim()) {
 			const body = error.responseBody?.trim();
 			const message = body
