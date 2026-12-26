@@ -1,18 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import type { ConnectionProfileDraftPayload } from "./contract/connection-settings";
+import { blankConnectionProfileDraft, type ConnectionProfileDraftPayload } from "./contract/connection-settings";
 import { sharedConnectionHeaderNamesValidationError, sharedConnectionProfileDraftValidationError } from "./connection-profile-validation";
 
 const validDraft = (): ConnectionProfileDraftPayload => ({
+	...blankConnectionProfileDraft,
 	displayName: "Example",
-	apiFormat: "chat-completions",
-	modelBackend: "automatic",
-	adapter: "openai-compatible",
-	outputTokenRepresentation: "automatic",
-	systemPlacement: "strict",
 	requestUrl: "https://api.example.com/v1/",
 	modelsUrl: "https://api.example.com/models",
-	timeoutMs: 120000,
-	pinnedModels: [],
 });
 
 describe("shared Connection Profile validation", () => {

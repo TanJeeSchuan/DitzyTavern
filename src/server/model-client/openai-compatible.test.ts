@@ -1,19 +1,16 @@
 import { describe, expect, test } from "bun:test";
+import { blankConnectionProfileDraft } from "../../shared/contract/connection-settings";
+import { sseReply } from "../contract/prompt-preset-test-fixtures";
 import type { ConnectionProfile } from "../connection-settings/types";
 import { collectModelClientGeneration, createModelClient } from ".";
 
 const profile: ConnectionProfile = {
+	...blankConnectionProfileDraft,
 	id: 8,
 	displayName: "Local",
-	apiFormat: "chat-completions",
 	requestUrl: "http://127.0.0.1:43127/generate",
-	modelsUrl: "",
-	modelBackend: "automatic",
 	adapter: "openai-compatible",
 	outputTokenRepresentation: "max_completion_tokens",
-	systemPlacement: "strict",
-	timeoutMs: 120_000,
-	pinnedModels: [],
 	discoveryCatalog: [],
 	textOnlyModels: [],
 	credentialState: "none",
@@ -38,17 +35,6 @@ const settings = {
 		provider_extension: { enabled: true },
 	},
 };
-
-function streamResponse(): Response {
-	return new Response(
-		[
-			`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: "OK" }, finish_reason: null }] })}\n\n`,
-			`data: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }] })}\n\n`,
-			"data: [DONE]\n\n",
-		].join(""),
-		{ headers: { "content-type": "text/event-stream" } },
-	);
-}
 
 interface CapturedBody {
 	model?: string;
@@ -81,7 +67,7 @@ describe("OpenAI Compatible Model Client", () => {
 					// this test reads only the declared Chat Completions fields.
 					body: JSON.parse(String(init?.body)) as CapturedBody,
 				};
-				return streamResponse();
+				return sseReply([{ content: "OK" }]);
 			},
 		});
 
@@ -115,7 +101,7 @@ describe("OpenAI Compatible Model Client", () => {
 				// SAFETY: the controlled fake receives the adapter's JSON body and
 				// this test reads only the declared Chat Completions fields.
 				body = JSON.parse(String(init?.body)) as CapturedBody;
-				return streamResponse();
+				return sseReply([{ content: "OK" }]);
 			},
 		});
 		await collectModelClientGeneration(client, {
@@ -159,7 +145,7 @@ describe("OpenAI Compatible Model Client", () => {
 				// SAFETY: this fake receives the adapter's JSON body; the assertion reads
 				// only the declared Chat Completions message projection.
 				body = JSON.parse(String(init?.body)) as CapturedBody;
-				return streamResponse();
+				return sseReply([{ content: "OK" }]);
 			},
 		});
 
@@ -205,7 +191,7 @@ describe("OpenAI Compatible Model Client", () => {
 			secrets: null,
 			fetch: async () => {
 				calls += 1;
-				return streamResponse();
+				return sseReply([{ content: "OK" }]);
 			},
 		});
 
@@ -237,7 +223,7 @@ describe("OpenAI Compatible Model Client", () => {
 				fetch: async (_input, init) => {
 					// SAFETY: this controlled fake receives the adapter's JSON request body.
 					body = JSON.parse(String(init?.body)) as CapturedBody;
-					return streamResponse();
+					return sseReply([{ content: "OK" }]);
 				},
 			});
 			await collectModelClientGeneration(client, {

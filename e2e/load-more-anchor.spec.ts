@@ -1,25 +1,9 @@
 import type { APIRequestContext, Page } from "@playwright/test";
-import { test, expect, story } from "./fixtures";
+import { test, expect, story, activeChatUrl, fillHistory } from "./fixtures";
 
 // Sixty Messages: the story opens on the latest fifty with one older page to load.
 const openTwoPages = async (page: Page, request: APIRequestContext) => {
-	const { activeChatId } = await (await request.get("/api/workspace")).json();
-	const initial = await (await request.get(`/api/conversations/${activeChatId}/history`)).json();
-	let conversation = await (await request.get(`/api/conversations/${activeChatId}`)).json();
-	for (let position = initial.page.totalMessages + 1; position <= 60; position++) {
-		const timestamp = new Date(Date.UTC(2026, 0, 1, 0, position)).toISOString();
-		const action = {
-			type: "create-message",
-			timestamp,
-			authorParticipantId: conversation.control.humanParticipantId,
-			variantContents: [`History passage ${position}.`],
-		};
-		const response = await request.post(`/api/conversations/${activeChatId}/commands`, {
-			data: { expectedRevision: conversation.revision, action },
-		});
-		expect(response.ok()).toBe(true);
-		({ conversation } = await response.json());
-	}
+	await fillHistory(request, await activeChatUrl(request), 60);
 	await page.goto("/");
 	const articles = story(page).locator("article[data-message-id]");
 	await expect(articles).toHaveCount(50);

@@ -1,14 +1,9 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { completionReply } from "../test-fixtures/completion-reply";
+import { authoringServer } from "../test-fixtures/authoring";
 import { Value } from "@sinclair/typebox/value";
-import { authoringEvent, authoringStart, CONTINUE_STEPS, type AuthoringEvent, type AuthoringSteps } from "../../shared/contract/authoring";
-import { blankConnectionProfileDraft } from "../../shared/contract/connection-settings";
-import { initializeConnectionSecretKey } from "../connection-secrets";
-import { createConnectionSettingsModule } from "../connection-settings";
-import { openInitializedDatabase } from "../database/database";
-import { AUTHORING_HEARTBEAT_MS, budgetSpent, createAuthoring } from "./index";
+import { authoringEvent, CONTINUE_STEPS, type AuthoringEvent, type AuthoringSteps } from "../../shared/contract/authoring";
+import { AUTHORING_HEARTBEAT_MS, budgetSpent } from "./index";
 
 /** @approved A fake model's safety stop: past this many requests it answers with text, so a turn with no limit ends instead of looping forever. */
 const SAFETY_STOP = 60;
@@ -33,58 +28,18 @@ const withTurn = async (
 	}) => Promise<void>,
 ) => {
 	let requests = 0;
-	const server = Bun.serve({
-		hostname: "127.0.0.1",
-		port: 0,
-		async fetch(request) {
-			await request.json();
-			requests += 1;
-			const done = requests > SAFETY_STOP;
-			const toolCalls = Array.from({ length: options.calls ?? 1 }, (_, index) => ({
-				index,
-				id: `call_${requests}_${index}`,
-				type: "function",
-				function: { name: options.tool ?? "write_css", arguments: JSON.stringify({ content: "p { margin: 0; }" }) },
-			}));
-			const delta = done ? { role: "assistant", content: "Done." } : { role: "assistant", tool_calls: toolCalls };
-			const chunk = (body: { readonly delta: typeof delta | Record<string, never>; readonly finish_reason: string | null }) =>
-				`data: ${JSON.stringify({ id: "fake", object: "chat.completion.chunk", created: 1, model: "coder-1", choices: [{ index: 0, ...body }] })}\n\n`;
-			return new Response(
-				`${chunk({ delta, finish_reason: null })}${chunk({ delta: {}, finish_reason: done ? "stop" : "tool_calls" })}data: [DONE]\n\n`,
-				{ headers: { "content-type": "text/event-stream" } },
-			);
-		},
-	});
-	initializeConnectionSecretKey({ environment: { CONNECTION_SECRET_KEY: Buffer.alloc(32, 7).toString("base64") } });
-	const database = openInitializedDatabase({ path: ":memory:" });
-	const root = mkdtempSync(join(tmpdir(), "ditzy-authoring-session-"));
-	const authoring = createAuthoring(database, { root: join(root, "authoring"), plugins: join(root, "boxes") });
-	try {
-		const connections = createConnectionSettingsModule(database);
-		connections.createProfile({
-			expectedRevision: connections.get().revision,
-			profile: {
-				...blankConnectionProfileDraft,
-				displayName: "Coder",
-				requestUrl: `http://127.0.0.1:${server.port}/v1/`,
-				pinnedModels: ["coder-1"],
-			},
+	const { request, start, close } = authoringServer(async (request) => {
+		await request.json();
+		if (++requests > SAFETY_STOP) return completionReply({ text: "Done." });
+		return completionReply({
+			calls: Array.from({ length: options.calls ?? 1 }, () => ({
+				name: options.tool ?? "write_css",
+				arguments: JSON.stringify({ content: "p { margin: 0; }" }),
+			})),
 		});
-		const profileId = connections.get().profiles[0]?.id ?? 0;
-		const request = (method: string, path: string, body?: Readonly<Record<string, string | number | null>>) =>
-			authoring.routes.handle(
-				new Request(`http://localhost${path}`, {
-					method,
-					headers: { "content-type": "application/json" },
-					...(body !== undefined && { body: JSON.stringify(body) }),
-				}),
-			);
-		const started: unknown = await (
-			await request("POST", "/api/authoring/sessions", { profileId, model: "coder-1", steps: options.steps })
-		).json();
-		if (!Value.Check(authoringStart, started) || started.outcome !== "started")
-			throw new Error(`The session did not start: ${JSON.stringify(started)}`);
-		const path = `/api/authoring/sessions/${started.session}`;
+	});
+	try {
+		const path = `/api/authoring/sessions/${await start(options.steps)}`;
 		const body = (await request("POST", `${path}/prompts`, { text: "Write a Box." })).body;
 		if (body === null) throw new Error("The turn has no stream.");
 		const reader = body.pipeThrough(new TextDecoderStream()).getReader();
@@ -139,10 +94,7 @@ const withTurn = async (
 			close: () => request("POST", `${path}/close`),
 		});
 	} finally {
-		await authoring.close();
-		await server.stop(true);
-		database.close();
-		rmSync(root, { recursive: true, force: true });
+		await close();
 	}
 };
 const toolsRan = (events: readonly AuthoringEvent[]) => events.filter((event) => event.type === "tool-end" && !event.isError).length;

@@ -1,11 +1,6 @@
 import { historyPage, installFetch } from "./test-fixtures/conversation";
-import { afterEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { loadHistoryPage } from "./chat-history";
-
-const originalFetch = globalThis.fetch;
-afterEach(() => {
-	globalThis.fetch = originalFetch;
-});
 
 test("passes cancellation to the history request", async () => {
 	const controller = new AbortController();

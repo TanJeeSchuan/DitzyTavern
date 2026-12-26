@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { boxDescriptor, boxDescriptors } from "../../shared/contract/box";
-import type { GenerationBody, GenerationPreviewBody } from "../../shared/contract/conversation-schema";
 import type { BoxValue } from "../../shared/contract/box-value";
 import { sha256 } from "../hash";
 import { readBoxFolds, writeAutomaticRecord } from "./records";
@@ -15,6 +14,7 @@ import { initializeConnectionSecretKey } from "../connection-secrets";
 import { configureDecisionModels } from "../contract/decision-model-test-fixtures";
 import {
 	captureModelFetch,
+	postGeneration,
 	completeGeneration,
 	createChat,
 	duplicateBlock,
@@ -31,6 +31,7 @@ import {
 	applyCommand,
 	createConversationWithHistory,
 	insertBox,
+	insertPassage,
 	openObservedDatabase,
 	setBoxState,
 	checkpointFromStart,
@@ -40,73 +41,55 @@ import { addPromptPresetBlock, setPromptPresetBlockEnabled } from "../prompt-pre
 import { readConversationPromptPresetRecipeFromConnection } from "../prompt-preset";
 import { recoverActiveGenerations } from "../workflows/generation-recovery";
 import { prepareGenerationInputsSnapshot } from "../workflows/generate-capture";
-import { readBoxCatchUp, startBoxCatchUp, startBoxDigests } from "./digest";
 import { applyBoxDecisionSettings, readBoxDecisionSettings } from "./decision-settings";
-import {
-	advanceBoxes,
-	builtInBoxes,
-	captureBoxes,
-	discoverBoxes,
-	fingerprintBoxes,
-	loadBoxes,
-	participatingBoxes,
-	serverBoxes,
-} from "./registry";
+import { builtInBoxes, captureBoxes, discoverBoxes, fingerprintBoxes, loadBoxes, participatingBoxes, serverBoxes } from "./registry";
 import { boxExports } from "./exports";
 
 test("the Character Drafter starts enabled without a preset block and cannot participate in a Generation", () => {
-	const database = openObservedDatabase();
-	try {
-		const chat = createConversationWithHistory(database, { name: "Box test" });
-		const recipe = () => readConversationPromptPresetRecipeFromConnection(drizzle(database), chat.id)!;
-		const box = "character-drafter";
-		const reference = "box:character-drafter";
-		expect(chat.boxes[box]).toBe("enabled");
-		expect(recipe().slots.some((slot) => slot.reference === reference)).toBe(false);
-		setBoxState(database, chat.id, box, "disabled");
-		setBoxState(database, chat.id, box, "enabled");
-		expect(recipe().slots.some((slot) => slot.reference === reference)).toBe(false);
-		expect(() => addPromptPresetBlock(database, recipe().id, reference)).toThrow("has no Prompt Preset block");
-		const slots = [...recipe().slots, { reference, enabled: true, role: "system", content: "" }] satisfies Parameters<
-			typeof participatingBoxes
-		>[1];
-		const boxes = participatingBoxes(serverBoxes(), slots, { [box]: { state: "enabled", instance: "instance" } });
-		expect(boxes.has(box)).toBe(false);
-	} finally {
-		database.close();
-	}
+	using database = openObservedDatabase();
+	const chat = createConversationWithHistory(database, { name: "Box test" });
+	const recipe = () => readConversationPromptPresetRecipeFromConnection(drizzle(database), chat.id)!;
+	const box = "character-drafter";
+	const reference = "box:character-drafter";
+	expect(chat.boxes[box]).toBe("enabled");
+	expect(recipe().slots.some((slot) => slot.reference === reference)).toBe(false);
+	setBoxState(database, chat.id, box, "disabled");
+	setBoxState(database, chat.id, box, "enabled");
+	expect(recipe().slots.some((slot) => slot.reference === reference)).toBe(false);
+	expect(() => addPromptPresetBlock(database, recipe().id, reference)).toThrow("has no Prompt Preset block");
+	const slots = [...recipe().slots, { reference, enabled: true, role: "system", content: "" }] satisfies Parameters<
+		typeof participatingBoxes
+	>[1];
+	const boxes = participatingBoxes(serverBoxes(), slots, { [box]: { state: "enabled", instance: "instance" } });
+	expect(boxes.has(box)).toBe(false);
 });
 
 test("a Box's Decision Model selection is part of its preview fingerprint, and its credential is not", () => {
-	const database = openObservedDatabase();
-	try {
-		initializeConnectionSecretKey({ environment: { CONNECTION_SECRET_KEY: Buffer.from(key).toString("base64") } });
-		const selection = configureDecisionModels(database, key, "model-a");
-		const human = { id: 1, name: "Ann" };
-		const capture = () =>
-			fingerprintBoxes(
-				captureBoxes(
-					participatingBoxes(serverBoxes(), [{ reference: "box:mood", enabled: true, role: "system", content: "" }], {
-						mood: { state: "enabled", instance: "instance" },
-					}),
-					{},
-					{},
-					{},
-					{ database, conversationId: 1, seed: "seed", intent: "respond", human, cast: [human], messages: [], pending: undefined },
-				),
-			);
-		const before = capture();
-		applyBoxDecisionSettings(database, "mood", {
-			type: "apply",
-			expectedRevision: readBoxDecisionSettings(database, "mood").revision,
-			...selection,
-			decisionModel: "model-b",
-		});
-		expect(capture()).not.toBe(before);
-		expect(before).not.toContain("decision-secret");
-	} finally {
-		database.close();
-	}
+	using database = openObservedDatabase();
+	initializeConnectionSecretKey({ environment: { CONNECTION_SECRET_KEY: Buffer.from(key).toString("base64") } });
+	const selection = configureDecisionModels(database, key, "model-a");
+	const human = { id: 1, name: "Ann" };
+	const capture = () =>
+		fingerprintBoxes(
+			captureBoxes(
+				participatingBoxes(serverBoxes(), [{ reference: "box:mood", enabled: true, role: "system", content: "" }], {
+					mood: { state: "enabled", instance: "instance" },
+				}),
+				{},
+				{},
+				{},
+				{ database, conversationId: 1, seed: "seed", intent: "respond", human, cast: [human], messages: [], pending: undefined },
+			),
+		);
+	const before = capture();
+	applyBoxDecisionSettings(database, "mood", {
+		type: "apply",
+		expectedRevision: readBoxDecisionSettings(database, "mood").revision,
+		...selection,
+		decisionModel: "model-b",
+	});
+	expect(capture()).not.toBe(before);
+	expect(before).not.toContain("decision-secret");
 });
 
 const lantern = {
@@ -118,7 +101,8 @@ const lantern = {
 	instructions: "",
 };
 const pluginFolders: string[] = [];
-afterEach(() => {
+afterEach(async () => {
+	if (pluginFolders.length) await loadBoxes([builtInBoxes]);
 	for (const folder of pluginFolders.splice(0)) rmSync(folder, { recursive: true, force: true });
 });
 // @approved
@@ -176,8 +160,8 @@ test("a plugin Box that cannot load is refused with its reason, and the rest sti
 			server: "export default { records: { initial: new Map(), fold: (state) => state } };",
 		},
 	});
-	const database = openObservedDatabase();
-	const { boxes, refused } = await discoverBoxes([builtInBoxes, plugins], database).finally(() => database.close());
+	using database = openObservedDatabase();
+	const { boxes, refused } = await discoverBoxes([builtInBoxes, plugins], database);
 	expect(boxes.map(({ descriptor }) => descriptor.id)).toEqual([...boxDescriptors().keys(), "lantern"]);
 	expect(refused.map(({ folder, reason }) => [basename(folder), reason])).toEqual([
 		["bad-initial", "Its initial setup does not match its setup schema."],
@@ -284,46 +268,36 @@ test("a Box's Exports answer through boxExports only while the Box is enabled in
 			server: "export default { exports: { greet: ({ name }) => ({ greeting: `Hello, ${name}.` }) } };",
 		},
 	});
-	const database = openObservedDatabase();
-	try {
-		await loadBoxes([builtInBoxes, plugins]);
-		const chat = createConversationWithHistory(database, { name: "Box test" });
-		expect(boxExports(database, chat.id).greeter).toBeUndefined();
-		insertBox(database, chat.id, "greeter");
-		const exports = boxExports(database, chat.id);
-		expect(exports.greeter).toBeDefined();
-		expect(exports["author-note"]).toBeUndefined();
-		expect(exports.toString).toBeUndefined();
-		expect(exports.greeter?.toString).toBeUndefined();
-		const greet = exports.greeter?.greet;
-		if (greet === undefined) throw new Error("The greeter Box's Export is missing.");
-		expect(greet({ name: "Ann" })).toEqual({ greeting: "Hello, Ann." });
-		setBoxState(database, chat.id, "greeter", "disabled");
-		expect(boxExports(database, chat.id).greeter).toBeUndefined();
-	} finally {
-		database.close();
-		await loadBoxes([builtInBoxes]);
-	}
+	using database = openObservedDatabase();
+	await loadBoxes([builtInBoxes, plugins]);
+	const chat = createConversationWithHistory(database, { name: "Box test" });
+	expect(boxExports(database, chat.id).greeter).toBeUndefined();
+	insertBox(database, chat.id, "greeter");
+	const exports = boxExports(database, chat.id);
+	expect(exports.greeter).toBeDefined();
+	expect(exports["author-note"]).toBeUndefined();
+	expect(exports.toString).toBeUndefined();
+	expect(exports.greeter?.toString).toBeUndefined();
+	const greet = exports.greeter?.greet;
+	if (greet === undefined) throw new Error("The greeter Box's Export is missing.");
+	expect(greet({ name: "Ann" })).toEqual({ greeting: "Hello, Ann." });
+	setBoxState(database, chat.id, "greeter", "disabled");
+	expect(boxExports(database, chat.id).greeter).toBeUndefined();
 });
 
 test("an Export's input and output are checked against its declared schemas, failing naming the Box, the Export and the path", async () => {
 	const plugins = installPlugins({
 		crooked: { fields: exportsField, server: "export default { exports: { greet: ({ name }) => ({ greeting: name.length }) } };" },
 	});
-	const database = openObservedDatabase();
-	try {
-		await loadBoxes([builtInBoxes, plugins]);
-		const chat = createConversationWithHistory(database, { name: "Box test" });
-		insertBox(database, chat.id, "crooked");
-		const greet = boxExports(database, chat.id).crooked?.greet;
-		if (greet === undefined) throw new Error("The crooked Box's Export is missing.");
-		expect(() => greet(undefined)).toThrow("The crooked Box's greet Export input is invalid at /: Expected object.");
-		expect(() => greet({ name: 3 })).toThrow("The crooked Box's greet Export input is invalid at /name: Expected string.");
-		expect(() => greet({ name: "Ann" })).toThrow("The crooked Box's greet Export output is invalid at /greeting: Expected string.");
-	} finally {
-		database.close();
-		await loadBoxes([builtInBoxes]);
-	}
+	using database = openObservedDatabase();
+	await loadBoxes([builtInBoxes, plugins]);
+	const chat = createConversationWithHistory(database, { name: "Box test" });
+	insertBox(database, chat.id, "crooked");
+	const greet = boxExports(database, chat.id).crooked?.greet;
+	if (greet === undefined) throw new Error("The crooked Box's Export is missing.");
+	expect(() => greet(undefined)).toThrow("The crooked Box's greet Export input is invalid at /: Expected object.");
+	expect(() => greet({ name: 3 })).toThrow("The crooked Box's greet Export input is invalid at /name: Expected string.");
+	expect(() => greet({ name: "Ann" })).toThrow("The crooked Box's greet Export output is invalid at /greeting: Expected string.");
 });
 
 test("an Export with a loose schema still refuses non-JSON answers and names the failing path", async () => {
@@ -356,27 +330,18 @@ test("an Export with a loose schema still refuses non-JSON answers and names the
 		`,
 		},
 	});
-	const database = openObservedDatabase();
-	try {
-		await loadBoxes([builtInBoxes, plugins]);
-		const chat = createConversationWithHistory(database, { name: "Box test" });
-		insertBox(database, chat.id, "eager");
-		insertBox(database, chat.id, "dated");
-		insertBox(database, chat.id, "cyclic");
-		insertBox(database, chat.id, "decorated");
-		insertBox(database, chat.id, "subclassed");
-		const exports = boxExports(database, chat.id);
-		expect(() => exports.eager?.greet?.({ name: "Ann" })).toThrow(
-			"The eager Box's greet Export answered with a Promise; an Export answers synchronously.",
-		);
-		expect(() => exports.dated?.greet?.({ name: "Ann" })).toThrow("The dated Box's greet Export output is not JSON at /at/0.");
-		expect(() => exports.cyclic?.greet?.({ name: "Ann" })).toThrow("The cyclic Box's greet Export output is not JSON at /a~1b~0c.");
-		expect(() => exports.decorated?.greet?.({ name: "Ann" })).toThrow("The decorated Box's greet Export output is not JSON at /at/extra.");
-		expect(() => exports.subclassed?.greet?.({ name: "Ann" })).toThrow("The subclassed Box's greet Export output is not JSON at /at.");
-	} finally {
-		database.close();
-		await loadBoxes([builtInBoxes]);
-	}
+	using database = openObservedDatabase();
+	await loadBoxes([builtInBoxes, plugins]);
+	const chat = createConversationWithHistory(database, { name: "Box test" });
+	for (const name of ["eager", "dated", "cyclic", "decorated", "subclassed"]) insertBox(database, chat.id, name);
+	const exports = boxExports(database, chat.id);
+	expect(() => exports.eager?.greet?.({ name: "Ann" })).toThrow(
+		"The eager Box's greet Export answered with a Promise; an Export answers synchronously.",
+	);
+	expect(() => exports.dated?.greet?.({ name: "Ann" })).toThrow("The dated Box's greet Export output is not JSON at /at/0.");
+	expect(() => exports.cyclic?.greet?.({ name: "Ann" })).toThrow("The cyclic Box's greet Export output is not JSON at /a~1b~0c.");
+	expect(() => exports.decorated?.greet?.({ name: "Ann" })).toThrow("The decorated Box's greet Export output is not JSON at /at/extra.");
+	expect(() => exports.subclassed?.greet?.({ name: "Ann" })).toThrow("The subclassed Box's greet Export output is not JSON at /at.");
 });
 
 test("a Box's routes read another Box's Exports through the exportsOf the host hands them", async () => {
@@ -388,275 +353,207 @@ test("a Box's routes read another Box's Exports through the exportsOf the host h
 		};`,
 		},
 	});
-	const database = openObservedDatabase();
-	try {
-		await loadBoxes([builtInBoxes, plugins], database);
-		const chat = createConversationWithHistory(database, { name: "Box test" });
-		insertBox(database, chat.id, "greeter");
-		const response = await serverBoxes()
-			.get("reader")
-			?.routes?.handle(new Request(`http://localhost/api/boxes/reader/greetings/${chat.id}`));
-		expect(await response?.json()).toEqual({ greeting: "Hello, Ann." });
-	} finally {
-		database.close();
-		await loadBoxes([builtInBoxes]);
-	}
+	using database = openObservedDatabase();
+	await loadBoxes([builtInBoxes, plugins], database);
+	const chat = createConversationWithHistory(database, { name: "Box test" });
+	insertBox(database, chat.id, "greeter");
+	const response = await serverBoxes()
+		.get("reader")
+		?.routes?.handle(new Request(`http://localhost/api/boxes/reader/greetings/${chat.id}`));
+	expect(await response?.json()).toEqual({ greeting: "Hello, Ann." });
 });
 
 for (const disabledBy of ["chat", "preset"] as const)
 	test(`a Box disabled by its ${disabledBy} neither folds nor decodes records during generation`, async () => {
-		const database = openObservedDatabase();
-		try {
-			await loadBoxes([
-				builtInBoxes,
-				installPlugins({
-					lantern: {
-						fields: 'record: { [Symbol.for("TypeBox.Kind")]: "Object", type: "object", properties: {} }',
-						server:
-							'export default { records: { initial: 0, fold: () => { throw new Error("The wick is wet."); } }, advance: { run: async () => ({ items: [], record: {} }) } };',
-					},
-				}),
-			]);
-			const conversation = createChat(database);
-			insertBox(database, conversation.id, "lantern");
-			withProfile(database);
-			const app = createConversationRoutes(database, { masterKey: key, fetch: captureModelFetch().fetch });
-			const send = async () =>
-				app.handle(
-					new Request(`http://localhost/api/conversations/${conversation.id}/generations`, {
-						method: "POST",
-						headers: { "content-type": "application/json" },
-						body: JSON.stringify({
-							kind: "send",
-							expectedRevision: (await readConversation(app, conversation.id)).revision,
-							content: "Light it.",
-						}),
-					}),
-				);
-			await completeGeneration(app, conversation.id, (await (await send()).json()).generationId);
-			expect((await send()).status).toBe(500);
-			if (disabledBy === "chat") setBoxState(database, conversation.id, "lantern", "disabled");
-			else {
-				const preset = await readPreset(app, conversation.id);
-				setPromptPresetBlockEnabled(database, preset.id, preset.slots.find(({ reference }) => reference === "box:lantern")!.id, false);
-			}
-			const accepted = await send();
-			expect(accepted.status).toBe(200);
-			await completeGeneration(app, conversation.id, (await accepted.json()).generationId);
-			database.query("UPDATE message_variant_data SET value = 'invalid json' WHERE namespace = 'box:lantern'").run();
-			expect((await send()).status).toBe(200);
-		} finally {
-			database.close();
-			await loadBoxes([builtInBoxes]);
+		using database = openObservedDatabase();
+		await loadBoxes([
+			builtInBoxes,
+			installPlugins({
+				lantern: {
+					fields: 'record: { [Symbol.for("TypeBox.Kind")]: "Object", type: "object", properties: {} }',
+					server:
+						'export default { records: { initial: 0, fold: () => { throw new Error("The wick is wet."); } }, advance: { run: async () => ({ items: [], record: {} }) } };',
+				},
+			}),
+		]);
+		const conversation = createChat(database);
+		insertBox(database, conversation.id, "lantern");
+		withProfile(database);
+		const app = createConversationRoutes(database, { masterKey: key, fetch: captureModelFetch().fetch });
+		const send = async () =>
+			postGeneration(app, conversation.id, "", {
+				kind: "send",
+				expectedRevision: (await readConversation(app, conversation.id)).revision,
+				content: "Light it.",
+			});
+		await completeGeneration(app, conversation.id, (await (await send()).json()).generationId);
+		expect((await send()).status).toBe(500);
+		if (disabledBy === "chat") setBoxState(database, conversation.id, "lantern", "disabled");
+		else {
+			const preset = await readPreset(app, conversation.id);
+			setPromptPresetBlockEnabled(database, preset.id, preset.slots.find(({ reference }) => reference === "box:lantern")!.id, false);
 		}
+		const accepted = await send();
+		expect(accepted.status).toBe(200);
+		await completeGeneration(app, conversation.id, (await accepted.json()).generationId);
+		database.query("UPDATE message_variant_data SET value = 'invalid json' WHERE namespace = 'box:lantern'").run();
+		expect((await send()).status).toBe(200);
 	});
 
 test("an unchanged preview of a Box block whose pinned items exceed its allowance sends, as Generation admits it", async () => {
-	const database = openObservedDatabase();
-	try {
-		await loadBoxes([
-			builtInBoxes,
-			installPlugins({
-				lantern: {
-					server:
-						'export default { advance: { run: async () => ({ items: [{ text: "The lantern is lit and swinging.", priority: 0, pinned: true }], allowance: 0 }) } };',
-				},
-			}),
-		]);
-		const conversation = createChat(database);
-		insertBox(database, conversation.id, "lantern");
-		withProfile(database);
-		let sent = "";
-		const app = createConversationRoutes(database, {
-			masterKey: key,
-			fetch: captureModelFetch({
-				onCapture: (request) => {
-					sent = JSON.stringify(request.messages);
-				},
-			}).fetch,
-		});
-		const post = async (path: string, body: GenerationBody | GenerationPreviewBody) =>
-			app.handle(
-				new Request(`http://localhost/api/conversations/${conversation.id}/generations${path}`, {
-					method: "POST",
-					headers: { "content-type": "application/json" },
-					body: JSON.stringify(body),
-				}),
-			);
-		const preview = await post("/preview", { target: { kind: "send", content: "Light it." } });
-		expect(preview.status).toBe(200);
-		const { previewId, promptPlan } = await preview.json();
-		const accepted = await post("", {
-			kind: "send",
-			expectedRevision: (await readConversation(app, conversation.id)).revision,
-			content: "Light it.",
-			previewId,
-			promptPlan,
-		});
-		expect(accepted.status).toBe(200);
-		await completeGeneration(app, conversation.id, (await accepted.json()).generationId);
-		expect(sent).toContain("The lantern is lit and swinging.");
-	} finally {
-		database.close();
-		await loadBoxes([builtInBoxes]);
-	}
+	using database = openObservedDatabase();
+	await loadBoxes([
+		builtInBoxes,
+		installPlugins({
+			lantern: {
+				server:
+					'export default { advance: { run: async () => ({ items: [{ text: "The lantern is lit and swinging.", priority: 0, pinned: true }], allowance: 0 }) } };',
+			},
+		}),
+	]);
+	const conversation = createChat(database);
+	insertBox(database, conversation.id, "lantern");
+	withProfile(database);
+	let sent = "";
+	const app = createConversationRoutes(database, {
+		masterKey: key,
+		fetch: captureModelFetch({
+			onCapture: (request) => {
+				sent = JSON.stringify(request.messages);
+			},
+		}).fetch,
+	});
+	const preview = await postGeneration(app, conversation.id, "/preview", { target: { kind: "send", content: "Light it." } });
+	expect(preview.status).toBe(200);
+	const { previewId, promptPlan } = await preview.json();
+	const accepted = await postGeneration(app, conversation.id, "", {
+		kind: "send",
+		expectedRevision: (await readConversation(app, conversation.id)).revision,
+		content: "Light it.",
+		previewId,
+		promptPlan,
+	});
+	expect(accepted.status).toBe(200);
+	await completeGeneration(app, conversation.id, (await accepted.json()).generationId);
+	expect(sent).toContain("The lantern is lit and swinging.");
 });
 
 test("a Generation holding a record of a Box no longer loaded still settles on recovery, keeping the record as captured", async () => {
-	const database = openObservedDatabase();
-	try {
-		await loadBoxes([
-			builtInBoxes,
-			installPlugins({
-				lantern: {
-					fields: 'record: { [Symbol.for("TypeBox.Kind")]: "Object", type: "object", properties: {} }',
-					server: "export default { records: { initial: 0, fold: (state) => state } };",
-				},
-			}),
-		]);
-		const conversation = createChat(database);
-		const instance = insertBox(database, conversation.id, "lantern");
-		const accepted = acceptTestGeneration(
-			database,
-			conversation,
-			{ kind: "send", expectedRevision: conversation.revision, content: "Light it." },
-			{
-				seed: "lantern-seed",
-				timestamp: "2026-10-14T00:00:00.000Z",
-				boxRecords: { lantern: { instance, record: { lit: true } } },
+	using database = openObservedDatabase();
+	await loadBoxes([
+		builtInBoxes,
+		installPlugins({
+			lantern: {
+				fields: 'record: { [Symbol.for("TypeBox.Kind")]: "Object", type: "object", properties: {} }',
+				server: "export default { records: { initial: 0, fold: (state) => state } };",
 			},
-		);
-		checkpointFromStart(database, { conversationId: conversation.id, generationId: accepted.generationId, content: "The wick catches." });
-		await loadBoxes([builtInBoxes]);
-		expect(recoverActiveGenerations(database)).toMatchObject({ interrupted: 1, failed: 0 });
-		const stored = database
-			.query<{ value: string }, [number]>(
-				"SELECT value FROM message_variant_data WHERE message_variant_id = ? AND namespace = 'box:lantern'",
-			)
-			.get(accepted.provisionalVariantId);
-		expect(stored === null ? null : JSON.parse(stored.value)).toEqual({ automatic: { lit: true } });
-	} finally {
-		database.close();
-		await loadBoxes([builtInBoxes]);
-	}
+		}),
+	]);
+	const conversation = createChat(database);
+	const instance = insertBox(database, conversation.id, "lantern");
+	const accepted = acceptTestGeneration(
+		database,
+		conversation,
+		{ kind: "send", expectedRevision: conversation.revision, content: "Light it." },
+		{
+			seed: "lantern-seed",
+			timestamp: "2026-10-14T00:00:00.000Z",
+			boxRecords: { lantern: { instance, record: { lit: true } } },
+		},
+	);
+	checkpointFromStart(database, { conversationId: conversation.id, generationId: accepted.generationId, content: "The wick catches." });
+	await loadBoxes([builtInBoxes]);
+	expect(recoverActiveGenerations(database)).toMatchObject({ interrupted: 1, failed: 0 });
+	const stored = database
+		.query<{ value: string }, [number]>("SELECT value FROM message_variant_data WHERE message_variant_id = ? AND namespace = 'box:lantern'")
+		.get(accepted.provisionalVariantId);
+	expect(stored === null ? null : JSON.parse(stored.value)).toEqual({ automatic: { lit: true } });
 });
 
 test("a Chat keeps its preset and its Generations once a Box in it is no longer loaded", async () => {
-	const database = openObservedDatabase();
-	try {
-		await loadBoxes([builtInBoxes, installPlugins({ lantern: { fields: 'instructions: "The lantern is lit.", alwaysRender: true' } })]);
-		const conversation = createChat(database);
-		insertBox(database, conversation.id, "lantern");
-		await loadBoxes([builtInBoxes]);
-		withProfile(database);
-		const app = createConversationRoutes(database, { masterKey: key, fetch: captureModelFetch().fetch });
-		const preset = await readPreset(app, conversation.id);
-		const block = preset.slots.find(({ reference }) => reference === "box:lantern");
-		if (block === undefined) throw new Error("The preset lost the Lantern's block.");
-		expect((await duplicateBlock(database, preset.id, block.id)).status).toBe(422);
-		const generationId = await startGeneration(app, conversation.id, (await readConversation(app, conversation.id)).revision);
-		expect((await readInspection(app, conversation.id, generationId)).promptPlan.blocks.map(({ content }) => content)).not.toContain(
-			"The lantern is lit.",
-		);
-	} finally {
-		database.close();
-		await loadBoxes([builtInBoxes]);
-	}
+	using database = openObservedDatabase();
+	await loadBoxes([builtInBoxes, installPlugins({ lantern: { fields: 'instructions: "The lantern is lit.", alwaysRender: true' } })]);
+	const conversation = createChat(database);
+	insertBox(database, conversation.id, "lantern");
+	await loadBoxes([builtInBoxes]);
+	withProfile(database);
+	const app = createConversationRoutes(database, { masterKey: key, fetch: captureModelFetch().fetch });
+	const preset = await readPreset(app, conversation.id);
+	const block = preset.slots.find(({ reference }) => reference === "box:lantern");
+	if (block === undefined) throw new Error("The preset lost the Lantern's block.");
+	expect((await duplicateBlock(database, preset.id, block.id)).status).toBe(422);
+	const generationId = await startGeneration(app, conversation.id, (await readConversation(app, conversation.id)).revision);
+	expect((await readInspection(app, conversation.id, generationId)).promptPlan.blocks.map(({ content }) => content)).not.toContain(
+		"The lantern is lit.",
+	);
 });
 
 test("a non-JSON Box state is refused with the Box's id, and a changed JSON state marks a preview stale", async () => {
-	const database = openObservedDatabase();
-	try {
-		await loadBoxes([
-			builtInBoxes,
-			installPlugins({
-				lantern: {
-					fields: 'record: { [Symbol.for("TypeBox.Kind")]: "Object", type: "object", properties: {} }',
-					server: 'export default { records: { initial: null, fold: () => new Map([["lit", true]]) } };',
-				},
-			}),
-		]);
-		const conversation = createChat(database);
-		const instance = insertBox(database, conversation.id, "lantern");
-		const boxes = participatingBoxes(serverBoxes(), [{ reference: "box:lantern", enabled: true, role: "system", content: "" }], {
-			lantern: { state: "enabled", instance },
-		});
-		const message = database
-			.query<{ id: number }, [number]>(
-				"INSERT INTO messages (conversation_id, position, timestamp) VALUES (?, 0, '2026-01-01') RETURNING id",
-			)
-			.get(conversation.id)!;
-		const variant = database
-			.query<{ id: number }, [number]>(
-				"INSERT INTO message_variant (message_id, position, content, timestamp, selected) VALUES (?, 0, 'Lit it.', '2026-01-01', 1) RETURNING id",
-			)
-			.get(message.id)!;
-		writeAutomaticRecord(drizzle(database), boxDescriptor("lantern"), instance, variant.id, {}, sha256("Lit it."));
-		expect(() => readBoxFolds(drizzle(database), [variant.id], {}, boxes)).toThrow(
-			"The lantern Box's records.fold result is invalid at /: Expected union value.",
-		);
-		const read = {
-			database,
-			conversationId: conversation.id,
-			seed: "seed",
-			intent: "respond" as const,
-			human: { id: 1, name: "Ann" },
-			cast: [],
-			messages: [],
-			pending: undefined,
-		};
-		expect(fingerprintBoxes(captureBoxes(boxes, {}, { lantern: { slots: new Map(), state: { lit: 1 } } }, {}, read))).not.toBe(
-			fingerprintBoxes(captureBoxes(boxes, {}, { lantern: { slots: new Map(), state: { lit: 2 } } }, {}, read)),
-		);
-	} finally {
-		database.close();
-		await loadBoxes([builtInBoxes]);
-	}
+	using database = openObservedDatabase();
+	await loadBoxes([
+		builtInBoxes,
+		installPlugins({
+			lantern: {
+				fields: 'record: { [Symbol.for("TypeBox.Kind")]: "Object", type: "object", properties: {} }',
+				server: 'export default { records: { initial: null, fold: () => new Map([["lit", true]]) } };',
+			},
+		}),
+	]);
+	const conversation = createChat(database);
+	const instance = insertBox(database, conversation.id, "lantern");
+	const boxes = participatingBoxes(serverBoxes(), [{ reference: "box:lantern", enabled: true, role: "system", content: "" }], {
+		lantern: { state: "enabled", instance },
+	});
+	const { variantId } = insertPassage(database, conversation.id, { position: 0, content: "Lit it.", timestamp: "2026-01-01" });
+	writeAutomaticRecord(drizzle(database), boxDescriptor("lantern"), instance, variantId, {}, sha256("Lit it."));
+	expect(() => readBoxFolds(drizzle(database), [variantId], {}, boxes)).toThrow(
+		"The lantern Box's records.fold result is invalid at /: Expected union value.",
+	);
+	const read = {
+		database,
+		conversationId: conversation.id,
+		seed: "seed",
+		intent: "respond" as const,
+		human: { id: 1, name: "Ann" },
+		cast: [],
+		messages: [],
+		pending: undefined,
+	};
+	expect(fingerprintBoxes(captureBoxes(boxes, {}, { lantern: { slots: new Map(), state: { lit: 1 } } }, {}, read))).not.toBe(
+		fingerprintBoxes(captureBoxes(boxes, {}, { lantern: { slots: new Map(), state: { lit: 2 } } }, {}, read)),
+	);
 });
 
 test("reinserting a participating Box makes its inspected Prompt Plan stale", async () => {
-	const database = openObservedDatabase();
-	try {
-		await loadBoxes([
-			builtInBoxes,
-			installPlugins({
-				lantern: {
-					fields: 'record: { [Symbol.for("TypeBox.Kind")]: "Object", type: "object", properties: {} }',
-					server:
-						"export default { records: { initial: null, fold: (state) => state }, advance: { run: async () => ({ items: [], record: {} }) } };",
-				},
-			}),
-		]);
-		const conversation = createChat(database);
-		insertBox(database, conversation.id, "lantern");
-		withProfile(database);
-		const app = createConversationRoutes(database, { masterKey: key, fetch: captureModelFetch().fetch });
-		const post = async (path: string, body: GenerationBody | GenerationPreviewBody) =>
-			app.handle(
-				new Request(`http://localhost/api/conversations/${conversation.id}/generations${path}`, {
-					method: "POST",
-					headers: { "content-type": "application/json" },
-					body: JSON.stringify(body),
-				}),
-			);
-		const preview = await post("/preview", { target: { kind: "send", content: "Light it." } });
-		expect(preview.status).toBe(200);
-		const { previewId, promptPlan } = await preview.json();
-		setBoxState(database, conversation.id, "lantern", "absent");
-		insertBox(database, conversation.id, "lantern");
-		const response = await post("", {
-			kind: "send",
-			expectedRevision: (await readConversation(app, conversation.id)).revision,
-			content: "Light it.",
-			previewId,
-			promptPlan,
-		});
-		expect(response.status).toBe(422);
-		expect(await response.json()).toMatchObject({ reason: "The Prompt Plan is stale. Refresh it before sending." });
-	} finally {
-		database.close();
-		await loadBoxes([builtInBoxes]);
-	}
+	using database = openObservedDatabase();
+	await loadBoxes([
+		builtInBoxes,
+		installPlugins({
+			lantern: {
+				fields: 'record: { [Symbol.for("TypeBox.Kind")]: "Object", type: "object", properties: {} }',
+				server:
+					"export default { records: { initial: null, fold: (state) => state }, advance: { run: async () => ({ items: [], record: {} }) } };",
+			},
+		}),
+	]);
+	const conversation = createChat(database);
+	insertBox(database, conversation.id, "lantern");
+	withProfile(database);
+	const app = createConversationRoutes(database, { masterKey: key, fetch: captureModelFetch().fetch });
+	const preview = await postGeneration(app, conversation.id, "/preview", { target: { kind: "send", content: "Light it." } });
+	expect(preview.status).toBe(200);
+	const { previewId, promptPlan } = await preview.json();
+	setBoxState(database, conversation.id, "lantern", "absent");
+	insertBox(database, conversation.id, "lantern");
+	const response = await postGeneration(app, conversation.id, "", {
+		kind: "send",
+		expectedRevision: (await readConversation(app, conversation.id)).revision,
+		content: "Light it.",
+		previewId,
+		promptPlan,
+	});
+	expect(response.status).toBe(422);
+	expect(await response.json()).toMatchObject({ reason: "The Prompt Plan is stale. Refresh it before sending." });
 });
 
 test("a capture reads in one transaction while another connection commits", async () => {
@@ -700,136 +597,55 @@ test("a plugin's routes are served as the loader built them, its client module a
 	});
 	mkdirSync(join(plugins, "lantern", "dist"));
 	writeFileSync(join(plugins, "lantern", "dist", "client.js"), "export default {};");
-	const database = openObservedDatabase();
-	try {
-		await loadBoxes([builtInBoxes, plugins], database);
-		const app = createBoxRoutes(database);
-		const served = async (path: string) => {
-			const response = await app.handle(new Request(`http://localhost${path}`));
-			return [response.status, response.status === 200 ? await response.text() : ""];
-		};
-		expect(await served("/api/boxes/lantern/lit")).toEqual([200, "The lantern is lit."]);
-		expect(await served("/boxes/lantern/client.js")).toEqual([200, "export default {};"]);
-		expect(await served("/boxes/lantern/client.css")).toEqual([404, ""]);
-		expect(await served("/boxes/lantern/server.ts")).toEqual([404, ""]);
-		expect(await served("/boxes/unloaded/client.js")).toEqual([404, ""]);
-	} finally {
-		database.close();
-		await loadBoxes([builtInBoxes]);
-	}
+	using database = openObservedDatabase();
+	await loadBoxes([builtInBoxes, plugins], database);
+	const app = createBoxRoutes(database);
+	const served = async (path: string) => {
+		const response = await app.handle(new Request(`http://localhost${path}`));
+		return [response.status, response.status === 200 ? await response.text() : ""];
+	};
+	expect(await served("/api/boxes/lantern/lit")).toEqual([200, "The lantern is lit."]);
+	expect(await served("/boxes/lantern/client.js")).toEqual([200, "export default {};"]);
+	expect(await served("/boxes/lantern/client.css")).toEqual([404, ""]);
+	expect(await served("/boxes/lantern/server.ts")).toEqual([404, ""]);
+	expect(await served("/boxes/unloaded/client.js")).toEqual([404, ""]);
 });
-
-const valueObject =
-	'{ [Symbol.for("TypeBox.Kind")]: "Object", type: "object", properties: { value: { [Symbol.for("TypeBox.Kind")]: "Any" } }, required: ["value"] }';
-for (const field of ["record", "trace"] as const)
-	for (const value of ["new Date()", "new Map()", "() => 1", "Infinity", '{ nested: [null, true, 3, "lit", { wick: false }] }'])
-		test(`advance checks ${field} is JSON: ${value}`, async () => {
-			const database = openObservedDatabase();
-			try {
-				await loadBoxes([
-					builtInBoxes,
-					installPlugins({
-						lantern: {
-							fields:
-								'record: { [Symbol.for("TypeBox.Kind")]: "Object", type: "object", properties: { value: { [Symbol.for("TypeBox.Kind")]: "Any" } }, required: ["value"] }',
-							server: `export default { records: { initial: 0, fold: (state) => state }, advance: { ${field === "trace" ? `trace: ${valueObject}, ` : ""}run: async () => ({ items: [], ${field}: { value: ${value} } }) } };`,
-						},
-					}),
-				]);
-				const inputs = captureBoxes(
-					participatingBoxes(serverBoxes(), [{ reference: "box:lantern", enabled: true, role: "system", content: "" }], {
-						lantern: { state: "enabled", instance: "instance" },
-					}),
-					{},
-					{},
-					{},
-					{
-						database,
-						conversationId: 1,
-						seed: "seed",
-						intent: "respond",
-						human: { id: 1, name: "Ann" },
-						cast: [],
-						messages: [],
-						pending: undefined,
-					},
-				);
-				const result = advanceBoxes(inputs, () => ({
-					signal: new AbortController().signal,
-					llm: () => undefined,
-					decide: async () => {
-						throw new Error("No decisions expected.");
-					},
-					embed: async () => [],
-				}));
-				if (value.startsWith("{"))
-					expect((await result)["box:lantern"]?.[field]).toEqual({ value: { nested: [null, true, 3, "lit", { wick: false }] } });
-				else
-					await expect(result).rejects.toThrow(
-						`The lantern Box's advance.run result is invalid at /${field}: Expected kind 'GenerationJsonValue'.`,
-					);
-			} finally {
-				database.close();
-				await loadBoxes([builtInBoxes]);
-			}
-		});
-
-for (const value of ["new Date()", "new Map()", "() => 1", "Infinity", '{ nested: [null, true, 3, "lit", { wick: false }] }'])
-	test(`digest checks records are JSON: ${value}`, async () => {
-		const database = openObservedDatabase();
-		let stop: (() => Promise<void>) | undefined;
-		try {
-			await loadBoxes([
-				builtInBoxes,
-				installPlugins({
-					lantern: {
-						fields:
-							'record: { [Symbol.for("TypeBox.Kind")]: "Object", type: "object", properties: { value: { [Symbol.for("TypeBox.Kind")]: "Any" } }, required: ["value"] }, decision: { summary: "", description: "", off: "", context: "" }',
-						server: `export default { records: { initial: 0, fold: (state) => state, digest: { window: 0, run: async () => ({ value: ${value} }) } } };`,
-					},
-				}),
-			]);
-			const chat = createChat(database);
-			insertBox(database, chat.id, "lantern");
-			initializeConnectionSecretKey({ environment: { CONNECTION_SECRET_KEY: Buffer.from(key).toString("base64") } });
-			configureDecisionModels(database, key);
-			const message = database
-				.query<{ id: number }, [number]>(
-					"INSERT INTO messages (conversation_id, position, timestamp) VALUES (?, 0, '2026-01-01') RETURNING id",
-				)
-				.get(chat.id)!;
-			const variant = database
-				.query<{ id: number }, [number]>(
-					"INSERT INTO message_variant (message_id, position, content, timestamp, selected) VALUES (?, 0, 'Light it.', '2026-01-01', 1) RETURNING id",
-				)
-				.get(message.id)!;
-			stop = startBoxDigests(database);
-			startBoxCatchUp(database, chat.id, "lantern");
-			for (let attempt = 0; attempt < 400 && readBoxCatchUp(database, chat.id, "lantern") !== null; attempt += 1) await Bun.sleep(1);
-			expect(readBoxCatchUp(database, chat.id, "lantern")).toBeNull();
-			const stored = database
-				.query<{ value: string }, [number]>(
-					"SELECT value FROM message_variant_data WHERE message_variant_id = ? AND namespace = 'box:lantern'",
-				)
-				.get(variant.id)!;
-			if (value.startsWith("{"))
-				expect(JSON.parse(stored.value).automatic).toEqual({ value: { nested: [null, true, 3, "lit", { wick: false }] } });
-			else {
-				expect(JSON.parse(stored.value).automatic).toBeUndefined();
-				expect(JSON.parse(stored.value).error.message).toBe(
-					"The lantern Box's records.digest.run result is invalid at /: Expected kind 'GenerationJsonValue'.",
-				);
-			}
-		} finally {
-			await stop?.();
-			database.close();
-			await loadBoxes([builtInBoxes]);
-		}
-	});
 
 const recordField = 'record: { [Symbol.for("TypeBox.Kind")]: "Object", type: "object", properties: {} }';
 const decisionField = 'decision: { summary: "", description: "", off: "", context: "" }';
 const movesField = 'moves: { schema: { [Symbol.for("TypeBox.Kind")]: "Any" }, max: 1, label: () => "" }';
+const valueObject =
+	'{ [Symbol.for("TypeBox.Kind")]: "Object", type: "object", properties: { value: { [Symbol.for("TypeBox.Kind")]: "Any" } }, required: ["value"] }';
+// SAFETY: each plugin's hook ignores its arguments.
+const none = undefined as never;
+// SAFETY: the host reads only an async hook's signal from its context.
+const hookContext = () => ({ signal: new AbortController().signal }) as never;
+const nested = { nested: [null, true, 3, "lit", { wick: false }] };
+for (const value of ["new Date()", "new Map()", "() => 1", "Infinity", JSON.stringify(nested)]) {
+	for (const field of ["record", "trace", "digest"] as const) {
+		test(`${field} checks JSON output from a loose schema: ${value}`, async () => {
+			const digest = field === "digest";
+			const fields = `record: ${valueObject}${digest ? ", " + decisionField : ""}`;
+			const output = `{ value: ${value} }`;
+			const server = digest
+				? `records: {digest:{window:0,run:async()=> (${output})}}`
+				: `records:{}, advance:{${field === "trace" ? `trace: ${valueObject}, ` : ""}run:async()=>({items:[], ${field}:${output}})}`;
+			const {
+				boxes: [lantern],
+			} = await discoverBoxes([installPlugins({ lantern: { fields, server: `export default {${server}};` } })]);
+			const box = lantern?.box;
+			const result = digest ? box?.records?.digest?.run(none, hookContext()) : box?.advance?.run(none, hookContext());
+			if (value === JSON.stringify(nested))
+				expect(await result).toEqual(digest ? { value: nested } : { items: [], [field]: { value: nested } });
+			else {
+				const hook = digest ? "records.digest.run" : "advance.run";
+				await expect(result).rejects.toThrow(
+					`The lantern Box's ${hook} result is invalid at /${digest ? "" : field}: Expected kind 'GenerationJsonValue'.`,
+				);
+			}
+		});
+	}
+}
 // @approved
 //  The one Export the Export tests declare: an input `name`, an output
 // `greeting`, each schema written as the JSON a TypeBox schema serializes to.
@@ -892,10 +708,7 @@ for (const [hook, outcome, server, fields = ""] of [
 		const {
 			boxes: [lantern],
 		} = await discoverBoxes([installPlugins({ lantern: { fields, server: `const box = { ${server} }; export default box;` } })]);
-		// SAFETY: each plugin's hook ignores its arguments.
-		const none = undefined as never;
-		// SAFETY: the host reads only an async hook's signal from its context.
-		const context = { signal: new AbortController().signal } as never;
+		const context = hookContext();
 		const call = async () => {
 			const box = lantern?.box;
 			await box?.advance?.run(none, context);
@@ -942,12 +755,11 @@ test("set-box-setup reports a throwing plugin hook as an invalid command without
 			server: 'export default { setupError: () => { throw new Error("The setup hook broke."); } };',
 		},
 	});
-	const database = openObservedDatabase();
-	try {
-		await loadBoxes([builtInBoxes, plugins], database);
-		const chat = createConversationWithHistory(database, { name: "Throwing setup", participants: [] });
-		insertBox(database, chat.id, "throwing-setup");
-		let thrown: unknown;
+	using database = openObservedDatabase();
+	await loadBoxes([builtInBoxes, plugins], database);
+	const chat = createConversationWithHistory(database, { name: "Throwing setup", participants: [] });
+	insertBox(database, chat.id, "throwing-setup");
+	const refusal = () => {
 		try {
 			applyCommand(database, {
 				conversationId: chat.id,
@@ -955,34 +767,22 @@ test("set-box-setup reports a throwing plugin hook as an invalid command without
 				action: { type: "set-box-setup", box: "throwing-setup", setup: "changed" },
 			});
 		} catch (error) {
-			thrown = error;
+			return error;
 		}
-		expect(thrown).toBeInstanceOf(InvalidConversationCommandError);
-		expect(thrown).toMatchObject({ message: "The setup hook broke." });
-		expect(
-			database
-				.query("SELECT value FROM conversation_data WHERE conversation_id = ? AND namespace = 'box:throwing-setup' AND key = 'setup'")
-				.get(chat.id),
-		).toBeNull();
+		throw new Error("Expected set-box-setup to fail.");
+	};
+	const thrown = refusal();
+	expect(thrown).toBeInstanceOf(InvalidConversationCommandError);
+	expect(thrown).toMatchObject({ message: "The setup hook broke." });
+	expect(
 		database
-			.query(
-				"INSERT INTO conversation_data (conversation_id, namespace, key, value) VALUES (?, 'box:throwing-setup', 'setup', 'malformed')",
-			)
-			.run(chat.id);
-		thrown = undefined;
-		try {
-			applyCommand(database, {
-				conversationId: chat.id,
-				expectedRevision: chat.revision,
-				action: { type: "set-box-setup", box: "throwing-setup", setup: "changed" },
-			});
-		} catch (error) {
-			thrown = error;
-		}
-		expect(thrown).not.toBeInstanceOf(InvalidConversationCommandError);
-		expect(thrown).toMatchObject({ message: `Stored Box JSON at Chat ${chat.id} box:throwing-setup setup is malformed.` });
-	} finally {
-		database.close();
-		await loadBoxes([builtInBoxes]);
-	}
+			.query("SELECT value FROM conversation_data WHERE conversation_id = ? AND namespace = 'box:throwing-setup' AND key = 'setup'")
+			.get(chat.id),
+	).toBeNull();
+	database
+		.query("INSERT INTO conversation_data (conversation_id, namespace, key, value) VALUES (?, 'box:throwing-setup', 'setup', 'malformed')")
+		.run(chat.id);
+	const malformed = refusal();
+	expect(malformed).not.toBeInstanceOf(InvalidConversationCommandError);
+	expect(malformed).toMatchObject({ message: `Stored Box JSON at Chat ${chat.id} box:throwing-setup setup is malformed.` });
 });

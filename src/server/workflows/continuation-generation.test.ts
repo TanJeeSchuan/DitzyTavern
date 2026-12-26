@@ -1,15 +1,27 @@
 import { createFakeModelClient } from "../test-fixtures/model-client";
 import { emptyPromptChannels } from "../../shared/definition";
-import { readTestConversationSnapshot, createConversationWithHistory, participantDefinition } from "../test-fixtures/conversation";
-import { readActiveGenerationDetails, stopConversationGeneration, executeConversationCommand, readVariantDetails } from "../conversation";
+import {
+	readTestConversationSnapshot,
+	createConversationWithHistory,
+	participantDefinition,
+	openObservedDatabase,
+	applyCommand,
+	requireSnapshot,
+} from "../test-fixtures/conversation";
+import {
+	DEFAULT_CONVERSATION_GENERATION_SETTINGS,
+	readActiveGenerationDetails,
+	stopConversationGeneration,
+	executeConversationCommand,
+	readVariantDetails,
+	type ParticipantDefinition,
+} from "../conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
-import type { ParticipantDefinition } from "../conversation";
 import { type ModelClientGenerationInput } from "../model-client";
 import type { PromptPlan } from "../prompt-compiler";
 import { runGenerationLifecycle } from ".";
 import { generateTerminalTailFixture } from "./test-fixtures";
-import { openObservedDatabase, applyCommand, requireSnapshot } from "../test-fixtures/conversation";
 import { createGenerationPreviewAsync } from "./generation-preview";
 
 const definition = (name: string): ParticipantDefinition =>
@@ -56,9 +68,7 @@ describe("Continuation Generation", () => {
 	const currentSnapshot = () => requireSnapshot(database, conversationId);
 
 	test("a failed terminal write preserves the generated checkpoint for recovery", async () => {
-		const module = database;
-		const before = readTestConversationSnapshot(module, conversationId);
-		if (before === undefined) throw new Error("Missing Conversation.");
+		const before = currentSnapshot();
 		database.exec("CREATE TRIGGER fail_terminal BEFORE INSERT ON generation_replay BEGIN SELECT RAISE(ABORT, 'terminal unavailable'); END");
 		await expect(
 			runGenerationLifecycle(database, {
@@ -69,21 +79,22 @@ describe("Continuation Generation", () => {
 				modelClient: createFakeModelClient(() => "Keep the generated output."),
 			}),
 		).rejects.toThrow("terminal unavailable");
-		const after = readTestConversationSnapshot(module, conversationId);
+		const after = readTestConversationSnapshot(database, conversationId);
 		expect(after?.activeGenerations).toHaveLength(1);
 		database.exec("DROP TRIGGER fail_terminal");
 		const generationId = after?.activeGenerations[0]?.generationId;
 		if (generationId === undefined) throw new Error("Missing Generation.");
-		expect(readActiveGenerationDetails(module, conversationId, generationId)?.checkpoint.content).toBe("Keep the generated output.");
-		stopConversationGeneration(module, { cause: "user-stop", conversationId, generationId });
-		expect(readTestConversationSnapshot(module, conversationId)?.activeGenerations).toHaveLength(0);
-		expect(readTestConversationSnapshot(module, conversationId)?.messages.at(-1)?.variants[0]?.content).toBe("Keep the generated output.");
+		expect(readActiveGenerationDetails(database, conversationId, generationId)?.checkpoint.content).toBe("Keep the generated output.");
+		stopConversationGeneration(database, { cause: "user-stop", conversationId, generationId });
+		expect(readTestConversationSnapshot(database, conversationId)?.activeGenerations).toHaveLength(0);
+		expect(readTestConversationSnapshot(database, conversationId)?.messages.at(-1)?.variants[0]?.content).toBe(
+			"Keep the generated output.",
+		);
 	});
 
 	test("creates a separate model Message and exposes instruction intent without synthetic history", async () => {
 		let received: ModelClientGenerationInput | undefined;
-		const before = readTestConversationSnapshot(database, conversationId);
-		if (before === undefined) throw new Error("Missing Conversation.");
+		const before = currentSnapshot();
 		await runGenerationLifecycle(database, {
 			connection: null,
 			target: { kind: "continuation" },
@@ -113,12 +124,10 @@ describe("Continuation Generation", () => {
 	});
 
 	test("continues a reasoning-only terminal Variant without placing reasoning in prompt history", async () => {
-		const module = database;
-		const before = readTestConversationSnapshot(module, conversationId);
-		if (before === undefined) throw new Error("Missing Conversation.");
+		const before = currentSnapshot();
 		const variant = before.messages[0]?.variants[0];
 		if (variant === undefined) throw new Error("Missing Variant.");
-		executeConversationCommand(module, {
+		executeConversationCommand(database, {
 			conversationId,
 			expectedRevision: before.revision,
 			action: {
@@ -129,8 +138,7 @@ describe("Continuation Generation", () => {
 				value: "Private reasoning.",
 			},
 		});
-		const current = readTestConversationSnapshot(module, conversationId);
-		if (current === undefined) throw new Error("Missing Conversation.");
+		const current = currentSnapshot();
 		let received: PromptPlan | undefined;
 		await runGenerationLifecycle(database, {
 			connection: null,
@@ -147,17 +155,13 @@ describe("Continuation Generation", () => {
 	});
 
 	test("uses the current model Control even when the preceding model Message has another author", async () => {
-		const module = database;
-		const seed = readTestConversationSnapshot(module, conversationId);
-		if (seed === undefined) throw new Error("Missing Conversation.");
-		const _generated = await generateTerminalTailFixture(database, {
+		await generateTerminalTailFixture(database, {
 			connection: null,
 			conversationId,
 			modelClient: createFakeModelClient(() => "The generated terminal Message."),
 		});
-		const before = readTestConversationSnapshot(module, conversationId);
-		if (before === undefined) throw new Error("Missing Conversation.");
-		const withCast = executeConversationCommand(module, {
+		const before = currentSnapshot();
+		const withCast = executeConversationCommand(database, {
 			conversationId,
 			expectedRevision: before.revision,
 			action: {
@@ -167,7 +171,7 @@ describe("Continuation Generation", () => {
 		});
 		const newModelId = withCast.cast.at(-1)?.id;
 		if (newModelId === undefined) throw new Error("Missing new model.");
-		const reassigned = executeConversationCommand(module, {
+		const reassigned = executeConversationCommand(database, {
 			conversationId,
 			expectedRevision: withCast.revision,
 			action: { type: "assign-control", seat: "model", participantId: newModelId },
@@ -183,10 +187,8 @@ describe("Continuation Generation", () => {
 	});
 
 	test("rejects non-terminal positions and leaves history unchanged", async () => {
-		const module = database;
-		const before = readTestConversationSnapshot(module, conversationId);
-		if (before === undefined) throw new Error("Missing Conversation.");
-		const latest = applyCommand(module, {
+		const before = currentSnapshot();
+		const latest = applyCommand(database, {
 			conversationId,
 			expectedRevision: before.revision,
 			action: {
@@ -205,13 +207,11 @@ describe("Continuation Generation", () => {
 				modelClient: createFakeModelClient(() => "not called"),
 			}),
 		).rejects.toThrow();
-		expect(readTestConversationSnapshot(module, conversationId)).toEqual(latest);
+		expect(readTestConversationSnapshot(database, conversationId)).toEqual(latest);
 	});
 
 	test("budget preflight includes the instruction", async () => {
-		const module = database;
-		const before = readTestConversationSnapshot(module, conversationId);
-		if (before === undefined) throw new Error("Missing Conversation.");
+		const before = currentSnapshot();
 		let transcript = "";
 		await runGenerationLifecycle(database, {
 			connection: null,
@@ -228,33 +228,18 @@ describe("Continuation Generation", () => {
 	});
 
 	test("uses Assistant prefill request metadata without mutating either Message", async () => {
-		const module = database;
-		const before = readTestConversationSnapshot(module, conversationId);
-		if (before === undefined) throw new Error("Missing Conversation.");
-		const configured = executeConversationCommand(module, {
+		const before = currentSnapshot();
+		const configured = executeConversationCommand(database, {
 			conversationId,
 			expectedRevision: before.revision,
 			action: {
 				type: "update-generation-settings",
 				settings: {
-					modelId: "deepseek-chat",
-					temperature: null,
-					topP: null,
-					frequencyPenalty: null,
-					presencePenalty: null,
-					contextLimit: 32768,
-					responseBudget: 1024,
-					safetyAllowance: 500,
-					siblingGenerationLimit: 4,
+					...DEFAULT_CONVERSATION_GENERATION_SETTINGS,
 					continuationStrategy: "assistant-prefill",
 					continuationInstruction: "This must be ignored.",
 					continuationPrefillSuffix: "\n",
 					repeatedImagePlacement: "last",
-					requestOverrides: {
-						"chat-completions": {},
-						responses: {},
-						"anthropic-messages": {},
-					},
 				},
 			},
 		});
@@ -300,8 +285,7 @@ describe("Continuation Generation", () => {
 	test("retains only the applicable Continuation operand in provenance", async () => {
 		// The default instruction strategy: the instruction is used, the Prefill
 		// suffix never applies.
-		const before = readTestConversationSnapshot(database, conversationId);
-		if (before === undefined) throw new Error("Missing Conversation.");
+		const before = currentSnapshot();
 		await runGenerationLifecycle(database, {
 			connection: null,
 			target: { kind: "continuation" },
@@ -321,12 +305,10 @@ describe("Continuation Generation", () => {
 	});
 
 	test("rejects Assistant prefill for reasoning-only preceding Variants", async () => {
-		const module = database;
-		const before = readTestConversationSnapshot(module, conversationId);
-		if (before === undefined) throw new Error("Missing Conversation.");
+		const before = currentSnapshot();
 		const variant = before.messages[0]?.variants[0];
 		if (variant === undefined) throw new Error("Missing Variant.");
-		const withoutVisibleText = executeConversationCommand(module, {
+		const withoutVisibleText = executeConversationCommand(database, {
 			conversationId,
 			expectedRevision: before.revision,
 			action: {
@@ -336,7 +318,7 @@ describe("Continuation Generation", () => {
 				content: "",
 			},
 		});
-		const withReasoning = executeConversationCommand(module, {
+		const withReasoning = executeConversationCommand(database, {
 			conversationId,
 			expectedRevision: withoutVisibleText.revision,
 			action: {
@@ -347,30 +329,15 @@ describe("Continuation Generation", () => {
 				value: "Private reasoning only.",
 			},
 		});
-		const configured = executeConversationCommand(module, {
+		const configured = executeConversationCommand(database, {
 			conversationId,
 			expectedRevision: withReasoning.revision,
 			action: {
 				type: "update-generation-settings",
 				settings: {
-					modelId: "deepseek-chat",
-					temperature: null,
-					topP: null,
-					frequencyPenalty: null,
-					presencePenalty: null,
-					contextLimit: 32768,
-					responseBudget: 1024,
-					safetyAllowance: 500,
-					siblingGenerationLimit: 4,
+					...DEFAULT_CONVERSATION_GENERATION_SETTINGS,
 					continuationStrategy: "assistant-prefill",
 					continuationInstruction: "Ignored.",
-					continuationPrefillSuffix: "",
-					repeatedImagePlacement: "last",
-					requestOverrides: {
-						"chat-completions": {},
-						responses: {},
-						"anthropic-messages": {},
-					},
 				},
 			},
 		});

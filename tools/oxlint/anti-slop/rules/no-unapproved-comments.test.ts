@@ -1,9 +1,6 @@
-import { describe, it } from "node:test";
-import { RuleTester } from "oxlint/plugins-dev";
+import { RuleTester } from "../../rule-tester.ts";
 import { noUnapprovedCommentsRule } from "./no-unapproved-comments.ts";
 
-RuleTester.describe = describe;
-RuleTester.it = it;
 const tester = new RuleTester({ languageOptions: { parserOptions: { lang: "ts" } } });
 const unapproved = { messageId: "unapprovedComment" };
 

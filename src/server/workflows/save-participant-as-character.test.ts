@@ -1,15 +1,12 @@
 import { emptyPromptChannels } from "../../shared/definition";
-import { requireSnapshot } from "../test-fixtures/conversation";
-import { readTestConversationSnapshot } from "../test-fixtures/conversation";
-import { executeConversationCommand } from "../conversation";
+import { countRows, requireSnapshot, readTestConversationSnapshot } from "../test-fixtures/conversation";
+import { executeConversationCommand, ConversationNotFoundError, ParticipantNotFoundError } from "../conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
-import { drizzle } from "drizzle-orm/bun-sqlite";
 import { characterTable } from "../database/schema";
 import { openInitializedDatabase } from "../database/database";
 import { createCharacterLibraryModule } from "../character-library";
 import type { CharacterDefinition } from "../character-library";
-import { ConversationNotFoundError, ParticipantNotFoundError } from "../conversation";
 import { StaleRevisionError } from "../revision";
 import { createNativeConversation, saveParticipantAsCharacter } from ".";
 
@@ -47,8 +44,6 @@ describe("Save Participant as Character workflow", () => {
 	afterEach(() => {
 		database.close();
 	});
-
-	const countRows = (table: typeof characterTable) => drizzle(database).select().from(table).all().length;
 
 	// A playable Conversation whose model seat carries the full Definition
 	// under test; the human seat is an ordinary ad-hoc Writer.
@@ -216,7 +211,7 @@ describe("Save Participant as Character workflow", () => {
 		expect(conflict?.expectedRevision).toBe(conversation.revision);
 		expect(conflict?.actualRevision).toBe(conversation.revision + 1);
 		// Atomic: nothing was created and the Conversation did not move again.
-		expect(countRows(characterTable)).toBe(0);
+		expect(countRows(database, characterTable)).toBe(0);
 		expect(readTestConversationSnapshot(database, conversation.id)?.cast).toHaveLength(3);
 	});
 
@@ -230,7 +225,7 @@ describe("Save Participant as Character workflow", () => {
 				participantId: 987654,
 			}),
 		).toThrow(ParticipantNotFoundError);
-		expect(countRows(characterTable)).toBe(0);
+		expect(countRows(database, characterTable)).toBe(0);
 		expect(readTestConversationSnapshot(database, conversation.id)?.revision).toBe(conversation.revision);
 	});
 
@@ -242,6 +237,6 @@ describe("Save Participant as Character workflow", () => {
 				participantId: 1,
 			}),
 		).toThrow(ConversationNotFoundError);
-		expect(countRows(characterTable)).toBe(0);
+		expect(countRows(database, characterTable)).toBe(0);
 	});
 });

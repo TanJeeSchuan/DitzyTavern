@@ -26,7 +26,7 @@ const fixture = () => {
 	roots.push(root);
 	const app = join(root, "app");
 	mkdirSync(app);
-	const box = join(root, "agent", "tip-jar");
+	const box = join(root, "agent", "tip-jar-sandboxed");
 	cpSync(join(import.meta.dir, "../../../e2e/fixtures/boxes/tip-jar-sandboxed"), box, { recursive: true });
 	const scenario = (name: string, input: ScenarioInput) => {
 		writeFileSync(join(root, "agent", name), JSON.stringify(input));
@@ -244,6 +244,34 @@ cliTest(
 	},
 );
 
+cliTest("a passing scenario prints the run as Creator Mode's run_scenario returns it, and exits 0", async () => {
+	const { root, box, scenario } = fixture();
+	const { stdout, code } = await cli(root, "box-scenario", box, scenario("scenario.json", tips(1, 2)));
+	const [result]: { ok: boolean; turns: { items: { text: string }[] }[]; state: unknown }[] = JSON.parse(stdout);
+	expect([code, result?.ok, result?.turns.map(({ items }) => items.map(({ text }) => text)), result?.state]).toEqual([
+		0,
+		true,
+		[["The tip jar holds 1 coins."], ["The tip jar holds 3 coins."]],
+		3,
+	]);
+});
+
+cliTest("a Box that fails its scenario exits 1 with the loader's diagnostic", async () => {
+	const { root, box, scenario } = fixture();
+	writeFileSync(join(box, "logic.js"), "export default { records: { initial: 0 } };");
+	const { stdout, code } = await cli(root, "box-scenario", box, scenario("scenario.json", tips(1, 2)));
+	const [result]: { ok: boolean; diagnostics: string[] }[] = JSON.parse(stdout);
+	expect([code, result?.ok]).toEqual([1, false]);
+	expect(result?.diagnostics.join(" ")).toContain("did not load");
+});
+
+cliTest("a scenario file that isn't a scenario exits 2 naming the bad field, and runs nothing", async () => {
+	const { root, box, scenario } = fixture();
+	const { stdout, stderr, code } = await cli(root, "box-scenario", box, scenario("scenario.json", { cast: [], seed: "cli", turns: [] }));
+	expect([code, stdout]).toEqual([2, ""]);
+	expect(stderr).toContain("/cast");
+});
+
 cliTest("box:scenario takes a folder of scenarios as its .json files in natural order", async () => {
 	const { root, box } = fixture();
 	const folder = join(root, "agent", "scenarios");
@@ -255,10 +283,7 @@ cliTest("box:scenario takes a folder of scenarios as its .json files in natural 
 	] as const)
 		writeFileSync(join(folder, name), JSON.stringify(tips(coins)));
 	writeFileSync(join(folder, "notes.txt"), "not a scenario");
-	// box:scenario takes the folder's name as the Box id, so the copy is named for the fixture's id.
-	const named = join(root, "tip-jar-sandboxed");
-	cpSync(box, named, { recursive: true });
-	const { stdout, code } = await cli(root, "box-scenario", named, folder);
+	const { stdout, code } = await cli(root, "box-scenario", box, folder);
 	const ran: { readonly scenario: string }[] = JSON.parse(stdout);
 	expect([code, ran.map(({ scenario }) => scenario)]).toEqual([0, ["1.json", "2.json", "10.json"].map((name) => join(folder, name))]);
 });

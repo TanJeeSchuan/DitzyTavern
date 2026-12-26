@@ -5,6 +5,8 @@ import {
 	createConversationWithHistory,
 	participantSeed,
 	participantDefinition,
+	openObservedDatabase,
+	applyCommand,
 } from "../test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
@@ -13,7 +15,6 @@ import { drizzle } from "drizzle-orm/bun-sqlite";
 import { characterTable, participantOpeningTable, participantPromptTable, participantTable } from "../database/schema";
 import { createCharacterLibraryModule } from "../character-library";
 import { InvalidConversationCommandError, ParticipantNotRemovableError, SiblingVariantUnavailableError, type ConversationAction } from ".";
-import { openObservedDatabase, applyCommand } from "../test-fixtures/conversation";
 import { runGenerationLifecycle } from "../workflows/generate";
 import { createFakeModelClient } from "../test-fixtures/model-client";
 
@@ -33,59 +34,41 @@ describe("Participant removal", () => {
 		database.close();
 	});
 
-	const append = (module: Database, snapshot: TestConversationSnapshot, action: ConversationAction) =>
-		applyCommand(module, {
+	const append = (snapshot: TestConversationSnapshot, action: ConversationAction) =>
+		applyCommand(database, {
 			conversationId: snapshot.id,
 			expectedRevision: snapshot.revision,
 			action,
 		});
 
 	const setup = () => {
-		const module = database;
-		const snapshot = createConversationWithHistory(module, {
+		const snapshot = createConversationWithHistory(database, {
 			name: "Removal Conversation",
 			participants: [participantSeed("Writer"), participantSeed("Maren Voss", { openings: ["The lamp turns."] })],
 			control: { human: 0, model: 1 },
 		});
 		return {
-			module,
 			snapshot,
 			humanId: snapshot.cast[0]?.id ?? 0,
 			modelId: snapshot.cast[1]?.id ?? 0,
 		};
 	};
 
-	// Appends a third Participant and replaces the model seat with it, so the
-	// original model Participant becomes unseated (and removable) while the
-	// Conversation stays playable.
-	const unseatModel = (module: Database, snapshot: TestConversationSnapshot) => {
-		const withThird = append(module, snapshot, {
+	const unseat = (snapshot: TestConversationSnapshot, seat: "model" | "human") => {
+		const withThird = append(snapshot, {
 			type: "add-participant",
 			definition: participantDefinition("Juno Ashfeld"),
 		});
 		const thirdId = withThird.cast[2]?.id ?? 0;
-		return append(module, withThird, {
+		return append(withThird, {
 			type: "assign-control",
-			seat: "model",
-			participantId: thirdId,
-		});
-	};
-
-	const unseatHuman = (module: Database, snapshot: TestConversationSnapshot) => {
-		const withThird = append(module, snapshot, {
-			type: "add-participant",
-			definition: participantDefinition("Juno Ashfeld"),
-		});
-		const thirdId = withThird.cast[2]?.id ?? 0;
-		return append(module, withThird, {
-			type: "assign-control",
-			seat: "human",
+			seat,
 			participantId: thirdId,
 		});
 	};
 
 	test("seated Participants are protected and the derived capability names the reason", () => {
-		const { module, snapshot, humanId, modelId } = setup();
+		const { snapshot, humanId, modelId } = setup();
 
 		for (const participant of snapshot.cast) {
 			expect(participant.removal).toEqual({
@@ -97,13 +80,13 @@ describe("Participant removal", () => {
 		}
 
 		expect(() =>
-			append(module, snapshot, {
+			append(snapshot, {
 				type: "remove-participant",
 				participantId: humanId,
 			}),
 		).toThrow(ParticipantNotRemovableError);
 		expect(() =>
-			append(module, snapshot, {
+			append(snapshot, {
 				type: "remove-participant",
 				participantId: modelId,
 			}),
@@ -117,14 +100,14 @@ describe("Participant removal", () => {
 	});
 
 	test("a removal target outside the Conversation fails with the typed outcome", () => {
-		const { module, snapshot } = setup();
+		const { snapshot } = setup();
 		const other = createConversationWithHistory(database, {
 			name: "Other",
 			participants: [participantSeed("Outsider"), participantSeed("Local")],
 			control: { human: 0, model: 1 },
 		});
 		expect(() =>
-			append(module, snapshot, {
+			append(snapshot, {
 				type: "remove-participant",
 				participantId: other.cast[0]?.id ?? 0,
 			}),
@@ -132,8 +115,8 @@ describe("Participant removal", () => {
 	});
 
 	test("removal eligibility derives the deletion mode and the regeneration loss count", () => {
-		const { module, snapshot, modelId } = setup();
-		const unseated = unseatModel(module, snapshot);
+		const { snapshot, modelId } = setup();
+		const unseated = unseat(snapshot, "model");
 
 		const maren = unseated.cast.find((participant) => participant.id === modelId);
 		expect(maren).toBeDefined();
@@ -149,7 +132,7 @@ describe("Participant removal", () => {
 		});
 
 		// Unseated Participants with no references derive a hard delete.
-		const added = append(module, unseated, {
+		const added = append(unseated, {
 			type: "add-participant",
 			definition: participantDefinition("Bram Okafor"),
 		});
@@ -169,18 +152,18 @@ describe("Participant removal", () => {
 	});
 
 	test("an unreferenced unseated Participant is hard-deleted with later Cast positions compacted", () => {
-		const { module, snapshot } = setup();
-		const withThird = append(module, snapshot, {
+		const { snapshot } = setup();
+		const withThird = append(snapshot, {
 			type: "add-participant",
 			definition: participantDefinition("Juno Ashfeld"),
 		});
-		const withFourth = append(module, withThird, {
+		const withFourth = append(withThird, {
 			type: "add-participant",
 			definition: participantDefinition("Bram Okafor"),
 		});
 		const junoId = withFourth.cast[2]?.id ?? 0;
 
-		const removed = append(module, withFourth, {
+		const removed = append(withFourth, {
 			type: "remove-participant",
 			participantId: junoId,
 		});
@@ -215,8 +198,7 @@ describe("Participant removal", () => {
 			},
 		});
 
-		const module = database;
-		const snapshot = createConversationWithHistory(module, {
+		const snapshot = createConversationWithHistory(database, {
 			name: "Forked Removal",
 			participants: [
 				participantSeed("Writer"),
@@ -225,9 +207,9 @@ describe("Participant removal", () => {
 			control: { human: 0, model: 1 },
 		});
 		const modelId = snapshot.cast[1]?.id ?? 0;
-		const unseated = unseatModel(module, snapshot);
+		const unseated = unseat(snapshot, "model");
 
-		const removed = append(module, unseated, {
+		const removed = append(unseated, {
 			type: "remove-participant",
 			participantId: modelId,
 		});
@@ -255,13 +237,13 @@ describe("Participant removal", () => {
 		// The tombstone is nonrestorable: every command treats it as missing
 		// rather than as a usable Participant.
 		expect(() =>
-			append(module, removed, {
+			append(removed, {
 				type: "remove-participant",
 				participantId: modelId,
 			}),
 		).toThrow(InvalidConversationCommandError);
 		expect(() =>
-			append(module, removed, {
+			append(removed, {
 				type: "rename-participant",
 				participantId: modelId,
 				name: "Renamed",
@@ -272,14 +254,13 @@ describe("Participant removal", () => {
 	test("an author-only reference keeps the tombstone alive", () => {
 		// No openings, so no greeting is created: the only reference to
 		// Writer will be the composed Message's Author Stamp.
-		const module = database;
-		const snapshot = createConversationWithHistory(module, {
+		const snapshot = createConversationWithHistory(database, {
 			name: "Composed History",
 			participants: [participantSeed("Writer"), participantSeed("Maren Voss")],
 			control: { human: 0, model: 1 },
 		});
 		const writerId = snapshot.cast[0]?.id ?? 0;
-		const composed = append(module, snapshot, {
+		const composed = append(snapshot, {
 			type: "create-message",
 			timestamp: "2026-08-20T10:00:00Z",
 			variantContents: ["Composed by Writer"],
@@ -293,7 +274,7 @@ describe("Participant removal", () => {
 		// Compose Messages carry no historical pair, so none of them can
 		// regenerate: the removal impact counts zero even though the Author
 		// Stamp demands a tombstone.
-		const unseated = unseatHuman(module, composed);
+		const unseated = unseat(composed, "human");
 		const writer = unseated.cast.find((participant) => participant.id === writerId);
 		expect(writer?.removal).toEqual({
 			eligible: true,
@@ -302,7 +283,7 @@ describe("Participant removal", () => {
 			affectedGenerationCount: 0,
 		});
 
-		const removed = append(module, unseated, {
+		const removed = append(unseated, {
 			type: "remove-participant",
 			participantId: writerId,
 		});
@@ -319,10 +300,10 @@ describe("Participant removal", () => {
 	});
 
 	test("a historical-Control reference kind keeps the tombstone alive and counts the regeneration loss", () => {
-		const { module, snapshot, humanId } = setup();
+		const { snapshot, humanId } = setup();
 		// The greeting's historical pair is (Writer, Maren); Writer is
 		// referenced only as the context human, never as an author.
-		const unseated = unseatHuman(module, snapshot);
+		const unseated = unseat(snapshot, "human");
 		const writer = unseated.cast.find((participant) => participant.id === humanId);
 		expect(writer?.removal).toEqual({
 			eligible: true,
@@ -331,7 +312,7 @@ describe("Participant removal", () => {
 			affectedGenerationCount: 1,
 		});
 
-		const removed = append(module, unseated, {
+		const removed = append(unseated, {
 			type: "remove-participant",
 			participantId: humanId,
 		});
@@ -351,9 +332,9 @@ describe("Participant removal", () => {
 	});
 
 	test("generation that requires a removed Participant is denied while existing sibling Variants stay selectable and editable", async () => {
-		const { module, snapshot, modelId } = setup();
-		const unseated = unseatModel(module, snapshot);
-		const removed = append(module, unseated, {
+		const { snapshot, modelId } = setup();
+		const unseated = unseat(snapshot, "model");
+		const removed = append(unseated, {
 			type: "remove-participant",
 			participantId: modelId,
 		});
@@ -378,13 +359,13 @@ describe("Participant removal", () => {
 
 		// Existing Variants remain fully usable.
 		const variant = removed.messages[0]?.variants[0];
-		const selected = append(module, removed, {
+		const selected = append(removed, {
 			type: "select-variant",
 			messageId: greetingId,
 			variantId: variant?.id ?? 0,
 		});
 		expect(selected.messages[0]?.variants[0]?.selected).toBe(true);
-		const edited = append(module, selected, {
+		const edited = append(selected, {
 			type: "edit-variant",
 			messageId: greetingId,
 			variantId: variant?.id ?? 0,
@@ -395,14 +376,14 @@ describe("Participant removal", () => {
 	});
 
 	test("re-adding the same name creates a new Participant and leaves the tombstone intact", () => {
-		const { module, snapshot, modelId } = setup();
-		const unseated = unseatModel(module, snapshot);
-		const removed = append(module, unseated, {
+		const { snapshot, modelId } = setup();
+		const unseated = unseat(snapshot, "model");
+		const removed = append(unseated, {
 			type: "remove-participant",
 			participantId: modelId,
 		});
 
-		const reAdded = append(module, removed, {
+		const reAdded = append(removed, {
 			type: "add-participant",
 			definition: participantDefinition("Maren Voss", { openings: ["A fresh start."] }),
 		});
@@ -423,17 +404,17 @@ describe("Participant removal", () => {
 	});
 
 	test("tombstones are garbage-collected in the same domain transaction after the final retained reference disappears", () => {
-		const { module, snapshot, humanId } = setup();
+		const { snapshot, humanId } = setup();
 		// Give Writer two references: the greeting's historical pair and a
 		// composed Message's Author Stamp.
-		const composed = append(module, snapshot, {
+		const composed = append(snapshot, {
 			type: "create-message",
 			timestamp: "2026-08-20T11:00:00Z",
 			variantContents: ["Writer writes directly."],
 			authorParticipantId: humanId,
 		});
-		const unseated = unseatHuman(module, composed);
-		const removed = append(module, unseated, {
+		const unseated = unseat(composed, "human");
+		const removed = append(unseated, {
 			type: "remove-participant",
 			participantId: humanId,
 		});
@@ -441,7 +422,7 @@ describe("Participant removal", () => {
 
 		// Deleting one of the two referencing Messages keeps the tombstone.
 		const greetingId = removed.messages[0]?.id ?? 0;
-		const oneRefLeft = append(module, removed, {
+		const oneRefLeft = append(removed, {
 			type: "delete-message",
 			messageId: greetingId,
 		});
@@ -451,7 +432,7 @@ describe("Participant removal", () => {
 		// Deleting the final referencing Message garbage-collects the
 		// tombstone inside the same command transaction.
 		const finalRef = oneRefLeft.messages[0]?.id ?? 0;
-		const collected = append(module, oneRefLeft, {
+		const collected = append(oneRefLeft, {
 			type: "delete-message",
 			messageId: finalRef,
 		});
@@ -473,8 +454,7 @@ describe("Participant removal", () => {
 				openings: ["The lamp turns."],
 			},
 		});
-		const module = database;
-		const snapshot = createConversationWithHistory(module, {
+		const snapshot = createConversationWithHistory(database, {
 			name: "Source Deleted",
 			participants: [
 				participantSeed("Writer"),
@@ -524,8 +504,7 @@ describe("Participant removal", () => {
 				openings: [],
 			},
 		});
-		const module = database;
-		const snapshot = createConversationWithHistory(module, {
+		const snapshot = createConversationWithHistory(database, {
 			name: "Final Reference",
 			participants: [
 				participantSeed("Writer"),
@@ -545,7 +524,7 @@ describe("Participant removal", () => {
 		// it hard-deletes the Participant — and the final provenance
 		// reference — which garbage-collects the character tombstone in the
 		// same transaction.
-		const removed = append(module, snapshot, {
+		const removed = append(snapshot, {
 			type: "remove-participant",
 			participantId: forkId,
 		});
@@ -564,8 +543,7 @@ describe("Participant removal", () => {
 				openings: ["The lamp turns."],
 			},
 		});
-		const module = database;
-		const snapshot = createConversationWithHistory(module, {
+		const snapshot = createConversationWithHistory(database, {
 			name: "Collected Source",
 			participants: [
 				participantSeed("Writer"),
@@ -582,8 +560,8 @@ describe("Participant removal", () => {
 		// Unseat and remove the model fork: the greeting references it
 		// (author and historical pair), so removal tombstones the Participant
 		// while retaining the provenance reference.
-		const unseated = unseatModel(module, snapshot);
-		const removed = append(module, unseated, {
+		const unseated = unseat(snapshot, "model");
+		const removed = append(unseated, {
 			type: "remove-participant",
 			participantId: snapshot.cast[1]?.id ?? 0,
 		});
@@ -592,7 +570,7 @@ describe("Participant removal", () => {
 		// Deleting the final referencing Message collects the Participant
 		// tombstone and, with it, the now-unreferenced Character tombstone.
 		const greetingId = removed.messages[0]?.id ?? 0;
-		const collected = append(module, removed, {
+		const collected = append(removed, {
 			type: "delete-message",
 			messageId: greetingId,
 		});

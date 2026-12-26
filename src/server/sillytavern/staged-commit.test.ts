@@ -1,18 +1,16 @@
 import { emptyPromptChannels } from "../../shared/definition";
 import { uploadImage } from "../image";
 import { pngFixture } from "../image/image-fixtures";
-import { requireSnapshot } from "../test-fixtures/conversation";
-import { stageImportBytes } from "../test-fixtures/chat-import";
+import { participantDefinition, requireSnapshot, shortReplyPrompt } from "../test-fixtures/conversation";
+import { chatOnly, stageImportBytes, openStagedImports } from "../test-fixtures/chat-import";
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { eq } from "drizzle-orm";
 import { createCharacterLibraryModule, type CharacterDefinition } from "../character-library";
-import { openInitializedDatabase } from "../database/database";
 import {
 	artifactTable,
 	characterTable,
@@ -22,8 +20,8 @@ import {
 	messageVariantTable,
 	participantTable,
 } from "../database/schema";
-import type { ChatImportCommitBody, ChatImportResolvedParticipant } from "../../shared/contract/chat-import";
-import { STAGED_IMPORT_SESSION_TTL_MS, createChatImportModule, type ChatImportModule } from "./staged";
+import type { ChatImportCommitBody } from "../../shared/contract/chat-import";
+import { STAGED_IMPORT_SESSION_TTL_MS, type ChatImportModule } from "./staged";
 import { processStateFor } from "../application/process-state";
 import { UNKNOWN_IMPORTED_AUTHOR_NAME } from "../../shared/imported-author";
 import {
@@ -47,46 +45,18 @@ import {
 // report, and artifact metadata commit as one all-or-nothing operation
 // through public domain seams.
 
-const prompt = (): CharacterDefinition["prompt"] => ({
-	...emptyPromptChannels(),
-	systemInstruction: "System text.",
-	identity: "Identity text.",
-});
-
-const definition = (name: string, overrides: Partial<CharacterDefinition> = {}): CharacterDefinition => ({
-	name,
-	prompt: prompt(),
-	sendAppearanceImages: true,
-	openings: [],
-	...overrides,
-});
-
 const sha256Of = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
-
-const chatOnly = (name: string, messagePositions: number[]): ChatImportResolvedParticipant => ({
-	name,
-	outcome: { type: "chat-only" },
-	messagePositions,
-});
 
 describe("staged SillyTavern chat import commit", () => {
 	let database: Database;
-	let files: string[];
 	let artifactDirectory: string;
 	let module: ChatImportModule;
+	let dispose: () => void;
 
 	beforeEach(() => {
-		database = openInitializedDatabase({ path: ":memory:" });
-		const directory = mkdtempSync(join(tmpdir(), "ditzytavern-commit-"));
-		files = [directory];
-		artifactDirectory = join(directory, "managed-artifacts");
-		module = createChatImportModule(database, { artifactDirectory });
+		({ database, module, artifactDirectory, dispose } = openStagedImports());
 	});
-	afterEach(() => {
-		processStateFor(database).dispose();
-		database.close();
-		for (const path of files) rmSync(path, { recursive: true, force: true });
-	});
+	afterEach(() => dispose());
 
 	const stageBytes = (bytes: Buffer, filename?: string) => stageImportBytes(module, bytes, filename);
 
@@ -117,10 +87,10 @@ describe("staged SillyTavern chat import commit", () => {
 		};
 	};
 
-	const addCharacter = (overrides: Partial<CharacterDefinition> = {}) =>
+	const addCharacter = (name: string, overrides?: Partial<Omit<CharacterDefinition, "name">>) =>
 		createCharacterLibraryModule(database).execute({
 			type: "create",
-			definition: definition(overrides.name ?? "Maren Voss", overrides),
+			definition: participantDefinition(name, overrides),
 		});
 
 	const commit = (token: string, sha256: string, overrides: Partial<ChatImportCommitBody> = {}) =>
@@ -136,19 +106,7 @@ describe("staged SillyTavern chat import commit", () => {
 		const staged = await stageText([header, writer, rulership, blankName]);
 		const { token, preview } = staged;
 		const result = commit(token, preview.sha256, {
-			participants: [
-				chatOnly("Writer", [1]),
-				{
-					name: "Rulership",
-					outcome: { type: "chat-only" },
-					messagePositions: [2],
-				},
-				{
-					name: UNKNOWN_IMPORTED_AUTHOR_NAME,
-					outcome: { type: "chat-only" },
-					messagePositions: [3],
-				},
-			],
+			participants: [chatOnly("Writer", [1]), chatOnly("Rulership", [2]), chatOnly(UNKNOWN_IMPORTED_AUTHOR_NAME, [3])],
 		});
 
 		const { conversation, receipt } = result;
@@ -220,14 +178,12 @@ describe("staged SillyTavern chat import commit", () => {
 
 	test("forking an existing Character uses the Profile's current name and creates an independent Participant without a live link", async () => {
 		const portrait = { ...(await uploadImage(database, pngFixture())), focalX: 0.25, focalY: 0.75 };
-		const character = addCharacter({
+		const character = addCharacter("Maren Voss", {
 			portrait,
-			name: "Maren Voss",
 			prompt: {
-				...prompt(),
+				...emptyPromptChannels(),
 				identity: "A lighthouse keeper who reads the weather in birdsong.",
 			},
-			sendAppearanceImages: true,
 		});
 		const staged = await stageText([header, { ...writer, name: "Maren", send_date: "2026-08-08T12:54:00.000Z" }]);
 		const { conversation, receipt } = commit(staged.token, staged.preview.sha256, {
@@ -263,7 +219,7 @@ describe("staged SillyTavern chat import commit", () => {
 	test("creating a new Character creates a minimal editable Profile and the Participant together, allowing duplicate names", async () => {
 		// The library already holds a Profile with the requested name; the
 		// import creates a second independent Profile without any suffix.
-		addCharacter({ name: "Vesper" });
+		addCharacter("Vesper", { prompt: shortReplyPrompt() });
 		const staged = await stageText([header, { ...writer, name: "Vesper", send_date: "2026-08-08T12:54:00.000Z" }, rulership]);
 		const { conversation, receipt } = commit(staged.token, staged.preview.sha256, {
 			participants: [
@@ -375,7 +331,7 @@ describe("staged SillyTavern chat import commit", () => {
 		expect(() =>
 			commit(token, preview.sha256, {
 				title: "Blank name",
-				participants: [chatOnly("Writer", [1]), { name: "   ", outcome: { type: "chat-only" }, messagePositions: [2] }],
+				participants: [chatOnly("Writer", [1]), chatOnly("   ", [2])],
 			}),
 		).toThrow(StagedChatImportPlanError);
 
@@ -448,7 +404,7 @@ describe("staged SillyTavern chat import commit", () => {
 		// Profile branch runs inside the same transaction as the Chat; Bun's
 		// nested transactions are savepoint-backed, so the inner Character
 		// creation rolls back with the failed Conversation creation.
-		addCharacter({ name: "Maren Voss" });
+		addCharacter("Maren Voss");
 		const profilesBefore = createCharacterLibraryModule(database).list().length;
 		database.exec("DROP TABLE participant");
 

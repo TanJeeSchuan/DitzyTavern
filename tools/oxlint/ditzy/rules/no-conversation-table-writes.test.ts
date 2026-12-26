@@ -1,9 +1,6 @@
-import { describe, it } from "node:test";
-import { RuleTester } from "oxlint/plugins-dev";
+import { RuleTester } from "../../rule-tester.ts";
 import { noConversationTableWritesRule } from "./no-conversation-table-writes.ts";
 
-RuleTester.describe = describe;
-RuleTester.it = it;
 const outside = "src/server/workflows/example.ts";
 const selection = 'import { conversationPromptPresetTable } from "../database/schema"; ';
 

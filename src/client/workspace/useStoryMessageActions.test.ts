@@ -8,19 +8,14 @@ import {
 	installFetch,
 	type FetchHandler,
 } from "../test-fixtures/conversation";
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import type { ChatHistoryPage } from "../chat-history";
 import type { StoryAction } from "../story";
 import type { ConversationSummary } from "../../shared/contract/conversation-schema";
 
-const originalFetch = globalThis.fetch;
 const { useStoryMessageActions } = await import("./useStoryMessageActions");
 const { createStoryOverlays, displayedVariantId, readStory, reduceStoryOverlays, retireStoryOverlays, toStoryMessage } =
 	await import("../story");
-
-afterEach(() => {
-	globalThis.fetch = originalFetch;
-});
 
 const summary = (revision: number): ConversationSummary =>
 	conversationSummary({

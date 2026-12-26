@@ -1,5 +1,13 @@
 import { emptyPromptChannels } from "../../shared/definition";
-import { readTestConversationSnapshot, createConversationWithHistory, participantSeed, pairChat } from "../test-fixtures/conversation";
+import {
+	testGenerationDefaults,
+	readTestConversationSnapshot,
+	createConversationWithHistory,
+	participantSeed,
+	openObservedDatabase,
+	applyCommand,
+	requireSnapshot,
+} from "../test-fixtures/conversation";
 import {
 	executeConversationCommand,
 	readChatHistory,
@@ -9,6 +17,14 @@ import {
 	resolveConversationGeneration,
 	readConversationRevision,
 	readConversationSummary,
+	ConversationNotPlayableError,
+	ConversationNotFoundError,
+	InvalidConversationCommandError,
+	type ConversationAction,
+	type GenerationAcceptanceCapture,
+	type CapturedGenerationTarget,
+	ContinuationUnavailableError,
+	type ContinuationUnavailableReason,
 } from ".";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
@@ -23,17 +39,7 @@ import {
 	IMPORT_NAMESPACE,
 	VARIANT_KEYS,
 } from "../sillytavern/adapter/types";
-import {
-	ConversationNotPlayableError,
-	ConversationNotFoundError,
-	InvalidConversationCommandError,
-	type GenerationAcceptanceCapture,
-	type CapturedGenerationTarget,
-	ContinuationUnavailableError,
-	type ContinuationUnavailableReason,
-} from ".";
 import { StaleRevisionError } from "../revision";
-import { openObservedDatabase, applyCommand, requireSnapshot } from "../test-fixtures/conversation";
 
 describe("Conversation module", () => {
 	let database: Database;
@@ -43,8 +49,7 @@ describe("Conversation module", () => {
 
 	beforeEach(() => {
 		database = openObservedDatabase();
-		const module = database;
-		const snapshot = createConversationWithHistory(module, {
+		const snapshot = createConversationWithHistory(database, {
 			name: "Test Conversation",
 			participants: [participantSeed("Writer"), participantSeed("Maren", { openings: ["Greeting"] })],
 			control: { human: 0, model: 1 },
@@ -95,8 +100,7 @@ describe("Conversation module", () => {
 	});
 
 	test("creates Messages with immutable Author Stamps captured server-side", () => {
-		const conversation = database;
-		const created = applyCommand(conversation, {
+		const created = applyCommand(database, {
 			conversationId,
 			expectedRevision: 0,
 			action: {
@@ -114,7 +118,7 @@ describe("Conversation module", () => {
 			inCast: true,
 		});
 
-		const second = applyCommand(conversation, {
+		const second = applyCommand(database, {
 			conversationId,
 			expectedRevision: created.revision,
 			action: {
@@ -134,7 +138,7 @@ describe("Conversation module", () => {
 		if (message === undefined || message.variants[1] === undefined) {
 			throw new Error("Created Variant missing.");
 		}
-		const edited = applyCommand(conversation, {
+		const edited = applyCommand(database, {
 			conversationId,
 			expectedRevision: second.revision,
 			action: {
@@ -149,11 +153,10 @@ describe("Conversation module", () => {
 	});
 
 	test("uses removed Cast membership in every public Message read", () => {
-		const module = database;
-		const initial = readTestConversationSnapshot(module, conversationId);
+		const initial = readTestConversationSnapshot(database, conversationId);
 		if (initial === undefined) throw new Error("Conversation snapshot missing.");
 
-		const withThird = applyCommand(module, {
+		const withThird = applyCommand(database, {
 			conversationId,
 			expectedRevision: initial.revision,
 			action: {
@@ -164,7 +167,7 @@ describe("Conversation module", () => {
 		const spareId = withThird.cast.at(-1)?.id;
 		if (spareId === undefined) throw new Error("Spare Participant missing.");
 
-		const reassigned = applyCommand(module, {
+		const reassigned = applyCommand(database, {
 			conversationId,
 			expectedRevision: withThird.revision,
 			action: {
@@ -173,7 +176,7 @@ describe("Conversation module", () => {
 				participantId: spareId,
 			},
 		});
-		const removed = applyCommand(module, {
+		const removed = applyCommand(database, {
 			conversationId,
 			expectedRevision: reassigned.revision,
 			action: { type: "remove-participant", participantId: modelId },
@@ -190,8 +193,8 @@ describe("Conversation module", () => {
 			inCast: false,
 		};
 		expect(message.author).toEqual(expectedAuthor);
-		expect(readChatHistory(module, conversationId)?.messages[0]?.author).toEqual(expectedAuthor);
-		expect(readVariantDetails(module, conversationId, message.id, variant.id)?.author).toEqual(expectedAuthor);
+		expect(readChatHistory(database, conversationId)?.messages[0]?.author).toEqual(expectedAuthor);
+		expect(readVariantDetails(database, conversationId, message.id, variant.id)?.author).toEqual(expectedAuthor);
 	});
 
 	test("rejects authorship referencing a Participant outside the Conversation", () => {
@@ -217,8 +220,7 @@ describe("Conversation module", () => {
 	});
 
 	test("compacts Variant positions and selects a replacement after deletion", () => {
-		const conversation = database;
-		const created = applyCommand(conversation, {
+		const created = applyCommand(database, {
 			conversationId,
 			expectedRevision: 0,
 			action: {
@@ -235,7 +237,7 @@ describe("Conversation module", () => {
 			throw new Error("Created Message or Variant missing.");
 		}
 
-		const deleted = applyCommand(conversation, {
+		const deleted = applyCommand(database, {
 			conversationId,
 			expectedRevision: created.revision,
 			action: {
@@ -251,7 +253,7 @@ describe("Conversation module", () => {
 		expect(variants.filter((variant) => variant.selected)).toHaveLength(1);
 		expect(variants[0]?.selected).toBe(true);
 
-		const withSibling = applyCommand(conversation, {
+		const withSibling = applyCommand(database, {
 			conversationId,
 			expectedRevision: deleted.revision,
 			action: {
@@ -340,8 +342,7 @@ describe("Conversation module", () => {
 	});
 
 	test("protects the final Variant without advancing the revision", () => {
-		const conversation = database;
-		const created = applyCommand(conversation, {
+		const created = applyCommand(database, {
 			conversationId,
 			expectedRevision: 0,
 			action: {
@@ -358,7 +359,7 @@ describe("Conversation module", () => {
 		}
 
 		expect(() =>
-			executeConversationCommand(conversation, {
+			executeConversationCommand(database, {
 				conversationId,
 				expectedRevision: created.revision,
 				action: {
@@ -368,12 +369,11 @@ describe("Conversation module", () => {
 				},
 			}),
 		).toThrow(InvalidConversationCommandError);
-		expect(readTestConversationSnapshot(conversation, conversationId)?.revision).toBe(created.revision);
+		expect(readTestConversationSnapshot(database, conversationId)?.revision).toBe(created.revision);
 	});
 
 	test("gates Compose behind derived playability while edits stay available", () => {
-		const module = database;
-		const incomplete = createConversationWithHistory(module, {
+		const incomplete = createConversationWithHistory(database, {
 			name: "Incomplete Import",
 			messages: [
 				{
@@ -393,7 +393,7 @@ describe("Conversation module", () => {
 		expect(incomplete.playable).toBe(false);
 
 		expect(() =>
-			executeConversationCommand(module, {
+			executeConversationCommand(database, {
 				conversationId: incomplete.id,
 				expectedRevision: incomplete.revision,
 				action: {
@@ -406,7 +406,7 @@ describe("Conversation module", () => {
 		).toThrow(ConversationNotPlayableError);
 
 		// Reads, edits, selection, and configuration remain available.
-		const edited = applyCommand(module, {
+		const edited = applyCommand(database, {
 			conversationId: incomplete.id,
 			expectedRevision: incomplete.revision,
 			action: {
@@ -417,7 +417,7 @@ describe("Conversation module", () => {
 			},
 		});
 		expect(edited.messages[0]?.variants[0]?.content).toBe("Edited preservation");
-		const copied = applyCommand(module, {
+		const copied = applyCommand(database, {
 			conversationId: incomplete.id,
 			expectedRevision: edited.revision,
 			action: {
@@ -431,8 +431,7 @@ describe("Conversation module", () => {
 	});
 
 	test("stores Variant-scoped data and deletes its Message", () => {
-		const conversation = database;
-		const created = applyCommand(conversation, {
+		const created = applyCommand(database, {
 			conversationId,
 			expectedRevision: 0,
 			action: {
@@ -448,7 +447,7 @@ describe("Conversation module", () => {
 			throw new Error("Created Message or Variant missing.");
 		}
 
-		const withData = applyCommand(conversation, {
+		const withData = applyCommand(database, {
 			conversationId,
 			expectedRevision: created.revision,
 			action: {
@@ -462,7 +461,7 @@ describe("Conversation module", () => {
 		const dataMessage = withData.messages.find((candidate) => candidate.id === message.id);
 		expect(dataMessage?.variants[0]?.data).toEqual([{ namespace: "test", key: "outcome", value: "complete" }]);
 
-		const deleted = applyCommand(conversation, {
+		const deleted = applyCommand(database, {
 			conversationId,
 			expectedRevision: withData.revision,
 			action: { type: "delete-message", messageId: message.id },
@@ -474,14 +473,13 @@ describe("Conversation module", () => {
 	// the creation seam exactly as the Import Projection writes it and can
 	// never be rewritten or removed through the generic data commands.
 	test("keeps import-owned provenance beyond generic data commands", () => {
-		const conversation = database;
 		const reportJson = JSON.stringify({
 			importerVersion: IMPORTER_VERSION,
 			source: { filename: "chat.jsonl", sha256: "a".repeat(64) },
 			counts: { messages: 1, variants: 1 },
 			warnings: [],
 		});
-		const imported = createConversationWithHistory(conversation, {
+		const imported = createConversationWithHistory(database, {
 			name: "Imported Conversation",
 			participants: [participantSeed("Writer"), participantSeed("Maren", { openings: ["Greeting"] })],
 			control: { human: 0, model: 1 },
@@ -509,98 +507,41 @@ describe("Conversation module", () => {
 			throw new Error("Imported Conversation greeting missing.");
 		}
 
-		// A generic put-data addressing the import namespace is rejected, in
-		// every scope: the Conversation receipt, warnings, and the promoted
-		// per-Variant provenance are not client-writable.
-		expect(() =>
-			executeConversationCommand(conversation, {
-				conversationId: imported.id,
-				expectedRevision: imported.revision,
-				action: {
-					type: "put-data",
-					scope: { type: "conversation" },
-					namespace: IMPORT_NAMESPACE,
-					key: IMPORT_KEYS.warnings,
-					value: '["forged warning"]',
-				},
-			}),
-		).toThrow(InvalidConversationCommandError);
-		expect(() =>
-			executeConversationCommand(conversation, {
-				conversationId: imported.id,
-				expectedRevision: imported.revision,
-				action: {
-					type: "put-data",
-					scope: {
-						type: "variant",
-						messageId: greeting.id,
-						variantId: greetingVariant.id,
-					},
-					namespace: IMPORT_NAMESPACE,
-					key: VARIANT_KEYS.swipeIndex,
-					value: "7",
-				},
-			}),
-		).toThrow(InvalidConversationCommandError);
-
-		// Deletion of import provenance is equally out of reach, in every
-		// scope.
-		expect(() =>
-			executeConversationCommand(conversation, {
-				conversationId: imported.id,
-				expectedRevision: imported.revision,
-				action: {
-					type: "delete-data",
-					scope: { type: "conversation" },
-					namespace: IMPORT_NAMESPACE,
-					key: IMPORT_KEYS.warnings,
-				},
-			}),
-		).toThrow(InvalidConversationCommandError);
-		expect(() =>
-			executeConversationCommand(conversation, {
-				conversationId: imported.id,
-				expectedRevision: imported.revision,
-				action: {
-					type: "put-data",
-					scope: { type: "message", messageId: greeting.id },
-					namespace: IMPORT_NAMESPACE,
-					key: IMPORT_KEYS.authorName,
-					value: "Forged Author",
-				},
-			}),
-		).toThrow(InvalidConversationCommandError);
-		expect(() =>
-			executeConversationCommand(conversation, {
-				conversationId: imported.id,
-				expectedRevision: imported.revision,
-				action: {
-					type: "delete-data",
-					scope: { type: "message", messageId: greeting.id },
-					namespace: IMPORT_NAMESPACE,
-					key: IMPORT_KEYS.authorName,
-				},
-			}),
-		).toThrow(InvalidConversationCommandError);
-		// The Canonical Source Archive is import-owned provenance too: no
-		// generic rewrite of the preserved source values.
-		expect(() =>
-			executeConversationCommand(conversation, {
-				conversationId: imported.id,
-				expectedRevision: imported.revision,
-				action: {
-					type: "put-data",
-					scope: { type: "conversation" },
-					namespace: ARCHIVE_NAMESPACE,
-					key: ARCHIVE_KEY,
-					value: '{"forged":true}',
-				},
-			}),
-		).toThrow(InvalidConversationCommandError);
+		const reserved: ConversationAction[] = [
+			{
+				type: "put-data",
+				scope: { type: "conversation" },
+				namespace: IMPORT_NAMESPACE,
+				key: IMPORT_KEYS.warnings,
+				value: '["forged warning"]',
+			},
+			{
+				type: "put-data",
+				scope: { type: "variant", messageId: greeting.id, variantId: greetingVariant.id },
+				namespace: IMPORT_NAMESPACE,
+				key: VARIANT_KEYS.swipeIndex,
+				value: "7",
+			},
+			{ type: "delete-data", scope: { type: "conversation" }, namespace: IMPORT_NAMESPACE, key: IMPORT_KEYS.warnings },
+			{
+				type: "put-data",
+				scope: { type: "message", messageId: greeting.id },
+				namespace: IMPORT_NAMESPACE,
+				key: IMPORT_KEYS.authorName,
+				value: "Forged Author",
+			},
+			{ type: "delete-data", scope: { type: "message", messageId: greeting.id }, namespace: IMPORT_NAMESPACE, key: IMPORT_KEYS.authorName },
+			{ type: "put-data", scope: { type: "conversation" }, namespace: ARCHIVE_NAMESPACE, key: ARCHIVE_KEY, value: '{"forged":true}' },
+		];
+		for (const action of reserved) {
+			expect(() =>
+				executeConversationCommand(database, { conversationId: imported.id, expectedRevision: imported.revision, action }),
+			).toThrow(InvalidConversationCommandError);
+		}
 
 		// The reservation is exact-match, not prefix-based: a namespace that
 		// merely extends an import-owned one stays generic.
-		const nearMiss = applyCommand(conversation, {
+		const nearMiss = applyCommand(database, {
 			conversationId: imported.id,
 			expectedRevision: imported.revision,
 			action: {
@@ -615,10 +556,7 @@ describe("Conversation module", () => {
 		// import-namespace attempts did not.
 		expect(nearMiss.revision).toBe(imported.revision + 1);
 
-		// The rejected commands left the persisted provenance intact and did
-		// not advance the revision, so the next ordinary command still
-		// applies.
-		const provenance = readConversationData(conversation, imported.id, {
+		const provenance = readConversationData(database, imported.id, {
 			namespace: IMPORT_NAMESPACE,
 		});
 		expect(provenance?.entries).toEqual([
@@ -633,18 +571,6 @@ describe("Conversation module", () => {
 				value: "[]",
 			},
 		]);
-		const afterRejections = applyCommand(conversation, {
-			conversationId: imported.id,
-			expectedRevision: nearMiss.revision,
-			action: {
-				type: "put-data",
-				scope: { type: "conversation" },
-				namespace: "test",
-				key: "outcome",
-				value: "complete",
-			},
-		});
-		expect(afterRejections.revision).toBe(nearMiss.revision + 1);
 	});
 
 	// Terminal Generation persistence is exercised through the production
@@ -652,7 +578,6 @@ describe("Conversation module", () => {
 	// target, resolution commits its terminal Variant.
 	describe("Continuation acceptance and resolution", () => {
 		const accept = (
-			module: Database,
 			{ expectedRevision, ...overrides }: Partial<GenerationAcceptanceCapture> & { expectedRevision?: number } = {},
 			intent: Extract<CapturedGenerationTarget, { kind: "continuation" }>["intent"] = {
 				type: "continuation",
@@ -660,33 +585,22 @@ describe("Conversation module", () => {
 				instruction: "Continue.",
 			},
 		) => {
-			const snapshot = readTestConversationSnapshot(module, conversationId);
-			if (snapshot === undefined) throw new Error("Snapshot missing.");
+			const snapshot = requireSnapshot(database, conversationId);
 			const greeting = snapshot.messages[0];
 			const greetingVariant = greeting?.variants[0];
 			if (greeting === undefined || greetingVariant === undefined) {
 				throw new Error("Greeting missing.");
 			}
 			return acceptGeneration(
-				module,
+				database,
 				{
-					seed: "test-generation-seed",
+					...testGenerationDefaults(),
 					conversationId,
 					timestamp: "2026-08-20T12:00:00Z",
 					humanParticipantId: humanId,
 					modelParticipantId: modelId,
 					capturedHumanName: "Writer",
 					capturedModelName: "Maren",
-					promptPlan: { blocks: [], warnings: [], images: [] },
-					modelId: "fixture-model",
-					promptInspection: {
-						tokenEstimate: 0,
-						responseBudget: 64,
-						safetyAllowance: 0,
-						contextLimit: 128,
-						totalRequiredTokens: 64,
-						omittedContext: [],
-					},
 					...overrides,
 				},
 				{
@@ -710,8 +624,8 @@ describe("Conversation module", () => {
 			throw new Error("Expected Continue to be refused.");
 		};
 
-		const resolve = (module: Database, generationId: number) =>
-			resolveConversationGeneration(module, {
+		const resolve = (generationId: number) =>
+			resolveConversationGeneration(database, {
 				conversationId,
 				generationId,
 				timestamp: "2026-08-20T12:00:00Z",
@@ -720,18 +634,17 @@ describe("Conversation module", () => {
 
 		for (const strategy of ["assistant-prefill", "instruction"] as const) {
 			test(`reasoning-only continuation acceptance under ${strategy}`, () => {
-				const conversation = database;
-				const snapshot = requireSnapshot(conversation, conversationId);
+				const snapshot = requireSnapshot(database, conversationId);
 				const greeting = snapshot.messages[0]!;
 				const variant = greeting.variants[0]!;
-				applyCommand(conversation, {
+				applyCommand(database, {
 					conversationId,
 					expectedRevision: snapshot.revision,
 					action: { type: "edit-variant", messageId: greeting.id, variantId: variant.id, content: "" },
 				});
-				applyCommand(conversation, {
+				applyCommand(database, {
 					conversationId,
-					expectedRevision: readConversationRevision(conversation, conversationId)!,
+					expectedRevision: readConversationRevision(database, conversationId)!,
 					action: {
 						type: "put-data",
 						scope: { type: "variant", messageId: greeting.id, variantId: variant.id },
@@ -740,10 +653,9 @@ describe("Conversation module", () => {
 						value: "Only reasoning.",
 					},
 				});
-				const before = readConversationRevision(conversation, conversationId)!;
+				const before = readConversationRevision(database, conversationId)!;
 				const attempt = () =>
 					accept(
-						conversation,
 						{},
 						strategy === "assistant-prefill"
 							? { type: "continuation", strategy, suffix: "" }
@@ -751,37 +663,34 @@ describe("Conversation module", () => {
 					);
 				if (strategy === "assistant-prefill") {
 					expectContinuationRefusal(attempt, "assistant-prefill-requires-visible-text");
-					expect(readConversationRevision(conversation, conversationId)).toBe(before);
-					expect(readConversationSummary(conversation, conversationId)?.activeGenerations).toEqual([]);
+					expect(readConversationRevision(database, conversationId)).toBe(before);
+					expect(readConversationSummary(database, conversationId)?.activeGenerations).toEqual([]);
 				} else {
 					const accepted = attempt();
-					expect(readConversationRevision(conversation, conversationId)).toBe(before + 1);
-					expect(readConversationSummary(conversation, conversationId)?.activeGenerations[0]?.generationId).toBe(accepted.generationId);
+					expect(readConversationRevision(database, conversationId)).toBe(before + 1);
+					expect(readConversationSummary(database, conversationId)?.activeGenerations[0]?.generationId).toBe(accepted.generationId);
 				}
 			});
 		}
 
 		test("checks the captured revision before invalid seats", () => {
-			accept(database);
-			expect(() => accept(database, { expectedRevision: 0, humanParticipantId: modelId })).toThrow(StaleRevisionError);
+			accept();
+			expect(() => accept({ expectedRevision: 0, humanParticipantId: modelId })).toThrow(StaleRevisionError);
 			expect(readConversationRevision(database, conversationId)).toBe(1);
 		});
 
 		test("checks the model stamp before the active gate, and the active gate before terminal eligibility", () => {
-			accept(database);
-			expect(() => accept(database, { capturedModelName: "Stale name" })).toThrow(
-				"The captured model Author Stamp is no longer authoritative.",
-			);
-			expectContinuationRefusal(() => accept(database), "active-generation");
+			accept();
+			expect(() => accept({ capturedModelName: "Stale name" })).toThrow("The captured model Author Stamp is no longer authoritative.");
+			expectContinuationRefusal(() => accept(), "active-generation");
 			expect(readConversationSummary(database, conversationId)?.activeGenerations).toHaveLength(1);
 		});
 
 		test("persists the terminal Message with the Author Stamp and historical pair through acceptance and resolution", () => {
-			const conversation = database;
-			const accepted = accept(conversation);
-			const committed = resolve(conversation, accepted.generationId);
+			const accepted = accept();
+			const committed = resolve(accepted.generationId);
 
-			const message = requireSnapshot(conversation, conversationId).messages.at(-1);
+			const message = requireSnapshot(database, conversationId).messages.at(-1);
 			expect(message?.author).toEqual({
 				participantId: modelId,
 				capturedName: "Maren",
@@ -797,22 +706,19 @@ describe("Conversation module", () => {
 		});
 
 		test("requires distinct captured human and model Participants", () => {
-			const conversation = database;
-			expect(() => accept(conversation, { humanParticipantId: modelId })).toThrow(InvalidConversationCommandError);
-			expect(readTestConversationSnapshot(conversation, conversationId)?.revision).toBe(0);
+			expect(() => accept({ humanParticipantId: modelId })).toThrow(InvalidConversationCommandError);
+			expect(readTestConversationSnapshot(database, conversationId)?.revision).toBe(0);
 		});
 
 		test("rejects a captured pair that is no longer authoritative", () => {
-			const conversation = database;
-			expect(() => accept(conversation, { humanParticipantId: modelId, modelParticipantId: humanId })).toThrow(
+			expect(() => accept({ humanParticipantId: modelId, modelParticipantId: humanId })).toThrow(
 				"The captured Control pair is no longer authoritative.",
 			);
-			expect(readTestConversationSnapshot(conversation, conversationId)?.revision).toBe(0);
+			expect(readTestConversationSnapshot(database, conversationId)?.revision).toBe(0);
 		});
 
 		test("rejects a missing Conversation with the typed not-found result", () => {
-			const conversation = database;
-			expect(() => accept(conversation, { conversationId: 424242 })).toThrow(ConversationNotFoundError);
+			expect(() => accept({ conversationId: 424242 })).toThrow(ConversationNotFoundError);
 		});
 	});
 });

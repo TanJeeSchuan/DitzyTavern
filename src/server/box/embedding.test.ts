@@ -18,6 +18,20 @@ describe("Embedding space", () => {
 	afterEach(() => database.close());
 	const configured = (profileId: number) => readEmbeddingConfiguration(database, profileId, "memory-v1")!;
 
+	const expectSeparateCaches = (configuration: ReturnType<typeof configured>, profileId: number, cache: boolean) => {
+		const current = configured(profileId);
+		expect(current.spaceKey).not.toBe(configuration.spaceKey);
+		if (cache) {
+			expect(readCachedVectors(database, configuration.spaceKey, ["claim", "scene"])).toEqual(
+				new Map([
+					["claim", Float32Array.from([1, 0])],
+					["scene", Float32Array.from([1, 0])],
+				]),
+			);
+			expect(readCachedVectors(database, current.spaceKey, ["claim", "scene"]).size).toBe(0);
+		}
+	};
+
 	test("cached vectors read back as the stored float32 values, one view per row", () => {
 		const stored = [
 			[0.5, -1.25, 3.5, -0.1],
@@ -61,17 +75,7 @@ describe("Embedding space", () => {
 			{ endpoint: "http://tenant-a.test/v1/embeddings", authorization: "Bearer embedding-secret" },
 		]);
 		expect(JSON.stringify(configuration)).not.toContain("embedding-secret");
-		const current = configured(profileId);
-		expect(current.spaceKey).not.toBe(configuration.spaceKey);
-		if (cache) {
-			expect(readCachedVectors(database, configuration.spaceKey, ["claim", "scene"])).toEqual(
-				new Map([
-					["claim", Float32Array.from([1, 0])],
-					["scene", Float32Array.from([1, 0])],
-				]),
-			);
-			expect(readCachedVectors(database, current.spaceKey, ["claim", "scene"]).size).toBe(0);
-		}
+		expectSeparateCaches(configuration, profileId, cache);
 	});
 
 	test.each([false, true])("captured embeddings keep custom headers after profile changes, cache=%s", async (cache) => {
@@ -156,17 +160,7 @@ describe("Embedding space", () => {
 			{ authorization: null, tenant: null },
 			{ authorization: null, tenant: null },
 		]);
-		const current = configured(profileId);
-		expect(current.spaceKey).not.toBe(configuration.spaceKey);
-		if (cache) {
-			expect(readCachedVectors(database, configuration.spaceKey, ["claim", "scene"])).toEqual(
-				new Map([
-					["claim", Float32Array.from([1, 0])],
-					["scene", Float32Array.from([1, 0])],
-				]),
-			);
-			expect(readCachedVectors(database, current.spaceKey, ["claim", "scene"]).size).toBe(0);
-		}
+		expectSeparateCaches(configuration, profileId, cache);
 	});
 
 	test.each([false, true])("a forged configuration cannot request or reuse cached vectors, cache=%s", async (cache) => {

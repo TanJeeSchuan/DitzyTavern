@@ -18,7 +18,6 @@ import type { ChatImportCommitInput } from "./import-chat";
 // the SillyTavern module seam tests, so no ground-truth payloads are
 // re-asserted here.
 
-const originalFetch = globalThis.fetch;
 const { commitImport, discardStagedImport, previewImport, stageImport } = await import("./import-chat");
 
 describe("Chat import client boundary", () => {
@@ -42,16 +41,11 @@ describe("Chat import client boundary", () => {
 		});
 	});
 	afterEach(() => {
-		globalThis.fetch = originalFetch;
 		database.close();
 		for (const path of files) rmSync(path, { recursive: true, force: true });
 	});
 
-	const bytes = (records: unknown[]) => Buffer.from(jsonl(records), "utf8");
-	const file = (records: unknown[], _name = "lantern-house.jsonl") =>
-		// SAFETY: the copy into a fresh Uint8Array carries the exact bytes
-		// while satisfying Blob's ArrayBuffer typing at the test boundary.
-		new Blob([new Uint8Array(bytes(records))]);
+	const file = (records: unknown[]) => new Blob([jsonl(records)]);
 
 	test("uploads the selected file once and refreshes the preview from token and hash", async () => {
 		createCharacterLibraryModule(database).execute({
@@ -80,12 +74,7 @@ describe("Chat import client boundary", () => {
 	});
 
 	test("maps stage and preview rejections to typed outcomes and cancels idempotently", async () => {
-		const broken = await stageImport(
-			// SAFETY: the copy into a fresh Uint8Array carries the exact bytes
-			// while satisfying Blob's ArrayBuffer typing at the test boundary.
-			new Blob([new Uint8Array(Buffer.from(`${JSON.stringify(header)}\n{"broken`, "utf8"))]),
-			"broken.jsonl",
-		);
+		const broken = await stageImport(new Blob([`${JSON.stringify(header)}\n{"broken`]), "broken.jsonl");
 		expect(broken.outcome).toBe("invalid");
 
 		const staged = await stageImport(file([header, writer]), "a.jsonl");
@@ -149,17 +138,7 @@ describe("Chat import client boundary", () => {
 		installFetch(async () => {
 			throw new Error("connection refused");
 		});
-		expect(
-			(
-				await stageImport(
-					// SAFETY: the copy into a fresh Uint8Array carries the exact
-					// bytes while satisfying Blob's ArrayBuffer typing at the
-					// test boundary.
-					new Blob([new Uint8Array(bytes([header, writer]))]),
-					"x.jsonl",
-				)
-			).outcome,
-		).toBe("network");
+		expect((await stageImport(file([header, writer]), "x.jsonl")).outcome).toBe("network");
 		expect((await previewImport("tok", "sha")).outcome).toBe("network");
 		// Discard is best-effort: a lost request never rejects the caller.
 		await expect(discardStagedImport("tok")).resolves.toBeUndefined();

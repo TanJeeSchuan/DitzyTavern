@@ -1,19 +1,15 @@
 import { describe, expect, test } from "bun:test";
+import { blankConnectionProfileDraft } from "../../shared/contract/connection-settings";
 import type { ConnectionProfile } from "../connection-settings/types";
 import { collectModelClientGeneration, createModelClient, ModelClientTransportError } from ".";
 
 const profile: ConnectionProfile = {
+	...blankConnectionProfileDraft,
 	id: 9,
 	displayName: "OpenRouter",
-	apiFormat: "chat-completions",
 	requestUrl: "http://127.0.0.1:43127/api/v1/",
 	modelsUrl: "http://127.0.0.1:43127/api/v1/models",
-	modelBackend: "automatic",
 	adapter: "openrouter",
-	outputTokenRepresentation: "automatic",
-	systemPlacement: "strict",
-	timeoutMs: 120_000,
-	pinnedModels: [],
 	discoveryCatalog: [],
 	textOnlyModels: [],
 	credentialState: "saved",
@@ -183,8 +179,8 @@ describe("OpenRouter Model Client", () => {
 				),
 		});
 
-		try {
-			for await (const _event of client.generate({
+		const events = Array.fromAsync(
+			client.generate({
 				promptPlan: {
 					blocks: [{ kind: "system-instruction", role: "system", content: "Answer." }],
 					warnings: [],
@@ -192,17 +188,13 @@ describe("OpenRouter Model Client", () => {
 				},
 				modelId: "deepseek/deepseek-v4-flash",
 				generationSettings,
-			})) {
-				// The controlled provider rejects before emitting a normalized event.
-			}
-			throw new Error("Expected the OpenRouter request to fail.");
-		} catch (error) {
-			expect(error).toBeInstanceOf(ModelClientTransportError);
-			if (!(error instanceof ModelClientTransportError)) return;
-			expect(error.kind).toBe("provider");
-			expect(error.message).toContain("HTTP 429");
-			expect(error.message).not.toContain(credential);
-			expect(error.message).not.toContain(headerValue);
-		}
+			}),
+		);
+		await expect(events).rejects.toBeInstanceOf(ModelClientTransportError);
+		await expect(events).rejects.toMatchObject({
+			kind: "provider",
+			message: "The provider request failed with HTTP 429.",
+			responseBody: '{"error":{"message":"The route rejected [REDACTED] via [REDACTED]."}}',
+		});
 	});
 });

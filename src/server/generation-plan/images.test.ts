@@ -2,6 +2,7 @@ import { emptyPromptChannels } from "../../shared/definition";
 import { describe, expect, test } from "bun:test";
 import { compileGenerationPlan } from ".";
 import type { CompilePromptDefinition, PromptContextEntry } from "../prompt-compiler";
+import { DEFAULT_CONVERSATION_GENERATION_SETTINGS } from "../conversation";
 import type { CanonicalGenerationSettings } from "../../shared/contract/generation-settings";
 import { testMacroAttempt } from "../../shared/test-fixtures/prompt-macros";
 import { formatImageReference } from "../../shared/image-reference";
@@ -30,20 +31,11 @@ const entry = (content: string, role: PromptContextEntry["role"]): PromptContext
 });
 
 const settings = (overrides: Partial<CanonicalGenerationSettings> = {}): CanonicalGenerationSettings => ({
-	modelId: "m",
-	temperature: null,
-	topP: null,
-	frequencyPenalty: null,
-	presencePenalty: null,
+	...DEFAULT_CONVERSATION_GENERATION_SETTINGS,
 	contextLimit: 1_000_000,
 	responseBudget: 100,
 	safetyAllowance: 0,
-	siblingGenerationLimit: 4,
-	continuationStrategy: "instruction",
-	continuationInstruction: "Go on.",
-	continuationPrefillSuffix: "",
 	repeatedImagePlacement: "last",
-	requestOverrides: { "chat-completions": {}, responses: {}, "anthropic-messages": {} },
 	...overrides,
 });
 

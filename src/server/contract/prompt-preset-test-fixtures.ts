@@ -19,7 +19,7 @@ import type {
 	PromptPresetRecipe,
 	PromptPresetSummary,
 } from "../../shared/contract/prompt-preset";
-import type { ConversationSummary } from "../../shared/contract/conversation-schema";
+import type { ConversationSummary, GenerationBody, GenerationPreviewBody } from "../../shared/contract/conversation-schema";
 
 // @approved
 //  Shared Prompt Preset suite fixtures. The Prompt Preset transport suites
@@ -310,20 +310,30 @@ export const captureModelFetch = ({
 	};
 };
 
+type GenerationApp = { handle(request: Request): Promise<Response> };
+
+export const postGeneration = (
+	app: GenerationApp,
+	conversationId: number,
+	path: "" | "/preview",
+	body: GenerationBody | GenerationPreviewBody,
+) =>
+	app.handle(
+		new Request(`http://localhost/api/conversations/${conversationId}/generations${path}`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify(body),
+		}),
+	);
+
 export const startGeneration = async (
-	app: ReturnType<typeof createConversationRoutes>,
+	app: GenerationApp,
 	conversationId: number,
 	expectedRevision: number,
 	gate?: Pick<ReturnType<typeof gatedProvider>, "waitForRequests">,
 	minimumRequests = 1,
 ): Promise<number> => {
-	const response = await app.handle(
-		new Request(`http://localhost/api/conversations/${conversationId}/generations`, {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ kind: "send", expectedRevision, content: "Set the scene." }),
-		}),
-	);
+	const response = await postGeneration(app, conversationId, "", { kind: "send", expectedRevision, content: "Set the scene." });
 	expect(response.status).toBe(200);
 	// @approved
 	//  SAFETY: this contract test controls the typed acceptance response.
@@ -348,12 +358,16 @@ export const readInspection = async (app: ReturnType<typeof createConversationRo
 	};
 };
 
-export const completeGeneration = async (
-	app: ReturnType<typeof createConversationRoutes>,
-	conversationId: number,
-	generationId: number,
-) => {
-	await (await app.handle(new Request(`http://localhost/api/conversations/${conversationId}/generations/${generationId}/events`))).text();
+export const completeGeneration = async (app: GenerationApp, conversationId: number, generationId: number) => {
+	return (await app.handle(new Request(`http://localhost/api/conversations/${conversationId}/generations/${generationId}/events`))).text();
+};
+
+export const captureMessages = async (database: Database, conversationId: number, revision: number) => {
+	const provider = captureModelFetch();
+	const app = createConversationRoutes(database, { masterKey: key, fetch: provider.fetch });
+	const generationId = await startGeneration(app, conversationId, revision);
+	await completeGeneration(app, conversationId, generationId);
+	return (await provider.captured).messages;
 };
 
 export const readPreset = async (
@@ -381,6 +395,13 @@ export const readStoredRecipe = (database: Database, presetId: number): PromptPr
 	if (recipe === undefined) throw new Error("The preset recipe is missing.");
 	return recipe;
 };
+
+export const addInstruction = (database: Database, presetId: number) =>
+	createPromptPresetRoutes(database).handle(
+		new Request(`http://localhost/api/prompt-presets/${presetId}/instructions`, {
+			method: "POST",
+		}),
+	);
 
 export const addBlock = (database: Database, presetId: number, reference: string) =>
 	createPromptPresetRoutes(database).handle(
@@ -455,8 +476,11 @@ interface RecipeSlot {
 	name?: string;
 }
 
-export const slotOf = (recipe: { slots: RecipeSlot[] }, reference: string, occurrence = 0) =>
-	recipe.slots.filter((slot) => slot.reference === reference)[occurrence];
+export const slotOf = (recipe: { slots: RecipeSlot[] }, reference: string, occurrence = 0) => {
+	const slot = recipe.slots.filter((slot) => slot.reference === reference)[occurrence];
+	if (!slot) throw new Error("No " + reference + " slot.");
+	return slot;
+};
 
 export const appliedId = (result: { body: unknown }) =>
 	// @approved

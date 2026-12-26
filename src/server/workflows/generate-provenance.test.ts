@@ -1,37 +1,15 @@
+import { blankConnectionProfileDraft } from "../../shared/contract/connection-settings";
 import { createFakeModelClient } from "../test-fixtures/model-client";
-import { emptyPromptChannels } from "../../shared/definition";
-import { createConversationWithHistory, participantDefinition } from "../test-fixtures/conversation";
-import { executeConversationCommand, readConversationGenerationSettings } from "../conversation";
+import { DEFAULT_CONVERSATION_GENERATION_SETTINGS, executeConversationCommand, readConversationGenerationSettings } from "../conversation";
 import { GenerationCoordinator } from "../application/generation-coordinator";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
-import type { ParticipantDefinition } from "../conversation";
-import { openObservedDatabase, requireSnapshot } from "../test-fixtures/conversation";
-import type { PromptPlan } from "../prompt-compiler";
+import { openObservedDatabase, pairChat, participantSeed, requireSnapshot } from "../test-fixtures/conversation";
 import { projectModelClientGenerationSettings, type ModelClientGenerationInput } from "../model-client";
 import { createConnectionSettingsModule } from "../connection-settings";
 import { runGenerationLifecycle } from ".";
 import { generateTerminalTailFixture } from "./test-fixtures";
 import { createGenerationPreviewAsync } from "./generation-preview";
-
-const prompt = (overrides: Partial<ParticipantDefinition["prompt"]> = {}): ParticipantDefinition["prompt"] => ({
-	...emptyPromptChannels(),
-	systemInstruction: "Keep the reply literary.",
-	identity: "I am {{self}}, speaking to {{other}}.",
-	scenario: "The fog closes in on the lantern house.",
-	exampleDialogue: "<START>\n{{user}}: Who tends the light?",
-	postHistoryInstruction: "End with a question.",
-	...overrides,
-});
-
-const adHoc = (
-	name: string,
-	openings: string[] = [],
-	promptOverrides: Partial<ParticipantDefinition["prompt"]> = {},
-): ParticipantDefinition => participantDefinition(name, { prompt: prompt(promptOverrides), openings });
-
-const fakeModelClient = (response: (plan: PromptPlan) => string | Promise<string>) =>
-	createFakeModelClient(({ promptPlan }) => response(promptPlan));
 
 describe("Generation capture and provenance", () => {
 	let database: Database;
@@ -39,12 +17,9 @@ describe("Generation capture and provenance", () => {
 
 	beforeEach(() => {
 		database = openObservedDatabase();
-		const snapshot = createConversationWithHistory(database, {
-			name: "Generating Chat",
-			participants: [{ definition: adHoc("Writer") }, { definition: adHoc("Maren Voss", ["The lamp turns above you."]) }],
-			control: { human: 0, model: 1 },
-		});
-		conversationId = snapshot.id;
+		conversationId = pairChat(database, "Generating Chat", {
+			participants: [participantSeed("Writer"), participantSeed("Maren Voss", { openings: ["The lamp turns above you."] })],
+		}).id;
 	});
 
 	afterEach(() => {
@@ -55,15 +30,11 @@ describe("Generation capture and provenance", () => {
 		const key = new Uint8Array(32).fill(19);
 		const settingsModule = createConnectionSettingsModule(database, { masterKey: key });
 		const profile = {
+			...blankConnectionProfileDraft,
 			displayName: "DeepSeek",
-			apiFormat: "chat-completions" as const,
 			requestUrl: "https://api.deepseek.com/",
 			modelsUrl: "https://api.deepseek.com/models",
-			modelBackend: "automatic" as const,
 			adapter: "deepseek" as const,
-			outputTokenRepresentation: "automatic" as const,
-			systemPlacement: "strict" as const,
-			timeoutMs: 120_000,
 			pinnedModels: ["custom-before-discovery"],
 		};
 		const created = settingsModule.createProfile({
@@ -71,26 +42,17 @@ describe("Generation capture and provenance", () => {
 			profile,
 			credential: "credential-never-stored-in-provenance",
 		});
-		const conversation = database;
-		const configuredConversation = executeConversationCommand(conversation, {
+		const configuredConversation = executeConversationCommand(database, {
 			conversationId,
 			expectedRevision: 0,
 			action: {
 				type: "update-generation-settings",
 				settings: {
+					...DEFAULT_CONVERSATION_GENERATION_SETTINGS,
 					modelId: "custom-before-discovery",
 					temperature: 0.4,
-					topP: null,
-					frequencyPenalty: null,
-					presencePenalty: null,
 					contextLimit: 8192,
 					responseBudget: 128,
-					safetyAllowance: 500,
-					siblingGenerationLimit: 4,
-					continuationStrategy: "instruction",
-					continuationInstruction: "Continue the narrative naturally without repeating the previous text.",
-					continuationPrefillSuffix: "",
-					repeatedImagePlacement: "last",
 					requestOverrides: {
 						"chat-completions": { response_format: { type: "text" } },
 						responses: {},
@@ -100,16 +62,13 @@ describe("Generation capture and provenance", () => {
 			},
 		});
 		const profileId = created.profiles[0]!.id;
-		executeConversationCommand(conversation, {
+		executeConversationCommand(database, {
 			conversationId,
 			expectedRevision: configuredConversation.revision,
 			action: { type: "set-generation-model", connectionProfileId: profileId, modelId: "custom-before-discovery" },
 		});
 
-		let release!: () => void;
-		const pending = new Promise<void>((resolve) => {
-			release = resolve;
-		});
+		const release = Promise.withResolvers<void>();
 		let receivedInput: { modelId?: string; generationSettings?: unknown } | undefined;
 		const generation = generateTerminalTailFixture(database, {
 			connection: new GenerationCoordinator(database, { masterKey: key }).resolveTransport(
@@ -120,7 +79,7 @@ describe("Generation capture and provenance", () => {
 			modelClient: {
 				async *generate(input) {
 					receivedInput = input;
-					await pending;
+					await release.promise;
 					yield { type: "content", text: "Streamed response." };
 					yield { type: "finished", finishReason: "stop" };
 				},
@@ -134,7 +93,7 @@ describe("Generation capture and provenance", () => {
 			profileId,
 			profile: { ...profile, displayName: "Edited after start" },
 		});
-		release();
+		release.resolve();
 		await generation;
 		expect(receivedInput?.modelId).toBe("custom-before-discovery");
 		expect(receivedInput?.generationSettings).toMatchObject({
@@ -172,38 +131,25 @@ describe("Generation capture and provenance", () => {
 		const created = settingsModule.createProfile({
 			expectedRevision: 0,
 			profile: {
+				...blankConnectionProfileDraft,
 				displayName: "Chat Completions",
-				apiFormat: "chat-completions" as const,
 				requestUrl: "https://api.example.invalid/v1/",
 				modelsUrl: "https://api.example.invalid/models",
-				modelBackend: "automatic" as const,
 				adapter: "deepseek" as const,
-				outputTokenRepresentation: "automatic" as const,
-				systemPlacement: "strict" as const,
 				timeoutMs: null,
-				pinnedModels: [],
 			},
 		});
-		const conversation = database;
-		const configuredConversation = executeConversationCommand(conversation, {
+		const configuredConversation = executeConversationCommand(database, {
 			conversationId,
 			expectedRevision: 0,
 			action: {
 				type: "update-generation-settings",
 				settings: {
+					...DEFAULT_CONVERSATION_GENERATION_SETTINGS,
 					modelId: "override-model",
 					temperature: 0.25,
-					topP: null,
-					frequencyPenalty: null,
-					presencePenalty: null,
 					contextLimit: 8192,
 					responseBudget: 128,
-					safetyAllowance: 500,
-					siblingGenerationLimit: 4,
-					continuationStrategy: "instruction",
-					continuationInstruction: "Continue the narrative naturally without repeating the previous text.",
-					continuationPrefillSuffix: "",
-					repeatedImagePlacement: "last",
 					requestOverrides: {
 						"chat-completions": { logit_bias: { "50256": -100 } },
 						responses: { metadata: { workspace: "responses-only" } },
@@ -212,7 +158,7 @@ describe("Generation capture and provenance", () => {
 				},
 			},
 		});
-		executeConversationCommand(conversation, {
+		executeConversationCommand(database, {
 			conversationId,
 			expectedRevision: configuredConversation.revision,
 			action: {
@@ -276,73 +222,34 @@ describe("Generation capture and provenance", () => {
 	});
 
 	test("stores independent safe settings provenance for sibling Variants", async () => {
-		const conversation = database;
-		executeConversationCommand(conversation, {
+		executeConversationCommand(database, {
 			conversationId,
 			expectedRevision: 0,
 			action: {
 				type: "update-generation-settings",
-				settings: {
-					modelId: "first-model",
-					temperature: null,
-					topP: null,
-					frequencyPenalty: null,
-					presencePenalty: null,
-					contextLimit: 4096,
-					responseBudget: 64,
-					safetyAllowance: 500,
-					siblingGenerationLimit: 4,
-					continuationStrategy: "instruction",
-					continuationInstruction: "Continue the narrative naturally without repeating the previous text.",
-					continuationPrefillSuffix: "",
-					repeatedImagePlacement: "last",
-					requestOverrides: {
-						"chat-completions": {},
-						responses: {},
-						"anthropic-messages": {},
-					},
-				},
+				settings: { ...DEFAULT_CONVERSATION_GENERATION_SETTINGS, modelId: "first-model", contextLimit: 4096, responseBudget: 64 },
 			},
 		});
 		const first = await generateTerminalTailFixture(database, {
 			connection: null,
 			conversationId,
-			modelClient: fakeModelClient(() => "first generation"),
+			modelClient: createFakeModelClient(() => "first generation"),
 		});
 		const targetId = first.messages.at(-1)?.id;
 		if (targetId === undefined) throw new Error("Expected a generated Message.");
-		executeConversationCommand(conversation, {
+		executeConversationCommand(database, {
 			conversationId,
 			expectedRevision: first.revision,
 			action: {
 				type: "update-generation-settings",
-				settings: {
-					modelId: "second-model",
-					temperature: null,
-					topP: null,
-					frequencyPenalty: null,
-					presencePenalty: null,
-					contextLimit: 2048,
-					responseBudget: 128,
-					safetyAllowance: 500,
-					siblingGenerationLimit: 4,
-					continuationStrategy: "instruction",
-					continuationInstruction: "Continue the narrative naturally without repeating the previous text.",
-					continuationPrefillSuffix: "",
-					repeatedImagePlacement: "last",
-					requestOverrides: {
-						"chat-completions": {},
-						responses: {},
-						"anthropic-messages": {},
-					},
-				},
+				settings: { ...DEFAULT_CONVERSATION_GENERATION_SETTINGS, modelId: "second-model", contextLimit: 2048, responseBudget: 128 },
 			},
 		});
 		await runGenerationLifecycle(database, {
 			connection: null,
 			conversationId,
 			target: { kind: "sibling", messageId: targetId },
-			modelClient: fakeModelClient(() => "sibling generation"),
+			modelClient: createFakeModelClient(() => "sibling generation"),
 		});
 		const target = requireSnapshot(database, conversationId).messages.find((message) => message.id === targetId);
 		if (target === undefined) throw new Error("Target Message disappeared.");

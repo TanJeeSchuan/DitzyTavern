@@ -1,23 +1,21 @@
 import type { APIRequestContext } from "@playwright/test";
-import { test, expect, story } from "./fixtures";
+import { test, expect, story, activeChatUrl, command } from "./fixtures";
 import { firstCall, isChatModelCall } from "./protocol";
 
 test("a swipe the page left out shows its text and regenerates from it", async ({ page, request, llm }) => {
-	const { activeChatId } = await (await request.get("/api/workspace")).json();
-	const url = `/api/conversations/${activeChatId}`;
+	const url = await activeChatUrl(request);
 	const conversation = await (await request.get(url)).json();
-	const created = await request.post(`${url}/commands`, {
-		data: {
-			expectedRevision: conversation.revision,
-			action: {
-				type: "create-message",
-				timestamp: new Date(Date.UTC(2026, 0, 2)).toISOString(),
-				authorParticipantId: conversation.control.humanParticipantId,
-				variantContents: ["The first take.", "The second take."],
-			},
+	await command(
+		request,
+		url,
+		{
+			type: "create-message",
+			timestamp: new Date(Date.UTC(2026, 0, 2)).toISOString(),
+			authorParticipantId: conversation.control.humanParticipantId,
+			variantContents: ["The first take.", "The second take."],
 		},
-	});
-	expect(created.ok()).toBe(true);
+		conversation.revision,
+	);
 	const { messages } = await (await request.get(`${url}/history`)).json();
 	const latest = messages.at(-1);
 	const unselected = latest.variants.find((variant: { selected: boolean }) => !variant.selected);
@@ -59,21 +57,19 @@ test("saving an edit as a new Swipe keeps the original one Swipe back", async ({
 });
 
 test("Macro Variables follow the selected Variant after a Swipe", async ({ page, request }) => {
-	const { activeChatId } = await (await request.get("/api/workspace")).json();
-	const url = `/api/conversations/${activeChatId}`;
+	const url = await activeChatUrl(request);
 	const conversation = await (await request.get(url)).json();
-	const created = await request.post(`${url}/commands`, {
-		data: {
-			expectedRevision: conversation.revision,
-			action: {
-				type: "create-message",
-				timestamp: new Date(Date.UTC(2026, 0, 2)).toISOString(),
-				authorParticipantId: conversation.control.modelParticipantId,
-				variantContents: ["The lamp is lit.", "The lamp is out."],
-			},
+	await command(
+		request,
+		url,
+		{
+			type: "create-message",
+			timestamp: new Date(Date.UTC(2026, 0, 2)).toISOString(),
+			authorParticipantId: conversation.control.modelParticipantId,
+			variantContents: ["The lamp is lit.", "The lamp is out."],
 		},
-	});
-	expect(created.ok()).toBe(true);
+		conversation.revision,
+	);
 	const { messages } = await (await request.get(`${url}/history`)).json();
 	const latest = messages.at(-1);
 	const first = latest.variants.find((variant: { selected: boolean }) => variant.selected).position === 1;
@@ -108,8 +104,7 @@ const setMacroVariable = async (request: APIRequestContext, url: string, positio
 };
 
 test("a Macro Variable changed elsewhere is not replaced until the writer saves again", async ({ page, request }) => {
-	const { activeChatId } = await (await request.get("/api/workspace")).json();
-	const url = `/api/conversations/${activeChatId}`;
+	const url = await activeChatUrl(request);
 	const position = (await (await request.get(`${url}/history`)).json()).messages.at(-1).position;
 	await setMacroVariable(request, url, position, "burning");
 	await page.goto("/");

@@ -1,23 +1,14 @@
-import { profile as chatProfile, sseReply, withinBound } from "./prompt-preset-test-fixtures";
-import { readTestConversationSnapshot, shortReplyPrompt, pairChat } from "../test-fixtures/conversation";
+import { key, sseReply, withinBound, withProfile, startGeneration, postGeneration } from "./prompt-preset-test-fixtures";
+import { openObservedDatabase, readTestConversationSnapshot, shortReplyPrompt, pairChat } from "../test-fixtures/conversation";
 import { readActiveGenerationDetails } from "../conversation";
-import { openObservedDatabase } from "../test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { Elysia } from "elysia";
-import { createConnectionSettingsModule } from "../connection-settings";
 import { createConversationRoutes } from "./conversation";
 import { GenerationRuntime } from "../workflows/generation-runtime";
 import { generationSubscriptionEvents } from "./generation-sse";
 
 const prompt = shortReplyPrompt();
-
-const profile = {
-	...chatProfile,
-	displayName: "Resumable test profile",
-	requestUrl: "http://127.0.0.1:43127/v1/",
-	systemPlacement: "strict",
-} satisfies typeof chatProfile;
 
 describe("Resumable generation transport", () => {
 	let database: Database;
@@ -68,30 +59,18 @@ describe("Resumable generation transport", () => {
 
 	test("separates acceptance from subscription and replays buffered events", async () => {
 		const conversation = pairChat(database, "Resumable Chat", { prompt });
-		createConnectionSettingsModule(database, { masterKey: new Uint8Array(32).fill(4) }).createProfile({
-			expectedRevision: 0,
-			profile,
-			credential: "resumable-secret",
-		});
-		let release!: () => void;
-		const paused = new Promise<void>((resolve) => {
-			release = resolve;
-		});
+		withProfile(database);
+		const { promise: paused, resolve: release } = Promise.withResolvers<void>();
 		const app = createConversationRoutes(database, {
-			masterKey: new Uint8Array(32).fill(4),
+			masterKey: key,
 			fetch: async () => sseReply([{ reasoning_content: "Consider." }, { content: "Buffered." }], { beforeFinish: paused }),
 		});
 
-		const acceptedResponse = await app.handle(
-			new Request(`http://localhost/api/conversations/${conversation.id}/generations`, {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ kind: "send", expectedRevision: conversation.revision, content: "Start." }),
-			}),
-		);
-		// SAFETY: this contract test controls the start endpoint and checks the
-		// response status immediately before reading its accepted identifier.
-		// SAFETY: this contract test controls the accepted response shape.
+		const acceptedResponse = await postGeneration(app, conversation.id, "", {
+			kind: "send",
+			expectedRevision: conversation.revision,
+			content: "Start.",
+		});
 		// SAFETY: this contract test controls the typed acceptance response.
 		const accepted = (await acceptedResponse.json()) as {
 			conversationId: number;
@@ -149,11 +128,7 @@ describe("Resumable generation transport", () => {
 
 	test("keeps other HTTP routes responsive while provider events are buffered", async () => {
 		const conversation = pairChat(database, "Responsive Chat", { prompt });
-		createConnectionSettingsModule(database, { masterKey: new Uint8Array(32).fill(7) }).createProfile({
-			expectedRevision: 0,
-			profile,
-			credential: "responsive-secret",
-		});
+		withProfile(database);
 		const encoder = new TextEncoder();
 		let emitted = 0;
 		let providerSignal: AbortSignal | undefined;
@@ -161,7 +136,7 @@ describe("Resumable generation transport", () => {
 			.get("/probe", () => ({ ok: true }))
 			.use(
 				createConversationRoutes(database, {
-					masterKey: new Uint8Array(32).fill(7),
+					masterKey: key,
 					fetch: async (_input, init) => {
 						providerSignal = init?.signal ?? undefined;
 						return new Response(
@@ -197,19 +172,7 @@ describe("Resumable generation transport", () => {
 				}),
 			)
 			.listen({ hostname: "127.0.0.1", port: 0 });
-		const deadline = async <Value>(promise: Promise<Value>, label: string): Promise<Value> => {
-			let timeout: ReturnType<typeof setTimeout> | undefined;
-			try {
-				return await Promise.race([
-					promise,
-					new Promise<never>((_resolve, reject) => {
-						timeout = setTimeout(() => reject(new Error(`${label} exceeded 500 ms.`)), 500);
-					}),
-				]);
-			} finally {
-				if (timeout !== undefined) clearTimeout(timeout);
-			}
-		};
+		const deadline = <T>(promise: Promise<T>, label: string) => withinBound(promise, label, 500);
 		try {
 			const origin = app.server?.url.origin;
 			if (origin === undefined) throw new Error("Responsive test server did not listen.");
@@ -244,14 +207,10 @@ describe("Resumable generation transport", () => {
 
 	test("stops a server-owned Generation without treating provider cancellation as an error", async () => {
 		const conversation = pairChat(database, "Stop Chat", { prompt });
-		createConnectionSettingsModule(database, { masterKey: new Uint8Array(32).fill(6) }).createProfile({
-			expectedRevision: 0,
-			profile,
-			credential: "stop-secret",
-		});
+		withProfile(database);
 		const providerStarted = Promise.withResolvers<AbortSignal>();
 		const app = createConversationRoutes(database, {
-			masterKey: new Uint8Array(32).fill(6),
+			masterKey: key,
 			fetch: async (_input, init) => {
 				const signal = init?.signal;
 				if (signal === undefined || signal === null) throw new Error("Provider request is missing its cancellation signal.");
@@ -268,20 +227,11 @@ describe("Resumable generation transport", () => {
 			},
 		});
 
-		const acceptedResponse = await app.handle(
-			new Request(`http://localhost/api/conversations/${conversation.id}/generations`, {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ kind: "send", expectedRevision: conversation.revision, content: "Stop me." }),
-			}),
-		);
-		// SAFETY: this contract test controls the accepted response shape.
-		const accepted = (await acceptedResponse.json()) as { generationId: number };
-		expect(acceptedResponse.status).toBe(200);
+		const generationId = await startGeneration(app, conversation.id, conversation.revision);
 
 		const providerSignal = await withinBound(providerStarted.promise, "the provider request");
 		const stoppedResponse = await app.handle(
-			new Request(`http://localhost/api/conversations/${conversation.id}/generations/${accepted.generationId}/stop`, {
+			new Request(`http://localhost/api/conversations/${conversation.id}/generations/${generationId}/stop`, {
 				method: "POST",
 				body: "{}",
 			}),
@@ -294,48 +244,33 @@ describe("Resumable generation transport", () => {
 		expect(stopped).toEqual(
 			expect.objectContaining({
 				outcome: "stopped",
-				generationId: accepted.generationId,
+				generationId,
 			}),
 		);
 		expect(providerSignal.aborted).toBe(true);
 		const snapshot = readTestConversationSnapshot(database, conversation.id);
 		expect(snapshot?.activeGenerations).toEqual([]);
 		expect(snapshot?.messages).toHaveLength(1);
-		expect(snapshot?.messages[0]?.variants[0]?.content).toBe("Stop me.");
+		expect(snapshot?.messages[0]?.variants[0]?.content).toBe("Set the scene.");
 	});
 
 	test("disconnecting the initiating stream leaves the controlled provider running", async () => {
 		const conversation = pairChat(database, "Disconnect Chat", { prompt });
-		createConnectionSettingsModule(database, { masterKey: new Uint8Array(32).fill(5) }).createProfile({
-			expectedRevision: 0,
-			profile,
-			credential: "disconnect-secret",
-		});
+		withProfile(database);
 		let providerSignal: AbortSignal | undefined;
-		let release!: () => void;
-		const paused = new Promise<void>((resolve) => {
-			release = resolve;
-		});
+		const { promise: paused, resolve: release } = Promise.withResolvers<void>();
 		const app = createConversationRoutes(database, {
-			masterKey: new Uint8Array(32).fill(5),
+			masterKey: key,
 			fetch: async (_input, init) => {
 				providerSignal = init?.signal ?? undefined;
 				return sseReply([{ content: "Survives." }], { beforeFinish: paused });
 			},
 		});
 
-		const acceptedResponse = await app.handle(
-			new Request(`http://localhost/api/conversations/${conversation.id}/generations`, {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ kind: "send", expectedRevision: conversation.revision, content: "Keep running." }),
-			}),
-		);
-		// SAFETY: this contract test controls the typed acceptance response.
-		const accepted = (await acceptedResponse.json()) as { generationId: number };
+		const acceptedId = await startGeneration(app, conversation.id, conversation.revision);
 		const abort = new AbortController();
 		const initiating = await app.handle(
-			new Request(`http://localhost/api/conversations/${conversation.id}/generations/${accepted.generationId}/events`, {
+			new Request(`http://localhost/api/conversations/${conversation.id}/generations/${acceptedId}/events`, {
 				signal: abort.signal,
 			}),
 		);

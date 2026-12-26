@@ -1,17 +1,20 @@
 import { emptyPromptChannels } from "../../shared/definition";
-import { readTestConversationSnapshot, createConversationWithHistory, participantSeed } from "../test-fixtures/conversation";
-import { executeConversationCommand } from "../conversation";
+import { readTestConversationSnapshot, createConversationWithHistory, participantSeed, applyCommand } from "../test-fixtures/conversation";
+import { executeConversationCommand, type ParticipantDefinition } from "../conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { openInitializedDatabase } from "../database/database";
 import { characterOpeningTable, characterPromptTable, characterTable } from "../database/schema";
-import { createCharacterLibraryModule, CharacterNotFoundError, InvalidCharacterCommandError, InvalidCharacterDefinitionError } from ".";
+import {
+	createCharacterLibraryModule,
+	CharacterNotFoundError,
+	InvalidCharacterCommandError,
+	InvalidCharacterDefinitionError,
+	type CharacterDefinition,
+} from ".";
 import { StaleRevisionError } from "../revision";
-import type { CharacterDefinition } from ".";
-import { type ParticipantDefinition } from "../conversation";
-import { applyCommand } from "../test-fixtures/conversation";
 
 const definition = (overrides: Partial<CharacterDefinition> = {}): CharacterDefinition => ({
 	name: "Maren Voss",
@@ -273,6 +276,16 @@ describe("Character Library", () => {
 		expect(unpinned.revision).toBe(pinned.revision + 1);
 	});
 
+	const staleConflict = (command: Parameters<typeof library.execute>[0]) => {
+		try {
+			library.execute(command);
+		} catch (error) {
+			if (error instanceof StaleRevisionError) return error;
+			throw error;
+		}
+		throw new Error("Expected the Character revision to be stale.");
+	};
+
 	test("a stale command fails with a typed conflict carrying the authoritative Character and changes nothing", () => {
 		const created = library.execute({ type: "create", definition: definition() });
 		const advanced = library.execute({
@@ -282,24 +295,15 @@ describe("Character Library", () => {
 			name: "Authoritative Name",
 		});
 
-		let conflict: StaleRevisionError | undefined;
-		try {
-			library.execute({
-				type: "replace-openings",
-				characterId: created.id,
-				expectedRevision: created.revision,
-				openings: ["Stale draft opening"],
-			});
-		} catch (error) {
-			if (error instanceof StaleRevisionError) {
-				conflict = error;
-			}
-		}
-
-		expect(conflict).toBeDefined();
-		expect(conflict?.expectedRevision).toBe(created.revision);
-		expect(conflict?.actualRevision).toBe(advanced.revision);
-		expect(conflict?.current).toEqual(advanced);
+		const conflict = staleConflict({
+			type: "replace-openings",
+			characterId: created.id,
+			expectedRevision: created.revision,
+			openings: ["Stale draft opening"],
+		});
+		expect(conflict.expectedRevision).toBe(created.revision);
+		expect(conflict.actualRevision).toBe(advanced.revision);
+		expect(conflict.current).toEqual(advanced);
 
 		const reread = library.get(created.id);
 		expect(reread).toEqual(advanced);
@@ -339,26 +343,6 @@ describe("Character Library", () => {
 
 		expect(library.get(created.id)?.revision).toBe(created.revision);
 	});
-});
-
-// Character deletion through the public Character Library seam on a real
-// migrated SQLite store: derived deletion impact, hard deletion versus
-// tombstoning, stripped Definition data, hidden reads, nonrestorable
-// tombstones, recreation with the same name, and stale-revision rejection.
-// Provenance references are created through the Conversation seam so the
-// reference-count rule is exercised against real Participant rows.
-describe("Character deletion", () => {
-	let database: Database;
-	let library: ReturnType<typeof createCharacterLibraryModule>;
-
-	beforeEach(() => {
-		database = openInitializedDatabase({ path: ":memory:" });
-		library = createCharacterLibraryModule(database);
-	});
-
-	afterEach(() => {
-		database.close();
-	});
 
 	// Creates a Conversation whose model seat is a Participant forked from
 	// the given Character (the fork copies the source Definition server-side,
@@ -397,12 +381,11 @@ describe("Character deletion", () => {
 	// its openings are non-empty), removal reduces it to a tombstone that
 	// retains the Character provenance reference.
 	const unseatAndRemove = (conversationId: number, participantId: number) => {
-		const module = database;
-		let snapshot = readTestConversationSnapshot(module, conversationId);
+		let snapshot = readTestConversationSnapshot(database, conversationId);
 		if (snapshot === undefined) {
 			throw new Error("Expected the fork Conversation");
 		}
-		snapshot = applyCommand(module, {
+		snapshot = applyCommand(database, {
 			conversationId,
 			expectedRevision: snapshot.revision,
 			action: {
@@ -416,7 +399,7 @@ describe("Character deletion", () => {
 			},
 		});
 		const spareId = snapshot.cast.at(-1)?.id ?? 0;
-		snapshot = applyCommand(module, {
+		snapshot = applyCommand(database, {
 			conversationId,
 			expectedRevision: snapshot.revision,
 			action: {
@@ -425,7 +408,7 @@ describe("Character deletion", () => {
 				participantId: spareId,
 			},
 		});
-		return executeConversationCommand(module, {
+		return executeConversationCommand(database, {
 			conversationId,
 			expectedRevision: snapshot.revision,
 			action: { type: "remove-participant", participantId },
@@ -583,23 +566,14 @@ describe("Character deletion", () => {
 			name: "Renamed Voss",
 		});
 
-		let conflict: StaleRevisionError | undefined;
-		try {
-			library.execute({
-				type: "delete",
-				characterId: created.id,
-				expectedRevision: created.revision,
-			});
-		} catch (error) {
-			if (error instanceof StaleRevisionError) {
-				conflict = error;
-			}
-		}
-
-		expect(conflict).toBeDefined();
-		expect(conflict?.expectedRevision).toBe(created.revision);
-		expect(conflict?.actualRevision).toBe(renamed.revision);
-		expect(conflict?.current).toEqual(renamed);
+		const conflict = staleConflict({
+			type: "delete",
+			characterId: created.id,
+			expectedRevision: created.revision,
+		});
+		expect(conflict.expectedRevision).toBe(created.revision);
+		expect(conflict.actualRevision).toBe(renamed.revision);
+		expect(conflict.current).toEqual(renamed);
 		expect(library.get(created.id)).toEqual(renamed);
 	});
 });

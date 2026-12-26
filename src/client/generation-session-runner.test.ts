@@ -1,8 +1,8 @@
-import { generationTarget as target } from "./test-fixtures/conversation";
+import { generationTarget as target, stateSnapshot } from "./test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
-import type { GenerationEvent, GenerationStatePayload } from "../shared/contract/generation-events";
-import type { GenerationStreamAdapter, GenerationStreamResult, GenerationStreamSubscription } from "./conversation-stream";
-import { createGenerationSessionRunner } from "./generation-session-runner";
+import type { GenerationEvent } from "../shared/contract/generation-events";
+import type { GenerationStreamResult, GenerationStreamSubscription } from "./conversation-stream";
+import { createGenerationSessionRunner, type GenerationSessionRunnerHost } from "./generation-session-runner";
 import { createVariantStreams } from "./story/variant-streams";
 import { NetworkError } from "./lib/request-outcome";
 import { hasActiveGenerationSessions, MAX_SESSION_RECONNECTS } from "./generation-sessions";
@@ -16,31 +16,9 @@ import type { GenerationSessionsState } from "./generation-sessions";
 
 const contentEvent = (text: string): GenerationEvent => ({ type: "content", text });
 
-const stateSnapshot = (
-	overrides: Partial<Pick<GenerationStatePayload, "content" | "reasoning" | "latestEventId">>,
-): GenerationStatePayload => ({
-	outcome: "active-state",
-	generationId: 7,
-	conversationId: 42,
-	messageId: 907,
-	variantId: 9_007,
-	content: "",
-	reasoning: "",
-	latestEventId: 0,
-	status: "active",
-	...overrides,
-});
-
-interface FakeStream {
-	adapter: GenerationStreamAdapter;
-	requests: GenerationStreamSubscription[];
-	settle: (index: number, result: GenerationStreamResult) => void;
-	reject: (index: number) => void;
-}
-
 // A fake adapter that records every subscription request and holds its
 // settlement handles, so tests control exactly what the stream reports.
-const fakeStream = (): FakeStream => {
+const fakeStream = () => {
 	const requests: GenerationStreamSubscription[] = [];
 	const pending: {
 		resolve: (result: GenerationStreamResult) => void;
@@ -49,26 +27,18 @@ const fakeStream = (): FakeStream => {
 	return {
 		requests,
 		adapter: {
-			subscribe: (request) =>
+			subscribe: (request: GenerationStreamSubscription) =>
 				new Promise<GenerationStreamResult>((resolve, reject) => {
 					requests.push(request);
 					pending.push({ resolve, reject });
 				}),
 		},
-		settle: (index, result) => pending[index]!.resolve(result),
-		reject: (index) => pending[index]!.reject(new Error("stream failed")),
+		settle: (index: number, result: GenerationStreamResult) => pending[index]!.resolve(result),
+		reject: (index: number) => pending[index]!.reject(new Error("stream failed")),
 	};
 };
 
-interface Host {
-	streams: ReturnType<typeof createVariantStreams>;
-	refreshes: number[];
-}
-
-const host = (): Host => ({
-	streams: createVariantStreams(),
-	refreshes: [],
-});
+const host = () => ({ streams: createVariantStreams(), refreshes: new Array<number>() });
 
 // Lets the runner's promise reactions settle before assertions; setImmediate stays real under fake timers.
 const flushSubscriptions = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
@@ -88,7 +58,7 @@ const retryUntil = async (done: Promise<void>): Promise<void> => {
 };
 
 // Fails the stream and every quick reconnection, until the session reports the loss and refreshes.
-const exhaust = async (stream: FakeStream) => {
+const exhaust = async (stream: ReturnType<typeof fakeStream>) => {
 	for (let attempt = 0; attempt <= MAX_SESSION_RECONNECTS; attempt += 1) {
 		stream.settle(
 			stream.requests.findLastIndex((request) => request.generationId === 7),
@@ -99,16 +69,14 @@ const exhaust = async (stream: FakeStream) => {
 	}
 };
 
-const runnerWith = (stream: FakeStream, spy: Host) =>
-	createGenerationSessionRunner({
-		adapter: stream.adapter,
-		streams: spy.streams,
-		getVariant: () => undefined,
-		refreshConversation: async (conversationId) => {
-			spy.refreshes.push(conversationId);
-			return null;
-		},
-	});
+const runnerWith = (
+	stream: ReturnType<typeof fakeStream>,
+	spy: ReturnType<typeof host>,
+	refreshConversation: GenerationSessionRunnerHost["refreshConversation"] = async (conversationId) => {
+		spy.refreshes.push(conversationId);
+		return null;
+	},
+) => createGenerationSessionRunner({ adapter: stream.adapter, streams: spy.streams, getVariant: () => undefined, refreshConversation });
 
 const observeTargets = (generationIds: readonly number[]) =>
 	({ type: "targets-observed", conversationId: 42, targets: generationIds.map((id) => target(id)) }) as const;
@@ -125,15 +93,10 @@ describe("the Generation session runner", () => {
 		const stream = fakeStream();
 		let attempts = 0;
 		const recovered = Promise.withResolvers<void>();
-		const runner = createGenerationSessionRunner({
-			adapter: stream.adapter,
-			streams: createVariantStreams(),
-			getVariant: () => undefined,
-			refreshConversation: async () => {
-				if (++attempts < 3) throw new NetworkError("Server is down");
-				recovered.resolve();
-				return [];
-			},
+		const runner = runnerWith(stream, host(), async () => {
+			if (++attempts < 3) throw new NetworkError("Server is down");
+			recovered.resolve();
+			return [];
 		});
 		runner.dispatch(observeTargets([7]));
 		await exhaust(stream);
@@ -169,15 +132,10 @@ describe("the Generation session runner", () => {
 			const stream = fakeStream();
 			let attempts = 0;
 			let refreshSignal: AbortSignal | undefined;
-			const runner = createGenerationSessionRunner({
-				adapter: stream.adapter,
-				streams: createVariantStreams(),
-				getVariant: () => undefined,
-				refreshConversation: async (_conversationId, signal) => {
-					attempts++;
-					refreshSignal = signal;
-					throw new NetworkError("Server is down");
-				},
+			const runner = runnerWith(stream, host(), async (_conversationId, signal) => {
+				attempts++;
+				refreshSignal = signal;
+				throw new NetworkError("Server is down");
 			});
 			runner.dispatch(observeTargets([7]));
 			await exhaust(stream);
@@ -194,14 +152,9 @@ describe("the Generation session runner", () => {
 	test("an application refresh failure cannot strand an interrupted Generation", async () => {
 		const stream = fakeStream();
 		let attempts = 0;
-		const runner = createGenerationSessionRunner({
-			adapter: stream.adapter,
-			streams: createVariantStreams(),
-			getVariant: () => undefined,
-			refreshConversation: async () => {
-				if (++attempts === 1) throw new Error("Invalid Conversation response");
-				return [];
-			},
+		const runner = runnerWith(stream, host(), async () => {
+			if (++attempts === 1) throw new Error("Invalid Conversation response");
+			return [];
 		});
 		try {
 			runner.dispatch(observeTargets([7]));
@@ -218,13 +171,8 @@ describe("the Generation session runner", () => {
 	test("a Generation that finishes after the refresh that reported the lost stream still settles", async () => {
 		const stream = fakeStream();
 		let finished = false;
-		const runner = createGenerationSessionRunner({
-			adapter: stream.adapter,
-			streams: createVariantStreams(),
-			getVariant: () => undefined,
-			// The refresh only returns what it read; nothing else reconciles.
-			refreshConversation: async () => (finished ? [] : [target(7)]),
-		});
+		// The refresh only returns what it read; nothing else reconciles.
+		const runner = runnerWith(stream, host(), async () => (finished ? [] : [target(7)]));
 		runner.dispatch(observeTargets([7]));
 		await exhaust(stream);
 		await flushSubscriptions();

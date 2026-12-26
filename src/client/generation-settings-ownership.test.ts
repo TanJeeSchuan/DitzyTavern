@@ -1,5 +1,5 @@
-import { conversationSummary, installFetch, type FetchHandler } from "./test-fixtures/conversation";
-import { afterEach, describe, expect, test } from "bun:test";
+import { conversationSummary, generationSettings, installFetch, type FetchHandler } from "./test-fixtures/conversation";
+import { describe, expect, test } from "bun:test";
 import type { ConversationGenerationSettings, ConversationSummary } from "../shared/contract/conversation-schema";
 import type { BudgetValues, SamplingValues } from "./generation-settings-draft";
 
@@ -14,55 +14,10 @@ import type { BudgetValues, SamplingValues } from "./generation-settings-draft";
 // server-side merge semantics for the focused command are proven against a
 // real database in src/server/conversation/set-generation-model.test.ts.
 
-const originalFetch = globalThis.fetch;
 const { commitConversationModel } = await import("./model-selection-command");
 const { saveGenerationSettingsDraft } = await import("./workspace/useGenerationSettingsDraft");
 
-afterEach(() => {
-	globalThis.fetch = originalFetch;
-});
-
 const summary = (revision: number): ConversationSummary => conversationSummary({ revision });
-
-const baseSettings = (): ConversationGenerationSettings => ({
-	connectionProfileId: 7,
-	modelId: "deepseek-chat",
-	temperature: null,
-	topP: null,
-	frequencyPenalty: null,
-	presencePenalty: null,
-	contextLimit: 32768,
-	responseBudget: 1024,
-	safetyAllowance: 500,
-	siblingGenerationLimit: 4,
-	continuationStrategy: "instruction",
-	continuationInstruction: "Continue the narrative naturally without repeating the previous text.",
-	continuationPrefillSuffix: "",
-	repeatedImagePlacement: "last",
-	requestOverrides: { "chat-completions": {}, responses: {}, "anthropic-messages": {} },
-});
-
-const sampling = (overrides: Partial<SamplingValues> = {}): SamplingValues => ({
-	temperature: null,
-	topP: null,
-	frequencyPenalty: null,
-	presencePenalty: null,
-	...overrides,
-});
-
-const budget = (overrides: Partial<BudgetValues> = {}): BudgetValues => ({
-	contextLimit: 32768,
-	responseBudget: 1024,
-	safetyAllowance: 500,
-	siblingGenerationLimit: 4,
-	...overrides,
-});
-
-const overrides = (): ConversationGenerationSettings["requestOverrides"] => ({
-	"chat-completions": {},
-	responses: {},
-	"anthropic-messages": {},
-});
 
 // A minimal Conversation command transport: the stored settings and revision
 // live server-side, the Generation Settings read serves them, and each
@@ -71,7 +26,7 @@ const overrides = (): ConversationGenerationSettings["requestOverrides"] => ({
 // settings server-side — the behavior the focused command exists for.
 function createConversationBackend() {
 	let revision = 5;
-	let settings = baseSettings();
+	let settings = generationSettings();
 	const commands: unknown[] = [];
 
 	const handler: FetchHandler = async (input, init) => {
@@ -140,8 +95,8 @@ function createSession() {
 	};
 	// The panel's local draft state persists across saves exactly like the
 	// hook's state: each save sends the whole draft, not just the last edit.
-	let panelSampling = sampling();
-	let panelBudget = budget();
+	let panelSampling: SamplingValues = { temperature: null, topP: null, frequencyPenalty: null, presencePenalty: null };
+	let panelBudget: BudgetValues = { contextLimit: 32768, responseBudget: 1024, safetyAllowance: 500, siblingGenerationLimit: 4 };
 	const savePanelDraft = async (edits: { sampling?: Partial<SamplingValues>; budget?: Partial<BudgetValues> }) => {
 		if (edits.sampling !== undefined) panelSampling = { ...panelSampling, ...edits.sampling };
 		if (edits.budget !== undefined) panelBudget = { ...panelBudget, ...edits.budget };
@@ -150,7 +105,7 @@ function createSession() {
 			drafts: {
 				sampling: panelSampling,
 				budget: panelBudget,
-				overrides: overrides(),
+				overrides: generationSettings().requestOverrides,
 				strategy: "instruction",
 				instruction: "Continue the narrative.",
 				prefillSuffix: "",

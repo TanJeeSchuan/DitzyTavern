@@ -1,19 +1,15 @@
 import { describe, expect, test } from "bun:test";
+import { blankConnectionProfileDraft } from "../../shared/contract/connection-settings";
+import { sseReply } from "../contract/prompt-preset-test-fixtures";
 import type { ConnectionProfile } from "../connection-settings/types";
 import { createModelClient, ModelClientTransportError } from ".";
 
 const profile: ConnectionProfile = {
+	...blankConnectionProfileDraft,
 	id: 7,
 	displayName: "DeepSeek",
-	apiFormat: "chat-completions",
 	requestUrl: "http://127.0.0.1:43127/v1/",
-	modelsUrl: "",
-	modelBackend: "automatic",
 	adapter: "deepseek",
-	outputTokenRepresentation: "automatic",
-	systemPlacement: "strict",
-	timeoutMs: 120_000,
-	pinnedModels: [],
 	discoveryCatalog: [],
 	textOnlyModels: [],
 	credentialState: "saved",
@@ -38,34 +34,6 @@ interface CapturedBody {
 	custom_field?: string;
 }
 
-const streamResponse = () => {
-	const encoder = new TextEncoder();
-	const chunks = [
-		`data: ${JSON.stringify({
-			id: "chatcmpl-test",
-			choices: [{ index: 0, delta: { content: "Visible " }, finish_reason: null }],
-		})}\n\n`,
-		`data: ${JSON.stringify({
-			id: "chatcmpl-test",
-			choices: [{ index: 0, delta: { content: "reply." }, finish_reason: null }],
-		})}\n\n`,
-		`data: ${JSON.stringify({
-			id: "chatcmpl-test",
-			choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
-		})}\n\n`,
-		"data: [DONE]\n\n",
-	];
-	return new Response(
-		new ReadableStream({
-			start(controller) {
-				for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
-				controller.close();
-			},
-		}),
-		{ headers: { "content-type": "text/event-stream" } },
-	);
-};
-
 describe("DeepSeek production Model Client", () => {
 	test("normalizes visible text chunks and pins the resolved authenticated request", async () => {
 		let request: { url: string; body: CapturedBody; auth: string | null } | undefined;
@@ -80,7 +48,7 @@ describe("DeepSeek production Model Client", () => {
 					body: JSON.parse(String(init?.body)) as CapturedBody,
 					auth: new Headers(init?.headers).get("authorization"),
 				};
-				return streamResponse();
+				return sseReply([{ content: "Visible " }, { content: "reply." }]);
 			},
 		});
 		const events = [];
@@ -146,21 +114,15 @@ describe("DeepSeek production Model Client", () => {
 			fetch: async () => new Response(new ReadableStream<Uint8Array>({ start() {} }), { headers: { "content-type": "text/event-stream" } }),
 		});
 
-		try {
-			for await (const _event of client.generate({
+		const events = Array.fromAsync(
+			client.generate({
 				promptPlan: { blocks: [{ kind: "system-instruction", role: "system", content: "Wait." }], warnings: [], images: [] },
 				modelId: "custom-model",
 				generationSettings,
-			})) {
-				// The inactive stream must not produce a terminal success event.
-			}
-			throw new Error("Expected inactivity to abort the stream.");
-		} catch (error) {
-			expect(error).toBeInstanceOf(ModelClientTransportError);
-			if (!(error instanceof ModelClientTransportError)) return;
-			expect(error.kind).toBe("inactivity");
-			expect(error.message).toContain("inactive");
-		}
+			}),
+		);
+		await expect(events).rejects.toBeInstanceOf(ModelClientTransportError);
+		await expect(events).rejects.toMatchObject({ kind: "inactivity", message: "The provider stream became inactive before completion." });
 	});
 
 	test("keeps a user cancel labelled as cancelled when the inactivity timeout fires during teardown", async () => {
@@ -176,21 +138,16 @@ describe("DeepSeek production Model Client", () => {
 		const controller = new AbortController();
 		setTimeout(() => controller.abort(), 5);
 
-		try {
-			for await (const _event of client.generate({
+		const events = Array.fromAsync(
+			client.generate({
 				promptPlan: { blocks: [{ kind: "system-instruction", role: "system", content: "Wait." }], warnings: [], images: [] },
 				modelId: "custom-model",
 				generationSettings,
 				signal: controller.signal,
-			})) {
-				// The cancelled stream must not produce events.
-			}
-			throw new Error("Expected the cancel to abort the stream.");
-		} catch (error) {
-			expect(error).toBeInstanceOf(ModelClientTransportError);
-			if (!(error instanceof ModelClientTransportError)) return;
-			expect(error.kind).toBe("cancelled");
-		}
+			}),
+		);
+		await expect(events).rejects.toBeInstanceOf(ModelClientTransportError);
+		await expect(events).rejects.toMatchObject({ kind: "cancelled" });
 	});
 
 	test("keeps an inactive-looking stream alive while the provider sends SSE comment frames", async () => {
@@ -257,25 +214,18 @@ describe("DeepSeek production Model Client", () => {
 				}),
 		});
 
-		try {
-			for await (const _event of client.generate({
+		const events = Array.fromAsync(
+			client.generate({
 				promptPlan: { blocks: [{ kind: "system-instruction", role: "system", content: "Reply." }], warnings: [], images: [] },
 				modelId: "custom-model",
 				generationSettings,
-			})) {
-				// The provider rejects before emitting any normalized stream event.
-			}
-			throw new Error("Expected the provider response to fail.");
-		} catch (error) {
-			expect(error).toBeInstanceOf(ModelClientTransportError);
-			if (!(error instanceof ModelClientTransportError)) return;
-			expect(error.kind).toBe("provider");
-			expect(error.message).toContain("HTTP 401");
-			expect(error.message).toContain(`${new TextEncoder().encode(errorBody).byteLength}-byte response body`);
-			expect(error.message).not.toContain("diagnostic");
-			expect(error.message).not.toContain(credential);
-			expect(error.message).not.toContain(customHeaderValue);
-			expect(error.responseBody).toBe('{"error":{"message":"diagnostic prefix[REDACTED]suffix [REDACTED]"}}');
-		}
+			}),
+		);
+		await expect(events).rejects.toBeInstanceOf(ModelClientTransportError);
+		await expect(events).rejects.toMatchObject({
+			kind: "provider",
+			message: `The provider request failed with HTTP 401 (${new TextEncoder().encode(errorBody).byteLength}-byte response body).`,
+			responseBody: '{"error":{"message":"diagnostic prefix[REDACTED]suffix [REDACTED]"}}',
+		});
 	});
 });

@@ -19,36 +19,36 @@ function responseFromChunks(chunks: readonly string[]): Response {
 	);
 }
 
+async function observe(source: readonly string[]) {
+	let activityCount = 0;
+	const monitored = monitorSseActivity(responseFromChunks(source), {
+		onActivity: () => {
+			activityCount += 1;
+		},
+		signal: new AbortController().signal,
+	});
+	expect(await monitored.text()).toBe(source.join(""));
+	return { monitored, activityCount };
+}
+
 describe("SSE activity monitor", () => {
 	test("passes through bytes and treats comment pings and terminal frames as activity", async () => {
-		let activityCount = 0;
-		const signal = new AbortController().signal;
-		const source = [
+		const { monitored, activityCount } = await observe([
 			": keep-alive\r\n",
 			"\r\n",
 			`data: ${JSON.stringify({
 				choices: [{ delta: { content: "Visible" }, finish_reason: null }],
 			})}\r\n\r\n`,
 			"data: [DONE]\r\n\r\n",
-		];
-		const monitored = monitorSseActivity(responseFromChunks(source), {
-			onActivity: () => {
-				activityCount += 1;
-			},
-			signal,
-		});
-
+		]);
 		expect(monitored.status).toBe(207);
 		expect(monitored.statusText).toBe("Multi-Status");
 		expect(monitored.headers.get("x-test")).toBe("preserved");
-		expect(await monitored.text()).toBe(source.join(""));
 		expect(activityCount).toBe(3);
 	});
 
 	test("buffers CRLF-delimited frames and ignores malformed or empty data", async () => {
-		let activityCount = 0;
-		const signal = new AbortController().signal;
-		const source = [
+		const { activityCount } = await observe([
 			"data: {not-json}\r\n",
 			"\r\n",
 			`data: ${JSON.stringify({
@@ -56,54 +56,26 @@ describe("SSE activity monitor", () => {
 			})}\r\n\r\n`,
 			`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: null }] })}\r\n\r\n`,
 			"event: ping\r\ndata:\r\n\r\n",
-		];
-		const monitored = monitorSseActivity(responseFromChunks(source), {
-			onActivity: () => {
-				activityCount += 1;
-			},
-			signal,
-		});
-
-		expect(await monitored.text()).toBe(source.join(""));
+		]);
 		expect(activityCount).toBe(1);
 	});
 
 	test("counts only recognizable, well-typed activity fields", async () => {
-		let activityCount = 0;
-		const signal = new AbortController().signal;
-		const source = [
+		const { activityCount } = await observe([
 			`data: ${JSON.stringify({ choices: [{ delta: { content: 42 } }] })}\r\n\r\n`,
 			`data: ${JSON.stringify({ choices: [{ delta: { reasoning: false } }] })}\r\n\r\n`,
 			`data: ${JSON.stringify({ usage: {} })}\r\n\r\n`,
 			`data: ${JSON.stringify({ choices: [{ delta: { reasoning_details: { type: "reasoning" } } }] })}\r\n\r\n`,
-		];
-		const monitored = monitorSseActivity(responseFromChunks(source), {
-			onActivity: () => {
-				activityCount += 1;
-			},
-			signal,
-		});
-
-		expect(await monitored.text()).toBe(source.join(""));
+		]);
 		expect(activityCount).toBe(2);
 	});
 
 	test("reads activity from the first choice only, ignoring empty and later choices", async () => {
-		let activityCount = 0;
-		const signal = new AbortController().signal;
-		const source = [
+		const { activityCount } = await observe([
 			`data: ${JSON.stringify({ choices: [] })}\r\n\r\n`,
 			`data: ${JSON.stringify({ choices: [{ delta: { role: "assistant" } }] })}\r\n\r\n`,
 			`data: ${JSON.stringify({ choices: [{ delta: { content: "Hi" } }, { delta: { role: "assistant" } }] })}\r\n\r\n`,
-		];
-		const monitored = monitorSseActivity(responseFromChunks(source), {
-			onActivity: () => {
-				activityCount += 1;
-			},
-			signal,
-		});
-
-		expect(await monitored.text()).toBe(source.join(""));
+		]);
 		expect(activityCount).toBe(1);
 	});
 

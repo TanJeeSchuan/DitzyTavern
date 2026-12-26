@@ -1,6 +1,6 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { test, expect, insertBox, openBoxes, send, story } from "./fixtures";
+import { test, expect, insertBox, send, story, createAuthoringProfile, startCreating } from "./fixtures";
 import { firstCall, isAuthoringModelCall, isChatModelCall } from "./protocol";
 
 const descriptor = {
@@ -43,25 +43,7 @@ test("a Box written and checked by the coding agent installs without a restart, 
 	request,
 	llm,
 }) => {
-	const { revision } = await (await request.get("/api/connection-settings")).json();
-	await request.post("/api/connection-settings/commands", {
-		data: {
-			type: "create-profile",
-			expectedRevision: revision,
-			profile: {
-				displayName: "Coder",
-				apiFormat: "chat-completions",
-				requestUrl: `${llm.url}/__e2e/authoring/`,
-				modelsUrl: `${llm.url}/__e2e/authoring/models`,
-				modelBackend: "automatic",
-				adapter: "openai-compatible",
-				outputTokenRepresentation: "automatic",
-				systemPlacement: "strict",
-				timeoutMs: 60_000,
-				pinnedModels: ["e2e-coder"],
-			},
-		},
-	});
+	await createAuthoringProfile(request, llm.url, "Coder", "e2e-coder");
 	await llm.authoring(
 		{
 			tools: [
@@ -81,22 +63,13 @@ test("a Box written and checked by the coding agent installs without a restart, 
 	await expect(race.contentFrame().locator("body")).not.toBeEmpty();
 	await race.evaluate((frame) => frame.setAttribute("data-before-install", ""));
 
-	const boxes = await openBoxes(page);
-	await boxes.getByRole("button", { name: "Create a Box" }).click();
-	const panel = page.getByRole("dialog", { name: "Create a Box" });
-	await panel.getByRole("button", { name: "Coding model: Choose a model" }).click();
-	await page.getByRole("option", { name: "e2e-coder", exact: true }).click();
-	await panel.getByRole("button", { name: "Start" }).click();
-	const message = panel.getByRole("textbox", { name: "Message to the coding agent" });
-	await message.fill("An inventory the writer packs items into.");
-	await message.press("Enter");
+	const { boxes, panel, message, log } = await startCreating(page, "An inventory the writer packs items into.");
 
 	const results = panel.getByRole("region", { name: "Scenario" });
 	await expect(results.getByText("Passed", { exact: true })).toBeVisible();
 	await expect(results.getByRole("list", { name: "Turn 1 prompt items" })).toHaveText("The pack holds: rope.0");
 	await expect(results.getByRole("list", { name: "Turn 2 prompt items" })).toHaveText("The pack holds: rope, lantern.0");
 	await expect(results.getByLabel("Window view")).toContainText('"lantern"');
-	const log = panel.getByRole("list", { name: "Authoring conversation" });
 	await expect(log).toContainText("The scenario passed, so you can install it.");
 	await log.locator("summary", { hasText: "write_logic" }).click();
 	await expect(log.getByLabel("logic.js as written")).toContainText('" packs a " + item');

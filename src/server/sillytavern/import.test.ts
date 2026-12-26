@@ -1,16 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { UNKNOWN_IMPORTED_AUTHOR_NAME } from "../../shared/imported-author";
-import { processStateFor } from "../application/process-state";
 import { readConversationSummary } from "../conversation";
 import { conversationControlTable, conversationTable, participantTable } from "../database/schema";
-import { importChatFixture } from "../test-fixtures/chat-import";
-import { openObservedDatabase, requireSnapshot } from "../test-fixtures/conversation";
+import { importChatFixture, openStagedImports } from "../test-fixtures/chat-import";
+import { requireSnapshot } from "../test-fixtures/conversation";
 import { IMPORT_KEYS, IMPORT_NAMESPACE, VARIANT_KEYS } from "./adapter";
 import {
 	blankNameFixture as blankName,
@@ -21,23 +17,17 @@ import {
 	swipeRecordFixture as swiped,
 	writerFixture as first,
 } from "./fixtures";
-import { createChatImportModule, type ChatImportModule } from "./staged";
+import type { ChatImportModule } from "./staged";
 
 describe("SillyTavern chat import", () => {
 	let database: Database;
-	let directory: string;
 	let module: ChatImportModule;
+	let dispose: () => void;
 
 	beforeEach(() => {
-		database = openObservedDatabase();
-		directory = mkdtempSync(join(tmpdir(), "ditzytavern-import-"));
-		module = createChatImportModule(database, { artifactDirectory: directory });
+		({ database, module, dispose } = openStagedImports());
 	});
-	afterEach(() => {
-		processStateFor(database).dispose();
-		database.close();
-		rmSync(directory, { recursive: true, force: true });
-	});
+	afterEach(() => dispose());
 
 	const importChat = (records: unknown[]) => importChatFixture(module, jsonl(records));
 	const chatRow = (id: number) => drizzle(database).select().from(conversationTable).where(eq(conversationTable.id, id)).get();

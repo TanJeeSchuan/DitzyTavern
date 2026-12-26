@@ -4,7 +4,8 @@ import { drizzle } from "drizzle-orm/bun-sqlite";
 import { initializeConnectionSecretKey } from "../connection-secrets";
 import { configureDecisionModels } from "../contract/decision-model-test-fixtures";
 import type { ModelFetch } from "../model-client/types";
-import { insertBox, openObservedDatabase, setBoxState, pairChat } from "../test-fixtures/conversation";
+import { settled } from "../test-fixtures/settled";
+import { insertPassage, insertBox, openObservedDatabase, setBoxState, pairChat } from "../test-fixtures/conversation";
 import { cancelBoxCatchUp, queueBoxDigest, prepareBoxDigests, readBoxCatchUp, startBoxCatchUp, startBoxDigests } from "./digest";
 import { settledWithin } from "./settled";
 import { readRecordSlots } from "./records";
@@ -91,40 +92,26 @@ const createChat = () => {
 	return chat;
 };
 
-const addPassage = (conversationId: number, position: number, content: string): number => {
-	const message = database
-		.query<{ id: number }, [number, number]>(
-			"INSERT INTO messages (conversation_id, position, timestamp) VALUES (?, ?, '2026-01-01') RETURNING id",
-		)
-		.get(conversationId, position);
-	if (message === null) throw new Error("The test Message was not inserted.");
-	const variant = database
-		.query<{ id: number }, [number, string]>(
-			"INSERT INTO message_variant (message_id, position, content, timestamp, selected) VALUES (?, 0, ?, '2026-01-01', 1) RETURNING id",
-		)
-		.get(message.id, content);
-	if (variant === null) throw new Error("The test Variant was not inserted.");
-	return variant.id;
-};
+const addPassage = (conversationId: number, position: number, content: string) =>
+	insertPassage(database, conversationId, { position, content, timestamp: "2026-01-01" }).variantId;
 
 const enableDecision = () => configureDecisionModels(database, masterKey);
 
-const waitFor = async (condition: () => boolean): Promise<void> => {
-	for (let attempt = 0; attempt < 400; attempt += 1) {
-		if (condition()) return;
-		await Bun.sleep(1);
-	}
-	throw new Error("The condition never became true.");
-};
+const waitFor = (condition: () => boolean) => settled(condition, 400, 1);
 
-test("catch-up digests every selected Variant without a record and reports its progress", async () => {
+const heldClock = (first: string, ...rest: string[]) => {
 	const chat = createChat();
-	const first = addPassage(chat.id, 1, "The storm breaks over the tower.");
-	const second = addPassage(chat.id, 2, "Snow drifts against the shutters.");
+	const passages = [addPassage(chat.id, 1, first), ...rest.map((text, index) => addPassage(chat.id, index + 2, text))] as const;
 	const clock = insertBox(database, chat.id, "world-clock");
 	enableDecision();
 	const stub = heldDecisionFetch();
 	stopDigests = startBoxDigests(database, { fetch: stub.fetch });
+	const slot = (id: number) => readRecordSlots(drizzle(database), "world-clock", worldClockRecord, clock, [id]).get(id);
+	return { chat, passages, clock, stub, slot, stop: stopDigests };
+};
+
+test("catch-up digests every selected Variant without a record and reports its progress", async () => {
+	const { chat, stub, passages, slot } = heldClock("The storm breaks over the tower.", "Snow drifts against the shutters.");
 
 	startBoxCatchUp(database, chat.id, "world-clock");
 	expect(readBoxCatchUp(database, chat.id, "world-clock")).toEqual({ total: 2, remaining: 2, failed: 0 });
@@ -134,9 +121,8 @@ test("catch-up digests every selected Variant without a record and reports its p
 	stub.release();
 	await waitFor(() => readBoxCatchUp(database, chat.id, "world-clock") === null);
 
-	const records = readRecordSlots(drizzle(database), "world-clock", worldClockRecord, clock, [first, second]);
-	for (const variantId of [first, second]) {
-		const record = records.get(variantId)?.automatic;
+	for (const variantId of passages) {
+		const record = slot(variantId)?.automatic;
 		expect(record?.weather).toBe("storm");
 		expect(record?.minutes).toBeGreaterThanOrEqual(540);
 		expect(record?.minutes).toBeLessThanOrEqual(720);
@@ -144,30 +130,26 @@ test("catch-up digests every selected Variant without a record and reports its p
 });
 
 test("cancelling a catch-up run discards its in-flight results", async () => {
-	const chat = createChat();
-	const passage = addPassage(chat.id, 1, "The storm breaks over the tower.");
-	const clock = insertBox(database, chat.id, "world-clock");
-	enableDecision();
-	const stub = heldDecisionFetch();
-	stopDigests = startBoxDigests(database, { fetch: stub.fetch });
+	const {
+		chat,
+		stub,
+		passages: [passage],
+		clock,
+		stop,
+	} = heldClock("The storm breaks over the tower.");
 
 	startBoxCatchUp(database, chat.id, "world-clock");
 	await waitFor(() => stub.pending() === 1);
 	cancelBoxCatchUp(database, chat.id, "world-clock");
 	expect(readBoxCatchUp(database, chat.id, "world-clock")).toBeNull();
 	stub.release();
-	await stopDigests();
+	await stop();
 	stopDigests = undefined;
 	expect(readRecordSlots(drizzle(database), "world-clock", worldClockRecord, clock, [passage]).size).toBe(0);
 });
 
 test("a catch-up run announces its start and its cancellation, which no row records", async () => {
-	const chat = createChat();
-	addPassage(chat.id, 1, "The storm breaks over the tower.");
-	insertBox(database, chat.id, "world-clock");
-	enableDecision();
-	const stub = heldDecisionFetch();
-	stopDigests = startBoxDigests(database, { fetch: stub.fetch });
+	const { chat, stub } = heldClock("The storm breaks over the tower.");
 	// @approved A ticker that never ticks during the test, so only announcements are heard.
 	const stopWatch = watchDatabaseChanges(database, 60_000);
 	const heard: number[] = [];
@@ -216,12 +198,12 @@ for (const dropped of [false, true]) {
 }
 
 test("a cancelled run can be restarted for the same Variants before the aborted job settles", async () => {
-	const chat = createChat();
-	const passage = addPassage(chat.id, 1, "The storm breaks over the tower.");
-	const clock = insertBox(database, chat.id, "world-clock");
-	enableDecision();
-	const stub = heldDecisionFetch();
-	stopDigests = startBoxDigests(database, { fetch: stub.fetch });
+	const {
+		chat,
+		stub,
+		passages: [passage],
+		slot,
+	} = heldClock("The storm breaks over the tower.");
 
 	startBoxCatchUp(database, chat.id, "world-clock");
 	await waitFor(() => stub.pending() === 1);
@@ -231,18 +213,16 @@ test("a cancelled run can be restarted for the same Variants before the aborted 
 	await waitFor(() => stub.pending() === 1);
 	stub.release();
 	await waitFor(() => readBoxCatchUp(database, chat.id, "world-clock") === null);
-	expect(readRecordSlots(drizzle(database), "world-clock", worldClockRecord, clock, [passage]).get(passage)?.automatic?.weather).toBe(
-		"storm",
-	);
+	expect(slot(passage)?.automatic?.weather).toBe("storm");
 });
 
 test("a live digest takes over a running catch-up job for the same Variant", async () => {
-	const chat = createChat();
-	const passage = addPassage(chat.id, 1, "The storm breaks over the tower.");
-	const clock = insertBox(database, chat.id, "world-clock");
-	enableDecision();
-	const stub = heldDecisionFetch();
-	stopDigests = startBoxDigests(database, { fetch: stub.fetch });
+	const {
+		chat,
+		stub,
+		passages: [passage],
+		slot,
+	} = heldClock("The storm breaks over the tower.");
 
 	startBoxCatchUp(database, chat.id, "world-clock");
 	await waitFor(() => stub.pending() === 1);
@@ -250,20 +230,11 @@ test("a live digest takes over a running catch-up job for the same Variant", asy
 	await waitFor(() => stub.contents().length === 2);
 	stub.release();
 	stub.release();
-	await waitFor(
-		() => readRecordSlots(drizzle(database), "world-clock", worldClockRecord, clock, [passage]).get(passage)?.automatic !== undefined,
-	);
+	await waitFor(() => slot(passage)?.automatic !== undefined);
 });
 
 test("a live digest runs before the catch-up jobs still queued behind it", async () => {
-	const chat = createChat();
-	addPassage(chat.id, 1, "The storm breaks over the tower.");
-	addPassage(chat.id, 2, "Snow drifts against the shutters.");
-	addPassage(chat.id, 3, "She lights the lamp.");
-	insertBox(database, chat.id, "world-clock");
-	enableDecision();
-	const stub = heldDecisionFetch();
-	stopDigests = startBoxDigests(database, { fetch: stub.fetch });
+	const { chat, stub } = heldClock("The storm breaks over the tower.", "Snow drifts against the shutters.", "She lights the lamp.");
 
 	startBoxCatchUp(database, chat.id, "world-clock");
 	await waitFor(() => stub.pending() === 2);
@@ -286,19 +257,18 @@ test("a digest window reads exactly the preceding Messages it declares", () => {
 });
 
 test("a failed digest keeps its error, live work skips that text, and catch-up retries it", async () => {
-	const chat = createChat();
-	const passage = addPassage(chat.id, 1, "The storm breaks over the tower.");
-	const clock = insertBox(database, chat.id, "world-clock");
-	enableDecision();
-	const stub = heldDecisionFetch();
-	stopDigests = startBoxDigests(database, { fetch: stub.fetch });
-	const slot = () => readRecordSlots(drizzle(database), "world-clock", worldClockRecord, clock, [passage]).get(passage);
+	const {
+		chat,
+		stub,
+		passages: [passage],
+		slot,
+	} = heldClock("The storm breaks over the tower.");
 
 	prepareBoxDigests(database, { conversationId: chat.id, touchedVariantIds: [passage], removedVariantIds: [] })();
 	await waitFor(() => stub.pending() === 1);
 	stub.release(true);
-	await waitFor(() => slot()?.error !== undefined);
-	expect(slot()?.error?.message).toBe("Decision Model request failed with HTTP 500.");
+	await waitFor(() => slot(passage)?.error !== undefined);
+	expect(slot(passage)?.error?.message).toBe("Decision Model request failed with HTTP 500.");
 
 	// @approved
 	//  Had live work queued the failed text again, catch-up would find it
@@ -309,40 +279,33 @@ test("a failed digest keeps its error, live work skips that text, and catch-up r
 	await waitFor(() => stub.pending() === 1);
 	stub.release();
 	await waitFor(() => readBoxCatchUp(database, chat.id, "world-clock") === null);
-	expect(slot()?.automatic?.weather).toBe("storm");
-	expect(slot()?.error).toBeUndefined();
+	expect(slot(passage)?.automatic?.weather).toBe("storm");
+	expect(slot(passage)?.error).toBeUndefined();
 });
 
 test("digesting one passage retries text whose digest failed and leaves digested text alone", async () => {
-	const chat = createChat();
-	const passage = addPassage(chat.id, 1, "The storm breaks over the tower.");
-	const clock = insertBox(database, chat.id, "world-clock");
-	enableDecision();
-	const stub = heldDecisionFetch();
-	stopDigests = startBoxDigests(database, { fetch: stub.fetch });
-	const slot = () => readRecordSlots(drizzle(database), "world-clock", worldClockRecord, clock, [passage]).get(passage);
+	const {
+		chat,
+		stub,
+		passages: [passage],
+		slot,
+	} = heldClock("The storm breaks over the tower.");
 
 	prepareBoxDigests(database, { conversationId: chat.id, touchedVariantIds: [passage], removedVariantIds: [] })();
 	await waitFor(() => stub.pending() === 1);
 	stub.release(true);
-	await waitFor(() => slot()?.error !== undefined);
+	await waitFor(() => slot(passage)?.error !== undefined);
 	queueBoxDigest(database, chat.id, "world-clock", { variantId: passage });
 	await waitFor(() => stub.pending() === 1);
 	stub.release();
-	await waitFor(() => slot()?.automatic !== undefined);
+	await waitFor(() => slot(passage)?.automatic !== undefined);
 	queueBoxDigest(database, chat.id, "world-clock", { variantId: passage });
 	await Bun.sleep(5);
 	expect(stub.contents()).toHaveLength(2);
 });
 
 test("a catch-up run reports how many of its passages failed", async () => {
-	const chat = createChat();
-	addPassage(chat.id, 1, "The storm breaks over the tower.");
-	addPassage(chat.id, 2, "Snow drifts against the shutters.");
-	insertBox(database, chat.id, "world-clock");
-	enableDecision();
-	const stub = heldDecisionFetch();
-	stopDigests = startBoxDigests(database, { fetch: stub.fetch });
+	const { chat, stub } = heldClock("The storm breaks over the tower.", "Snow drifts against the shutters.");
 
 	startBoxCatchUp(database, chat.id, "world-clock");
 	await waitFor(() => stub.pending() === 2);

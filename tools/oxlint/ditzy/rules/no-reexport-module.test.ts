@@ -1,9 +1,5 @@
-import { describe, it } from "node:test";
-import { RuleTester } from "oxlint/plugins-dev";
+import { RuleTester } from "../../rule-tester.ts";
 import { noReexportModuleRule } from "./no-reexport-module.ts";
-
-RuleTester.describe = describe;
-RuleTester.it = it;
 
 new RuleTester({ languageOptions: { parserOptions: { lang: "ts" } } }).run("no-reexport-module", noReexportModuleRule, {
 	valid: [

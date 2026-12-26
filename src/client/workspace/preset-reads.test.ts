@@ -1,5 +1,5 @@
 import { conversationSummary, installFetch } from "../test-fixtures/conversation";
-import { afterEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
 import type { ConversationPromptPreset } from "../../shared/contract/prompt-preset";
 import { loadConversationPromptPreset } from "../conversation";
@@ -7,11 +7,6 @@ import { setPromptPresetBlockEnabled } from "../prompt-preset-library";
 import { flushHook, renderHook } from "../test-fixtures/render-hook";
 import { presetRecipeQuery, usePromptPresetEditor } from "./prompt-preset/usePromptPresetEditor";
 import { useLorebookAttachments } from "./useLorebookAttachments";
-
-const originalFetch = globalThis.fetch;
-afterEach(() => {
-	globalThis.fetch = originalFetch;
-});
 
 // A server whose one preset holds a Lore block that a toggle turns on or off.
 const servePreset = (enabled: boolean) => {

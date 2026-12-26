@@ -5,7 +5,7 @@ import { rmSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { setTimeout as delay } from "node:timers/promises";
 import { test } from "node:test";
-import { startE2eServer } from "./harness.ts";
+import { startE2eServer, type E2eServer } from "./harness.ts";
 import { isChatModelCall } from "./protocol.ts";
 import type { ConnectionSettingsCommandPayload, ConnectionTestDraftPayload } from "../src/shared/contract/connection-settings.ts";
 import type { MemorySettingsCommand } from "../src/boxes/memory/contract.ts";
@@ -39,9 +39,9 @@ test("startup timeout kills and joins a child that never reports readiness", asy
 	}
 });
 
-test("the intercepted call log keeps provider request fields the interceptor does not declare", async () => {
-	const server = await startE2eServer();
-	const call = async (
+const apiOf =
+	(server: E2eServer) =>
+	async (
 		path: string,
 		body?:
 			| ConnectionSettingsCommandPayload
@@ -58,6 +58,10 @@ test("the intercepted call log keeps provider request fields the interceptor doe
 				body: body === undefined ? undefined : JSON.stringify(body),
 			})
 		).json();
+
+test("the intercepted call log keeps provider request fields the interceptor does not declare", async () => {
+	const server = await startE2eServer();
+	const call = apiOf(server);
 	try {
 		await server.reset();
 		const { profiles } = await call("connection-settings");
@@ -100,23 +104,7 @@ test("stop resolves when the server has already crashed", async (t) => {
 
 test("unscripted discovery, embeddings and extraction are recorded as failures", async () => {
 	const server = await startE2eServer();
-	const call = async (
-		path: string,
-		body?:
-			| ConnectionSettingsCommandPayload
-			| ConnectionTestDraftPayload
-			| MemorySettingsCommand
-			| BoxDecisionSettingsCommand
-			| { profileId: number }
-			| Record<string, never>,
-	) =>
-		(
-			await fetch(`${server.url}/api/${path}`, {
-				method: body === undefined ? "GET" : "POST",
-				headers: { "content-type": "application/json" },
-				body: body === undefined ? undefined : JSON.stringify(body),
-			})
-		).json();
+	const call = apiOf(server);
 	try {
 		await server.reset();
 		const { profiles, revision: connectionRevision } = await call("connection-settings");
