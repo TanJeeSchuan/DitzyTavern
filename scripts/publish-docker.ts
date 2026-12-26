@@ -58,7 +58,10 @@ export async function publishDockerBuild(build: Build, commands: Commands) {
 	const numbered = `build-${build.runNumber}`;
 	let candidate = await read(numbered);
 	if (!candidate) {
+		const platforms = ["linux/amd64", "linux/arm64"];
 		const args = [
+			"--cache-from",
+			`type=registry,ref=${build.image}:latest`,
 			"--build-arg",
 			"DISTRIBUTION=official",
 			"--build-arg",
@@ -66,32 +69,23 @@ export async function publishDockerBuild(build: Build, commands: Commands) {
 			"--build-arg",
 			`SOURCE_REVISION=${build.revision}`,
 		];
-		await commands.run(["docker", "buildx", "build", "--load", "--platform", "linux/amd64", "--tag", "ditzytavern:ci", ...args, "."]);
-		await commands.run([
-			"bash",
-			"scripts/verify-image-metadata.sh",
-			"ditzytavern:ci",
-			"linux/amd64",
-			String(build.runNumber),
-			build.revision,
-		]);
-		await commands.run(["bash", "scripts/docker-smoke.sh"]);
-		await commands.run(["docker", "buildx", "build", "--load", "--platform", "linux/arm64", "--tag", "ditzytavern:ci-arm64", ...args, "."]);
-		await commands.run([
-			"bash",
-			"scripts/verify-image-metadata.sh",
-			"ditzytavern:ci-arm64",
-			"linux/arm64",
-			String(build.runNumber),
-			build.revision,
-		]);
+		const verify = async (platform: string) => {
+			const amd64 = platform === "linux/amd64";
+			const tag = amd64 ? "ditzytavern:ci" : "ditzytavern:ci-arm64";
+			await commands.run(["docker", "buildx", "build", "--load", "--platform", platform, "--tag", tag, ...args, "."]);
+			await commands.run(["bash", "scripts/verify-image-metadata.sh", tag, platform, String(build.runNumber), build.revision]);
+			if (amd64) await commands.run(["bash", "scripts/docker-smoke.sh"]);
+		};
+		await Promise.all(platforms.map(verify));
 		await commands.run([
 			"docker",
 			"buildx",
 			"build",
 			"--push",
 			"--platform",
-			"linux/amd64,linux/arm64",
+			platforms.join(","),
+			"--cache-to",
+			"type=inline",
 			"--tag",
 			`${build.image}:${numbered}`,
 			...args,
