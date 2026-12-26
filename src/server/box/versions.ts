@@ -1,6 +1,6 @@
 import { Value } from "@sinclair/typebox/value";
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync } from "node:fs";
 import { lstat, mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { BoxId } from "../../shared/contract/box";
@@ -107,7 +107,7 @@ const scenarioHash = (input: ScenarioInput) => createHash("sha256").update(JSON.
 export const recordCheck = async (home: string, version: string, input: ScenarioInput, result: ScenarioResult): Promise<void> => {
 	if (existsSync(home) && !isVersioned(home)) return;
 	await assertPlainHome(home);
-	await mkdir(join(home, "versions"), { recursive: true });
+	mkdirSync(join(home, "versions"), { recursive: true });
 	await mkdir(join(home, "checks"), { recursive: true });
 	await replaceFile(join(home, "checks", `${version}-${scenarioHash(input)}.json`), JSON.stringify({ input, result }));
 };
