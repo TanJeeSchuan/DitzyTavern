@@ -373,10 +373,7 @@ function EntryEditor({ entry, onChange, onListChange, onDelete, pending }: Entry
 			<div className="flex flex-wrap items-end gap-4 text-sm">
 				<div className="flex flex-col gap-1.5">
 					<span className="text-xs text-muted-foreground">Mode</span>
-					<Select
-						value={entry.keywordMode}
-						onValueChange={(value) => onChange({ ...entry, keywordMode: Value.Parse(loreKeywordMode, value), regexFlags: "" })}
-					>
+					<Select value={entry.keywordMode} onValueChange={(value) => set("keywordMode", Value.Parse(loreKeywordMode, value))}>
 						<SelectTrigger aria-label="Mode">
 							<SelectValue />
 						</SelectTrigger>

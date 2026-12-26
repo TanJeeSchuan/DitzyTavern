@@ -84,7 +84,7 @@ const importBook = async (request: APIRequestContext, name: string) => {
 	return book;
 };
 
-test("an imported mixed entry saves without hidden Regex flags", async ({ page }) => {
+test("an imported entry keeps Regex flags while editing and drops them on a Mixed save", async ({ page }) => {
 	await page.goto("/");
 	await page.getByRole("button", { name: "Lorebooks" }).click();
 	await page.getByLabel("Import Lorebook JSON").setInputFiles({
@@ -99,6 +99,11 @@ test("an imported mixed entry saves without hidden Regex flags", async ({ page }
 	await mode.click();
 	await page.getByRole("option", { name: "Regex" }).click();
 	await editor.getByLabel("Regex flags").fill("i");
+	await mode.click();
+	await page.getByRole("option", { name: "Literal" }).click();
+	await mode.click();
+	await page.getByRole("option", { name: "Regex" }).click();
+	await expect(editor.getByLabel("Regex flags")).toHaveValue("i");
 	await mode.click();
 	await page.getByRole("option", { name: "Mixed" }).click();
 	await editor.getByLabel("Title", { exact: true }).fill("Tide report");

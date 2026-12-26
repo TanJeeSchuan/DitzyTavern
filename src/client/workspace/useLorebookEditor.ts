@@ -169,7 +169,7 @@ export function useLorebookEditor(bookId: number) {
 					bookId,
 					expectedRevision: live.entryDraft.base.revision,
 					entryId: live.entryId ?? undefined,
-					entry: submitted,
+					entry: submitted.keywordMode === "regex" ? submitted : { ...submitted, regexFlags: "" },
 				};
 				const result = await command.mutateAsync({ action, signal });
 				if (signal.aborted) return false;
