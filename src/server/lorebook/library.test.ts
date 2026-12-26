@@ -4,6 +4,7 @@ import type { Database } from "bun:sqlite";
 import { openInitializedDatabase } from "../database/database";
 import type { Lorebook, LoreEntryFields } from "../../shared/contract/lorebook";
 import { executeLorebookCommand, importNativeLorebook, importSillyTavernLorebook, listLorebooks } from "./library";
+import { matchLoreEntry } from "./matching";
 
 describe("SillyTavern Lorebook import", () => {
 	let database: Database;
@@ -38,6 +39,20 @@ describe("SillyTavern Lorebook import", () => {
 			excludeAny: ["{{random}}"],
 			excludeAll: ["{{scenario}}"],
 		});
+	});
+
+	test.each([
+		{ rule: "AND ANY", selectiveLogic: 0, none: false, one: true, both: true },
+		{ rule: "NOT ALL", selectiveLogic: 1, none: true, one: true, both: false },
+		{ rule: "NOT ANY", selectiveLogic: 2, none: true, one: false, both: false },
+		{ rule: "AND ALL", selectiveLogic: 3, none: false, one: false, both: true },
+	])("activates a $rule entry by its secondary keys", ({ selectiveLogic, none, one, both }) => {
+		const { book } = importSillyTavernLorebook(database, {
+			entries: [{ content: "Fact", key: ["harbor"], keysecondary: ["moon", "rain"], selective: true, selectiveLogic }],
+		});
+		const active = (content: string) => matchLoreEntry(book.entries[0]!, [{ content }]).active;
+
+		expect({ none: active("harbor"), one: active("harbor moon"), both: active("harbor moon rain") }).toEqual({ none, one, both });
 	});
 });
 
