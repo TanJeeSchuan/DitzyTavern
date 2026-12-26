@@ -1,6 +1,6 @@
 import { literalMatches } from "../../shared/literal-matching";
 import { RE2JS } from "re2js";
-import type { LoreEntryFields } from "../../shared/contract/lorebook";
+import { usesEntryRegexFlags, type LoreEntryFields } from "../../shared/contract/lorebook";
 import { InvalidLorebookExpressionError } from "./errors";
 
 /** @approved A complete selected Message. Matching never receives concatenated history. */
@@ -105,7 +105,7 @@ const regexFor = (expression: string, entry: LoreEntryFields): RE2JS | undefined
 };
 
 export const validateLorebookExpressions = (entry: LoreEntryFields): void => {
-	if (entry.keywordMode !== "regex" && entry.regexFlags !== "") throw new InvalidLorebookExpressionError(entry.regexFlags);
+	if (!usesEntryRegexFlags(entry) && entry.regexFlags !== "") throw new InvalidLorebookExpressionError(entry.regexFlags);
 	if (entry.keywordMode === "literal") return;
 	try {
 		new RegExp("", entry.regexFlags);

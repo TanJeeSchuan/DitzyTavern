@@ -80,6 +80,7 @@ const loreEntryFields = Type.Object({
 	enabled: Type.Boolean(),
 });
 export type LoreEntryFields = Static<typeof loreEntryFields>;
+export const usesEntryRegexFlags = (entry: LoreEntryFields) => entry.keywordMode === "regex";
 
 const loreEntry = Type.Intersect([Type.Object({ id: Type.Integer(), position: Type.Integer() }), loreEntryFields]);
 export type LoreEntry = Static<typeof loreEntry>;

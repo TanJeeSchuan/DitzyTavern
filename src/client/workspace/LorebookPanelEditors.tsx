@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { LoreMatchTest } from "../lorebook-library";
 import type { LoreAttachmentState } from "../lorebook-library";
-import { loreKeywordMode, type LoreEntryFields } from "../../shared/contract/lorebook";
+import { loreKeywordMode, usesEntryRegexFlags, type LoreEntryFields } from "../../shared/contract/lorebook";
 import { entryConditionFields, entryMatchFields, joinList, parseOperator, type EntryListKey } from "./lorebook-entry-fields";
 
 type LoreAttachment = LoreAttachmentState["attachments"][number];
@@ -384,7 +384,7 @@ function EntryEditor({ entry, onChange, onListChange, onDelete, pending }: Entry
 						</SelectContent>
 					</Select>
 				</div>
-				{entry.keywordMode === "regex" && (
+				{usesEntryRegexFlags(entry) && (
 					<label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
 						Regex flags
 						<Input className="w-20" value={entry.regexFlags} onChange={(event) => set("regexFlags", event.target.value)} />
