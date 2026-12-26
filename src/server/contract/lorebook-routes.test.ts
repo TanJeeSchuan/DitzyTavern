@@ -440,7 +440,7 @@ describe("Lorebook library transport", () => {
 			bookId: 1,
 			attachments: [
 				{ owner: "character", ownerId: character.id, ownerName: "Archivist", scope: "cast" },
-				{ owner: "participant", ownerId: participantId, ownerName: "Writer", scope: "controlled-participant" },
+				{ owner: "participant", ownerId: participantId, ownerName: "Writer", scope: "controlled-participant", enabled: true },
 				{ owner: "conversation", ownerId: conversation.id, ownerName: "Story", scope: "chat" },
 			],
 		});
@@ -453,47 +453,6 @@ describe("Lorebook library transport", () => {
 		expect(await characterState.json()).toMatchObject({ owner: "character", ownerId: character.id, attachments: [] });
 		expect(await participantState.json()).toMatchObject({ owner: "participant", ownerId: participantId, attachments: [] });
 		expect(await chatState.json()).toMatchObject({ conversationId: conversation.id, attachments: [] });
-	});
-
-	test("reads Character and Participant attachment lists for management", async () => {
-		await postCommand(app, { type: "create", name: "World" });
-		const character = createCharacterLibraryModule(database).execute({
-			type: "create",
-			definition: {
-				name: "Archivist",
-				prompt: emptyPromptChannels(),
-				sendAppearanceImages: true,
-				openings: [],
-			},
-		});
-		const conversation = createConversationWithHistory(database, {
-			name: "Story",
-			participants: [participantSeed("Writer"), participantSeed("Narrator")],
-			control: { human: 0, model: 1 },
-		});
-		const participantId = conversation.cast[0]?.id;
-		if (participantId === undefined) throw new Error("Conversation participant was not created.");
-		await characterCommand({
-			type: "attach-lorebook",
-			characterId: character.id,
-			bookId: 1,
-			expectedRevision: 0,
-			scope: "cast",
-			enabled: false,
-		});
-		await chatCommand(conversation.id, 0, { type: "attach-participant", participantId, bookId: 1, scope: "controlled-participant" });
-		const characterState = await app.handle(request(`/api/lorebooks/attachments/character?ownerId=${character.id}`));
-		const participantState = await app.handle(request(`/api/lorebooks/attachments/participant?ownerId=${participantId}`));
-		expect(await characterState.json()).toMatchObject({
-			owner: "character",
-			ownerId: character.id,
-			attachments: [{ bookId: 1, scope: "cast", enabled: false }],
-		});
-		expect(await participantState.json()).toMatchObject({
-			owner: "participant",
-			ownerId: participantId,
-			attachments: [{ bookId: 1, scope: "controlled-participant", enabled: true }],
-		});
 	});
 
 	test("detaches only the requested Character and Participant attachment scope", async () => {

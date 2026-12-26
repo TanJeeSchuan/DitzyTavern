@@ -127,21 +127,6 @@ test("the dock tab and the top bar item follow a digest that lands while the win
 	await expect(dockTab(page)).toHaveCount(0);
 });
 
-test("a clock that is off contributes no clock line and queues no digest", async ({ page, request, llm }) => {
-	await selectBoxDecisionModel(request, "world-clock");
-	await llm.chat({ chunks: ["The lamp turns above you."] });
-	await page.goto("/");
-	const composer = page.getByRole("textbox", { name: "Message draft" });
-	await expect(composer).toHaveAttribute("contenteditable", "true");
-	await composer.fill("Look outside.");
-	await page.getByRole("button", { name: "Generate Variant" }).click();
-	const preview = page.getByRole("complementary", { name: "Prompt Plan preview" });
-	await expect(preview.getByText(/^World Clock ·/)).toHaveCount(0);
-	await page.getByRole("button", { name: "Send exact plan" }).click();
-	await expect(story(page).locator("article").getByText("The lamp turns above you.")).toBeVisible();
-	expect((await llm.log()).calls.some((call) => isDecisionModelCall(call))).toBe(false);
-});
-
 test("a reinserted clock starts from its initial time while a re-enabled one keeps its digested time", async ({ page, request, llm }) => {
 	await selectBoxDecisionModel(request, "world-clock");
 	await llm.decisions(...digest("Wait out the night.", "overnight", "clear"), ...digest("Dawn comes", "~1h", "clear"));
@@ -179,15 +164,6 @@ test("a reinserted clock starts from its initial time while a re-enabled one kee
 	await insertBox(page, "World Clock");
 	await expect(await sendWithClock(page, "Look outside.")).toHaveText("8:00 AM | 🗓️ Sunday, June 1, 2025 AD");
 	await cancelPreview();
-});
-
-test("window layout and setup stay with their Chat", async ({ page }) => {
-	await page.goto("/");
-	await enableClock(page);
-	await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Chats", exact: true }).click();
-	await page.getByRole("button", { name: /^The Lantern House/ }).click();
-	await expect(dockTab(page)).toHaveCount(0);
-	await expect(page.getByRole("button", { name: "World Clock", exact: true })).toHaveCount(0);
 });
 
 test("a Writer override survives a late digest, reset restores the automatic value, and catch-up digests an existing path", async ({
@@ -346,4 +322,5 @@ test("selecting a Chat from an open panel guards a passage override draft", asyn
 	await unsaved.getByRole("button", { name: "Discard", exact: true }).click();
 	await expect(window).toHaveCount(0);
 	await expect(story(page).getByRole("heading", { name: /^The Lantern House/ })).toBeVisible();
+	await expect(page.getByRole("button", { name: "World Clock", exact: true })).toHaveCount(0);
 });

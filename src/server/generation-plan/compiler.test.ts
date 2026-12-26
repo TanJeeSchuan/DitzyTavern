@@ -114,28 +114,6 @@ describe("Generation Plan Compiler", () => {
 		]);
 	});
 
-	test("skips an oversized Lore entry and continues with later entries", () => {
-		const recipe = [{ reference: "lore", enabled: true, role: "system" }] as const;
-		const plan = compile({
-			recipe,
-			context: [],
-			lore: [{ content: "too-large" }, { content: "ok" }],
-			loreAllowance: 3,
-			estimator: (transcript) => {
-				const content = transcript.split("\u001eCONTENT\u001f")[1] ?? "";
-				return content.length;
-			},
-		});
-
-		expect(plan.promptPlan.blocks).toEqual([
-			{
-				kind: "lore",
-				role: "system",
-				content: "ok",
-			},
-		]);
-	});
-
 	test("retains Lore budget admissions and omissions in activation evidence", () => {
 		const plan = compile({
 			recipe: [{ reference: "lore", enabled: true, role: "system" }],
@@ -156,6 +134,7 @@ describe("Generation Plan Compiler", () => {
 			},
 		});
 
+		expect(plan.promptPlan.blocks).toEqual([{ kind: "lore", role: "system", content: "ok" }]);
 		expect(plan.loreActivation?.evidence).toContainEqual({
 			budget: {
 				allowance: 3,

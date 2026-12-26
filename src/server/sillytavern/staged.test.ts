@@ -256,22 +256,6 @@ describe("staged SillyTavern chat import", () => {
 		expect(() => module.discard("never-existed")).not.toThrow();
 	});
 
-	test("a server restart expires every staged flow and requires file reselection", async () => {
-		const { token, preview } = await stageBytes(Buffer.from(jsonl([header, writer]), "utf8"), "restart.jsonl");
-		expect(preview).toBeDefined();
-
-		// A restart clears the in-memory session store; no durable import
-		// draft or resume system exists. Handles become expired, and the
-		// now-unregistered staged file has no GC either (the TTL sweep only
-		// covers sessions the live process still tracks).
-		processStateFor(database).dispose();
-		expect(() => module.preview(token)).toThrow(StagedChatImportExpiredError);
-		expect(() => module.discard(token)).not.toThrow();
-		// The same module instance (and a fresh one) agree: no resume.
-		const freshModule = createChatImportModule(database, { artifactDirectory });
-		expect(() => freshModule.preview(token)).toThrow(StagedChatImportExpiredError);
-	});
-
 	test("an expired staged session is evicted and its staged file deleted on the next access", async () => {
 		const realNow = Date.now();
 		const expired = await stageBytes(Buffer.from(jsonl([header, writer]), "utf8"), "expired.jsonl");

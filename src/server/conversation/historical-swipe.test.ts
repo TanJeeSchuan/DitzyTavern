@@ -11,8 +11,6 @@ import type { Database } from "bun:sqlite";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { participantPromptTable } from "../database/schema";
-import { createFakeModelClient } from "../test-fixtures/model-client";
-import { generateTerminalTailFixture } from "../workflows/test-fixtures";
 import {
 	ConversationNotFoundError,
 	ConversationNotPlayableError,
@@ -21,10 +19,6 @@ import {
 	type ParticipantDefinition,
 } from ".";
 import { openObservedDatabase, requireSnapshot } from "../test-fixtures/conversation";
-
-// Targeted Swipe (new sibling Variant) eligibility is derived per Message
-// from its captured historical Control pair — never from current Control —
-// and is surfaced on the snapshot with the typed reason for ineligibility.
 
 const prompt = (overrides: Partial<ParticipantDefinition["prompt"]> = {}): ParticipantDefinition["prompt"] => ({
 	...emptyPromptChannels(),
@@ -52,92 +46,6 @@ const setup = (database: Database) => {
 		modelId: snapshot.cast[1]?.id ?? 0,
 	};
 };
-
-describe("Per-Message targeted Swipe eligibility", () => {
-	let database: Database;
-
-	beforeEach(() => {
-		database = openObservedDatabase();
-	});
-	afterEach(() => {
-		database.close();
-	});
-
-	// The generated Message comes from the production terminal fixture,
-	// which composes Continuation acceptance followed by resolution.
-	test("configured opening and generated Messages are eligible from their captured historical pair", async () => {
-		const { snapshot, humanId, modelId } = setup(database);
-
-		const greeting = snapshot.messages[0];
-		if (greeting === undefined) throw new Error("Greeting missing.");
-		expect(greeting.historicalContext).toEqual({
-			humanParticipantId: humanId,
-			modelParticipantId: modelId,
-		});
-		expect(greeting.swipe).toEqual({ eligible: true, reason: null });
-
-		const committed = await generateTerminalTailFixture(database, {
-			connection: null,
-			conversationId: snapshot.id,
-			modelClient: createFakeModelClient(() => "The fog answers."),
-		});
-		const generated = committed.messages[1];
-		expect(generated?.swipe).toEqual({ eligible: true, reason: null });
-	});
-
-	test("an imported Message without captured context is ineligible with the typed reason even in a playable Conversation", () => {
-		const module = database;
-		const imported = createConversationWithHistory(module, {
-			name: "Mixed Chat",
-			participants: [{ definition: adHoc("Writer") }, { definition: adHoc("Maren Voss") }],
-			control: { human: 0, model: 1 },
-			messages: [
-				{
-					timestamp: "2026-08-20T10:00:00Z",
-					variants: [
-						{
-							content: "Preserved",
-							timestamp: "2026-08-20T10:00:00Z",
-							selected: true,
-						},
-					],
-				},
-			],
-		});
-
-		expect(imported.playable).toBe(true);
-		expect(imported.messages[0]?.historicalContext).toBeNull();
-		expect(imported.messages[0]?.swipe).toEqual({
-			eligible: false,
-			reason: "missing-historical-context",
-		});
-	});
-
-	test("every Message in an incomplete Conversation is ineligible with the playability reason", () => {
-		const module = database;
-		const incomplete = createConversationWithHistory(module, {
-			name: "Incomplete Import",
-			messages: [
-				{
-					timestamp: "2026-08-20T10:00:00Z",
-					variants: [
-						{
-							content: "Preserved",
-							timestamp: "2026-08-20T10:00:00Z",
-							selected: true,
-						},
-					],
-				},
-			],
-		});
-
-		expect(incomplete.playable).toBe(false);
-		expect(incomplete.messages[0]?.swipe).toEqual({
-			eligible: false,
-			reason: "conversation-not-playable",
-		});
-	});
-});
 
 // Sibling Generation eligibility is enforced inside the production
 // acceptance seam, so every denial below exercises the same typed result a

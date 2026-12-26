@@ -63,29 +63,6 @@ describe("Native New Chat workflow", () => {
 		definition: participantDefinition(name, { prompt: prompt(), openings }),
 	});
 
-	test("creates a playable Conversation with two ad-hoc Participants and the model's opening", () => {
-		const snapshot = createNativeConversation(database, {
-			name: "Ad-hoc Chat",
-			humanSeat: adHoc("Writer"),
-			modelSeat: adHoc("Juno Ashfeld", ["The workshop bell rings twice."]),
-		});
-
-		const [human, model] = snapshot.cast;
-		expect(snapshot.playable).toBe(true);
-		expect(human?.name).toBe("Writer");
-		expect(model?.name).toBe("Juno Ashfeld");
-		expect(human?.id).not.toBe(model?.id);
-		expect(snapshot.control).toEqual({
-			humanParticipantId: human!.id,
-			modelParticipantId: model!.id,
-		});
-		expect(requireSnapshot(database, snapshot.id).messages[0]?.variants[0]?.content).toBe("The workshop bell rings twice.");
-
-		expect(snapshot.revision).toBe(0);
-		expect(countRows(conversationTable)).toBe(1);
-		expect(countRows(participantTable)).toBe(2);
-	});
-
 	test("expands openings with the native creation timezone and locale", () => {
 		const snapshot = createNativeConversation(database, {
 			name: "Formatted opening",

@@ -127,7 +127,7 @@
 			"GenerationStreamState",
 			"GenerationStreamSubscription"
 		], // Stream tests consume the live SSE subscription and its contract.
-		"src/client/generation-sessions.ts": ["MAX_SESSION_RECONNECTS", "GenerationSessionTarget", "GenerationSessionTerminal"], // Generation tests construct sessions and verify bounded reconnects.
+		"src/client/generation-sessions.ts": ["MAX_SESSION_RECONNECTS", "GenerationSessionTarget"], // Generation tests construct sessions and verify bounded reconnects.
 		"src/client/prompt-preset-editor-state.ts": ["draftToPatch"], // Preset editor tests verify the actual draft conversion.
 
 		// Contract schemas the routes use; tests and the action profiler import them to type and check responses.

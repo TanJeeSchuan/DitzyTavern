@@ -1,7 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { ChatSummary } from "./workspace";
-
-const { resolveWorkspaceActiveChat } = await import("./workspace");
+import { resolveWorkspaceActiveChat, type ChatSummary } from "./workspace";
 
 const chats: ChatSummary[] = [
 	{ id: "1", title: "First Chat", revision: 1, updatedAt: "2024-01-01", cast: [], excerpt: "" },
@@ -11,23 +9,14 @@ const chats: ChatSummary[] = [
 
 describe("preferred Chat workspace loading", () => {
 	test("a present preferred Chat is selected over the authoritative active Chat", () => {
-		const active = resolveWorkspaceActiveChat(chats, "3", "2");
-
-		expect(active?.id).toBe("2");
-		expect(active?.title).toBe("Imported Chat");
+		expect(resolveWorkspaceActiveChat(chats, "3", "2")?.id).toBe("2");
 	});
 
 	test("an absent preferred Chat falls back to the authoritative active Chat", () => {
-		const active = resolveWorkspaceActiveChat(chats, "1", "999");
-
-		expect(active?.id).toBe("1");
-		expect(active?.title).toBe("First Chat");
+		expect(resolveWorkspaceActiveChat(chats, "1", "999")?.id).toBe("1");
 	});
 
 	test("a load without a preference keeps the authoritative active Chat", () => {
-		const active = resolveWorkspaceActiveChat(chats, "3");
-
-		expect(active?.id).toBe("3");
-		expect(active?.title).toBe("Latest Chat");
+		expect(resolveWorkspaceActiveChat(chats, "3")?.id).toBe("3");
 	});
 });

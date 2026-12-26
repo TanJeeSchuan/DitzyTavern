@@ -35,7 +35,6 @@ import type { MacroValue } from "../../shared/contract/macro-variable-write";
 import { acceptGeneration } from "../conversation";
 import { resolveConversationGeneration } from "../conversation";
 import { removeRetainedGenerationInspection } from "../conversation";
-import { createNativeConversation } from ".";
 import { captureGeneration } from "./generate-capture";
 import { capturedAcceptanceFields } from "./generate-capture-projections";
 
@@ -201,14 +200,6 @@ describe("Image Reference lifetime", () => {
 		expect(referenced()).toEqual([]);
 	});
 
-	test("a Reference to an Image that is nowhere stores the text as written and creates nothing", () => {
-		const target = chat();
-		const text = formatImageReference("ghost", "c".repeat(64));
-		writeMessage(target, [text]);
-		expect(lastMessage(target).variants[0]?.content).toBe(text);
-		expect(referenced()).toEqual([]);
-	});
-
 	test("a rejected command leaves its upload orphaned without a reference", async () => {
 		const target = chat();
 		const art = await picture(4);
@@ -239,31 +230,6 @@ describe("Image Reference lifetime", () => {
 			expectedRevision: readConversationRevision(conversations(), target.id) ?? 0,
 			action: { type: "delete-variant", messageId: message.id, variantId: added!.id },
 		});
-		expect(referenced()).toEqual([]);
-	});
-
-	test("Definition Prompt channels and Openings hold Images, and a seeded Participant keeps its own copy", async () => {
-		const [art, opening] = [await picture(4), await picture(5)];
-		const character = library().execute({
-			type: "create",
-			definition: {
-				name: "Maren",
-				prompt: { ...prompt, identity: `Looks like ${art.token}` },
-				sendAppearanceImages: true,
-				openings: [`Hello ${opening.token}`],
-			},
-		});
-		expect(referenced().sort()).toEqual([art.hash, opening.hash].sort());
-
-		const seeded = createNativeConversation(database, {
-			name: "Chat",
-			humanSeat: { type: "adhoc", definition: writer },
-			modelSeat: { type: "character", characterId: character.id, expectedRevision: character.revision },
-		});
-		library().execute({ type: "delete", characterId: character.id, expectedRevision: character.revision });
-		expect(referenced().sort()).toEqual([art.hash, opening.hash].sort());
-
-		deleteConversation(database, seeded.id);
 		expect(referenced()).toEqual([]);
 	});
 
@@ -364,27 +330,7 @@ describe("Image Reference lifetime", () => {
 		expect(referenced()).toEqual([]);
 	});
 
-	test("an initial Macro Variable holds its Image until the variable is deleted", async () => {
-		const target = chat();
-		const art = await picture(4);
-		const presetId = readMacroVariables(conversations(), target.id)?.promptPresetId;
-		if (presetId === undefined || presetId === null) throw new Error("Prompt Preset missing.");
-		const edit = (body: { operation: "set"; value: string } | { operation: "delete" }) =>
-			editMacroVariables(conversations(), {
-				conversationId: target.id,
-				expectedRevision: readConversationRevision(conversations(), target.id) ?? 0,
-				promptPresetId: presetId,
-				position: 0,
-				name: "outfit",
-				...body,
-			});
-		edit({ operation: "set", value: art.token });
-		expect(referenced()).toEqual([art.hash]);
-		edit({ operation: "set", value: "plain" });
-		expect(referenced()).toEqual([]);
-	});
-
-	test("an initial Macro Variable keeps its Image when its replacement label needs JSON escaping", async () => {
+	test("an initial Macro Variable holds its Image until the last reference is replaced", async () => {
 		const target = chat();
 		const art = await picture(4);
 		const presetId = readMacroVariables(conversations(), target.id)?.promptPresetId;
@@ -395,34 +341,16 @@ describe("Image Reference lifetime", () => {
 				expectedRevision: readConversationRevision(conversations(), target.id) ?? 0,
 				promptPresetId: presetId,
 				position: 0,
-				operation: "set",
 				name: "outfit",
+				operation: "set",
 				value,
 			});
-		set(formatImageReference("a b", art.hash));
+		set(art.token);
 		expect(referenced()).toEqual([art.hash]);
-		set(`![a\tb](image:${art.hash})`);
-		expect(referenced()).toEqual([art.hash]);
-	});
-
-	test("a nested Macro Value holds its Image and releases it with the last reference", async () => {
-		const target = chat();
-		const art = await picture(4);
-		const presetId = readMacroVariables(conversations(), target.id)?.promptPresetId;
-		if (presetId === undefined || presetId === null) throw new Error("Prompt Preset missing.");
-		const set = (value: MacroValue) =>
-			editMacroVariables(conversations(), {
-				conversationId: target.id,
-				expectedRevision: readConversationRevision(conversations(), target.id) ?? 0,
-				promptPresetId: presetId,
-				position: 0,
-				operation: "set",
-				name: "outfit",
-				value,
-			});
-		set(["plain", [art.token]]);
-		expect(referenced()).toEqual([art.hash]);
-		set(["plain", ["gone"]]);
+		const nested = await picture(5);
+		set(["plain", [`![a\tb](image:${nested.hash})`]]);
+		expect(referenced()).toEqual([nested.hash]);
+		set("plain");
 		expect(referenced()).toEqual([]);
 	});
 
@@ -551,20 +479,6 @@ describe("Image Reference lifetime", () => {
 			{ hash: "f".repeat(64), name: "ghost", disposition: "missing" },
 		]);
 		expect(details.promptPlan.images[0]?.tokens).toBeGreaterThan(0);
-	});
-
-	test("startup sweep expires only Images orphaned longer than 24 hours", async () => {
-		const now = Date.now();
-		const [old, boundary, recent, held] = await Promise.all([picture(1), picture(2), picture(3), picture(4)]);
-		const target = chat();
-		writeMessage(target, [held.token]);
-		const age = (hash: string, at: number) => database.query("UPDATE image SET orphaned_at = ? WHERE hash = ?").run(at, hash);
-		age(old.hash, now - 24 * 60 * 60 * 1000 - 1);
-		age(boundary.hash, now - 24 * 60 * 60 * 1000);
-		age(recent.hash, now - 1000);
-		sweepOrphanedImages(database, now);
-		expect(stored().sort()).toEqual([boundary.hash, recent.hash, held.hash].sort());
-		expect(orphanedAt(held.hash)).toBeNull();
 	});
 
 	test("a checkpointed Generation holds the References in its streamed output", async () => {

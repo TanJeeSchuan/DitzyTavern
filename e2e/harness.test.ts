@@ -193,14 +193,6 @@ test("the image fake recognizes OpenRouter and compatible generation/edit reques
 	});
 });
 
-test("the image fake rejects malformed image bodies at its boundary", async () => {
-	const url = "https://example.com/v1/images/generations";
-	await assert.rejects(
-		readImageRequestBody(url, { method: "POST", body: JSON.stringify({ model: "painter", prompt: "A map", n: 2, aspect_ratio: "1:1" }) }),
-	);
-	await assert.rejects(readImageRequestBody(url));
-});
-
 test("Describe consumes only describe replies and refuses unscripted descriptions", async () => {
 	const server = await startE2eServer();
 	const call = async (

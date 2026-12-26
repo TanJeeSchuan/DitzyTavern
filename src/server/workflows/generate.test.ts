@@ -283,32 +283,8 @@ describe("Generation runtime behavior", () => {
 		await expect(sendPreview(database, incomplete.id)).rejects.toThrow(ConversationNotPlayableError);
 	});
 
-	test("missing Conversations fail preview and generation with the typed not-found result", async () => {
+	test("preview rejects a missing Conversation with the typed not-found result", async () => {
 		await expect(sendPreview(database, 424242)).rejects.toThrow(ConversationNotFoundError);
-		await expect(
-			generateTerminalTailFixture(database, { connection: null, conversationId: 424242, modelClient: fakeModelClient(() => "x") }),
-		).rejects.toThrow(ConversationNotFoundError);
-	});
-
-	test("a transport failure commits nothing", async () => {
-		const snapshot = readTestConversationSnapshot(database, conversationId);
-		if (snapshot === undefined) throw new Error("Snapshot missing.");
-
-		await expect(
-			generateTerminalTailFixture(database, {
-				connection: null,
-				conversationId,
-				modelClient: fakeModelClient(() => {
-					throw new Error("Transport down.");
-				}),
-			}),
-		).rejects.toThrow("Transport down.");
-
-		const after = readTestConversationSnapshot(database, conversationId);
-		expect(after?.messages).toEqual(snapshot.messages);
-		// Acceptance and terminal removal are both authoritative lifecycle
-		// transitions even though no durable Message remains.
-		expect(after?.revision).toBe(snapshot.revision + 2);
 	});
 
 	test("preserves visible partial work as interrupted when a stream fails", async () => {

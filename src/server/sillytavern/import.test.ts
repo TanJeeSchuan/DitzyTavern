@@ -135,32 +135,14 @@ describe("SillyTavern chat import", () => {
 		expect(beta?.removal.eligible).toBe(false);
 	});
 
-	test("persists one author for whitespace variants and keeps case distinct", async () => {
-		const { conversation } = await importChat([header, first, { ...first, name: " Writer " }, { ...first, name: "writer" }]);
-		const [writer, lowercaseWriter] = conversation.cast;
-		expect(conversation.cast.map((participant) => participant.name)).toEqual(["Writer", "writer"]);
+	test("keeps a blank author separate when another author has the default name", async () => {
+		const name = UNKNOWN_IMPORTED_AUTHOR_NAME;
+		const { conversation } = await importChat([header, blankName, { ...second, name }]);
+		const [blank, literal] = conversation.cast;
+		expect(conversation.cast.map((participant) => participant.duplicateLabel)).toEqual([name, `${name} (2)`]);
 		const { messages } = requireSnapshot(database, conversation.id);
-		expect(messages.map((message) => message.author?.participantId)).toEqual([writer?.id, writer?.id, lowercaseWriter?.id]);
-		expect(messages.map((message) => message.data[0]?.value)).toEqual(["Writer", " Writer ", "writer"]);
-	});
-
-	test("persists one shared Participant for blank authors and keeps the raw values", async () => {
-		const { conversation } = await importChat([header, blankName, { ...blankName, mes: "Another blank author." }]);
-		const [participant] = conversation.cast;
-		expect(conversation.cast.map((entry) => entry.name)).toEqual([UNKNOWN_IMPORTED_AUTHOR_NAME]);
-		const { messages } = requireSnapshot(database, conversation.id);
-		expect(messages.map((message) => message.author?.participantId)).toEqual([participant?.id, participant?.id]);
-		expect(messages.map((message) => message.data[0]?.value)).toEqual(["", ""]);
-	});
-
-	test("keeps a blank group and a literal Blank Author group as distinct Participants", async () => {
-		const { conversation } = await importChat([header, blankName, { ...second, name: "Blank Author" }]);
-		const [blankGroup, literalGroup] = conversation.cast;
-		expect(conversation.cast.map((participant) => participant.duplicateLabel)).toEqual([UNKNOWN_IMPORTED_AUTHOR_NAME, "Blank Author"]);
-		expect(blankGroup?.id).not.toBe(literalGroup?.id);
-		const { messages } = requireSnapshot(database, conversation.id);
-		expect(messages.map((message) => message.author?.participantId)).toEqual([blankGroup?.id, literalGroup?.id]);
-		expect(messages.map((message) => message.data[0]?.value)).toEqual(["", "Blank Author"]);
+		expect(messages.map((message) => message.author?.participantId)).toEqual([blank?.id, literal?.id]);
+		expect(messages.map((message) => message.data[0]?.value)).toEqual(["", name]);
 	});
 
 	test("commits a confirmed exact duplicate as an independent Chat with a warning", async () => {

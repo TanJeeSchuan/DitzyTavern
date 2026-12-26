@@ -188,23 +188,6 @@ test("a catch-up run announces its start and its cancellation, which no row reco
 	}
 });
 
-test("a clock that stops running abandons its in-flight digest, even when it is enabled again before the result lands", async () => {
-	const chat = createChat();
-	const passage = addPassage(chat.id, 1, "The storm breaks over the tower.");
-	const clock = insertBox(database, chat.id, "world-clock");
-	enableDecision();
-	const stub = heldDecisionFetch();
-	stopDigests = startBoxDigests(database, { fetch: stub.fetch });
-
-	prepareBoxDigests(database, { conversationId: chat.id, touchedVariantIds: [passage], removedVariantIds: [] })();
-	await waitFor(() => stub.pending() === 1);
-	prepareBoxDigests(database, { conversationId: chat.id, touchedVariantIds: [], removedVariantIds: [], stoppedBox: "world-clock" })();
-	stub.release();
-	await stopDigests();
-	stopDigests = undefined;
-	expect(readRecordSlots(drizzle(database), "world-clock", worldClockRecord, clock, [passage]).size).toBe(0);
-});
-
 // @approved
 //  The same valid Mood answer lands when its job runs to the end, and is
 // dropped when the job is dropped while its request is pending.

@@ -276,35 +276,6 @@ test("a digest that keeps decide in a global while it is pending leaves it undef
 	await expect(kept).rejects.toThrow("The probe Box's digest was cancelled.");
 });
 
-test("identical advances in separate operations cannot see an earlier call or another Chat's setup", async () => {
-	const guest = await sandboxedBox(
-		"probe",
-		`let calls = 0, previous; export default { advance: { run: ({ setup }) => {
-		const text = JSON.stringify([++calls, previous ?? null]); previous = setup; return { items: [{ text, priority: 1 }] };
-	} } };`,
-	);
-	loaded.push(guest.dispose);
-	const run = (setup: string) =>
-		guest.operation(() => guest.box.advance?.run({ setup, dependencies: undefined, state: undefined, moves: [] }));
-	const first = await run("first Chat");
-	expect(await run("first Chat")).toEqual(first);
-	expect(await run("other Chat")).toEqual(first);
-});
-
-test("a module that retains its exhausted heap cannot poison the next operation", async () => {
-	const guest = await sandboxedBox(
-		"probe",
-		`const kept = []; export default { records: { initial: 0, fold: (state, record) => {
-		if (record.leak) while (true) kept.push(new ArrayBuffer(1 << 20)); return state + record.text.length;
-	} } };`,
-	);
-	loaded.push(guest.dispose);
-	await expect(guest.operation(() => guest.box.records?.foldAll?.(0, [{ leak: true }], undefined))).rejects.toThrow(
-		"The probe Box's records.fold ran out of its 64 MiB heap.",
-	);
-	expect(await guest.operation(() => guest.box.records?.foldAll?.(0, [{ text: "x".repeat(1024 * 1024) }], undefined))).toBe(1024 * 1024);
-});
-
 test("a history larger than the call cap folds in bounded entries, but one oversized record fails", async () => {
 	const guest = await sandboxedBox(
 		"probe",

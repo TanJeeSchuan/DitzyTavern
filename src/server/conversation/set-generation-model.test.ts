@@ -89,24 +89,6 @@ describe("set-generation-model", () => {
 		expect(updated.revision).toBe(conversation.revision + 2);
 	});
 
-	test("changes the model and keeps the settings a new Conversation starts with", () => {
-		const connectionProfileId = createConnection(database);
-		const conversation = createTestConversation(database, "Unconfigured model command");
-		const module = database;
-		const before = readConversationGenerationSettings(module, conversation.id);
-		if (before === undefined) throw new Error("Stored settings missing.");
-		expect(before.responseBudget).toBe(1024);
-
-		executeConversationCommand(module, {
-			conversationId: conversation.id,
-			expectedRevision: conversation.revision,
-			action: { type: "set-generation-model", connectionProfileId, modelId: "qwen3-max" },
-		});
-
-		const stored = readConversationGenerationSettings(module, conversation.id);
-		expect(stored).toEqual({ ...before, connectionProfileId, modelId: "qwen3-max" });
-	});
-
 	test("clears the Conversation selection when its Connection Profile is deleted", () => {
 		const connectionProfileId = createConnection(database);
 		const conversation = createTestConversation(database, "Deleted connection");

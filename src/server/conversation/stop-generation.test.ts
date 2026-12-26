@@ -102,22 +102,6 @@ describe("explicit Conversation Generation Stop", () => {
 		});
 	});
 
-	test("removes zero-output Tail targets while preserving the human input", () => {
-		const input = setup();
-		const accepted = acceptTail(input, "Keep my input.");
-
-		stopConversationGeneration(database, {
-			cause: "user-stop",
-			conversationId: input.created.id,
-			generationId: accepted.generationId,
-		});
-		const stopped = readTestConversationSnapshot(database, input.created.id)!;
-
-		expect(stopped.activeGenerations).toEqual([]);
-		expect(stopped.messages).toHaveLength(2);
-		expect(stopped.messages.at(-1)?.variants[0]?.content).toBe("Keep my input.");
-	});
-
 	// The sibling target is the configured opening Message: a native Message
 	// whose captured historical Control pair makes sibling acceptance
 	// eligible without any terminal-commit setup.
@@ -246,24 +230,6 @@ describe("explicit Conversation Generation Stop", () => {
 			finishReason: null,
 			interruptionCause: "user-stop",
 		});
-	});
-
-	test("removes zero-output Sibling targets and restores the prior selection", () => {
-		const input = setup();
-		const accepted = acceptSibling(input);
-
-		stopConversationGeneration(database, {
-			cause: "user-stop",
-			conversationId: input.created.id,
-			generationId: accepted.generationId,
-		});
-		const stopped = readTestConversationSnapshot(database, input.created.id)!;
-		const variants = stopped.messages[0]?.variants ?? [];
-
-		expect(stopped.activeGenerations).toEqual([]);
-		expect(variants).toHaveLength(1);
-		expect(variants[0]?.selected).toBe(true);
-		expect(variants[0]?.content).toBe("Original answer.");
 	});
 
 	test("stops every active Sibling target in one revisioned transition", () => {

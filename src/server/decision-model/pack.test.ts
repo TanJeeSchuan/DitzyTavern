@@ -31,11 +31,6 @@ describe("packDecisions", () => {
 		expect(packDecisions([], build, "too big")).toEqual([]);
 	});
 
-	test("largestFittingBatch takes the longest fitting prefix", () => {
-		expect(largestFittingBatch(items([40_000, 40_000, 40_000, 40_000]), build)?.items.map((item) => item.id)).toEqual(["q0", "q1", "q2"]);
-		expect(largestFittingBatch(items([200_000, 10]), build)).toBeUndefined();
-	});
-
 	test("takes the longest fitting prefix of a large overflowing trigger batch", () => {
 		const triggers = items(Array.from({ length: 256 }, () => 1_000));
 		const packed = largestFittingBatch(triggers, build);

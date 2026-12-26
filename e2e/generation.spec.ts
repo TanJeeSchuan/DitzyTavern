@@ -1,6 +1,5 @@
-import { messageText } from "./protocol";
 import { test, expect, send, story } from "./fixtures";
-import { firstCall, isChatModelCall } from "./protocol";
+import { firstCall, isChatModelCall, messageText } from "./protocol";
 
 test("a sent message streams the scripted reply and survives a reload", async ({ page, llm }) => {
 	await llm.chat({ chunks: ["The lamp ", "flickers twice."] });
@@ -101,21 +100,6 @@ for (const outcome of ["applied", "stopped"] as const) {
 	});
 }
 
-test("an edited Prompt Plan is sent exactly as edited", async ({ page, llm }) => {
-	await llm.chat({ chunks: ["Edited reply."] });
-	await page.goto("/");
-	await page.getByRole("textbox", { name: "Message draft" }).fill("Original guidance.");
-	await page.getByRole("button", { name: "Generate Variant" }).click();
-	const preview = page.getByRole("complementary", { name: "Prompt Plan preview" });
-	await preview.getByText(/^History ·/).click();
-	await preview.getByRole("textbox").filter({ hasText: "Original guidance." }).fill("Rewritten guidance.");
-	await preview.getByRole("button", { name: "Send exact plan" }).click();
-	await expect(story(page).getByText("Edited reply.")).toBeVisible();
-	const call = firstCall((await llm.log()).calls, isChatModelCall);
-	expect(JSON.stringify(call.body.messages)).toContain("Rewritten guidance.");
-	expect(JSON.stringify(call.body.messages)).not.toContain("Original guidance.");
-});
-
 for (const layout of [
 	{ name: "desktop", viewport: { width: 1440, height: 900 } },
 	{ name: "narrow", viewport: { width: 390, height: 844 } },
@@ -151,7 +135,9 @@ for (const layout of [
 			await expect(story(page).getByText("Edited reply.")).toBeVisible();
 			const calls = (await llm.log()).calls.filter(isChatModelCall);
 			expect(calls).toHaveLength(1);
-			expect(JSON.stringify(firstCall(calls, isChatModelCall).body.messages)).toContain("Rewritten guidance.");
+			const messages = JSON.stringify(firstCall(calls, isChatModelCall).body.messages);
+			expect(messages).toContain("Rewritten guidance.");
+			expect(messages).not.toContain("Original guidance.");
 		});
 	});
 }

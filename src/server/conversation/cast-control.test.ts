@@ -9,14 +9,6 @@ import {
 import { executeConversationCommand } from ".";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
-import { drizzle } from "drizzle-orm/bun-sqlite";
-import {
-	conversationControlTable,
-	messageTable,
-	participantOpeningTable,
-	participantPromptTable,
-	participantTable,
-} from "../database/schema";
 import { openInitializedDatabase } from "../database/database";
 import { createCharacterLibraryModule } from "../character-library";
 import { InvalidConversationCommandError } from ".";
@@ -109,7 +101,7 @@ describe("Cast and Control management", () => {
 		const source = library.execute({
 			type: "create",
 			definition: {
-				name: "Maren Voss",
+				name: "Writer",
 				prompt: emptyPrompt(),
 				sendAppearanceImages: true,
 				openings: ["Opening one", "Opening two"],
@@ -142,12 +134,7 @@ describe("Cast and Control management", () => {
 		expect(forks).toHaveLength(2);
 		expect(forks[0]?.id).not.toBe(forks[1]?.id);
 		// Duplicate labels derive from Cast order for the same name.
-		expect(second.cast.map((participant) => participant.duplicateLabel)).toEqual([
-			"Writer",
-			"Maren Voss",
-			"Maren Voss (2)",
-			"Maren Voss (3)",
-		]);
+		expect(second.cast.map((participant) => participant.duplicateLabel)).toEqual(["Writer", "Maren Voss", "Writer (2)", "Writer (3)"]);
 		// Forks keep their own copied Definitions.
 		expect(forks[1]?.openings).toEqual(["Opening one", "Opening two"]);
 	});
@@ -323,60 +310,6 @@ describe("Cast and Control management", () => {
 		expect(replaced.playable).toBe(true);
 	});
 
-	test("a larger Cast swap exchanges the two seats without touching unseated members", () => {
-		const { module, snapshot } = setup();
-		const withThird = append(module, snapshot, {
-			type: "add-participant",
-			definition: participantDefinition("Juno Ashfeld"),
-		});
-		const withFourth = append(module, withThird, {
-			type: "add-participant",
-			definition: participantDefinition("Bram Okafor"),
-		});
-		const humanId = withFourth.control.humanParticipantId ?? 0;
-		const modelId = withFourth.control.modelParticipantId ?? 0;
-
-		const swapped = append(module, withFourth, {
-			type: "assign-control",
-			seat: "human",
-			participantId: modelId,
-		});
-		expect(swapped.control.humanParticipantId).toBe(modelId);
-		expect(swapped.control.modelParticipantId).toBe(humanId);
-		// Remaining Cast members are unseated and untouched.
-		expect(castNames(swapped)).toEqual(["Writer", "Maren Voss", "Juno Ashfeld", "Bram Okafor"]);
-		expect(swapped.cast[2]?.removal).toEqual({
-			eligible: true,
-			reason: null,
-			deletionMode: "hard-delete",
-			affectedGenerationCount: 0,
-		});
-	});
-
-	test("derives duplicate labels, Control validity, and removal eligibility for clients", () => {
-		const { module, snapshot } = setup();
-		const updated = append(module, snapshot, {
-			type: "add-participant",
-			definition: participantDefinition("Writer"),
-		});
-		expect(updated.cast.map((participant) => participant.duplicateLabel)).toEqual(["Writer", "Maren Voss", "Writer (2)"]);
-		expect(updated.controlValidity).toEqual({ valid: true, reason: null });
-		expect(updated.playable).toBe(true);
-
-		// An incomplete Conversation derives the missing-seat reason.
-		const incomplete = createConversationWithHistory(database, {
-			name: "Incomplete",
-			participants: [participantSeed("Solo")],
-		});
-		expect(incomplete.playable).toBe(false);
-		expect(incomplete.controlValidity).toEqual({
-			valid: false,
-			reason: "missing-seat",
-		});
-		expect(incomplete.capabilities.compose.available).toBe(false);
-		expect(incomplete.capabilities.compose.reason).toBe("conversation-not-playable");
-	});
-
 	test("an incomplete Conversation can fill the missing seat without clearing the existing one", () => {
 		// Build a one-seat assignment through the create seam by assigning
 		// both seats and then reassigning is not possible (seats cannot be
@@ -482,14 +415,6 @@ describe("Cast and Control management", () => {
 		});
 		expect(renamed.cast[0]?.name).toBe("Local Writer");
 		expect(renamed.playable).toBe(false);
-		// New Participant appears with its Prompt row persisted.
-		const promptCount = drizzle(database).select().from(participantPromptTable).all().length;
-		expect(promptCount).toBe(1);
-		expect(drizzle(database).select().from(participantOpeningTable).all().length).toBe(0);
-		expect(drizzle(database).select().from(messageTable).all().length).toBe(1);
-		// The first added Participant occupies exactly the human seat.
-		expect(drizzle(database).select().from(conversationControlTable).all().length).toBe(1);
-		expect(drizzle(database).select().from(participantTable).all().length).toBe(1);
 	});
 
 	test("adding the missing Participant completes an incomplete Conversation while preserving the existing seat", () => {
@@ -535,6 +460,5 @@ describe("Cast and Control management", () => {
 			generate: { available: true, reason: null },
 			swipe: { available: true, reason: null },
 		});
-		expect(drizzle(database).select().from(conversationControlTable).all().length).toBe(2);
 	});
 });

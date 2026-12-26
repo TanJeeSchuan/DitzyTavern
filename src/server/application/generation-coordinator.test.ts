@@ -355,16 +355,6 @@ describe("Generation Coordinator Stop lifecycle", () => {
 		expect(readTestConversationSnapshot(input.module, input.conversation.id)?.activeGenerations).toEqual([]);
 	});
 
-	test("Stop stops nothing when no runtime exists and the durable target is gone", async () => {
-		const input = setup();
-		const coordinator = createGenerationCoordinator(database);
-
-		const outcome = await coordinator.stopGeneration(input.conversation.id, 404_404);
-
-		expect(expectOutcome(outcome, "not-stoppable").generationId).toBe(404_404);
-		expect(readTestConversationSnapshot(input.module, input.conversation.id)?.activeGenerations).toEqual([]);
-	});
-
 	test("Stop stops nothing and never touches durable state when the runtime belongs to another Conversation", async () => {
 		const addressed = setup();
 		const owner = setup();

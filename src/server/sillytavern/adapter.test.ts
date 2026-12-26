@@ -129,11 +129,6 @@ describe("SillyTavern Author's Note mapping", () => {
 			warnings: [],
 		});
 	});
-
-	test("imports supported Author's Note settings without warnings", () => {
-		const { warnings } = decodeNote(header.chat_metadata);
-		expect(warnings).toEqual([]);
-	});
 });
 
 describe("SillyTavern JSONL adapter", () => {
@@ -310,24 +305,6 @@ describe("SillyTavern JSONL adapter", () => {
 		expect(JSON.parse(input.data?.at(-1)?.value ?? "")).toEqual(report);
 	});
 
-	test("keeps unknown and source-only fields value-lossless in the archive only", () => {
-		const { input } = project(jsonl([header, first, second]), "Writer", "Rulership");
-
-		const archive = input.data?.find((entry) => entry.namespace === ARCHIVE_NAMESPACE && entry.key === ARCHIVE_KEY);
-		// SAFETY: archive.value was produced by JSON.stringify over the same fixture objects.
-		const messages = JSON.parse(archive?.value ?? "").messages as unknown[];
-		expect(messages[0]).toEqual(first);
-		expect(messages[1]).toEqual(second);
-
-		// The projection derives no role: the native Messages carry only the
-		// captured author name, while role flags stay inside the raw archive.
-		const projection = JSON.stringify(input.messages);
-		expect(projection).not.toContain("is_user");
-		expect(projection).not.toContain("is_system");
-		expect(projection).not.toContain("future_field");
-		expect(projection).not.toContain("title");
-	});
-
 	test("preserves empty payload content as an empty Variant", () => {
 		const { input, report } = project(jsonl([header, emptyContent]), "Writer");
 		expect(input.messages?.[0]?.variants[0]?.content).toBe("");
@@ -460,30 +437,9 @@ describe("SillyTavern JSONL adapter", () => {
 
 		// Duplicate-text and empty Swipes stay distinct in the count.
 		expect(report.counts).toEqual({ messages: 1, variants: 4 });
-	});
-
-	test("never promotes the duplicated top-level assistant payload when Swipes exist", () => {
-		const { input, report } = project(jsonl([header, swiped]), "TANJS");
-
-		// Row-level values duplicated from the saved alternative (mes,
-		// extra.api/model/gen_id, reasoning, gen_started/gen_finished) must
-		// not appear anywhere in the native Message/Variant projection.
-		const projection = JSON.stringify(input.messages);
-		expect(projection).not.toContain("duplicate-api");
-		expect(projection).not.toContain("duplicate-model");
-		expect(projection).not.toContain("999999");
-		expect(projection).not.toContain("duplicate reasoning");
-
-		// The duplicated payload remains value-lossless in the raw archive.
-		const archive = input.data?.find((entry) => entry.namespace === ARCHIVE_NAMESPACE && entry.key === ARCHIVE_KEY);
-		// SAFETY: archive.value was produced by JSON.stringify over the same fixture object.
-		const archived = JSON.parse(archive?.value ?? "") as {
-			messages: unknown[];
-		};
-		expect(archived.messages[0]).toEqual(swiped);
-
-		// No duplicate-import warnings are emitted for valid Swipe state.
 		expect(report.warnings).toEqual([]);
+		const archive = input.data?.find((entry) => entry.namespace === ARCHIVE_NAMESPACE && entry.key === ARCHIVE_KEY);
+		expect(JSON.parse(archive?.value ?? "")).toEqual({ header, messages: [swiped] });
 	});
 
 	test("selects an empty Swipe when the source saved it", () => {

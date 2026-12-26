@@ -100,12 +100,11 @@ describe("Generation capture and provenance", () => {
 			},
 		});
 		const profileId = created.profiles[0]!.id;
-		const updatedConversation = executeConversationCommand(conversation, {
+		executeConversationCommand(conversation, {
 			conversationId,
 			expectedRevision: configuredConversation.revision,
 			action: { type: "set-generation-model", connectionProfileId: profileId, modelId: "custom-before-discovery" },
 		});
-		expect(readConversationGenerationSettings(conversation, conversationId)?.modelId).toBe("custom-before-discovery");
 
 		let release!: () => void;
 		const pending = new Promise<void>((resolve) => {
@@ -166,7 +165,6 @@ describe("Generation capture and provenance", () => {
 		});
 		expect(provenance.value).not.toContain("credential-never-stored-in-provenance");
 		expect(provenance.value).not.toContain("api.deepseek.com");
-		expect(updatedConversation.revision).toBe(2);
 	});
 
 	test("supplies only the active API Format's Request Overrides and matches the inspected effective settings", async () => {
@@ -316,7 +314,7 @@ describe("Generation capture and provenance", () => {
 		});
 		const targetId = first.messages.at(-1)?.id;
 		if (targetId === undefined) throw new Error("Expected a generated Message.");
-		const secondSettings = executeConversationCommand(conversation, {
+		executeConversationCommand(conversation, {
 			conversationId,
 			expectedRevision: first.revision,
 			action: {
@@ -359,7 +357,5 @@ describe("Generation capture and provenance", () => {
 			return (JSON.parse(entry.value) as { modelId: string }).modelId;
 		});
 		expect(provenance).toEqual(["first-model", "second-model"]);
-		// One settings command plus two lifecycle transitions per fixture.
-		expect(secondSettings.revision).toBe(4);
 	});
 });

@@ -130,14 +130,7 @@ test("a walkover settles the surviving Runner's open Hidden intent", async () =>
 	expect(record.record!.intents).toEqual([{ runner: survivor.name, formed: 1, payoff: 2 }]);
 });
 
-test("a Participant that is still in the Cast is not withdrawn", async () => {
-	const runner = setup.slots[0]!;
-	const record = await raceBox.advance.run({
-		setup,
-		state: null,
-		dependencies: { seed: "intact", intent: "respond" as const, withdrawn: [] },
-		moves: [],
-	});
-	expect(record.items[0]!.text).not.toContain("is withdrawn.");
-	expect(record.record!.standings).toHaveLength(setup.slots.length);
+test("only Runners whose Participants left the Cast are withdrawn", () => {
+	const { withdrawn } = raceBox.dependencies({ seed: "race", intent: "respond", cast: [{ id: 100 }] }, setup);
+	expect(withdrawn).toEqual([setup.slots[1]!.name]);
 });

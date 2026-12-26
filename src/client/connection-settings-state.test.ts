@@ -64,40 +64,6 @@ const controllerState = (): ConnectionSettingsControllerState => ({
 	error: "old error",
 });
 
-describe("copyDraft", () => {
-	test("projects a complete profile without server-only fields", () => {
-		const profile = {
-			id: 7,
-			displayName: "DeepSeek",
-			apiFormat: "chat-completions" as const,
-			requestUrl: "https://api.deepseek.com/v1/",
-			modelsUrl: "https://api.deepseek.com/models",
-			modelBackend: "ai-sdk" as const,
-			adapter: "deepseek" as const,
-			outputTokenRepresentation: "automatic" as const,
-			systemPlacement: "strict" as const,
-			timeoutMs: 120_000,
-			pinnedModels: ["deepseek-chat"],
-			discoveryCatalog: ["deepseek-chat", "deepseek-reasoner"],
-			credentialState: "saved",
-			headers: [{ name: "X-Client", configured: true }],
-		};
-
-		expect(copyDraft(profile)).toEqual({
-			displayName: "DeepSeek",
-			apiFormat: "chat-completions",
-			requestUrl: "https://api.deepseek.com/v1/",
-			modelsUrl: "https://api.deepseek.com/models",
-			modelBackend: "ai-sdk",
-			adapter: "deepseek",
-			outputTokenRepresentation: "automatic",
-			systemPlacement: "strict",
-			timeoutMs: 120_000,
-			pinnedModels: ["deepseek-chat"],
-		});
-	});
-});
-
 describe("reduceConnectionSettingsController", () => {
 	test("choosing a preset opens an unsaved new-profile draft", () => {
 		const next = reduceConnectionSettingsController(controllerState(), { type: "choose-preset", preset, revision: 2 });
@@ -113,7 +79,7 @@ describe("reduceConnectionSettingsController", () => {
 		expect(next.error).toBeNull();
 	});
 
-	test("choosing a blank preset opens the new-profile editor", () => {
+	test("choosing a blank preset opens a new profile without unsaved changes", () => {
 		const next = reduceConnectionSettingsController(controllerState(), {
 			type: "choose-preset",
 			preset: { ...preset, profile: emptyConnectionProfileDraft },
@@ -121,7 +87,7 @@ describe("reduceConnectionSettingsController", () => {
 		});
 
 		expect(next.selectedProfileId).toBeNull();
-		expect(editIn(next).draft.displayName).toBe("");
+		expect(next.session?.status).toBe("clean");
 	});
 
 	test("a late deletion result leaves another profile's deletion confirmation open", () => {

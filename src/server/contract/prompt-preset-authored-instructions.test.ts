@@ -224,61 +224,23 @@ describe("Prompt Preset authored instructions, shared and copied", () => {
 		const duplicated = await duplicatePreset(preset.id, "Copy");
 		const thirdRevision = await selectPresetFor(third.id, third.revision, duplicated.preset.id);
 
-		// A saved instruction on the shared preset reaches both selecting
-		// Chats and never reaches the copy.
-		await readOperation(addInstruction(preset.id));
-		const added = readStoredRecipe(database, preset.id);
-		const instruction = added.slots.at(-1);
-		if (instruction === undefined) throw new Error("The instruction was not added.");
-		await readOperation(
-			saveInstructionContent(database, preset.id, instruction.id, { name: "Tone", content: "Write like {{self}}.", role: "assistant" }),
-		);
+		for (const [id, content] of [
+			[preset.id, "Write like {{self}}."],
+			[duplicated.preset.id, "Only the copy has this."],
+		] as const) {
+			await readOperation(addInstruction(id));
+			const instruction = readStoredRecipe(database, id).slots.at(-1);
+			if (instruction === undefined) throw new Error("The instruction was not added.");
+			await readOperation(saveInstructionContent(database, id, instruction.id, { name: "Tone", content, role: "assistant" }));
+		}
 
-		const firstRequest = await captureMessages(first.id, first.revision);
-		const secondRequest = await captureMessages(second.id, second.revision);
-		const thirdRequest = await captureMessages(third.id, thirdRevision.conversation.revision);
-
-		// The two shared-preset Chats assemble the saved instruction with their
-		// own Participant names; the copy's recipe has no instruction at all.
-		expect(firstRequest?.messages).toContainEqual({
-			role: "assistant",
-			content: "Write like Writer.",
-		});
-		expect(secondRequest?.messages).toContainEqual({
-			role: "assistant",
-			content: "Write like Writer.",
-		});
-		expect(thirdRequest?.messages.some((message) => message.content.startsWith("Write like"))).toBe(false);
-	});
-
-	test("the copy's own saved instruction never reaches the shared preset or its Chats", async () => {
-		const shared = createChat(database);
-		const copy = createChat(database);
-		withProfile(database);
-		const preset = await readPreset(conversationApp(database), shared.id);
-
-		const duplicated = await duplicatePreset(preset.id, "Copy");
-		const copyRevision = await selectPresetFor(copy.id, copy.revision, duplicated.preset.id);
-
-		// Editing the copy's recipe later is invisible to the shared preset.
-		await readOperation(addInstruction(duplicated.preset.id));
-		const added = readStoredRecipe(database, duplicated.preset.id);
-		const instruction = added.slots.at(-1);
-		if (instruction === undefined) throw new Error("The instruction was not added.");
-		await readOperation(
-			saveInstructionContent(database, duplicated.preset.id, instruction.id, {
-				name: "CopyOnly",
-				content: "Only the copy has this.",
-				role: "system",
-			}),
-		);
-
-		const copyRequest = await captureMessages(copy.id, copyRevision.conversation.revision);
-		const sharedRequest = await captureMessages(shared.id, shared.revision);
-		expect(copyRequest?.messages).toContainEqual({
-			role: "system",
-			content: "Only the copy has this.",
-		});
-		expect(sharedRequest?.messages.some((message) => message.content === "Only the copy has this.")).toBe(false);
+		for (const chat of [first, second]) {
+			const { messages } = await captureMessages(chat.id, chat.revision);
+			expect(messages).toContainEqual({ role: "assistant", content: "Write like Writer." });
+			expect(messages.some((message) => message.content === "Only the copy has this.")).toBe(false);
+		}
+		const copy = await captureMessages(third.id, thirdRevision.conversation.revision);
+		expect(copy.messages).toContainEqual({ role: "assistant", content: "Only the copy has this." });
+		expect(copy.messages.some((message) => message.content.startsWith("Write like"))).toBe(false);
 	});
 });

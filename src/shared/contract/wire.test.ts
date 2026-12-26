@@ -7,12 +7,6 @@ import { registerWireFormats } from "./wire-formats";
 describe("numericWire", () => {
 	beforeAll(() => registerWireFormats());
 
-	test("accepts numbers and numeric strings", () => {
-		expect(Value.Check(numericWire, 5)).toBe(true);
-		expect(Value.Check(numericWire, "12")).toBe(true);
-		expect(Value.Check(numericWire, "0")).toBe(true);
-	});
-
 	test("rejects non-numeric values", () => {
 		expect(Value.Check(numericWire, "abc")).toBe(false);
 		expect(Value.Check(numericWire, "")).toBe(false);

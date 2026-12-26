@@ -224,6 +224,7 @@ describe("generation settings client ownership", () => {
 		expect(firstPanelWrite.type).toBe("update-generation-settings");
 		expect(firstPanelWrite.settings.modelId).toBe("deepseek-chat");
 		expect(firstPanelWrite.settings.temperature).toBe(1.5);
+		expect(firstPanelWrite.settings.continuationInstruction).toBe("Continue the narrative.");
 		expect(modelCommit).toEqual({ type: "set-generation-model", connectionProfileId: 9, modelId: "qwen3-max" });
 		expect(secondPanelWrite.type).toBe("update-generation-settings");
 		expect(secondPanelWrite.settings.modelId).toBe("qwen3-max");
@@ -238,41 +239,5 @@ describe("generation settings client ownership", () => {
 		expect(stored.contextLimit).toBe(4096);
 		expect(stored.safetyAllowance).toBe(500);
 		expect(session.events).toEqual(["adopt:6", "panel-applied", "adopt:7", "model-committed:qwen3-max", "adopt:8", "panel-applied"]);
-	});
-
-	test("the panel's write overrides the freshly read base with every draft-owned field", async () => {
-		const backend = createConversationBackend();
-		const inner = backend.handler;
-		backend.handler = async (input, init) => {
-			const url = String(input instanceof Request ? input.url : input);
-			if ((init?.method ?? "GET") === "GET" && url.endsWith("/api/conversations/1/generation-settings")) {
-				// An authoritative base that disagrees with every local draft.
-				return Response.json({
-					...baseSettings(),
-					modelId: "authoritative-model",
-					temperature: 2,
-					contextLimit: 8192,
-					continuationInstruction: "Authoritative instruction.",
-				});
-			}
-			return inner(input, init);
-		};
-		installFetch(backend.handler);
-		const session = createSession();
-
-		await session.savePanelDraft({
-			sampling: { temperature: 0.3 },
-			budget: { contextLimit: 2048 },
-		});
-
-		// SAFETY: only one command was sent, and it is the panel's full write
-		// carrying the asserted settings shape.
-		const [panelWrite] = backend.commands as [{ type: string; settings: ConversationGenerationSettings }];
-		expect(panelWrite.type).toBe("update-generation-settings");
-		// Draft-owned fields win; only the model selection comes from the base.
-		expect(panelWrite.settings.temperature).toBe(0.3);
-		expect(panelWrite.settings.contextLimit).toBe(2048);
-		expect(panelWrite.settings.continuationInstruction).toBe("Continue the narrative.");
-		expect(panelWrite.settings.modelId).toBe("authoritative-model");
 	});
 });

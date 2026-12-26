@@ -60,29 +60,20 @@ describe("Prompt Preset authored instruction macros", () => {
 		return captured.messages;
 	};
 
-	const conversationRevision = async (conversationId: number): Promise<number> => {
-		const response = await conversationApp(database).handle(new Request(`http://localhost/api/conversations/${conversationId}`));
-		expect(response.status).toBe(200);
-		// SAFETY: the route's response schema is the Conversation summary.
-		const summary = (await response.json()) as { revision: number };
-		return summary.revision;
-	};
-
-	const addAndSaveInstruction = async (presetId: number, name: string, content: string, role: PromptOutgoingRole): Promise<number> => {
+	const addAndSaveInstruction = async (presetId: number, name: string, content: string, role: PromptOutgoingRole) => {
 		await readOperation(addInstruction(presetId));
 		const added = readStoredRecipe(database, presetId);
 		const instruction = added.slots.at(-1);
 		if (instruction === undefined) throw new Error("The instruction was not added.");
 		await readOperation(saveInstructionContent(database, presetId, instruction.id, { name, content, role }));
-		return instruction.id;
 	};
 
-	test("preset-authored names follow each Chat's Control pair and Control reassignment, independent of role", async () => {
+	test("preset-authored names follow each Chat's Control pair and Control reassignment", async () => {
 		const first = createChat(database, { human: "Rowan", model: "Sable" });
 		const second = createChat(database, { human: "Iris", model: "Quill" });
 		withProfile(database);
 		const preset = await readPreset(conversationApp(database), first.id);
-		const instructionId = await addAndSaveInstruction(preset.id, "Perspective", "You are {{self}}; answer {{other}}.", "system");
+		await addAndSaveInstruction(preset.id, "Perspective", "You are {{self}}; answer {{other}}.", "system");
 
 		const firstMessages = await captureMessages(first.id, first.revision);
 		// Authored text: self is the human-controlled Participant. Participant
@@ -139,21 +130,6 @@ describe("Prompt Preset authored instruction macros", () => {
 		expect(switchedMessages).toContainEqual({
 			role: "assistant",
 			content: "I write as Rowan opposite Sable.",
-		});
-
-		// Changing the outgoing role to user changes only the presentation:
-		// the same perspective, now sent as a user message.
-		await readOperation(
-			saveInstructionContent(database, preset.id, instructionId, {
-				name: "Perspective",
-				content: "You are {{self}}; answer {{other}}.",
-				role: "user",
-			}),
-		);
-		const userRoleMessages = await captureMessages(first.id, await conversationRevision(first.id));
-		expect(userRoleMessages).toContainEqual({
-			role: "user",
-			content: "You are Sable; answer Rowan.",
 		});
 	});
 

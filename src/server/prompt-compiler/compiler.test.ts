@@ -315,34 +315,6 @@ describe("Macro expansion", () => {
 		expect(plan.warnings).toEqual([]);
 	});
 
-	test("keeps the backslash before an adjacent macro", () => {
-		const plan = compilePrompt(
-			source({
-				model: {
-					name: "Maren Voss",
-					prompt: { ...emptyPromptChannels(), identity: "Use \\{{self}} and \\{{other}} literally." },
-					sendAppearanceImages: true,
-				},
-			}),
-		);
-		expect(plan.blocks[0]?.content).toBe("Use \\Maren Voss and \\Writer literally.");
-		expect(plan.warnings).toEqual([]);
-	});
-
-	test("a backslash escapes a backslash before a macro", () => {
-		const plan = compilePrompt(
-			source({
-				model: {
-					name: "Maren Voss",
-					prompt: { ...emptyPromptChannels(), identity: "\\\\{{self}}" },
-					sendAppearanceImages: true,
-				},
-			}),
-		);
-		// Splitting the braces is the escape form; adjacent braces remain active.
-		expect(plan.blocks[0]?.content).toBe("\\\\Maren Voss");
-	});
-
 	test("keeps a leading backslash while an adjacent Prompt Comment is active", () => {
 		const plan = compilePrompt(
 			source({

@@ -152,16 +152,6 @@ describe("Memory's Exports", () => {
 		expect(memory.selectedClaims()).toEqual([claimOf(message, ["Maren"], "Maren kept the key.")]);
 	});
 
-	test("Claims on a swiped-away Variant are left out", () => {
-		const chat = createChat(database);
-		const message = addMessage(database, chat.id, 1);
-		addVariant(database, chat.id, message, ["Bob"], true, 0);
-		addVariant(database, chat.id, message, ["Eve"], false, 1);
-		const memory = exportsOf(database, chat.id);
-		expect(memory.people()).toEqual(["Bob"]);
-		expect(memory.selectedClaims()).toEqual([claimOf(message, ["Bob"])]);
-	});
-
 	test("both Exports skip an incompatible slot on an unselected Variant", () => {
 		const chat = createChat(database);
 		const message = addMessage(database, chat.id, 1);

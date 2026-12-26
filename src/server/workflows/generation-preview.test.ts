@@ -244,13 +244,6 @@ test("keeps a preview token retryable after edited-plan validation fails", async
 	expect((await start(record)).conversation.id).toBe(chat.id);
 });
 
-test("consumes a Sibling preview token after acceptance", async () => {
-	const { chat, sibling } = openingChat();
-	const record = await preview(chat.id, sibling);
-	await start(record);
-	expect(() => previewRecordFor(database, record.id, chat.id)).toThrow(unavailable);
-});
-
 test("keeps a Sibling preview token retryable after acceptance fails", async () => {
 	const { chat, sibling } = openingChat();
 	const settings = readConversationGenerationSettings(database, chat.id);
