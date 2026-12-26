@@ -106,6 +106,21 @@ export const sweepOrphanedImages = (database: Database, now = Date.now()) =>
 		.immediate();
 
 export const readImage = (db: ImageDatabase, hash: string) => db.select().from(imageTable).where(eq(imageTable.hash, hash)).get();
+
+const THUMBNAIL_SHORT_SIDE = 160;
+export const readThumbnail = async (db: ImageDatabase, hash: string) => {
+	const image = readImage(db, hash);
+	if (image === undefined) return undefined;
+	const scale = THUMBNAIL_SHORT_SIDE / Math.min(image.width, image.height);
+	const animated = image.media_type === "image/gif" || image.bytes.includes("acTL") || image.bytes.includes("ANMF");
+	if (scale >= 1 || animated) return image;
+	const longSide = Math.round(Math.max(image.width, image.height) * scale);
+	const resized = new Bun.Image(image.bytes).resize(longSide, longSide, { fit: "inside" }).webp().bytes();
+	return resized.then(
+		(bytes) => ({ bytes, media_type: "image/webp" }),
+		() => image,
+	);
+};
 export const portraitRow = (db: ImageDatabase, portrait: Portrait | undefined): PortraitColumnRow => {
 	if (portrait !== undefined && readImage(db, portrait.hash) === undefined) throw new InvalidImageError("The Portrait image is missing.");
 	return {

@@ -65,6 +65,13 @@ describe("Image routes", () => {
 		expect(Buffer.compare(Buffer.from(await served.arrayBuffer()), pngFixture())).toBe(0);
 	});
 
+	test("serves a thumbnail with its own media type and permanent caching", async () => {
+		const { hash } = await (await upload(pngFixture({ width: 512, height: 768 }))).json();
+		const served = await createContract(database).handle(new Request(`http://localhost/api/images/${hash}/thumbnail`));
+		expect(served.headers.get("content-type")).toBe("image/webp");
+		expect(served.headers.get("cache-control")).toContain("immutable");
+	});
+
 	test("rejects unsupported uploads with the ingest reason and no stored Image", async () => {
 		const response = await upload(Buffer.from("not an image"));
 		expect(response.status).toBe(422);
