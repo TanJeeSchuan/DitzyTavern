@@ -394,13 +394,27 @@ export const createAuthoring = (database: Database, folders: AuthoringFolders = 
 			ended.resolve();
 		}
 	};
-	const install = async (session: Session) => {
-		const installed = await installCandidate(session.candidate, folders.plugins, await savedScenarios(session));
-		if (installed.outcome === "installed") {
-			session.meta = { ...session.meta, installed: true, updated: now() };
-			save(session, () => writeMeta(session.candidate.session, session.meta));
+	const install = async (session: Session, asNew = false) => {
+		const { candidate } = session;
+		const scenarios = await savedScenarios(session);
+		try {
+			if (asNew) {
+				await candidate.renew();
+				const signal = new AbortController().signal;
+				for (const scenario of scenarios.toReversed()) {
+					const result = await candidate.check(() => checkScenario(candidate, folders.plugins, { ...scenario, from: undefined }, signal));
+					if (result.ok) break;
+				}
+			}
+			const installed = await installCandidate(candidate, folders.plugins, scenarios);
+			if (installed.outcome === "installed") {
+				session.meta = { ...session.meta, box: candidate.id, installed: true, updated: now() };
+				save(session, () => writeMeta(candidate.session, session.meta));
+			}
+			return installed;
+		} finally {
+			if (candidate.id !== session.meta.box) await candidate.renew(session.meta.box);
 		}
-		return installed;
 	};
 	const routes = new Elysia({ tags: ["Authoring"] })
 		.get("/api/authoring/sessions", () => list(), { response: authoringSessions })
@@ -500,30 +514,13 @@ export const createAuthoring = (database: Database, folders: AuthoringFolders = 
 			},
 			{ params: authoringSessionParams, response: { 200: authoringInstall, 404: notFoundOutcome } },
 		)
-		// @approved
-		//  Install as a new Box: the session's candidate takes a new id, so
-		// Chats holding the Box it installed keep that Box, and its saved meta
-		// follows. A new id makes a new version hash, which no scenario passed
-		// on yet, so the session's latest saved scenario runs again on it,
-		// without its `from`, before the Install that creates the new Box.
 		.post(
 			"/api/authoring/sessions/:session/new-box",
 			async ({ params }) => {
 				const session = sessions.get(params.session);
 				if (session === undefined) return notFoundResponse();
 				if (session.running) return running();
-				return await alone(session, async () => {
-					const { candidate } = session;
-					await candidate.renew();
-					session.meta = { ...session.meta, box: candidate.id, installed: false, updated: now() };
-					save(session, () => writeMeta(params.session, session.meta));
-					const latest = (await savedScenarios(session)).at(-1);
-					if (latest !== undefined)
-						await candidate.check(() =>
-							checkScenario(candidate, folders.plugins, { ...latest, from: undefined }, new AbortController().signal),
-						);
-					return await install(session);
-				});
+				return await alone(session, () => install(session, true));
 			},
 			{ params: authoringSessionParams, response: { 200: authoringInstall, 404: notFoundOutcome } },
 		);

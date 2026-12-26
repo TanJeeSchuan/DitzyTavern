@@ -68,9 +68,8 @@ export const createCandidate = async (root: string, saved?: { readonly session: 
 				}),
 			)
 		).flat();
-	const renew = () =>
+	const renew = (next = newId()) =>
 		exclusive(async () => {
-			const next = newId();
 			const target = join(root, session, next);
 			await rename(folder, target);
 			[id, folder] = [next, target];
