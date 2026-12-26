@@ -14,6 +14,9 @@ const isNumber = (value: JsonValue | undefined): value is number => value !== nu
 
 const isTimestamp = (value: JsonValue | undefined): value is string => isString(value) && Number.isFinite(Date.parse(value));
 
+// Chats sort by stored time as text, so every stored time is ISO.
+const isoTimestamp = (value: string) => new Date(value).toISOString();
+
 // @approved
 //  Strict UTF-8 decoding of the exact source bytes. Invalid UTF-8 is a
 // validation failure before any record is parsed; every byte sequence that
@@ -135,7 +138,7 @@ const payloadOnlyVariant = (record: JsonObject, position: number, sendDate: stri
 	provenance(data, record.gen_started, record.gen_finished, extra);
 	const variant: ConversationCreationVariant = {
 		content,
-		timestamp: sendDate,
+		timestamp: isoTimestamp(sendDate),
 		selected: true,
 	};
 	// @approved
@@ -186,8 +189,8 @@ const variantsFromSwipes = (record: JsonObject, position: number, swipes: JsonVa
 			content,
 			// @approved
 			//  The alternative's own timestamp when recorded, else the row
-			// send_date; both are real source values, never manufactured.
-			timestamp: isString(info.send_date) ? info.send_date : sendDate,
+			// send_date; both are the source's own times, never manufactured.
+			timestamp: isoTimestamp(isString(info.send_date) ? info.send_date : sendDate),
 			selected: index === swipeId,
 			data,
 		};
