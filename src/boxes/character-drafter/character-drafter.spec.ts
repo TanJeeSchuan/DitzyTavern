@@ -1,35 +1,13 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 import type { E2eServer } from "../../../e2e/harness";
-import { test, expect, enableDecisionModels, send, story } from "../../../e2e/fixtures";
-import type { DecisionRule } from "../../../e2e/protocol";
+import { test, expect, enableDecisionModels, send, story, activeChatUrl, createAuthoringProfile, judge } from "../../../e2e/fixtures";
 import { emptyPromptChannels } from "../../shared/definition";
 
 const blank = emptyPromptChannels();
 
 /** @approved The default delegate model, which a Box without its own runs its code agent on, pointed at the scripted authoring fake. */
 const chooseAgentModel = async (request: APIRequestContext, url: string) => {
-	const { revision } = await (await request.get("/api/connection-settings")).json();
-	const created = await (
-		await request.post("/api/connection-settings/commands", {
-			data: {
-				type: "create-profile",
-				expectedRevision: revision,
-				profile: {
-					displayName: "Stagehand",
-					apiFormat: "chat-completions",
-					requestUrl: `${url}/__e2e/authoring/`,
-					modelsUrl: `${url}/__e2e/authoring/models`,
-					modelBackend: "automatic",
-					adapter: "openai-compatible",
-					outputTokenRepresentation: "automatic",
-					systemPlacement: "strict",
-					timeoutMs: 60_000,
-					pinnedModels: ["e2e-stagehand"],
-				},
-			},
-		})
-	).json();
-	const profileId: number = created.settings.profiles.find(({ displayName }: { displayName: string }) => displayName === "Stagehand").id;
+	const profileId = await createAuthoringProfile(request, url, "Stagehand", "e2e-stagehand");
 	const settings = "/api/boxes/$default/delegate-settings";
 	const { revision: delegateRevision } = await (await request.get(settings)).json();
 	expect(
@@ -40,21 +18,6 @@ const chooseAgentModel = async (request: APIRequestContext, url: string) => {
 		).ok(),
 	).toBe(true);
 };
-
-const choice = (selected: string, labels: string[]) => ({
-	type: "choice" as const,
-	choice: selected,
-	confidence: 0.9,
-	probabilities: Object.fromEntries(labels.map((label) => [label, label === selected ? 0.9 : 0.1 / (labels.length - 1)])),
-});
-const keep = (claim: string): DecisionRule[] => [
-	{
-		match: [claim, "How does `source` relate to `memory.claim`?"],
-		answer: choice("supported", ["supported", "contradicted", "not_established"]),
-	},
-	{ match: [claim, "is `memory.attribution` the one who"], answer: choice("correct", ["correct", "misattributed", "unclear"]) },
-	{ match: [claim, "still matter to the story"], answer: choice("retain", ["retain", "omit"]) },
-];
 
 test("a person Memory knows is drafted from the window and added to the Cast only when the writer chooses", async ({
 	page,
@@ -68,7 +31,7 @@ test("a person Memory knows is drafted from the window and added to the Cast onl
 		people: ["Old Pell"],
 		excerpt: "Pell keeps the spare keys.",
 	});
-	await llm.decisions(...keep("spare keys"));
+	await llm.decisions(...judge("spare keys", { support: "supported", attribution: "correct", usefulness: "retain" }));
 	await llm.chat({ chunks: ['Old Pell shuffles in. "Dome\'s humming again," he mutters. Theodora sighs. "Pell keeps the spare keys."'] });
 	const { profiles } = await (await request.get("/api/connection-settings")).json();
 	const { revision: memoryRevision, ...memory } = await (await request.get("/api/boxes/memory/settings")).json();
@@ -215,14 +178,34 @@ test("both Drafter entry points wait for a successful model availability read", 
 	await expect(participant.getByRole("button", { name: "Draft from story" })).toBeDisabled();
 });
 
+const openStoryDraft = async (page: Page, llm: E2eServer) => {
+	await llm.authoring({
+		tools: [
+			{
+				name: "submit",
+				arguments: { draft: { name: "Dr. Theodora Kline", prompt: { ...blank, identity: "She runs the night shift now." }, quotes: [] } },
+			},
+		],
+	});
+
+	await page.goto("/");
+	await page.getByRole("button", { name: "Characters" }).click();
+	// The Cast row button precedes its row menu, so first() opens the editor.
+	await page
+		.getByRole("button", { name: /Theodora Kline maps coastlines/ })
+		.first()
+		.click();
+	await page.getByRole("region", { name: "Character Drafter" }).getByRole("button", { name: "Draft from story", exact: true }).click();
+	await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Dr. Theodora Kline");
+};
+
 test("a Cast member drafted from their Participant editor replaces their Definition after a confirmation and keeps their Portrait and Openings", async ({
 	page,
 	request,
 	llm,
 }) => {
 	await chooseAgentModel(request, llm.url);
-	const { activeChatId } = await (await request.get("/api/workspace")).json();
-	const url = `/api/conversations/${activeChatId}`;
+	const url = await activeChatUrl(request);
 	const before = await (await request.get(url)).json();
 	const theodora = before.cast.find(({ name }: { name: string }) => name === "Theodora Kline");
 	const portrait = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZ1EAAAAASUVORK5CYII=", "base64");
@@ -242,24 +225,7 @@ test("a Cast member drafted from their Participant editor replaces their Definit
 			})
 		).ok(),
 	).toBe(true);
-	await llm.authoring({
-		tools: [
-			{
-				name: "submit",
-				arguments: { draft: { name: "Dr. Theodora Kline", prompt: { ...blank, identity: "She runs the night shift now." }, quotes: [] } },
-			},
-		],
-	});
-
-	await page.goto("/");
-	await page.getByRole("button", { name: "Characters" }).click();
-	// The Cast row button precedes its row menu, so first() opens the editor.
-	await page
-		.getByRole("button", { name: /Theodora Kline maps coastlines/ })
-		.first()
-		.click();
-	await page.getByRole("region", { name: "Character Drafter" }).getByRole("button", { name: "Draft from story", exact: true }).click();
-	await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Dr. Theodora Kline");
+	await openStoryDraft(page, llm);
 	await page.getByRole("button", { name: "Replace Theodora Kline's Definition", exact: true }).click();
 	const confirm = page.getByRole("dialog", { name: "Replace Theodora Kline's Definition?" });
 	await confirm.getByRole("button", { name: "Replace", exact: true }).click();
@@ -279,25 +245,8 @@ test.describe("a Replace sent after the Chat changed elsewhere", () => {
 
 	const openDraft = async (page: Page, request: APIRequestContext, llm: E2eServer) => {
 		await chooseAgentModel(request, llm.url);
-		await llm.authoring({
-			tools: [
-				{
-					name: "submit",
-					arguments: { draft: { name: "Dr. Theodora Kline", prompt: { ...blank, identity: "She runs the night shift now." }, quotes: [] } },
-				},
-			],
-		});
-		await page.goto("/");
-		await page.getByRole("button", { name: "Characters" }).click();
-		// The Cast row button precedes its row menu, so first() opens the editor.
-		await page
-			.getByRole("button", { name: /Theodora Kline maps coastlines/ })
-			.first()
-			.click();
-		await page.getByRole("region", { name: "Character Drafter" }).getByRole("button", { name: "Draft from story", exact: true }).click();
-		await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Dr. Theodora Kline");
-		const { activeChatId } = await (await request.get("/api/workspace")).json();
-		const url = `/api/conversations/${activeChatId}`;
+		await openStoryDraft(page, llm);
+		const url = await activeChatUrl(request);
 		return { url, opened: await (await request.get(url)).json() };
 	};
 	const replace = async (page: Page) => {

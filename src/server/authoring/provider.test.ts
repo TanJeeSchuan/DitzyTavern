@@ -1,3 +1,4 @@
+import { completionReply } from "../test-fixtures/completion-reply";
 import { expect, test } from "bun:test";
 import { createFxAgent, memory } from "libfx/node";
 import { blankConnectionProfileDraft, type ConnectionProfilePayload } from "../../shared/contract/connection-settings";
@@ -31,14 +32,7 @@ test("a profile maps to libfx's provider: its base URL, key, custom headers and 
 				tenant: request.headers.get("x-tenant"),
 				body: await request.json(),
 			});
-			const chunk = {
-				id: "fake",
-				object: "chat.completion.chunk",
-				created: 1,
-				model: "coder-1",
-				choices: [{ index: 0, delta: { role: "assistant", content: "Ready." }, finish_reason: "stop" }],
-			};
-			return new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } });
+			return completionReply({ text: "Ready." });
 		},
 	});
 	const mapped = libfxProvider(

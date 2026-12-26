@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { writeBoxFiles } from "../test-fixtures/versioned-box";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sandboxedBox } from "./sandboxed";
@@ -17,11 +18,7 @@ const boxIn = (files: Record<string, string>) => {
 	parents.push(parent);
 	for (const name of ["secret.js", "secret.txt"]) writeFileSync(join(parent, name), 'export default "host secret";');
 	const box = join(parent, "probe");
-	mkdirSync(box);
-	for (const [name, text] of Object.entries(files)) {
-		mkdirSync(join(box, name, ".."), { recursive: true });
-		writeFileSync(join(box, name), text);
-	}
+	writeBoxFiles(box, files);
 	return { parent, box };
 };
 const pin = (box: string, name: string, source: string) => {

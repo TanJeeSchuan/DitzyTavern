@@ -2,8 +2,8 @@ import type { Static, TSchema } from "@sinclair/typebox";
 import { useState } from "react";
 import type { BoxId } from "../../shared/contract/box";
 import { boxSetupOf, type BoxValue } from "../../shared/contract/box-value";
-import type { ConversationAction, ConversationSummary } from "../conversation";
-import { CONVERSATION_UNREACHABLE_NOTICE, runConversationCommand } from "../conversation-command-runner";
+import type { ConversationSummary } from "../conversation";
+import { runConversationCommand } from "../conversation-command-runner";
 import { useRevisionedDraft, type DraftSaveResult } from "../lib/revisioned-draft";
 import { useSaveGuard } from "../SaveGuard";
 
@@ -40,37 +40,17 @@ export function useBoxSetupDraft<Schema extends SetupSchema>(
 	},
 ) {
 	const [notice, setNotice] = useState<string | null>(null);
-	/** @approved Runs one command at the Chat's revision, or exactly at the draft's base `revision` for its save. */
-	const command = (
-		action: ConversationAction,
-		conflictNotice: string,
-		handlers: { onApplied?: (next: ConversationSummary) => void; onConflict?: (next: ConversationSummary) => void } = {},
-		revision?: number,
-	) =>
-		runConversationCommand(
-			{
-				conversationId: conversation.id,
-				revision: () => revision ?? conversation.revision,
-				exact: revision !== undefined,
-				onConversationChange,
-				setNotice,
-			},
-			action,
-			{
-				notices: { conflict: conflictNotice, notFound: CONVERSATION_UNREACHABLE_NOTICE, unreachable: CONVERSATION_UNREACHABLE_NOTICE },
-				onApplied: handlers.onApplied,
-				onConflict: handlers.onConflict,
-			},
-		);
 	const setup = (next: ConversationSummary) => ({ value: boxSetupOf(next, box, schema), revision: next.revision });
 	const draft = useRevisionedDraft<Static<Schema>>(setup(conversation), {
 		equals: same,
 		save: async (submitted, revision) => {
 			let result: DraftSaveResult<Static<Schema>> = { outcome: "failed" };
-			await command(
+			/** @approved Runs one command at the Chat's revision, or exactly at the draft's base `revision` for its save. */
+			await runConversationCommand(
+				{ conversationId: conversation.id, revision: () => revision, exact: true, onConversationChange, setNotice },
 				{ type: "set-box-setup", box, setup: submitted },
-				conflict,
 				{
+					notices: { conflict },
 					onApplied: (next) => {
 						result = { outcome: "saved", saved: setup(next) };
 						onSaved?.();
@@ -79,7 +59,6 @@ export function useBoxSetupDraft<Schema extends SetupSchema>(
 						result = { outcome: "conflict", theirs: setup(next) };
 					},
 				},
-				revision,
 			);
 			return result;
 		},

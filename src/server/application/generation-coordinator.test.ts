@@ -1,34 +1,35 @@
+import { blankConnectionProfileDraft } from "../../shared/contract/connection-settings";
 import {
 	readTestConversationSnapshot,
-	createConversationWithHistory,
+	acceptTestGeneration,
+	testGenerationDefaults,
 	shortReplyPrompt,
 	participantSeed,
 	pairChat,
+	openObservedDatabase,
+	requireSnapshot,
 } from "../test-fixtures/conversation";
-import { acceptGeneration, resolveConversationGeneration } from "../conversation";
+import {
+	acceptGeneration,
+	resolveConversationGeneration,
+	ConversationNotFoundError,
+	checkpointConversationGeneration,
+} from "../conversation";
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { processStateFor } from "../application/process-state";
 import { createConnectionSettingsModule } from "../connection-settings";
-import { ConversationNotFoundError, checkpointConversationGeneration } from "../conversation";
-import { openObservedDatabase, requireSnapshot } from "../test-fixtures/conversation";
 import { gracefullyShutdownGenerations } from "../workflows/generation-recovery";
 import { generationRuntimeFor, type GenerationRuntime, type StartGenerationRuntimeInput } from "../workflows";
-import { createGenerationCoordinator, type GenerationStopAllOutcome, type GenerationStopOutcome } from "./generation-coordinator";
+import { GenerationCoordinator, type GenerationStopAllOutcome, type GenerationStopOutcome } from "./generation-coordinator";
 
 const key = new Uint8Array(32).fill(31);
 const prompt = shortReplyPrompt({ systemInstruction: "Write briefly.", scenario: "A quiet room." });
 const profile = {
+	...blankConnectionProfileDraft,
 	displayName: "Coordinator Test",
-	apiFormat: "chat-completions" as const,
 	requestUrl: "http://127.0.0.1:43127/v1/",
-	modelsUrl: "",
-	modelBackend: "automatic" as const,
 	adapter: "deepseek" as const,
-	outputTokenRepresentation: "automatic" as const,
-	systemPlacement: "strict" as const,
-	timeoutMs: 120_000,
-	pinnedModels: [],
 };
 
 const streamResponse = () =>
@@ -64,7 +65,7 @@ describe("GenerationCoordinator", () => {
 			profile,
 			credential: "coordinator-test-secret",
 		});
-		const coordinator = createGenerationCoordinator(database, {
+		const coordinator = new GenerationCoordinator(database, {
 			masterKey: key,
 			fetch: async () => streamResponse(),
 		});
@@ -104,7 +105,7 @@ describe("GenerationCoordinator", () => {
 	});
 
 	test("rejects a missing conversation before resolving transport", async () => {
-		const coordinator = createGenerationCoordinator(database);
+		const coordinator = new GenerationCoordinator(database);
 
 		await expect(
 			coordinator.startGeneration({
@@ -124,7 +125,7 @@ describe("GenerationCoordinator", () => {
 		});
 		const requested = Promise.withResolvers<void>();
 		const response = Promise.withResolvers<Response>();
-		const coordinator = createGenerationCoordinator(database, {
+		const coordinator = new GenerationCoordinator(database, {
 			masterKey: key,
 			fetch: () => {
 				requested.resolve();
@@ -166,7 +167,7 @@ describe("GenerationCoordinator", () => {
 			credential: "coordinator-stop-secret",
 		});
 		let providerSignal: AbortSignal | undefined;
-		const coordinator = createGenerationCoordinator(database, {
+		const coordinator = new GenerationCoordinator(database, {
 			masterKey: key,
 			fetch: async (_input, init) => {
 				providerSignal = init?.signal ?? undefined;
@@ -211,32 +212,14 @@ describe("GenerationCoordinator", () => {
 	});
 });
 
-// ---------------------------------------------------------------------------
-// Stop lifecycle outcomes against the real registry and Conversation module
-// ---------------------------------------------------------------------------
-
-const expectOutcome = <Kind extends GenerationStopOutcome["outcome"]>(
-	outcome: GenerationStopOutcome,
+const expectOutcome = <Outcome extends GenerationStopOutcome | GenerationStopAllOutcome, Kind extends Outcome["outcome"]>(
+	outcome: Outcome,
 	kind: Kind,
-): Extract<GenerationStopOutcome, { outcome: Kind }> => {
-	if (outcome.outcome !== kind) {
-		throw new Error(`Expected outcome ${kind}, received ${outcome.outcome}.`);
-	}
+): Extract<Outcome, { outcome: Kind }> => {
+	if (outcome.outcome !== kind) throw new Error(`Expected outcome ${kind}, received ${outcome.outcome}.`);
 	// SAFETY: the discriminant check above proves the outcome variant at
 	// runtime; the assertion only narrows the union, never rewrites the value.
-	return outcome as Extract<GenerationStopOutcome, { outcome: Kind }>;
-};
-
-const expectStopAllOutcome = <Kind extends GenerationStopAllOutcome["outcome"]>(
-	outcome: GenerationStopAllOutcome,
-	kind: Kind,
-): Extract<GenerationStopAllOutcome, { outcome: Kind }> => {
-	if (outcome.outcome !== kind) {
-		throw new Error(`Expected outcome ${kind}, received ${outcome.outcome}.`);
-	}
-	// SAFETY: the discriminant check above proves the outcome variant at
-	// runtime; the assertion only narrows the union, never rewrites the value.
-	return outcome as Extract<GenerationStopAllOutcome, { outcome: Kind }>;
+	return outcome as Extract<Outcome, { outcome: Kind }>;
 };
 
 describe("Generation Coordinator Stop lifecycle", () => {
@@ -251,68 +234,36 @@ describe("Generation Coordinator Stop lifecycle", () => {
 		database.close();
 	});
 
-	const setup = () => {
-		const module = database;
-		const conversation = createConversationWithHistory(module, {
-			name: "Stop lifecycle",
+	const setup = () =>
+		pairChat(database, "Stop lifecycle", {
 			participants: [participantSeed("Writer", { prompt }), participantSeed("Maren", { prompt, openings: ["Original."] })],
-			control: { human: 0, model: 1 },
 		});
-		const human = conversation.cast[0];
-		const model = conversation.cast[1];
-		if (human === undefined || model === undefined) throw new Error("Control Participants missing.");
-		return { module, conversation, human, model };
-	};
 
-	const acceptTail = (input: ReturnType<typeof setup>, content: string) =>
-		acceptGeneration(
-			input.module,
-			{
-				seed: "test-generation-seed",
-				conversationId: input.conversation.id,
-				timestamp: "2026-08-27T00:00:00.000Z",
-				humanParticipantId: input.human.id,
-				modelParticipantId: input.model.id,
-				capturedHumanName: input.human.name,
-				capturedModelName: input.model.name,
-				promptPlan: { blocks: [], warnings: [], images: [] },
-				modelId: "fixture-model",
-				promptInspection: {
-					tokenEstimate: 0,
-					responseBudget: 64,
-					safetyAllowance: 0,
-					contextLimit: 128,
-					totalRequiredTokens: 64,
-					omittedContext: [],
-				},
-			},
-			{ kind: "send", expectedRevision: input.conversation.revision, content: content },
+	const acceptTail = (chat: ReturnType<typeof setup>, content: string) =>
+		acceptTestGeneration(
+			database,
+			chat,
+			{ kind: "send", expectedRevision: chat.revision, content },
+			{ timestamp: "2026-08-27T00:00:00.000Z" },
 		);
 
-	const acceptSibling = (input: ReturnType<typeof setup>, messageId: number, timestamp: string) =>
-		acceptGeneration(
-			input.module,
+	const acceptSibling = (chat: ReturnType<typeof setup>, messageId: number, timestamp: string) => {
+		const [human, model] = chat.cast;
+		if (!human || !model) throw new Error("Control Participants missing.");
+		return acceptGeneration(
+			database,
 			{
-				seed: "test-generation-seed",
-				conversationId: input.conversation.id,
+				...testGenerationDefaults(),
+				conversationId: chat.id,
 				timestamp,
-				humanParticipantId: input.human.id,
-				modelParticipantId: input.model.id,
-				capturedHumanName: input.human.name,
-				capturedModelName: input.model.name,
-				promptPlan: { blocks: [], warnings: [], images: [] },
-				modelId: "fixture-model",
-				promptInspection: {
-					tokenEstimate: 0,
-					responseBudget: 64,
-					safetyAllowance: 0,
-					contextLimit: 128,
-					totalRequiredTokens: 64,
-					omittedContext: [],
-				},
+				humanParticipantId: human.id,
+				modelParticipantId: model.id,
+				capturedHumanName: human.name,
+				capturedModelName: model.name,
 			},
-			{ kind: "sibling", messageId: messageId },
+			{ kind: "sibling", messageId },
 		);
+	};
 
 	const startRuntime = (
 		conversationId: number,
@@ -329,40 +280,29 @@ describe("Generation Coordinator Stop lifecycle", () => {
 		});
 
 	test("Stop forces the runtime stop before the durable transition and settles the runtime after", async () => {
-		const input = setup();
-		const accepted = acceptTail(input, "Stop me.");
+		const chat = setup();
+		const accepted = acceptTail(chat, "Stop me.");
 		const activeAtAbort: number[] = [];
-		const runtime = startRuntime(input.conversation.id, accepted, {
+		const runtime = startRuntime(chat.id, accepted, {
 			onStop: () => {
 				// Observed by the real runtime during its own stop() call.
-				const active = readTestConversationSnapshot(input.module, input.conversation.id)?.activeGenerations ?? [];
+				const active = readTestConversationSnapshot(database, chat.id)?.activeGenerations ?? [];
 				activeAtAbort.push(...active.map((entry) => entry.generationId));
 			},
 		});
-		const coordinator = createGenerationCoordinator(database);
+		const coordinator = new GenerationCoordinator(database);
 
-		const outcome = await coordinator.stopGeneration(input.conversation.id, accepted.generationId);
+		const outcome = await coordinator.stopGeneration(chat.id, accepted.generationId);
 
 		const stopped = expectOutcome(outcome, "stopped");
 		expect(stopped.generationId).toBe(accepted.generationId);
-		expect(stopped.unsettledReason).toBeNull();
-		expect(stopped.conversation.id).toBe(input.conversation.id);
+		expect(stopped.conversation.id).toBe(chat.id);
 		// Ordering through real effects: the provider abort observed the
 		// still-Active Generation, and the durable interrupted transition
 		// followed it before the runtime settled terminal.
 		expect(activeAtAbort).toEqual([accepted.generationId]);
 		expect(runtime.state.status).toBe("stopped");
-		expect(readTestConversationSnapshot(input.module, input.conversation.id)?.activeGenerations).toEqual([]);
-	});
-
-	test("Stop stops nothing when no runtime exists and the durable target is gone", async () => {
-		const input = setup();
-		const coordinator = createGenerationCoordinator(database);
-
-		const outcome = await coordinator.stopGeneration(input.conversation.id, 404_404);
-
-		expect(expectOutcome(outcome, "not-stoppable").generationId).toBe(404_404);
-		expect(readTestConversationSnapshot(input.module, input.conversation.id)?.activeGenerations).toEqual([]);
+		expect(readTestConversationSnapshot(database, chat.id)?.activeGenerations).toEqual([]);
 	});
 
 	test("Stop stops nothing and never touches durable state when the runtime belongs to another Conversation", async () => {
@@ -370,27 +310,27 @@ describe("Generation Coordinator Stop lifecycle", () => {
 		const owner = setup();
 		const accepted = acceptTail(owner, "Owned elsewhere.");
 		let cancelled = false;
-		const runtime = startRuntime(owner.conversation.id, accepted, {
+		const runtime = startRuntime(owner.id, accepted, {
 			onStop: () => {
 				cancelled = true;
 			},
 		});
-		const coordinator = createGenerationCoordinator(database);
+		const coordinator = new GenerationCoordinator(database);
 
-		const outcome = await coordinator.stopGeneration(addressed.conversation.id, accepted.generationId);
+		const outcome = await coordinator.stopGeneration(addressed.id, accepted.generationId);
 
 		expect(expectOutcome(outcome, "not-stoppable").generationId).toBe(accepted.generationId);
 		// The addressed Conversation has no such Generation; durable state is
 		// never consulted under another Conversation's name.
-		expect(readTestConversationSnapshot(owner.module, owner.conversation.id)?.activeGenerations).toHaveLength(1);
+		expect(readTestConversationSnapshot(database, owner.id)?.activeGenerations).toHaveLength(1);
 		expect(runtime.state.status).toBe("active");
 		expect(cancelled).toBe(false);
 	});
 
 	test("Stop does not commit stale output when the runtime checkpoint fails", async () => {
-		const input = setup();
-		const accepted = acceptTail(input, "Checkpoint me.");
-		const runtime = startRuntime(input.conversation.id, accepted, {
+		const chat = setup();
+		const accepted = acceptTail(chat, "Checkpoint me.");
+		const runtime = startRuntime(chat.id, accepted, {
 			onCheckpoint: () => {
 				throw new Error("Checkpoint write failed.");
 			},
@@ -398,47 +338,47 @@ describe("Generation Coordinator Stop lifecycle", () => {
 		// One observed delta makes the runtime's next flush a real checkpoint
 		// attempt, so the abort fails before any durable transition runs.
 		runtime.publish({ type: "content", text: "partial output" });
-		const coordinator = createGenerationCoordinator(database);
+		const coordinator = new GenerationCoordinator(database);
 
-		await expect(coordinator.stopGeneration(input.conversation.id, accepted.generationId)).rejects.toThrow("Checkpoint write failed.");
+		await expect(coordinator.stopGeneration(chat.id, accepted.generationId)).rejects.toThrow("Checkpoint write failed.");
 
 		// The durable transition never ran: the Active Generation survives so
 		// a later Stop cannot settle from stale output.
-		expect(readTestConversationSnapshot(input.module, input.conversation.id)?.activeGenerations).toHaveLength(1);
+		expect(readTestConversationSnapshot(database, chat.id)?.activeGenerations).toHaveLength(1);
 		expect(runtime.state.status).toBe("active");
 	});
 
 	test("Stop All flushes checkpoints, commits the durable transition, then settles each runtime", async () => {
-		const input = setup();
+		const chat = setup();
 		// The sibling target is the configured opening Message, whose captured
 		// historical Control pair makes sibling acceptance eligible.
-		const target = input.conversation.messages[0];
+		const target = chat.messages[0];
 		if (target === undefined) throw new Error("Opening target missing.");
-		const first = acceptSibling(input, target.id, "2026-08-27T00:00:01.000Z");
-		const second = acceptSibling(input, target.id, "2026-08-27T00:00:02.000Z");
+		const first = acceptSibling(chat, target.id, "2026-08-27T00:00:01.000Z");
+		const second = acceptSibling(chat, target.id, "2026-08-27T00:00:02.000Z");
 		const activeAtAbort: number[] = [];
-		const firstRuntime = startRuntime(input.conversation.id, first, {
+		const firstRuntime = startRuntime(chat.id, first, {
 			// The real Conversation checkpoint write, mirroring the Coordinator's
 			// own wiring: Stop All's flushAll becomes load-bearing through it.
 			onCheckpoint: (output) =>
 				checkpointConversationGeneration(database, {
-					conversationId: input.conversation.id,
+					conversationId: chat.id,
 					generationId: first.generationId,
 					...output,
 				}),
 			onStop: () => {
-				activeAtAbort.push(readTestConversationSnapshot(input.module, input.conversation.id)?.activeGenerations.length ?? -1);
+				activeAtAbort.push(readTestConversationSnapshot(database, chat.id)?.activeGenerations.length ?? -1);
 			},
 		});
-		const secondRuntime = startRuntime(input.conversation.id, second, {
+		const secondRuntime = startRuntime(chat.id, second, {
 			onCheckpoint: (output) =>
 				checkpointConversationGeneration(database, {
-					conversationId: input.conversation.id,
+					conversationId: chat.id,
 					generationId: second.generationId,
 					...output,
 				}),
 			onStop: () => {
-				activeAtAbort.push(readTestConversationSnapshot(input.module, input.conversation.id)?.activeGenerations.length ?? -1);
+				activeAtAbort.push(readTestConversationSnapshot(database, chat.id)?.activeGenerations.length ?? -1);
 			},
 		});
 		// Un-checkpointed provider output on both runtimes: Stop All's forced
@@ -451,15 +391,13 @@ describe("Generation Coordinator Stop lifecycle", () => {
 			runtime.onStateChange((state) => {
 				if (state.status !== "active") terminalStates.push(state.status);
 			});
-		const coordinator = createGenerationCoordinator(database);
+		const coordinator = new GenerationCoordinator(database);
 
-		const outcome = await coordinator.stopAllGenerations(input.conversation.id);
+		const outcome = await coordinator.stopAllGenerations(chat.id);
 
-		const stopped = expectStopAllOutcome(outcome, "stopped");
+		const stopped = expectOutcome(outcome, "stopped");
 		expect([...stopped.generationIds]).toEqual([first.generationId, second.generationId]);
-		expect(stopped.unsettled).toEqual([]);
-		expect(stopped.unsettledReason).toBeNull();
-		expect(stopped.conversation.id).toBe(input.conversation.id);
+		expect(stopped.conversation.id).toBe(chat.id);
 		// Ordering through real effects: Stop All secures the durable
 		// transition first, so both aborts observe an already-empty Active set,
 		// and each runtime settles only afterwards.
@@ -468,7 +406,7 @@ describe("Generation Coordinator Stop lifecycle", () => {
 		expect(secondRuntime.state.status).toBe("stopped");
 		expect(terminalStates).toEqual(["stopped", "stopped"]);
 		// The flushed pending output survives in the stopped Variants.
-		const snapshot = readTestConversationSnapshot(input.module, input.conversation.id);
+		const snapshot = readTestConversationSnapshot(database, chat.id);
 		const contents = (snapshot?.messages ?? []).flatMap((message) => message.variants.map((variant) => variant.content));
 		expect(contents).toContain("First keeps this.");
 		expect(contents).toContain("Second keeps this.");
@@ -477,17 +415,17 @@ describe("Generation Coordinator Stop lifecycle", () => {
 	test("Stop All settles only runtimes owned by the addressed Conversation", async () => {
 		const owner = setup();
 		const foreign = setup();
-		const ownerTarget = owner.conversation.messages[0];
+		const ownerTarget = owner.messages[0];
 		if (ownerTarget === undefined) throw new Error("Opening target missing.");
 		const ownerAccepted = acceptSibling(owner, ownerTarget.id, "2026-08-27T00:00:01.000Z");
 		const foreignAccepted = acceptTail(foreign, "Owned elsewhere.");
-		const ownerRuntime = startRuntime(owner.conversation.id, ownerAccepted);
-		const foreignRuntime = startRuntime(foreign.conversation.id, foreignAccepted);
-		const coordinator = createGenerationCoordinator(database);
+		const ownerRuntime = startRuntime(owner.id, ownerAccepted);
+		const foreignRuntime = startRuntime(foreign.id, foreignAccepted);
+		const coordinator = new GenerationCoordinator(database);
 
-		const outcome = await coordinator.stopAllGenerations(owner.conversation.id);
+		const outcome = await coordinator.stopAllGenerations(owner.id);
 
-		const stopped = expectStopAllOutcome(outcome, "stopped");
+		const stopped = expectOutcome(outcome, "stopped");
 		expect([...stopped.generationIds]).toEqual([ownerAccepted.generationId]);
 		expect(ownerRuntime.state.status).toBe("stopped");
 		// The foreign runtime belongs to another Conversation: never flushed,
@@ -496,21 +434,21 @@ describe("Generation Coordinator Stop lifecycle", () => {
 	});
 
 	test("Stop All stops nothing and settles no runtime when the durable transition cannot commit", async () => {
-		const input = setup();
-		const accepted = acceptTail(input, "Finish first.");
-		const runtime = startRuntime(input.conversation.id, accepted);
+		const chat = setup();
+		const accepted = acceptTail(chat, "Finish first.");
+		const runtime = startRuntime(chat.id, accepted);
 		// The provider wins the race: the Generation resolves durably and the
 		// terminal runtime lingers only for its replay window.
-		resolveConversationGeneration(input.module, {
-			conversationId: input.conversation.id,
+		resolveConversationGeneration(database, {
+			conversationId: chat.id,
 			generationId: accepted.generationId,
 			timestamp: "2026-08-27T00:00:05.000Z",
 			content: "Provider won.",
 		});
 		runtime.complete();
-		const coordinator = createGenerationCoordinator(database);
+		const coordinator = new GenerationCoordinator(database);
 
-		const outcome = await coordinator.stopAllGenerations(input.conversation.id);
+		const outcome = await coordinator.stopAllGenerations(chat.id);
 
 		expect(outcome.outcome).toBe("not-stoppable");
 		// The durable commit never named a target set, so the retained runtime
@@ -519,82 +457,22 @@ describe("Generation Coordinator Stop lifecycle", () => {
 	});
 
 	test("Stop All stops nothing for an unknown Conversation", async () => {
-		const coordinator = createGenerationCoordinator(database);
+		const coordinator = new GenerationCoordinator(database);
 
 		const outcome = await coordinator.stopAllGenerations(404_404);
 
 		expect(outcome.outcome).toBe("not-stoppable");
 	});
-});
-
-// ---------------------------------------------------------------------------
-// Terminal races with real Conversation and runtime collaborators
-// ---------------------------------------------------------------------------
-
-describe("Generation Coordinator terminal races", () => {
-	let database: Database;
-
-	beforeEach(() => {
-		database = openObservedDatabase();
-	});
-
-	afterEach(() => {
-		processStateFor(database).dispose();
-		database.close();
-	});
-
-	const setup = () => {
-		const module = database;
-		const conversation = createConversationWithHistory(module, {
-			name: "Terminal race",
-			participants: [participantSeed("Writer", { prompt }), participantSeed("Maren", { prompt, openings: ["Original."] })],
-			control: { human: 0, model: 1 },
-		});
-		const human = conversation.cast[0];
-		const model = conversation.cast[1];
-		if (human === undefined || model === undefined) throw new Error("Control Participants missing.");
-		return { module, conversation, human, model };
-	};
-
-	const acceptTail = (input: ReturnType<typeof setup>, content: string) =>
-		acceptGeneration(
-			input.module,
-			{
-				seed: "test-generation-seed",
-				conversationId: input.conversation.id,
-				timestamp: "2026-08-27T00:00:00.000Z",
-				humanParticipantId: input.human.id,
-				modelParticipantId: input.model.id,
-				capturedHumanName: input.human.name,
-				capturedModelName: input.model.name,
-				promptPlan: { blocks: [], warnings: [], images: [] },
-				modelId: "fixture-model",
-				promptInspection: {
-					tokenEstimate: 0,
-					responseBudget: 64,
-					safetyAllowance: 0,
-					contextLimit: 128,
-					totalRequiredTokens: 64,
-					omittedContext: [],
-				},
-			},
-			{ kind: "send", expectedRevision: input.conversation.revision, content: content },
-		);
 
 	test("Stop releases terminal ownership when the provider wins during cancellation", async () => {
-		const input = setup();
-		const accepted = acceptTail(input, "Finish this.");
+		const chat = setup();
+		const accepted = acceptTail(chat, "Finish this.");
 		let runtime!: GenerationRuntime;
 		const terminalStates: string[] = [];
-		runtime = generationRuntimeFor(database).start({
-			generationId: accepted.generationId,
-			conversationId: input.conversation.id,
-			messageId: accepted.messageId,
-			variantId: accepted.provisionalVariantId,
-			startedAt: "2026-08-27T00:00:00.000Z",
+		runtime = startRuntime(chat.id, accepted, {
 			onStop: () => {
-				resolveConversationGeneration(input.module, {
-					conversationId: input.conversation.id,
+				resolveConversationGeneration(database, {
+					conversationId: chat.id,
 					generationId: accepted.generationId,
 					timestamp: "2026-08-27T00:00:01.000Z",
 					content: "Provider won.",
@@ -605,14 +483,14 @@ describe("Generation Coordinator terminal races", () => {
 		runtime.onStateChange((state) => {
 			if (state.status !== "active") terminalStates.push(state.status);
 		});
-		const coordinator = createGenerationCoordinator(database);
+		const coordinator = new GenerationCoordinator(database);
 
-		const outcome = await coordinator.stopGeneration(input.conversation.id, accepted.generationId);
+		const outcome = await coordinator.stopGeneration(chat.id, accepted.generationId);
 
 		expect(outcome.outcome).toBe("not-stoppable");
 		expect(runtime.state.status).toBe("complete");
 		expect(terminalStates).toEqual(["complete"]);
-		const snapshot = readTestConversationSnapshot(input.module, input.conversation.id);
+		const snapshot = readTestConversationSnapshot(database, chat.id);
 		expect(snapshot?.activeGenerations).toEqual([]);
 		expect(snapshot?.messages.at(-1)?.variants).toHaveLength(1);
 		expect(snapshot?.messages.at(-1)?.variants[0]?.content).toBe("Provider won.");

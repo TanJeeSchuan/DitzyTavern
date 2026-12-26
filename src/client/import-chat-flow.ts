@@ -25,7 +25,7 @@ import type {
 	ImportResolutionOutcome,
 } from "../shared/contract/chat-import";
 
-type ChatImportPhase = "choose" | "staging" | "preview" | "review" | "committing" | "success" | "closing";
+type ChatImportPhase = "choose" | "staging" | "preview" | "review" | "committing" | "success";
 
 interface ImportMessageRecord {
 	position: number;
@@ -120,7 +120,6 @@ export interface ChatImportFlowState {
 }
 
 export type ChatImportFlowAction =
-	| { type: "begin" }
 	// @approved
 	//  The user chose exactly one file; the view starts the single upload.
 	| { type: "file-chosen" }
@@ -170,12 +169,8 @@ export type ChatImportFlowAction =
 	// @approved
 	//  Recoverable commit failure: review stays open with every choice intact.
 	| { type: "commit-failed"; reason: string }
-	// @approved
-	//  The success receipt is dismissed; the host closes the flow.
-	| { type: "success-dismissed" }
 	| { type: "cancel-requested" }
 	| { type: "cancel-abandoned" }
-	| { type: "confirm-cancel" }
 	// @approved
 	//  Back from preview or review to file selection; the view discards the
 	// old token before dispatching this.
@@ -388,7 +383,6 @@ const splitSegments = (
 
 export function reduceChatImportFlow(state: ChatImportFlowState, action: ChatImportFlowAction): ChatImportFlowState {
 	switch (action.type) {
-		case "begin":
 		case "reset":
 			return createChatImportFlowState();
 		case "file-chosen":
@@ -534,17 +528,10 @@ export function reduceChatImportFlow(state: ChatImportFlowState, action: ChatImp
 			//  Recoverable: the staged preview, the exact bytes, and every
 			// resolution choice stay; the review reopens with the reason.
 			return state.phase === "committing" ? { ...state, phase: "review", problem: action.reason } : state;
-		case "success-dismissed":
-			return state.phase === "success" ? { ...state, phase: "closing" } : state;
 		case "cancel-requested":
 			return { ...state, cancelPending: true };
 		case "cancel-abandoned":
 			return { ...state, cancelPending: false };
-		case "confirm-cancel":
-			// @approved
-			//  Closing phase: the view discards the staged handle (when one
-			// exists) and closes the nested flow.
-			return { ...state, cancelPending: false, phase: "closing" };
 		case "back-to-choose":
 			if (state.phase !== "preview" && state.phase !== "review") return state;
 			return {
@@ -557,8 +544,7 @@ export function reduceChatImportFlow(state: ChatImportFlowState, action: ChatImp
 // @approved
 //  Cancel warns only when an open flow could be discarded: a file is being
 // uploaded or a staged preview/resolution/review exists. Choosing phase
-// closes without a warning because nothing has been staged yet; the success
-// and closing phases hold a committed Chat, never uncommitted staging data.
+// closes without a warning because nothing has been staged yet.
 export const cancelNeedsWarning = (state: ChatImportFlowState): boolean =>
 	state.phase === "staging" || state.phase === "preview" || state.phase === "review";
 

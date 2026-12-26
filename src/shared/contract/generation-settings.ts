@@ -30,8 +30,6 @@ const repeatedImagePlacementSchemas = REPEATED_IMAGE_PLACEMENTS.map((placement) 
 >;
 
 export const canonicalGenerationSettings = Type.Object({
-	// A model ID must contain non-whitespace content; surrounding
-	// whitespace is accepted and trimmed by the owning domain adapter.
 	modelId: Type.String({ pattern: "\\S" }),
 	temperature: samplingValue,
 	topP: samplingValue,
@@ -39,11 +37,9 @@ export const canonicalGenerationSettings = Type.Object({
 	presencePenalty: samplingValue,
 	contextLimit: Type.Integer({ minimum: 1 }),
 	responseBudget: Type.Integer({ minimum: 1 }),
-	// The Safety allowance is the only budget field that accepts zero.
 	safetyAllowance: Type.Integer({ minimum: 0 }),
 	siblingGenerationLimit: Type.Integer({ minimum: 1 }),
 	continuationStrategy: Type.Union([Type.Literal("instruction"), Type.Literal("assistant-prefill")]),
-	// A Continuation instruction must contain non-whitespace content.
 	continuationInstruction: Type.String({ pattern: "\\S" }),
 	// Suffixes are intentionally a closed set. They are request-time
 	// formatting choices, not authored Conversation content.

@@ -2,8 +2,10 @@ import type {
 	ChatHistoryMessage,
 	ChatHistoryPage,
 	ChatHistoryVariant,
+	ConversationGenerationSettings,
 	ConversationSummary,
 } from "../../shared/contract/conversation-schema";
+import type { GenerationStatePayload } from "../../shared/contract/generation-events";
 import type { GenerationSessionTarget } from "../generation-sessions";
 import { boxes, boxSetups } from "./box-setups";
 
@@ -73,6 +75,38 @@ export const generationTarget = (generationId: number, overrides: Partial<Genera
 	generationId,
 	messageId: 900 + generationId,
 	variantId: 9_000 + generationId,
+	...overrides,
+});
+
+export const generationSettings = (overrides: Partial<ConversationGenerationSettings> = {}): ConversationGenerationSettings => ({
+	connectionProfileId: 7,
+	modelId: "deepseek-chat",
+	temperature: null,
+	topP: null,
+	frequencyPenalty: null,
+	presencePenalty: null,
+	contextLimit: 32768,
+	responseBudget: 1024,
+	safetyAllowance: 500,
+	siblingGenerationLimit: 4,
+	continuationStrategy: "instruction",
+	continuationInstruction: "Continue the narrative naturally without repeating the previous text.",
+	continuationPrefillSuffix: "",
+	repeatedImagePlacement: "last",
+	requestOverrides: { "chat-completions": {}, responses: {}, "anthropic-messages": {} },
+	...overrides,
+});
+
+export const stateSnapshot = (
+	overrides: Partial<Pick<GenerationStatePayload, "content" | "reasoning" | "latestEventId">>,
+): GenerationStatePayload => ({
+	outcome: "active-state",
+	...generationTarget(7),
+	conversationId: 42,
+	content: "",
+	reasoning: "",
+	latestEventId: 0,
+	status: "active",
 	...overrides,
 });
 

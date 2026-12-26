@@ -77,10 +77,6 @@
 	color-scheme: dark;
 }
 
-:root[data-theme="daylight"] {
-	color-scheme: light;
-}
-
 @layer base {
 	* {
 		border-color: var(--border);

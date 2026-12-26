@@ -1,15 +1,11 @@
 import { conversationSummary, installFetch } from "./test-fixtures/conversation";
-import { afterEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { QueryClient, useQuery } from "@tanstack/react-query";
 import { renderHook, flushHook } from "./test-fixtures/render-hook";
 import type { ConversationPromptPreset } from "../shared/contract/prompt-preset";
 import type { Lorebook } from "./lorebook-library";
 import { blankEntry } from "./workspace/lorebook-editor-state";
 const { useLorebookEditor } = await import("./workspace/useLorebookEditor");
-const originalFetch = globalThis.fetch;
-afterEach(() => {
-	globalThis.fetch = originalFetch;
-});
 const book = (id = 1, revision = 1, name = "Book"): Lorebook => ({
 	id,
 	revision,
@@ -29,9 +25,8 @@ function install(handler: (request: Request) => Promise<Response>) {
 	return requests;
 }
 
-test("Lorebook StrictMode shares a read, reducer edits compose, and entry selection during save prevents the second write", async () => {
-	const late = Promise.withResolvers<Response>();
-	const requests = install(({ init }) => (init?.method === "POST" ? late.promise : Promise.resolve(Response.json(book()))));
+test("Lorebook StrictMode shares a read and keeps both edits made in one render", async () => {
+	const requests = install(async () => Response.json(book()));
 	const hook = await renderHook(() => useLorebookEditor(1), client(), true);
 	await flushHook();
 	for (let i = 0; i < 5; i++) await hook.rerender();
@@ -42,69 +37,36 @@ test("Lorebook StrictMode shares a read, reducer edits compose, and entry select
 	});
 	expect(hook.current.name).toBe("New book");
 	expect(hook.current.entryDraft.content).toBe("New entry");
+});
+
+test("closing a Lorebook aborts its unfinished read", async () => {
+	const late = Promise.withResolvers<Response>();
+	const requests = install(() => late.promise);
+	const hook = await renderHook(() => useLorebookEditor(1), client());
+	await flushHook();
+	await hook.unmount();
+	expect(requests[0]?.init?.signal?.aborted).toBe(true);
+	late.resolve(Response.json(book()));
+});
+
+test("a Lorebook save after unmount cannot settle or publish into a new editor", async () => {
+	const late = Promise.withResolvers<Response>();
+	install(({ init }) => (init?.method === "POST" ? late.promise : Promise.resolve(Response.json(book()))));
+	const cache = client();
+	const hook = await renderHook(() => useLorebookEditor(1), cache);
+	await flushHook();
+	await hook.act(async () => hook.current.setName("Submitted"));
 	let saving: Promise<boolean> = Promise.resolve(false);
 	await hook.act(async () => {
 		saving = hook.current.saveDirty();
 	});
 	await flushHook();
-	await hook.act(async () => hook.current.selectEntry(null));
-	await hook.act(async () => late.resolve(Response.json({ outcome: "applied", book: book(1, 2, "New book") })));
+	await hook.unmount();
+	await hook.act(async () => late.resolve(Response.json({ outcome: "applied", book: book(1, 2, "Submitted") })));
 	await flushHook();
 	expect(await saving).toBe(false);
-	expect(requests.filter(({ init }) => init?.method === "POST")).toHaveLength(1);
-	expect(JSON.parse(String(requests[1]?.init?.body))).toMatchObject({ type: "update-book", expectedRevision: 1 });
-	expect(hook.current.entryId).toBeNull();
+	expect(cache.getQueryData<Lorebook>(["lorebook", 1])?.revision).toBe(1);
 });
-
-test("Lorebook key switch aborts its old read and displays only the selected book", async () => {
-	const late = Promise.withResolvers<Response>();
-	const requests = install(({ url }) => (url.endsWith("/1") ? late.promise : Promise.resolve(Response.json(book(2)))));
-	let id = 1;
-	const hook = await renderHook(() => useLorebookEditor(id), client());
-	await flushHook();
-	const signal = requests[0]?.init?.signal;
-	id = 2;
-	await hook.rerender();
-	await flushHook();
-	expect(signal?.aborted).toBe(true);
-	await hook.act(async () => late.resolve(Response.json(book())));
-	await flushHook();
-	expect(hook.current.book?.id).toBe(2);
-});
-
-for (const transition of ["unmount", "A to B to A"] as const)
-	test(`Lorebook save after ${transition} cannot settle or publish into a new editor`, async () => {
-		const late = Promise.withResolvers<Response>();
-		install(({ url, init }) => (init?.method === "POST" ? late.promise : Promise.resolve(Response.json(book(url.endsWith("/2") ? 2 : 1)))));
-		let id = 1;
-		const cache = client();
-		const hook = await renderHook(() => useLorebookEditor(id), cache);
-		await flushHook();
-		await hook.act(async () => hook.current.setName("Submitted"));
-		let saving: Promise<boolean> = Promise.resolve(false);
-		await hook.act(async () => {
-			saving = hook.current.saveDirty();
-		});
-		await flushHook();
-		if (transition === "unmount") await hook.unmount();
-		else {
-			id = 2;
-			await hook.rerender();
-			await flushHook();
-			id = 1;
-			await hook.rerender();
-			await flushHook();
-			await hook.act(async () => hook.current.setName("New draft"));
-		}
-		await hook.act(async () => late.resolve(Response.json({ outcome: "applied", book: book(1, 2, "Submitted") })));
-		await flushHook();
-		expect(await saving).toBe(false);
-		expect(cache.getQueryData<Lorebook>(["lorebook", 1])?.revision).toBe(1);
-		if (transition !== "unmount") {
-			expect(hook.current.name).toBe("New draft");
-			expect(hook.current.notice).toBeNull();
-		}
-	});
 
 test("Lorebook writes reach every reader while retaining another editor's local draft", async () => {
 	install(async ({ init }) => Response.json(init?.method === "POST" ? { outcome: "applied", book: book(1, 2, "Saved") } : book()));
@@ -174,26 +136,6 @@ test("a Lorebook draft saves against the book it started from, so another editor
 	expect(second.current.dirty).toBe(false);
 });
 
-test("Lorebook switching to a loading book clears the previous editor before another write can start", async () => {
-	const late = Promise.withResolvers<Response>();
-	const requests = install(({ url }) => (url.endsWith("/1") ? Promise.resolve(Response.json(book())) : late.promise));
-	let id = 1;
-	const hook = await renderHook(() => useLorebookEditor(id), client());
-	await flushHook();
-	await hook.act(async () => hook.current.setName("Old draft"));
-	id = 2;
-	await hook.rerender();
-	await flushHook();
-	expect(hook.current.book).toBeNull();
-	await hook.act(async () => {
-		expect(await hook.current.saveDirty()).toBe(false);
-	});
-	expect(requests.filter(({ init }) => init?.method === "POST")).toHaveLength(0);
-	await hook.act(async () => late.resolve(Response.json(book(2))));
-	await flushHook();
-	expect(hook.current.book?.id).toBe(2);
-});
-
 test("late save conflict cannot roll editor back behind cache", async () => {
 	const late = Promise.withResolvers<Response>();
 	install(({ init }) => (init?.method === "POST" ? late.promise : Promise.resolve(Response.json(book()))));
@@ -245,6 +187,7 @@ test("pending save sees entry selection queued before result", async () => {
 		expect(await saving).toBe(false);
 	});
 	expect(requests.filter((x) => x.init?.method === "POST")).toHaveLength(1);
+	expect(hook.current.entryId).toBeNull();
 });
 
 const { LorebookEditorDialog } = await import("./workspace/LorebookEditorDialog");

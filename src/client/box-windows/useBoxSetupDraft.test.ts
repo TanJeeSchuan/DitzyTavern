@@ -1,5 +1,5 @@
 import { conversationSummary, installFetch } from "../test-fixtures/conversation";
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
 import { renderHook } from "../test-fixtures/render-hook";
 import { boxSetups } from "../test-fixtures/box-setups";
@@ -8,10 +8,6 @@ import { authorNoteSetup } from "../../boxes/author-note/contract";
 
 const { useBoxSetupDraft } = await import("./useBoxSetupDraft");
 const { queueConversationCommand } = await import("../conversation-command-runner");
-const originalFetch = globalThis.fetch;
-afterEach(() => {
-	globalThis.fetch = originalFetch;
-});
 
 const chat = (revision: number, note: string): ConversationSummary =>
 	conversationSummary({ name: "Chat", revision, boxSetups: { ...boxSetups, "author-note": note } });
@@ -32,6 +28,8 @@ const render = async (initial: ConversationSummary) => {
 	);
 	return {
 		hook,
+		edit: () => hook.act(async () => hook.current.setDraft("mine")),
+		save: () => hook.act(() => hook.current.save()),
 		change: (next: ConversationSummary) => {
 			conversation = next;
 			return hook.rerender();
@@ -64,55 +62,39 @@ describe("useBoxSetupDraft", () => {
 	});
 
 	test("an edited draft follows a newer revision that left its setup alone", async () => {
-		const { hook, change } = await render(chat(1, "before"));
-		await hook.act(async () => {
-			hook.current.setDraft("mine");
-		});
+		const { hook, change, edit, save } = await render(chat(1, "before"));
+		await edit();
 		await change(chat(2, "before"));
 		const sent = serve(chat(2, "before"));
-		await hook.act(async () => {
-			await hook.current.save();
-		});
+		await save();
 		expect(sent).toEqual([2]);
 		expect(hook.current.dirty).toBe(false);
 	});
 
 	test("an edited draft saves against the setup it started from, so a change elsewhere conflicts instead of being overwritten", async () => {
-		const { hook, change } = await render(chat(1, "before"));
-		await hook.act(async () => {
-			hook.current.setDraft("mine");
-		});
+		const { hook, change, edit, save } = await render(chat(1, "before"));
+		await edit();
 		await change(chat(2, "theirs"));
 		expect(hook.current.draft).toBe("mine");
 		const sent = serve(chat(2, "theirs"));
-		let saved = true;
-		await hook.act(async () => {
-			saved = await hook.current.save();
-		});
-		expect(saved).toBe(false);
+		expect(await save()).toBe(false);
 		expect(sent).toEqual([1]);
 		expect(hook.current.conflict).toBe(true);
 		expect(hook.current.draft).toBe("mine");
 		expect(hook.current.saved).toBe("theirs");
 
-		await hook.act(async () => {
-			await hook.current.save();
-		});
+		await save();
 		expect(sent).toEqual([1, 2]);
 		expect(hook.current.conflict).toBe(false);
 		expect(hook.current.dirty).toBe(false);
 	});
 
 	test("Load saved replaces a conflicted draft with the current setup", async () => {
-		const { hook, change } = await render(chat(1, "before"));
-		await hook.act(async () => {
-			hook.current.setDraft("mine");
-		});
+		const { hook, change, edit, save } = await render(chat(1, "before"));
+		await edit();
 		await change(chat(2, "theirs"));
 		serve(chat(2, "theirs"));
-		await hook.act(async () => {
-			await hook.current.save();
-		});
+		await save();
 		await hook.act(async () => {
 			hook.current.discard();
 		});
@@ -121,25 +103,18 @@ describe("useBoxSetupDraft", () => {
 	});
 
 	test("a save that lost only to a newer revision is sent once more against it", async () => {
-		const { hook } = await render(chat(1, "before"));
-		await hook.act(async () => {
-			hook.current.setDraft("mine");
-		});
+		const { hook, edit, save } = await render(chat(1, "before"));
+		await edit();
 		const sent = serve(chat(2, "before"));
-		let saved = false;
-		await hook.act(async () => {
-			saved = await hook.current.save();
-		});
+		const saved = await save();
 		expect(sent).toEqual([1, 2]);
 		expect(saved).toBe(true);
 		expect(hook.current.dirty).toBe(false);
 	});
 
 	test("a save queued behind another command still sends the revision its draft started from", async () => {
-		const { hook, change } = await render(chat(1, "before"));
-		await hook.act(async () => {
-			hook.current.setDraft("mine");
-		});
+		const { hook, change, edit } = await render(chat(1, "before"));
+		await edit();
 		await change(chat(2, "theirs"));
 		const ahead = Promise.withResolvers<number>();
 		void queueConversationCommand(1, () => ahead.promise);

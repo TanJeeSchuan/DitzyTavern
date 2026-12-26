@@ -25,9 +25,6 @@ function isConditionalEmptyObjectSpread(node: ESTree.Expression): boolean {
 export const noConditionalEmptyObjectSpreadRule = defineRule({
 	meta: {
 		type: "suggestion",
-		docs: {
-			description: "Disallow object spreads that conditionally spread an empty object to omit fields.",
-		},
 		messages: {
 			avoid:
 				"This conditional spread hides property omission behind an empty object. Build the object in separate statements and add the property only when present.",

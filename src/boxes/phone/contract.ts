@@ -20,8 +20,6 @@ export type PhoneText = Static<typeof phoneText>;
 
 /** @approved One thread per Cast member other than the human-controlled Participant, oldest text first. */
 export const phoneRead = Type.Object({
-	conversationId: Type.Integer(),
-	revision: Type.Integer(),
 	human: Type.Union([Type.Null(), Type.String()]),
 	threads: Type.Array(Type.Object({ contact: Type.String(), texts: Type.Array(phoneText) })),
 });

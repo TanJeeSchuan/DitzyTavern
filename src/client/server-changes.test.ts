@@ -8,7 +8,6 @@ class FakeEventSource extends EventTarget {
 		super();
 		FakeEventSource.latest = this;
 	}
-	close() {}
 }
 const original = globalThis.EventSource;
 afterEach(() => {

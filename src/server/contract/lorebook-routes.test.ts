@@ -1,6 +1,5 @@
-import { emptyPromptChannels } from "../../shared/definition";
-import { createConversationWithHistory, participantSeed } from "../test-fixtures/conversation";
-import { openObservedDatabase } from "../test-fixtures/conversation";
+import { loreEntryFixture } from "../lorebook/fixtures";
+import { createConversationWithHistory, openObservedDatabase, pairChat, participantDefinition } from "../test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { createLorebookRoutes } from "./lorebook-routes";
@@ -49,25 +48,14 @@ describe("Lorebook library transport", () => {
 		const book = (await readBody<{ book: Lorebook }>(created)).book;
 		expect(book).toMatchObject({ id: 1, name: "World", description: "Canon", revision: 0, entries: [] });
 
-		const entry = {
+		const entry = loreEntryFixture({
 			title: "Harbor",
 			content: "The harbor is old.",
 			keywords: ["harbor"],
 			semanticTriggers: ["ships arrive"],
-			matchOperator: "and" as const,
-			always: false,
-			requireAny: [],
-			requireAll: [],
-			excludeAny: [],
-			excludeAll: [],
-			caseSensitive: false,
-			wholeWord: true,
-			keywordMode: "literal" as const,
-			regexFlags: "",
-
+			matchOperator: "and",
 			priority: 4,
-			enabled: true,
-		};
+		});
 		const added = await postCommand(app, { type: "save-entry", bookId: 1, expectedRevision: 0, entry });
 		expect(added.status).toBe(200);
 		const addedBook = (await readBody<{ book: Lorebook }>(added)).book;
@@ -102,7 +90,7 @@ describe("Lorebook library transport", () => {
 	});
 
 	test("rejects stale edits without mutating the authoritative book", async () => {
-		const created = await postCommand(app, { type: "create", name: "World" });
+		await postCommand(app, { type: "create", name: "World" });
 		const renamed = await postCommand(app, {
 			type: "update-book",
 			bookId: 1,
@@ -121,7 +109,6 @@ describe("Lorebook library transport", () => {
 		expect(stale.status).toBe(409);
 		expect(await stale.json()).toMatchObject({ outcome: "conflict", expectedRevision: 0, actualRevision: 1, current: { name: "Updated" } });
 		expect(await (await app.handle(request("/api/lorebooks/1"))).json()).toMatchObject({ name: "Updated", description: "" });
-		void created;
 	});
 
 	test("round trips native fields into independent identities", async () => {
@@ -295,26 +282,7 @@ describe("Lorebook library transport", () => {
 				body: JSON.stringify({
 					name: "Broken",
 					description: "",
-					entries: [
-						{
-							title: "x",
-							content: "x",
-							keywords: [],
-							semanticTriggers: [],
-							matchOperator: "or",
-							always: false,
-							requireAny: [],
-							requireAll: [],
-							excludeAny: [],
-							excludeAll: [],
-							caseSensitive: false,
-							wholeWord: true,
-							keywordMode: "regex",
-							regexFlags: "invalid flag",
-							priority: 0,
-							enabled: true,
-						},
-					],
+					entries: [loreEntryFixture({ title: "x", content: "x", keywordMode: "regex", regexFlags: "invalid flag" })],
 				}),
 			}),
 		);
@@ -323,12 +291,8 @@ describe("Lorebook library transport", () => {
 	});
 
 	test("reads attachment eligibility and Chat Lore settings", async () => {
-		const created = await postCommand(app, { type: "create", name: "World" });
-		const conversation = createConversationWithHistory(database, {
-			name: "Story",
-			participants: [participantSeed("Writer"), participantSeed("Narrator")],
-			control: { human: 0, model: 1 },
-		});
+		await postCommand(app, { type: "create", name: "World" });
+		const conversation = pairChat(database, "Story");
 		const initial = await app.handle(request(`/api/lorebooks/attachments?conversationId=${conversation.id}`));
 		expect(initial.status).toBe(200);
 		expect(await initial.json()).toMatchObject({
@@ -346,7 +310,6 @@ describe("Lorebook library transport", () => {
 			allowance: 900,
 			attachments: [{ bookId: 1, owner: "conversation", scope: "chat", enabled: true, eligible: true, reason: "eligible" }],
 		});
-		void created;
 	});
 
 	test("tests an unattached Lorebook independently of the selected preset", async () => {
@@ -356,30 +319,9 @@ describe("Lorebook library transport", () => {
 			type: "save-entry",
 			bookId: book.id,
 			expectedRevision: book.revision,
-			entry: {
-				title: "Harbor",
-				content: "The harbor is old.",
-				keywords: ["harbor"],
-				semanticTriggers: ["ships arrive"],
-				matchOperator: "or",
-				always: false,
-				requireAny: [],
-				requireAll: [],
-				excludeAny: [],
-				excludeAll: [],
-				caseSensitive: false,
-				wholeWord: true,
-				keywordMode: "literal",
-				regexFlags: "",
-				priority: 0,
-				enabled: true,
-			},
+			entry: loreEntryFixture({ title: "Harbor", content: "The harbor is old.", keywords: ["harbor"], semanticTriggers: ["ships arrive"] }),
 		});
-		createConversationWithHistory(database, {
-			name: "Story",
-			participants: [participantSeed("Writer"), participantSeed("Narrator")],
-			control: { human: 0, model: 1 },
-		});
+		pairChat(database, "Story");
 		database.exec("UPDATE prompt_preset_block SET enabled = 0 WHERE reference = 'lore'");
 		let embeddingCalls = 0;
 		const guardedApp = createLorebookRoutes(database, {
@@ -407,24 +349,15 @@ describe("Lorebook library transport", () => {
 		expect(await noMatch.json()).toMatchObject({ matches: [{ title: "Harbor", active: false }] });
 	});
 
-	test("reports every attachment before deletion and cascades them on confirmation", async () => {
+	const attachmentOwners = async () => {
 		await postCommand(app, { type: "create", name: "World" });
-		const character = createCharacterLibraryModule(database).execute({
-			type: "create",
-			definition: {
-				name: "Archivist",
-				prompt: emptyPromptChannels(),
-				sendAppearanceImages: true,
-				openings: [],
-			},
-		});
-		const conversation = createConversationWithHistory(database, {
-			name: "Story",
-			participants: [participantSeed("Writer"), participantSeed("Narrator")],
-			control: { human: 0, model: 1 },
-		});
-		const participantId = conversation.cast[0]?.id;
-		if (participantId === undefined) throw new Error("Conversation participant was not created.");
+		const character = createCharacterLibraryModule(database).execute({ type: "create", definition: participantDefinition("Archivist") });
+		const conversation = pairChat(database, "Story");
+		return { character, conversation, participantId: conversation.cast[0]!.id };
+	};
+
+	test("reports every attachment before deletion and cascades them on confirmation", async () => {
+		const { character, conversation, participantId } = await attachmentOwners();
 		expect(
 			(await characterCommand({ type: "attach-lorebook", characterId: character.id, bookId: 1, expectedRevision: 0, scope: "cast" }))
 				.status,
@@ -440,7 +373,7 @@ describe("Lorebook library transport", () => {
 			bookId: 1,
 			attachments: [
 				{ owner: "character", ownerId: character.id, ownerName: "Archivist", scope: "cast" },
-				{ owner: "participant", ownerId: participantId, ownerName: "Writer", scope: "controlled-participant" },
+				{ owner: "participant", ownerId: participantId, ownerName: "Writer", scope: "controlled-participant", enabled: true },
 				{ owner: "conversation", ownerId: conversation.id, ownerName: "Story", scope: "chat" },
 			],
 		});
@@ -455,65 +388,8 @@ describe("Lorebook library transport", () => {
 		expect(await chatState.json()).toMatchObject({ conversationId: conversation.id, attachments: [] });
 	});
 
-	test("reads Character and Participant attachment lists for management", async () => {
-		await postCommand(app, { type: "create", name: "World" });
-		const character = createCharacterLibraryModule(database).execute({
-			type: "create",
-			definition: {
-				name: "Archivist",
-				prompt: emptyPromptChannels(),
-				sendAppearanceImages: true,
-				openings: [],
-			},
-		});
-		const conversation = createConversationWithHistory(database, {
-			name: "Story",
-			participants: [participantSeed("Writer"), participantSeed("Narrator")],
-			control: { human: 0, model: 1 },
-		});
-		const participantId = conversation.cast[0]?.id;
-		if (participantId === undefined) throw new Error("Conversation participant was not created.");
-		await characterCommand({
-			type: "attach-lorebook",
-			characterId: character.id,
-			bookId: 1,
-			expectedRevision: 0,
-			scope: "cast",
-			enabled: false,
-		});
-		await chatCommand(conversation.id, 0, { type: "attach-participant", participantId, bookId: 1, scope: "controlled-participant" });
-		const characterState = await app.handle(request(`/api/lorebooks/attachments/character?ownerId=${character.id}`));
-		const participantState = await app.handle(request(`/api/lorebooks/attachments/participant?ownerId=${participantId}`));
-		expect(await characterState.json()).toMatchObject({
-			owner: "character",
-			ownerId: character.id,
-			attachments: [{ bookId: 1, scope: "cast", enabled: false }],
-		});
-		expect(await participantState.json()).toMatchObject({
-			owner: "participant",
-			ownerId: participantId,
-			attachments: [{ bookId: 1, scope: "controlled-participant", enabled: true }],
-		});
-	});
-
 	test("detaches only the requested Character and Participant attachment scope", async () => {
-		await postCommand(app, { type: "create", name: "World" });
-		const character = createCharacterLibraryModule(database).execute({
-			type: "create",
-			definition: {
-				name: "Archivist",
-				prompt: emptyPromptChannels(),
-				sendAppearanceImages: true,
-				openings: [],
-			},
-		});
-		const conversation = createConversationWithHistory(database, {
-			name: "Story",
-			participants: [participantSeed("Writer"), participantSeed("Narrator")],
-			control: { human: 0, model: 1 },
-		});
-		const participantId = conversation.cast[0]?.id;
-		if (participantId === undefined) throw new Error("Conversation participant was not created.");
+		const { character, conversation, participantId } = await attachmentOwners();
 
 		for (const command of [
 			{ type: "attach-lorebook", characterId: character.id, bookId: 1, expectedRevision: 0, scope: "cast" },
@@ -567,21 +443,7 @@ describe("Lorebook library transport", () => {
 	});
 
 	test("rejects stale attachment and Chat Lore settings writes atomically", async () => {
-		await postCommand(app, { type: "create", name: "World" });
-		const character = createCharacterLibraryModule(database).execute({
-			type: "create",
-			definition: {
-				name: "Archivist",
-				prompt: emptyPromptChannels(),
-				sendAppearanceImages: true,
-				openings: [],
-			},
-		});
-		const conversation = createConversationWithHistory(database, {
-			name: "Story",
-			participants: [participantSeed("Writer"), participantSeed("Narrator")],
-			control: { human: 0, model: 1 },
-		});
+		const { character, conversation, participantId } = await attachmentOwners();
 		const initialChat = await app.handle(request(`/api/lorebooks/attachments?conversationId=${conversation.id}`));
 		const initialChatState = await readBody<{ revision: number }>(initialChat);
 		const attached = await chatCommand(conversation.id, initialChatState.revision, { type: "attach-chat", bookId: 1 });
@@ -606,8 +468,6 @@ describe("Lorebook library transport", () => {
 		});
 		expect(missingParticipant.status).toBe(404);
 		const otherChat = createConversationWithHistory(database, { name: "Another Chat" });
-		const participantId = conversation.cast[0]?.id;
-		if (participantId === undefined) throw new Error("Conversation participant was not created.");
 		const foreignParticipant = await chatCommand(otherChat.id, otherChat.revision, {
 			type: "attach-participant",
 			participantId,

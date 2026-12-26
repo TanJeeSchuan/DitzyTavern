@@ -8,7 +8,6 @@ const existingBarrels = new Set([
 	"src/server/image/index.ts", // Public Image storage and delivery entry.
 	"src/server/model-client/index.ts", // Public Model Client transport entry.
 	"src/server/prompt-compiler/index.ts", // Public Prompt Plan compiler entry.
-	"src/server/prompt-macros/index.ts", // Public server Prompt Macro entry.
 	"src/server/prompt-preset/index.ts", // Public Prompt Preset library entry.
 	"src/server/sillytavern/index.ts", // Public staged import and library entry.
 	"src/server/workflows/index.ts", // Public Generation workflow entry.

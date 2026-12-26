@@ -24,7 +24,7 @@ export default phoneBox;
 /** @approved Threads hold the texts the story's lens lifts from each selected Variant, the human's staged-and-sent Moves included. */
 function readPhone({ db, conversationId, summary, history }: BoxWindowRead<undefined, undefined>): PhoneRead {
 	const human = summary.cast.find(({ id }) => id === summary.control.humanParticipantId);
-	if (human === undefined) return { conversationId, revision: summary.revision, human: null, threads: [] };
+	if (human === undefined) return { human: null, threads: [] };
 	const names = phoneNames(summary.cast, human);
 	const moves = readMessageMoves(
 		db,
@@ -46,8 +46,6 @@ function readPhone({ db, conversationId, summary, history }: BoxWindowRead<undef
 					.map((text, index) => ({ key: `${variant.id}:${index}`, ...text })),
 	);
 	return {
-		conversationId,
-		revision: summary.revision,
 		human: human.name,
 		threads: names.contacts.map((contact) => ({ contact, texts: texts.filter(({ from, to }) => from === contact || to === contact) })),
 	};

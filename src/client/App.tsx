@@ -27,13 +27,6 @@ export function App() {
 		[client],
 	);
 
-	const handleImportLaunched = useCallback(
-		async (conversationId: number) => {
-			await loadWorkspace(String(conversationId));
-		},
-		[loadWorkspace],
-	);
-
 	useEffect(() => {
 		void loadWorkspace();
 	}, [loadWorkspace]);
@@ -50,7 +43,7 @@ export function App() {
 		<WritingWorkspace
 			initialChatId={state.activeChatId}
 			onReload={loadWorkspace}
-			onImportLaunched={(conversationId) => void handleImportLaunched(conversationId)}
+			onImportLaunched={(conversationId) => void loadWorkspace(String(conversationId))}
 		/>
 	);
 }
@@ -108,17 +101,15 @@ function WritingWorkspace({
 	}
 
 	return (
-		<>
-			<ActiveWritingWorkspace
-				key={initialChatId}
-				initialChatId={initialChatId}
-				onNewChat={() => setNewChatOpen(true)}
-				newChatOpen={newChatOpen}
-				onNewChatClose={() => setNewChatOpen(false)}
-				onNewChatCreated={() => void handleCreated()}
-				onImportLaunched={onImportLaunched}
-				onReload={() => void onReload()}
-			/>
-		</>
+		<ActiveWritingWorkspace
+			key={initialChatId}
+			initialChatId={initialChatId}
+			onNewChat={() => setNewChatOpen(true)}
+			newChatOpen={newChatOpen}
+			onNewChatClose={() => setNewChatOpen(false)}
+			onNewChatCreated={() => void handleCreated()}
+			onImportLaunched={onImportLaunched}
+			onReload={() => void onReload()}
+		/>
 	);
 }

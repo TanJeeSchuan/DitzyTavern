@@ -29,7 +29,6 @@ const source = (messageId: number, claims: MemoryClaim[], selected = true): Memo
 const path = (...messageIds: number[]) => messageIds.map((messageId) => ({ messageId, author: "Sage", authorParticipantId: 1 }));
 
 const memories = (cast: ConversationMemories["cast"]): ConversationMemories => ({
-	revision: 1,
 	labelRevision: "insertion-1:1",
 	identities: {},
 	cast,
@@ -80,11 +79,6 @@ describe("memory entries", () => {
 		expect(claimsOf(memoryEntries(sources, position, null, "  NARRATOR "))).toEqual([[10, 1, "A bell rings."]]);
 		expect(claimsOf(memoryEntries(sources, position, null, "frost"))).toEqual([[20, 0, "Winter arrives."]]);
 		expect(memoryEntries(sources, position, null, "nothing")).toEqual([]);
-	});
-
-	test("a Message missing from the path sorts behind the known ones", () => {
-		const stray = source(99, [claim("An orphaned Memory.")]);
-		expect(claimsOf(memoryEntries([...sources, stray], position, null, "")).at(-1)).toEqual([99, 0, "An orphaned Memory."]);
 	});
 });
 

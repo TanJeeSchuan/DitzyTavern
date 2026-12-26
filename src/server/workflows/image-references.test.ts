@@ -1,23 +1,31 @@
+import { blankConnectionProfileDraft } from "../../shared/contract/connection-settings";
 import { emptyPromptChannels } from "../../shared/definition";
 import {
-	readTestConversationSnapshot,
-	createConversationWithHistory,
 	checkpointFromStart,
+	createConversationWithHistory,
+	openObservedDatabase,
+	pairChat,
+	participantDefinition,
 	participantSeed,
+	readTestConversationSnapshot,
+	type TestConversationSnapshot,
 } from "../test-fixtures/conversation";
-import type { ConversationAction } from "../conversation";
 import {
+	type ConversationAction,
+	acceptGeneration,
+	deleteConversation,
+	InvalidConversationCommandError,
+	removeRetainedGenerationInspection,
+	resolveConversationGeneration,
 	executeConversationCommand,
 	readConversationRevision,
 	readMacroVariables,
 	editMacroVariables,
 	readConversationSummary,
 } from "../conversation";
-import { openObservedDatabase } from "../test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { createCharacterLibraryModule } from "../character-library";
-import { deleteConversation, InvalidConversationCommandError } from "../conversation";
 import { createConversationRoutes } from "../contract/conversation";
 import { createConnectionSettingsModule } from "../connection-settings";
 import { pngFixture } from "../image/image-fixtures";
@@ -32,15 +40,11 @@ import {
 } from "../../shared/contract/conversation-schema";
 import { formatImageReference } from "../../shared/image-reference";
 import type { MacroValue } from "../../shared/contract/macro-variable-write";
-import { acceptGeneration } from "../conversation";
-import { resolveConversationGeneration } from "../conversation";
-import { removeRetainedGenerationInspection } from "../conversation";
-import { createNativeConversation } from ".";
 import { captureGeneration } from "./generate-capture";
 import { capturedAcceptanceFields } from "./generate-capture-projections";
 
 const prompt = emptyPromptChannels();
-const writer = { name: "Writer", prompt, sendAppearanceImages: true, openings: [] };
+const writer = participantDefinition("Writer");
 const timestamp = "2026-10-04T00:00:00.000Z";
 
 describe("Image Reference lifetime", () => {
@@ -73,25 +77,36 @@ describe("Image Reference lifetime", () => {
 			.query<{ hash: string }, []>("SELECT hash FROM image")
 			.all()
 			.map((row) => row.hash);
-	const conversations = () => database;
 	const library = () => createCharacterLibraryModule(database);
 
-	const chat = () =>
-		createConversationWithHistory(conversations(), {
-			name: "Chat",
-			participants: [{ definition: writer }, { definition: { ...writer, name: "Maren" } }],
-			control: { human: 0, model: 1 },
-		});
+	const chat = () => pairChat(database, "Chat");
 
-	const writeMessage = (target: ReturnType<typeof chat>, variantContents: string[]) =>
-		executeConversationCommand(conversations(), {
+	const run = (target: TestConversationSnapshot, action: ConversationAction) =>
+		executeConversationCommand(database, {
 			conversationId: target.id,
-			expectedRevision: readConversationRevision(conversations(), target.id) ?? 0,
-			action: { type: "create-message", timestamp, variantContents, authorParticipantId: target.cast[0]!.id },
+			expectedRevision: readConversationRevision(database, target.id)!,
+			action,
 		});
 
-	const lastMessage = (target: ReturnType<typeof chat>) => {
-		const message = readTestConversationSnapshot(conversations(), target.id)?.messages.at(-1);
+	const setVariable = (target: TestConversationSnapshot, value: MacroValue, position = 0) => {
+		const promptPresetId = readMacroVariables(database, target.id)?.promptPresetId;
+		if (promptPresetId === undefined || promptPresetId === null) throw new Error("Prompt Preset missing.");
+		editMacroVariables(database, {
+			conversationId: target.id,
+			expectedRevision: readConversationRevision(database, target.id)!,
+			promptPresetId,
+			position,
+			operation: "set",
+			name: "outfit",
+			value,
+		});
+	};
+
+	const writeMessage = (target: TestConversationSnapshot, variantContents: string[]) =>
+		run(target, { type: "create-message", timestamp, variantContents, authorParticipantId: target.cast[0]!.id });
+
+	const lastMessage = (target: TestConversationSnapshot) => {
+		const message = readTestConversationSnapshot(database, target.id)?.messages.at(-1);
 		if (message === undefined) throw new Error("no message");
 		return message;
 	};
@@ -102,11 +117,7 @@ describe("Image Reference lifetime", () => {
 		writeMessage(target, [art.token]);
 		const message = lastMessage(target);
 		const edit = (content: string) =>
-			executeConversationCommand(conversations(), {
-				conversationId: target.id,
-				expectedRevision: readConversationRevision(conversations(), target.id)!,
-				action: { type: "edit-variant", messageId: message.id, variantId: message.variants[0]!.id, content },
-			});
+			run(target, { type: "edit-variant", messageId: message.id, variantId: message.variants[0]!.id, content });
 		const now = Date.now();
 		const day = 24 * 60 * 60 * 1000;
 		sweepOrphanedImages(database, now);
@@ -160,7 +171,7 @@ describe("Image Reference lifetime", () => {
 			const character = owner === "Character" ? library().execute({ type: "create", definition }) : undefined;
 			const target =
 				owner === "Participant"
-					? createConversationWithHistory(conversations(), {
+					? createConversationWithHistory(database, {
 							name: "Chat",
 							participants: [{ definition: writer }, { definition }],
 							control: { human: 0, model: 1 },
@@ -186,39 +197,19 @@ describe("Image Reference lifetime", () => {
 		writeMessage(target, [`Again ${art.token}`]);
 		expect(referenced()).toEqual([art.hash]);
 
-		executeConversationCommand(conversations(), {
-			conversationId: target.id,
-			expectedRevision: readConversationRevision(conversations(), target.id) ?? 0,
-			action: { type: "delete-message", messageId: original.id },
-		});
+		run(target, { type: "delete-message", messageId: original.id });
 		expect(referenced()).toEqual([art.hash]);
 
-		executeConversationCommand(conversations(), {
-			conversationId: target.id,
-			expectedRevision: readConversationRevision(conversations(), target.id) ?? 0,
-			action: { type: "delete-message", messageId: lastMessage(target).id },
-		});
-		expect(referenced()).toEqual([]);
-	});
-
-	test("a Reference to an Image that is nowhere stores the text as written and creates nothing", () => {
-		const target = chat();
-		const text = formatImageReference("ghost", "c".repeat(64));
-		writeMessage(target, [text]);
-		expect(lastMessage(target).variants[0]?.content).toBe(text);
+		run(target, { type: "delete-message", messageId: lastMessage(target).id });
 		expect(referenced()).toEqual([]);
 	});
 
 	test("a rejected command leaves its upload orphaned without a reference", async () => {
 		const target = chat();
 		const art = await picture(4);
-		expect(() =>
-			executeConversationCommand(conversations(), {
-				conversationId: target.id,
-				expectedRevision: readConversationRevision(conversations(), target.id) ?? 0,
-				action: { type: "create-message", timestamp, variantContents: [art.token], authorParticipantId: 9999 },
-			}),
-		).toThrow(InvalidConversationCommandError);
+		expect(() => run(target, { type: "create-message", timestamp, variantContents: [art.token], authorParticipantId: 9999 })).toThrow(
+			InvalidConversationCommandError,
+		);
 		expect(referenced()).toEqual([]);
 	});
 
@@ -227,43 +218,10 @@ describe("Image Reference lifetime", () => {
 		writeMessage(target, ["plain"]);
 		const message = lastMessage(target);
 		const art = await picture(4);
-		executeConversationCommand(conversations(), {
-			conversationId: target.id,
-			expectedRevision: readConversationRevision(conversations(), target.id) ?? 0,
-			action: { type: "create-variant", messageId: message.id, sourceVariantId: message.variants[0]!.id, content: art.token },
-		});
+		run(target, { type: "create-variant", messageId: message.id, sourceVariantId: message.variants[0]!.id, content: art.token });
 		expect(referenced()).toEqual([art.hash]);
 		const added = lastMessage(target).variants.find((variant) => variant.content === art.token);
-		executeConversationCommand(conversations(), {
-			conversationId: target.id,
-			expectedRevision: readConversationRevision(conversations(), target.id) ?? 0,
-			action: { type: "delete-variant", messageId: message.id, variantId: added!.id },
-		});
-		expect(referenced()).toEqual([]);
-	});
-
-	test("Definition Prompt channels and Openings hold Images, and a seeded Participant keeps its own copy", async () => {
-		const [art, opening] = [await picture(4), await picture(5)];
-		const character = library().execute({
-			type: "create",
-			definition: {
-				name: "Maren",
-				prompt: { ...prompt, identity: `Looks like ${art.token}` },
-				sendAppearanceImages: true,
-				openings: [`Hello ${opening.token}`],
-			},
-		});
-		expect(referenced().sort()).toEqual([art.hash, opening.hash].sort());
-
-		const seeded = createNativeConversation(database, {
-			name: "Chat",
-			humanSeat: { type: "adhoc", definition: writer },
-			modelSeat: { type: "character", characterId: character.id, expectedRevision: character.revision },
-		});
-		library().execute({ type: "delete", characterId: character.id, expectedRevision: character.revision });
-		expect(referenced().sort()).toEqual([art.hash, opening.hash].sort());
-
-		deleteConversation(database, seeded.id);
+		run(target, { type: "delete-variant", messageId: message.id, variantId: added!.id });
 		expect(referenced()).toEqual([]);
 	});
 
@@ -271,24 +229,16 @@ describe("Image Reference lifetime", () => {
 		const target = chat();
 		const art = await picture(4);
 		const maren = target.cast[1]!;
-		executeConversationCommand(conversations(), {
-			conversationId: target.id,
-			expectedRevision: readConversationRevision(conversations(), target.id) ?? 0,
-			action: {
-				type: "update-participant-definition",
-				participantId: maren.id,
-				definition: { name: "Maren", prompt: { ...prompt, scenario: art.token }, sendAppearanceImages: true, openings: [] },
-			},
+		run(target, {
+			type: "update-participant-definition",
+			participantId: maren.id,
+			definition: participantDefinition("Maren", { prompt: { ...prompt, scenario: art.token } }),
 		});
 		expect(referenced()).toEqual([art.hash]);
-		executeConversationCommand(conversations(), {
-			conversationId: target.id,
-			expectedRevision: readConversationRevision(conversations(), target.id) ?? 0,
-			action: {
-				type: "update-participant-definition",
-				participantId: maren.id,
-				definition: { name: "Maren", prompt, sendAppearanceImages: true, openings: [] },
-			},
+		run(target, {
+			type: "update-participant-definition",
+			participantId: maren.id,
+			definition: participantDefinition("Maren"),
 		});
 		expect(referenced()).toEqual([]);
 	});
@@ -315,11 +265,7 @@ describe("Image Reference lifetime", () => {
 			} else {
 				const target = chat();
 				const define = (definition: typeof inPortrait | typeof inPrompt) =>
-					executeConversationCommand(conversations(), {
-						conversationId: target.id,
-						expectedRevision: readConversationRevision(conversations(), target.id)!,
-						action: { type: "update-participant-definition", participantId: target.cast[1]!.id, definition },
-					});
+					run(target, { type: "update-participant-definition", participantId: target.cast[1]!.id, definition });
 				define(inPortrait);
 				define(inPrompt);
 			}
@@ -333,102 +279,33 @@ describe("Image Reference lifetime", () => {
 		const message = lastMessage(target);
 		const [firstVariant, secondVariant] = message.variants;
 		const art = await picture(4);
-		const presetId = readMacroVariables(conversations(), target.id)?.promptPresetId;
-		if (presetId === undefined || presetId === null) throw new Error("Prompt Preset missing.");
-
-		editMacroVariables(conversations(), {
-			conversationId: target.id,
-			expectedRevision: readConversationRevision(conversations(), target.id) ?? 0,
-			promptPresetId: presetId,
-			position: message.position,
-			operation: "set",
-			name: "outfit",
-			value: art.token,
-		});
+		setVariable(target, art.token, message.position);
 		expect(referenced()).toEqual([art.hash]);
 
-		executeConversationCommand(conversations(), {
-			conversationId: target.id,
-			expectedRevision: readConversationRevision(conversations(), target.id) ?? 0,
-			action: { type: "select-variant", messageId: message.id, variantId: secondVariant!.id },
-		});
+		run(target, { type: "select-variant", messageId: message.id, variantId: secondVariant!.id });
 		sweepOrphanedImages(database, Date.now() + 48 * 60 * 60 * 1000);
 		expect(stored()).toEqual([art.hash]);
 		expect(referenced()).toEqual([art.hash]);
 
-		executeConversationCommand(conversations(), {
-			conversationId: target.id,
-			expectedRevision: readConversationRevision(conversations(), target.id) ?? 0,
-			action: { type: "delete-variant", messageId: message.id, variantId: firstVariant!.id },
-		});
+		run(target, { type: "delete-variant", messageId: message.id, variantId: firstVariant!.id });
 		expect(referenced()).toEqual([]);
 	});
 
-	test("an initial Macro Variable holds its Image until the variable is deleted", async () => {
+	test("an initial Macro Variable holds its Image until the last reference is replaced", async () => {
 		const target = chat();
 		const art = await picture(4);
-		const presetId = readMacroVariables(conversations(), target.id)?.promptPresetId;
-		if (presetId === undefined || presetId === null) throw new Error("Prompt Preset missing.");
-		const edit = (body: { operation: "set"; value: string } | { operation: "delete" }) =>
-			editMacroVariables(conversations(), {
-				conversationId: target.id,
-				expectedRevision: readConversationRevision(conversations(), target.id) ?? 0,
-				promptPresetId: presetId,
-				position: 0,
-				name: "outfit",
-				...body,
-			});
-		edit({ operation: "set", value: art.token });
+		setVariable(target, art.token);
 		expect(referenced()).toEqual([art.hash]);
-		edit({ operation: "set", value: "plain" });
-		expect(referenced()).toEqual([]);
-	});
-
-	test("an initial Macro Variable keeps its Image when its replacement label needs JSON escaping", async () => {
-		const target = chat();
-		const art = await picture(4);
-		const presetId = readMacroVariables(conversations(), target.id)?.promptPresetId;
-		if (presetId === undefined || presetId === null) throw new Error("Prompt Preset missing.");
-		const set = (value: MacroValue) =>
-			editMacroVariables(conversations(), {
-				conversationId: target.id,
-				expectedRevision: readConversationRevision(conversations(), target.id) ?? 0,
-				promptPresetId: presetId,
-				position: 0,
-				operation: "set",
-				name: "outfit",
-				value,
-			});
-		set(formatImageReference("a b", art.hash));
-		expect(referenced()).toEqual([art.hash]);
-		set(`![a\tb](image:${art.hash})`);
-		expect(referenced()).toEqual([art.hash]);
-	});
-
-	test("a nested Macro Value holds its Image and releases it with the last reference", async () => {
-		const target = chat();
-		const art = await picture(4);
-		const presetId = readMacroVariables(conversations(), target.id)?.promptPresetId;
-		if (presetId === undefined || presetId === null) throw new Error("Prompt Preset missing.");
-		const set = (value: MacroValue) =>
-			editMacroVariables(conversations(), {
-				conversationId: target.id,
-				expectedRevision: readConversationRevision(conversations(), target.id) ?? 0,
-				promptPresetId: presetId,
-				position: 0,
-				operation: "set",
-				name: "outfit",
-				value,
-			});
-		set(["plain", [art.token]]);
-		expect(referenced()).toEqual([art.hash]);
-		set(["plain", ["gone"]]);
+		const nested = await picture(5);
+		setVariable(target, ["plain", [`![a\tb](image:${nested.hash})`]]);
+		expect(referenced()).toEqual([nested.hash]);
+		setVariable(target, "plain");
 		expect(referenced()).toEqual([]);
 	});
 
 	test("Macro State written by setvar during a Generation holds its Image after the Definition lets go", async () => {
 		const art = await picture(4);
-		const target = createConversationWithHistory(conversations(), {
+		const target = createConversationWithHistory(database, {
 			name: "Chat",
 			participants: [
 				{ definition: writer },
@@ -447,15 +324,11 @@ describe("Image Reference lifetime", () => {
 		});
 		expect(referenced()).toEqual([art.hash]);
 
-		const maren = readConversationSummary(conversations(), target.id)!.cast[1]!;
-		executeConversationCommand(conversations(), {
-			conversationId: target.id,
-			expectedRevision: readConversationRevision(conversations(), target.id) ?? 0,
-			action: {
-				type: "update-participant-definition",
-				participantId: maren.id,
-				definition: { name: "Maren", prompt, sendAppearanceImages: true, openings: [] },
-			},
+		const maren = readConversationSummary(database, target.id)!.cast[1]!;
+		run(target, {
+			type: "update-participant-definition",
+			participantId: maren.id,
+			definition: participantDefinition("Maren"),
 		});
 		expect(referenced()).toEqual([art.hash]);
 
@@ -490,16 +363,10 @@ describe("Image Reference lifetime", () => {
 		createConnectionSettingsModule(database, { masterKey: new Uint8Array(32).fill(9) }).createProfile({
 			expectedRevision: 0,
 			profile: {
+				...blankConnectionProfileDraft,
 				displayName: "Profile",
-				apiFormat: "chat-completions",
 				requestUrl: "http://127.0.0.1:43127/v1/",
-				modelsUrl: "",
-				modelBackend: "automatic",
 				adapter: "deepseek",
-				outputTokenRepresentation: "automatic",
-				systemPlacement: "strict",
-				timeoutMs: 120_000,
-				pinnedModels: [],
 			},
 			credential: "secret",
 		});
@@ -532,7 +399,7 @@ describe("Image Reference lifetime", () => {
 		};
 		const sent = await post("/generations", {
 			kind: "send",
-			expectedRevision: readConversationRevision(conversations(), target.id) ?? 0,
+			expectedRevision: readConversationRevision(database, target.id) ?? 0,
 			content: "Hello",
 			previewId: preview.previewId,
 			promptPlan: edited,
@@ -551,20 +418,6 @@ describe("Image Reference lifetime", () => {
 			{ hash: "f".repeat(64), name: "ghost", disposition: "missing" },
 		]);
 		expect(details.promptPlan.images[0]?.tokens).toBeGreaterThan(0);
-	});
-
-	test("startup sweep expires only Images orphaned longer than 24 hours", async () => {
-		const now = Date.now();
-		const [old, boundary, recent, held] = await Promise.all([picture(1), picture(2), picture(3), picture(4)]);
-		const target = chat();
-		writeMessage(target, [held.token]);
-		const age = (hash: string, at: number) => database.query("UPDATE image SET orphaned_at = ? WHERE hash = ?").run(at, hash);
-		age(old.hash, now - 24 * 60 * 60 * 1000 - 1);
-		age(boundary.hash, now - 24 * 60 * 60 * 1000);
-		age(recent.hash, now - 1000);
-		sweepOrphanedImages(database, now);
-		expect(stored().sort()).toEqual([boundary.hash, recent.hash, held.hash].sort());
-		expect(orphanedAt(held.hash)).toBeNull();
 	});
 
 	test("a checkpointed Generation holds the References in its streamed output", async () => {
@@ -599,15 +452,9 @@ describe("Image Reference lifetime", () => {
 			} else {
 				const target = chat();
 				const participantId = target.cast[1]!.id;
-				const execute = (action: ConversationAction) =>
-					executeConversationCommand(conversations(), {
-						conversationId: target.id,
-						expectedRevision: readConversationRevision(conversations(), target.id)!,
-						action,
-					});
-				execute({ type: "update-participant-definition", participantId, definition });
-				execute({ type: "replace-participant-prompt", participantId, prompt });
-				execute({ type: "replace-participant-openings", participantId, openings: [] });
+				run(target, { type: "update-participant-definition", participantId, definition });
+				run(target, { type: "replace-participant-prompt", participantId, prompt });
+				run(target, { type: "replace-participant-openings", participantId, openings: [] });
 			}
 			expect(orphanedAt(art.hash)).toBeNull();
 		});

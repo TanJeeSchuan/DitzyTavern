@@ -1,9 +1,8 @@
 import { installFetch } from "../test-fixtures/conversation";
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { macroVariablesReadResponse } from "../../shared/contract/macro-variables";
 import type { WirePayload } from "./wire-decode";
 
-const originalFetch = globalThis.fetch;
 const { api } = await import("./eden");
 const { NetworkError, SERVER_UNREACHABLE_NOTICE, SERVER_UNUSABLE_RESPONSE_NOTICE, requestData } = await import("./request-outcome");
 const { requestOutcome } = await import("./request-route-outcome");
@@ -15,36 +14,19 @@ const macroVariablesRequest = () => api.api.conversations({ id: 3 })["macro-vari
 const json = (body: WirePayload, status: number): Response =>
 	new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-afterEach(() => {
-	globalThis.fetch = originalFetch;
-});
+const payload = {
+	conversationId: 3,
+	promptPresetId: 5,
+	promptPresetName: "Default",
+	position: 0,
+	target: { type: "initial" as const },
+	variables: [],
+};
 
 describe("requestOutcome", () => {
 	test("a 200 payload that satisfies the contract is available with its decoded value", async () => {
-		installFetch(async () =>
-			json(
-				{
-					conversationId: 3,
-					promptPresetId: 5,
-					promptPresetName: "Default",
-					position: 0,
-					target: { type: "initial" },
-					variables: [],
-				},
-				200,
-			),
-		);
-		expect(await requestOutcome(macroVariablesRequest(), macroVariablesReadResponse)).toEqual({
-			outcome: "available",
-			value: {
-				conversationId: 3,
-				promptPresetId: 5,
-				promptPresetName: "Default",
-				position: 0,
-				target: { type: "initial" },
-				variables: [],
-			},
-		});
+		installFetch(async () => json(payload, 200));
+		expect(await requestOutcome(macroVariablesRequest(), macroVariablesReadResponse)).toEqual({ outcome: "available", value: payload });
 	});
 
 	test("a modeled error body passes through verbatim", async () => {
@@ -52,40 +34,15 @@ describe("requestOutcome", () => {
 		expect(await requestOutcome(macroVariablesRequest(), macroVariablesReadResponse)).toEqual({ outcome: "not-found" });
 	});
 
-	test("an error body with an unmodeled outcome tag is the shared unusable fallback, never network", async () => {
-		installFetch(async () => json({ outcome: "conflict" }, 409));
-		expect(await requestOutcome(macroVariablesRequest(), macroVariablesReadResponse)).toEqual({
-			outcome: "unusable",
-			reason: SERVER_UNUSABLE_RESPONSE_NOTICE,
-		});
-	});
-
-	test("a modeled tag with missing required fields is the shared unusable fallback", async () => {
-		installFetch(async () => json({ outcome: "invalid" }, 422));
-		expect(await requestOutcome(macroVariablesRequest(), macroVariablesReadResponse)).toEqual({
-			outcome: "unusable",
-			reason: SERVER_UNUSABLE_RESPONSE_NOTICE,
-		});
-	});
-
-	test("an error body without the wire outcome tag is the shared unusable fallback", async () => {
-		installFetch(async () => json({ type: "validation", on: "body" }, 422));
-		expect(await requestOutcome(macroVariablesRequest(), macroVariablesReadResponse)).toEqual({
-			outcome: "unusable",
-			reason: SERVER_UNUSABLE_RESPONSE_NOTICE,
-		});
-	});
-
-	test("a 200 body that fails the contract is the shared unusable fallback", async () => {
-		installFetch(async () => json({ unexpected: true }, 200));
-		expect(await requestOutcome(macroVariablesRequest(), macroVariablesReadResponse)).toEqual({
-			outcome: "unusable",
-			reason: SERVER_UNUSABLE_RESPONSE_NOTICE,
-		});
-	});
-
-	test("a body Eden cannot parse is the shared unusable fallback, not a transport failure", async () => {
-		installFetch(async () => new Response("{", { headers: { "content-type": "application/json" } }));
+	test.each([
+		["an unmodeled conflict", async () => json({ outcome: "conflict" }, 409)],
+		["an invalid outcome without a reason", async () => json({ outcome: "invalid" }, 422)],
+		["a validation error without an outcome", async () => json({ type: "validation", on: "body" }, 422)],
+		["an unexpected 200 payload", async () => json({ unexpected: true }, 200)],
+		["unparseable JSON", async () => new Response("{", { headers: { "content-type": "application/json" } })],
+		["an HTTP 500 error", async () => json({ name: "Error", message: "boom" }, 500)],
+	] as const)("%s yields the shared unusable response", async (_description, response) => {
+		installFetch(response);
 		expect(await requestOutcome(macroVariablesRequest(), macroVariablesReadResponse)).toEqual({
 			outcome: "unusable",
 			reason: SERVER_UNUSABLE_RESPONSE_NOTICE,
@@ -106,39 +63,12 @@ describe("requestOutcome", () => {
 			reason: "Nope",
 		});
 	});
-
-	test("an HTTP failure on a route with a modeled invalid envelope is unusable, never the modeled envelope", async () => {
-		installFetch(async () => json({ name: "Error", message: "boom" }, 500));
-		expect(await requestOutcome(macroVariablesRequest(), macroVariablesReadResponse)).toEqual({
-			outcome: "unusable",
-			reason: SERVER_UNUSABLE_RESPONSE_NOTICE,
-		});
-	});
 });
 
 describe("requestData", () => {
 	test("a 200 payload that satisfies the contract is the decoded value", async () => {
-		installFetch(async () =>
-			json(
-				{
-					conversationId: 3,
-					promptPresetId: 5,
-					promptPresetName: "Default",
-					position: 0,
-					target: { type: "initial" },
-					variables: [],
-				},
-				200,
-			),
-		);
-		expect(await requestData(macroVariablesRequest(), macroVariablesReadResponse[200])).toEqual({
-			conversationId: 3,
-			promptPresetId: 5,
-			promptPresetName: "Default",
-			position: 0,
-			target: { type: "initial" },
-			variables: [],
-		});
+		installFetch(async () => json(payload, 200));
+		expect(await requestData(macroVariablesRequest(), macroVariablesReadResponse[200])).toEqual(payload);
 	});
 
 	test("a rejected request is the retryable NetworkError with the unreachable notice", async () => {

@@ -10,8 +10,6 @@ import {
 	commandBodySchema,
 } from "../../shared/contract/character-library";
 
-import { toCharacterPayload } from "./projections";
-
 // @approved
 //  Thin typed adapters over the Character Library seam. The database is
 // injected so tests can mount the same routes against a temporary store;
@@ -32,7 +30,7 @@ export const createCharacterLibraryRoutes = (database: Database) =>
 				if (character === undefined) {
 					return status(404, { outcome: "not-found" as const });
 				}
-				return toCharacterPayload(character);
+				return character;
 			},
 			{
 				params: characterIdParams,
@@ -55,7 +53,7 @@ export const createCharacterLibraryRoutes = (database: Database) =>
 					}
 					return {
 						outcome: "applied" as const,
-						character: toCharacterPayload(outcome),
+						character: outcome,
 					};
 				} catch (error) {
 					return presentDomainError(error, characterCommandResponse);

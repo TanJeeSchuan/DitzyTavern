@@ -137,14 +137,11 @@ export function ConnectionProfileEditor({ controller }: { controller: Connection
 					</Field>
 					{customEndpoint && endpointFields}
 					<CredentialField
-						id="connection-credential"
-						label="API key"
 						value={credentialDraft}
 						onChange={setCredentialDraft}
 						saved={selectedProfile?.credentialState ?? "none"}
 						pending={controller.saving}
 						onRemove={() => void controller.resetCredential()}
-						placeholder="Enter API key"
 					/>
 					<Field
 						htmlFor={`connection-model-${selectedProfileId ?? "new"}`}

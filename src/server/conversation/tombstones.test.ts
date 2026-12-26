@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
-import { desc, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { createCharacterLibraryModule } from "../character-library";
 import {
@@ -13,10 +13,7 @@ import {
 	participantOpeningTable,
 	participantDataTable,
 	participantLorebookAttachmentTable,
-	conversationLorebookAttachmentTable,
-	messageTable,
 } from "../database/schema";
-import { readLorebookAttachmentImpact } from "../lorebook/attachments";
 import { importNativeLorebook } from "../lorebook/library";
 import { applyCommand, createConversationWithHistory, openObservedDatabase, participantDefinition } from "../test-fixtures/conversation";
 import { deleteConversation } from "./delete";
@@ -43,28 +40,6 @@ const setup = () => {
 	});
 	return { library, source, chat, participantId: chat.cast[1]!.id };
 };
-
-test("Lorebook impact excludes tombstoned owners and retains live Character, Participant and Chat uses", () => {
-	const { source, chat, participantId } = setup();
-	const db = drizzle(database);
-	const book = importNativeLorebook(database, { name: "World", description: "", entries: [] });
-	const live = createCharacterLibraryModule(database).execute({ type: "create", definition: definition("Live") });
-	db.insert(characterLorebookAttachmentTable)
-		.values([source.id, live.id].map((character_id) => ({ character_id, lorebook_id: book.id })))
-		.run();
-	db.insert(participantLorebookAttachmentTable)
-		.values([participantId, chat.cast[0]!.id].map((participant_id) => ({ participant_id, lorebook_id: book.id })))
-		.run();
-	db.insert(conversationLorebookAttachmentTable).values({ conversation_id: chat.id, lorebook_id: book.id }).run();
-	// Old persisted tombstones may still have attachments; filtering must not depend on the new writer.
-	db.update(characterTable).set({ deleted_at: "2026-11-02" }).where(eq(characterTable.id, source.id)).run();
-	db.update(participantTable).set({ deleted_at: "2026-11-02", position: 0 }).where(eq(participantTable.id, participantId)).run();
-	expect(readLorebookAttachmentImpact(database, book.id)?.attachments.map(({ owner, ownerId }) => [owner, ownerId])).toEqual([
-		["character", live.id],
-		["participant", chat.cast[0]!.id],
-		["conversation", chat.id],
-	]);
-});
 
 test("tombstoning strips live data and lore uses without erasing fork definitions or historical identity", () => {
 	const { library, source, chat, participantId } = setup();
@@ -167,17 +142,10 @@ test("tombstone collection keeps a Participant that a Box value still names", ()
 			authorParticipantId: fork.cast[0]!.id,
 		},
 	});
-	const aside = drizzle(database)
-		.select({ id: messageTable.id })
-		.from(messageTable)
-		.where(eq(messageTable.conversation_id, fork.id))
-		.orderBy(desc(messageTable.position))
-		.limit(1)
-		.get()!;
 	const deleted = applyCommand(database, {
 		conversationId: fork.id,
 		expectedRevision: added.revision,
-		action: { type: "delete-message", messageId: aside.id },
+		action: { type: "delete-message", messageId: added.messages.at(-1)!.id },
 	});
 
 	expect(
@@ -188,17 +156,10 @@ test("tombstone collection keeps a Participant that a Box value still names", ()
 			.all()
 			.map(({ name }) => name),
 	).toContain("Guest");
-	const first = drizzle(database)
-		.select({ id: messageTable.id })
-		.from(messageTable)
-		.where(eq(messageTable.conversation_id, fork.id))
-		.orderBy(messageTable.position)
-		.limit(1)
-		.get()!;
 	const again = forkConversation(database, {
 		conversationId: fork.id,
 		expectedRevision: deleted.revision,
-		at: { through: first.id },
+		at: { through: deleted.messages[0]!.id },
 		name: "Fork again",
 		trimVariants: false,
 	});

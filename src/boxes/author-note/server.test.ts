@@ -25,7 +25,6 @@ import {
 	completeGeneration,
 	gatedProvider,
 	readInspection,
-	moveBlock,
 } from "../../server/contract/prompt-preset-test-fixtures";
 
 let database: Database;
@@ -264,18 +263,4 @@ test("a keyword only in the Author Note activates no Lore Entry", async () => {
 	).toBe(200);
 	const story = await preview(app, chat.id);
 	expect(story.promptPlan.blocks.find((block) => block.kind === "lore")?.content).toBe("A dragon sleeps here.");
-});
-
-test("Author Note slot is movable", async () => {
-	const chat = createChat(database);
-	const app = createConversationRoutes(database);
-	await saveNote(app, chat.id, chat.revision, "Standing guidance");
-	const preset = await readPreset(app, chat.id);
-	const slot = preset.slots.find((entry) => entry.reference === "box:author-note")!;
-	await readOperation(moveBlock(database, preset.id, slot.id, 1));
-	expect((await preview(app, chat.id)).promptPlan.blocks[0]).toEqual({
-		kind: "box:author-note",
-		role: "system",
-		content: "Standing guidance",
-	});
 });

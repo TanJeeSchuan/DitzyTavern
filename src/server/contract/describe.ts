@@ -4,11 +4,11 @@ import { describeRequest, description } from "../../shared/contract/describe";
 import { invalidOutcome } from "../../shared/contract/outcomes";
 import { describeImages } from "../painting/describe";
 import { ModelClientGenerationError, ModelClientTransportError } from "../model-client";
-import type { ConversationRouteOptions } from "./conversation";
+import type { GenerationCoordinatorOptions } from "../application/generation-coordinator";
 import { presentDomainError } from "./domain-error";
 
 const response = { 200: description, 422: invalidOutcome };
-export const createDescribeRoutes = (database: Database, options: ConversationRouteOptions = {}) =>
+export const createDescribeRoutes = (database: Database, options: GenerationCoordinatorOptions = {}) =>
 	new Elysia({ tags: ["Describing"] }).post(
 		"/api/describe",
 		async ({ body, request }) => {

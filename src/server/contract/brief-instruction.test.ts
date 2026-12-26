@@ -1,13 +1,16 @@
 import { executeConversationCommand } from "../conversation";
 import { importNativePromptPreset } from "../prompt-preset";
+import { createConversationRoutes } from "./conversation";
 import {
+	key,
 	withProfile,
-	conversationApp,
+	addBlock,
+	saveBlockPatches,
+	slotOf,
 	captureModelFetch,
 	startGeneration,
 	completeGeneration,
 	createChat,
-	recipeRoutes,
 	readStoredRecipe,
 	duplicateBlock,
 } from "./prompt-preset-test-fixtures";
@@ -22,28 +25,13 @@ afterEach(() => database.close());
 
 test("a Brief instruction saves authored text and role and refuses a second occurrence", async () => {
 	createChat(database);
-	const app = recipeRoutes(database);
-	const add = () =>
-		app.handle(
-			new Request("http://localhost/api/prompt-presets/1/blocks", {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ reference: "brief-instruction" }),
-			}),
-		);
+	const add = () => addBlock(database, 1, "brief-instruction");
 	expect((await add()).status).toBe(200);
-	const slot = readStoredRecipe(database, 1).slots.find((slot) => slot.reference === "brief-instruction");
-	if (!slot) throw new Error("Brief instruction missing");
+	const slot = slotOf(readStoredRecipe(database, 1), "brief-instruction");
 	expect(slot).toMatchObject({ role: "user" });
-	const saved = await app.handle(
-		new Request("http://localhost/api/prompt-presets/1/blocks/patches", {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify({
-				patches: [{ occurrenceId: slot.id, type: "content", content: "Describe the scene in charcoal.", role: "user" }],
-			}),
-		}),
-	);
+	const saved = await saveBlockPatches(database, 1, [
+		{ occurrenceId: slot.id, type: "content", content: "Describe the scene in charcoal.", role: "user" },
+	]);
 	expect(saved.status).toBe(200);
 	expect(readStoredRecipe(database, 1).slots.find((entry) => entry.id === slot.id)).toMatchObject({
 		content: "Describe the scene in charcoal.",
@@ -72,8 +60,8 @@ test("a Generation skips Brief instruction and Cast Appearance on its story pres
 		action: { type: "select-prompt-preset", promptPresetId: preset.id },
 	});
 	const requests: unknown[] = [];
-	const app = conversationApp(database, {
-		masterKey: new Uint8Array(32).fill(11),
+	const app = createConversationRoutes(database, {
+		masterKey: key,
 		fetch: captureModelFetch({ onCapture: (request) => requests.push(request) }).fetch,
 	});
 	await completeGeneration(app, chat.id, await startGeneration(app, chat.id, selected.revision));
@@ -84,17 +72,9 @@ test("a Generation skips Brief instruction and Cast Appearance on its story pres
 
 test("Cast Appearance starts with a system role and refuses a second occurrence", async () => {
 	createChat(database);
-	const app = recipeRoutes(database);
-	const add = () =>
-		app.handle(
-			new Request("http://localhost/api/prompt-presets/1/blocks", {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ reference: "cast-appearance" }),
-			}),
-		);
+	const add = () => addBlock(database, 1, "cast-appearance");
 	expect((await add()).status).toBe(200);
-	const slot = readStoredRecipe(database, 1).slots.find((slot) => slot.reference === "cast-appearance")!;
+	const slot = slotOf(readStoredRecipe(database, 1), "cast-appearance");
 	expect(slot).toMatchObject({ role: "system" });
 	expect((await add()).status).toBe(422);
 	expect((await duplicateBlock(database, 1, slot.id)).status).toBe(422);

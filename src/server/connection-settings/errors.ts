@@ -17,13 +17,6 @@ export class ConnectionProfileNotFoundError extends Error {
 	}
 }
 
-export class ConnectionProfileNameConflictError extends InvalidConnectionProfileError {
-	constructor(displayName: string) {
-		super(`A Connection Profile named "${displayName}" already exists.`);
-		this.name = "ConnectionProfileNameConflictError";
-	}
-}
-
 export class UnreadableConnectionSecretError extends Error {
 	readonly outcome = "invalid" as const;
 	readonly details = { reason: this.message };

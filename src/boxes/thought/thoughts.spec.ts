@@ -1,13 +1,4 @@
-import type { Page } from "@playwright/test";
-import { test, expect, insertBox, story, openBoxes, closeBoxes } from "../../../e2e/fixtures";
-
-const generate = async (page: Page, text: string) => {
-	const composer = page.getByRole("textbox", { name: "Message draft" });
-	await expect(composer).toHaveAttribute("contenteditable", "true");
-	await composer.fill(text);
-	await page.getByRole("button", { name: "Generate Variant" }).click();
-	return page.getByRole("complementary", { name: "Prompt Plan preview" });
-};
+import { test, expect, insertBox, story, openBoxes, closeBoxes, generate } from "../../../e2e/fixtures";
 
 test("a thought in a reply moves from the prose to the Thoughts window, follows a swipe, and is taught only while the Box is enabled", async ({
 	page,

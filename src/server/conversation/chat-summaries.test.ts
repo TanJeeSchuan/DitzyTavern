@@ -1,21 +1,24 @@
-import { type TestConversationSnapshot, createConversationWithHistory, participantSeed } from "../test-fixtures/conversation";
+import {
+	type TestConversationSnapshot,
+	createConversationWithHistory,
+	participantSeed,
+	openObservedDatabase,
+	applyCommand,
+} from "../test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
-import { openObservedDatabase, applyCommand } from "../test-fixtures/conversation";
 import { listChatSummaries } from "./chat-summaries";
 
 describe("Chat list summaries", () => {
 	let database: Database;
-	let module: Database;
 
 	beforeEach(() => {
 		database = openObservedDatabase();
-		module = database;
 	});
 	afterEach(() => database.close());
 
 	const createChat = (name: string, names: string[]) =>
-		createConversationWithHistory(module, {
+		createConversationWithHistory(database, {
 			name,
 			participants: names.map((participantName) => participantSeed(participantName)),
 			control: { human: 0, model: 1 },
@@ -28,7 +31,7 @@ describe("Chat list summaries", () => {
 		selectedVariantIndex = 0,
 		authorParticipantId = chat.cast[0]?.id ?? 0,
 	) =>
-		applyCommand(module, {
+		applyCommand(database, {
 			conversationId: chat.id,
 			expectedRevision: chat.revision,
 			action: { type: "create-message", timestamp, variantContents, selectedVariantIndex, authorParticipantId },
@@ -37,7 +40,7 @@ describe("Chat list summaries", () => {
 	test("lists the active Cast in position order, leaving removed Participants out", () => {
 		const chat = createChat("Cast Order", ["Writer", "Maren", "Juno"]);
 		const authored = compose(chat, "2026-09-26T10:00:00Z", ["Juno speaks."], 0, chat.cast[2]?.id ?? 0);
-		const removed = applyCommand(module, {
+		const removed = applyCommand(database, {
 			conversationId: chat.id,
 			expectedRevision: authored.revision,
 			action: { type: "remove-participant", participantId: chat.cast[2]?.id ?? 0 },
@@ -47,15 +50,6 @@ describe("Chat list summaries", () => {
 		expect(listChatSummaries(database).find((summary) => summary.id === chat.id)?.cast).toEqual([
 			{ name: "Writer", portrait: null },
 			{ name: "Maren", portrait: null },
-		]);
-	});
-
-	test("a Participant name containing the old Cast separator stays paired with its Portrait", () => {
-		const name = "Maren\u001fVoss";
-		const chat = createChat("Name", ["Writer", name]);
-		expect(listChatSummaries(database).find((summary) => summary.id === chat.id)?.cast).toEqual([
-			{ name: "Writer", portrait: null },
-			{ name, portrait: null },
 		]);
 	});
 
@@ -77,7 +71,7 @@ describe("Chat list summaries", () => {
 	});
 
 	test("returns Portraits and nulls in Cast order without removed Participants or invented focal points", () => {
-		const chat = createChat("Portrait Order", ["Writer", "Maren", "Juno", "Nox", "Iris"]);
+		const chat = createChat("Portrait Order", ["Writer", "Maren\u001fVoss", "Juno", "Nox", "Iris"]);
 		const writer = { hash: "a".repeat(64), focalX: 0.25, focalY: 0.75 };
 		const nox = { hash: "b".repeat(64), focalX: 0, focalY: 1 };
 		const setPortrait = database.query(
@@ -86,7 +80,7 @@ describe("Chat list summaries", () => {
 		setPortrait.run(writer.hash, writer.focalX, writer.focalY, chat.cast[0]!.id);
 		setPortrait.run(writer.hash, writer.focalX, writer.focalY, chat.cast[2]!.id);
 		setPortrait.run(nox.hash, nox.focalX, nox.focalY, chat.cast[3]!.id);
-		applyCommand(module, {
+		applyCommand(database, {
 			conversationId: chat.id,
 			expectedRevision: chat.revision,
 			action: { type: "remove-participant", participantId: chat.cast[2]!.id },
@@ -99,7 +93,7 @@ describe("Chat list summaries", () => {
 		expect(summary?.cast).toEqual([
 			{ name: "Nox", portrait: nox },
 			{ name: "Writer", portrait: writer },
-			{ name: "Maren", portrait: null },
+			{ name: "Maren\u001fVoss", portrait: null },
 			{ name: "Iris", portrait: null },
 		]);
 	});

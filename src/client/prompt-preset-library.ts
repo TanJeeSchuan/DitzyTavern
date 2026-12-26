@@ -40,13 +40,6 @@ export type {
 	PromptPresetSummary,
 };
 
-const sillyTavernImportRequest = (source: SillyTavernJsonValue, name?: string, orderListId?: string): SillyTavernImportRequest => {
-	const request: SillyTavernImportRequest = { source };
-	if (name !== undefined) request.name = name;
-	if (orderListId !== undefined) request.orderListId = orderListId;
-	return request;
-};
-
 export async function applyPromptPresetCommand(command: PromptPresetCommand) {
 	return requestOutcome(api.api["prompt-presets"].commands.post(command), promptPresetCommandResponse);
 }
@@ -72,13 +65,12 @@ export async function importNativePromptPreset(native: NativePromptPreset) {
 }
 
 export async function reviewSillyTavernPromptPreset(source: SillyTavernJsonValue, name?: string, orderListId?: string) {
-	const request = sillyTavernImportRequest(source, name, orderListId);
+	const request = { source, name, orderListId };
 	return requestOutcome(api.api["prompt-presets"].import.sillytavern.review.post(request), sillyTavernPresetReviewResponse);
 }
 
 export async function commitSillyTavernPromptPreset(source: SillyTavernJsonValue, name?: string, orderListId?: string) {
-	const request = sillyTavernImportRequest(source, name, orderListId);
-	return requestOutcome(api.api["prompt-presets"].import.sillytavern.post(request), sillyTavernPresetImportResponse);
+	return requestOutcome(api.api["prompt-presets"].import.sillytavern.post({ source, name, orderListId }), sillyTavernPresetImportResponse);
 }
 
 // @approved

@@ -34,14 +34,11 @@ interface ImportChatPanelProps {
 	//  The committed Chat is opened: the workspace reloads and selects it.
 	onImportLaunched: (conversationId: number) => void;
 	// @approved
-	//  Back at the choosing step: close the nested flow to the Chats list.
-	onBackToList: () => void;
-	// @approved
 	//  Cancel confirmed (or no staged work): close the nested flow.
 	onClose: () => void;
 }
 
-export function ImportChatPanel({ flow, signal, onDispatch, onImportLaunched, onBackToList, onClose }: ImportChatPanelProps) {
+export function ImportChatPanel({ flow, signal, onDispatch, onImportLaunched, onClose }: ImportChatPanelProps) {
 	const client = useQueryClient();
 	const characters = useQuery(charactersQuery).data ?? [];
 	const fileInputRef = useRef<HTMLInputElement>(null);
@@ -55,11 +52,13 @@ export function ImportChatPanel({ flow, signal, onDispatch, onImportLaunched, on
 			return;
 		}
 		if (flow.phase === "preview") {
-			discardStagedImport(flow.handle?.token ?? null);
+			void discardStagedImport(flow.handle?.token ?? null);
 			onDispatch({ type: "back-to-choose" });
 			return;
 		}
-		onBackToList();
+		// @approved
+		//  Back at the choosing step: close the nested flow to the Chats list.
+		onClose();
 	};
 
 	const handleCancel = () => {
@@ -73,8 +72,7 @@ export function ImportChatPanel({ flow, signal, onDispatch, onImportLaunched, on
 	};
 
 	const handleConfirmCancel = () => {
-		onDispatch({ type: "confirm-cancel" });
-		discardStagedImport(flow.handle?.token ?? null);
+		void discardStagedImport(flow.handle?.token ?? null);
 		onClose();
 	};
 
@@ -220,7 +218,8 @@ export function ImportChatPanel({ flow, signal, onDispatch, onImportLaunched, on
 						onOpen={() => {
 							const receipt = flow.receipt;
 							if (receipt === null) return;
-							onDispatch({ type: "success-dismissed" });
+							// @approved
+							//  The success receipt is dismissed; the host closes the flow.
 							onImportLaunched(receipt.conversationId);
 						}}
 						onClose={onClose}

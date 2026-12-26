@@ -13,10 +13,6 @@ const sdk = {
 export const noBoxBoundaryImportsRule = defineRule({
 	meta: {
 		type: "problem",
-		docs: {
-			description:
-				"A Box imports only its own folder, by relative path, and its layer's Box SDK, by `@/` path; no core file imports a Box.",
-		},
 		messages: {
 			boxImport:
 				"A Box file imports its own folder by relative path and only the Box SDK entries for its layer by `@/` path, so the folder loads from anywhere: {{allowed}}.",

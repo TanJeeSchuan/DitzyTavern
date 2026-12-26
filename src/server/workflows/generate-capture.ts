@@ -34,9 +34,8 @@ import type { ModelClientConnectionSnapshot, ModelFetch } from "../model-client"
 import { hasEnabledLoreSlot } from "../../shared/contract/prompt-preset";
 import { createAttemptEnvironment } from "../../shared/prompt-macro-engine";
 import type { GenerationFormattingContext, GenerationTarget } from "../../shared/contract/conversation-schema";
-import type { MacroVariableWrite } from "../../shared/contract/macro-variables";
 import { deriveMacroState, macroInitialValuePrefix } from "../prompt-macros";
-import type { MacroValue } from "../../shared/contract/macro-variable-write";
+import type { MacroValue, MacroVariableWrite } from "../../shared/contract/macro-variable-write";
 import { MACRO_DATA_NAMESPACE } from "../../shared/variant-data-codecs";
 import { boxServices } from "../box/services";
 import type { CaptureRead } from "../box/contract";
@@ -49,8 +48,8 @@ import {
 	type BoxResults,
 	type BoxInputs,
 } from "../box/registry";
-import { readBoxFolds, readVariantSeeds } from "../box/records";
-import { newVariantSeed, variantSeedOf } from "../box/seed";
+import { readBoxFolds, variantSeed } from "../box/records";
+import { newVariantSeed } from "../box/seed";
 import { humanMessageText, readMessageMoves } from "../box/moves";
 import { boxMovesError, sameMoves, type BoxMoves, type BoxRecords } from "../../shared/contract/box-generation";
 import { readBoxLifecycles } from "../box/setup";
@@ -158,10 +157,7 @@ function captureTarget(
 					const preceding = history.messages.at(-1);
 					const responds = preceding === undefined || authorRoleOf(preceding, control) !== "model";
 					const variantId = history.target?.variant?.id;
-					const seedDefault =
-						target.reroll || variantId === undefined
-							? undefined
-							: variantSeedOf(readVariantSeeds(db, [variantId]).get(variantId), variantId);
+					const seedDefault = target.reroll || variantId === undefined ? undefined : variantSeed(db, variantId);
 					return {
 						captured: target,
 						boxIntent: responds ? "respond" : "continue",
@@ -306,7 +302,7 @@ function snapshotGenerationInputs(db: ConversationDatabase, input: PrepareGenera
 	const derivation: GenerationDerivation = {
 		human,
 		model,
-		context: rendered.map(({ speakerName, content, role }) => ({ kind: "message", speakerName, content, role })),
+		context: rendered.map(({ speakerName, content, role }) => ({ speakerName, content, role })),
 	};
 	const { captured, pendingHuman, moves, boxIntent, seedDefault } = targetCapture.resolve({
 		history: selected,
@@ -456,7 +452,7 @@ export async function captureGeneration(
 		context:
 			preparation.pendingHumanText === undefined
 				? context
-				: [...context, { kind: "message", speakerName: human.name, content: preparation.pendingHumanText, role: "human" }],
+				: [...context, { speakerName: human.name, content: preparation.pendingHumanText, role: "human" }],
 		boxes: preparation.boxes,
 		recipe: preparation.recipe.slots,
 		lore: preparation.lore.candidates,

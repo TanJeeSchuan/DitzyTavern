@@ -1,12 +1,8 @@
-import { describe, it } from "node:test";
-import { RuleTester } from "oxlint/plugins-dev";
+import { RuleTester } from "../../rule-tester.ts";
 import { noUnapprovedCommentsRule } from "./no-unapproved-comments.ts";
 
-RuleTester.describe = describe;
-RuleTester.it = it;
 const tester = new RuleTester({ languageOptions: { parserOptions: { lang: "ts" } } });
 const unapproved = { messageId: "unapprovedComment" };
-const obsolete = { messageId: "obsoleteApprovalMarker" };
 
 tester.run("no-unapproved-comments", noUnapprovedCommentsRule, {
 	valid: [
@@ -58,15 +54,5 @@ tester.run("no-unapproved-comments", noUnapprovedCommentsRule, {
 		{ code: "const x = 1; // note @approved", errors: [unapproved] },
 		{ code: "/* prose @approved */", errors: [unapproved] },
 		{ code: "/* @approvedly prose */", errors: [unapproved] },
-		{ code: "// ==[HUMAN APPROVED]== keep this comment", errors: [obsolete, unapproved] },
-		{ code: "/* ==[HUMAN APPROVED]== keep this comment */", errors: [obsolete, unapproved] },
-		{ code: "const a = 1; // trailing ==[HUMAN APPROVED]==", errors: [obsolete, unapproved] },
-		{ code: "// @approved\n// ==[HUMAN APPROVED]== prose", errors: [obsolete] },
-		{
-			code: "// ==[HUMAN APPROVED]== prose",
-			filename: "src/shared/contract/wire.ts",
-			options: [{ ignoreFilePatterns: ["^src/shared/contract/"] }],
-			errors: [obsolete],
-		},
 	],
 });

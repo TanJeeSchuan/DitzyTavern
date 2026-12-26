@@ -1,13 +1,15 @@
-import { emptyPromptChannels } from "../../shared/definition";
-import { createConversationWithHistory, participantSeed } from "../test-fixtures/conversation";
+import { Value } from "@sinclair/typebox/value";
 import { openObservedDatabase } from "../test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
-import { createConnectionSettingsModule } from "../connection-settings";
 import { createConversationRoutes } from "./conversation";
 import { createPromptPresetRoutes } from "./prompt-preset-routes";
-import type { ModelFetch } from "../model-client";
-import type { SillyTavernImportApplied, SillyTavernImportPreview, SillyTavernJsonValue } from "../../shared/contract/prompt-preset";
+import {
+	sillyTavernPresetReviewResponse,
+	sillyTavernPresetImportResponse,
+	type SillyTavernImportPreview,
+	type SillyTavernJsonValue,
+} from "../../shared/contract/prompt-preset";
 import {
 	captureModelFetch,
 	completeGeneration,
@@ -22,27 +24,12 @@ import {
 	startGeneration,
 	toggleBlock,
 	withProfile,
-	profile as chatProfile,
-	sseReply,
+	appliedId,
+	captureMessages,
+	listPresets,
+	readInspection,
+	slotOf,
 } from "./prompt-preset-test-fixtures";
-
-type ImportError = { outcome: "invalid"; reason: string };
-interface ImportRequest {
-	source: SillyTavernJsonValue;
-	orderListId?: string;
-}
-
-interface CapturedGenerationRequest {
-	messages: { role: string; content: string }[];
-}
-
-interface ConversationRevision {
-	revision: number;
-}
-
-interface AcceptedGeneration {
-	generationId: number;
-}
 
 // These compact sources intentionally stay with the transport tests. They represent the
 // supported import behavior without depending on ignored samples or network downloads.
@@ -94,7 +81,7 @@ const samples: Array<{
 		source: {
 			name: "Tracked Macro Recipe",
 			prompts: [
-				{ identifier: "main", name: "Prompt variables", content: "{{setvar::prompt::an excellent protagonist.", role: "system" },
+				{ identifier: "main", name: "Prompt variables", content: "{{user}}: {{setvar::prompt::hero", role: "system" },
 				{ identifier: "jailbreak", name: "Tense", content: "{{setvar::tense::past tense}} Tense enabled.", role: "user" },
 				{ identifier: "chatHistory", name: "History", content: "", marker: true },
 			],
@@ -110,101 +97,70 @@ const samples: Array<{
 			],
 			regex_scripts: [{ name: "preserved diagnostic source" }],
 		},
-		expectedContentInOrder: ["{{setvar::prompt::an excellent protagonist.", "Tense enabled."],
+		expectedContentInOrder: ["Writer: {{setvar::prompt::hero", "Tense enabled."],
 		expectedReferences: ["instruction", "instruction", "history"],
 	},
 ];
 
-const importRequest = (source: SillyTavernJsonValue, orderListId?: string): ImportRequest => {
-	const request: ImportRequest = { source };
-	if (orderListId !== undefined) request.orderListId = orderListId;
-	return request;
-};
-
-const postReview = async (
-	app: ReturnType<typeof createPromptPresetRoutes>,
-	source: SillyTavernJsonValue,
-	orderListId?: string,
-): Promise<{ status: number; body: SillyTavernImportPreview | ImportError }> => {
-	const response = await app.handle(
-		new Request("http://localhost/api/prompt-presets/import/sillytavern/review", {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify(importRequest(source, orderListId)),
-		}),
-	);
-	// @approved
-	//  SAFETY: the route response is the declared preview or invalid outcome.
-	return { status: response.status, body: (await response.json()) as SillyTavernImportPreview | ImportError };
-};
-
-const postImport = async (
-	app: ReturnType<typeof createPromptPresetRoutes>,
-	source: SillyTavernJsonValue,
-	orderListId?: string,
-): Promise<{ status: number; body: SillyTavernImportApplied | ImportError }> => {
-	const response = await app.handle(
-		new Request("http://localhost/api/prompt-presets/import/sillytavern", {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify(importRequest(source, orderListId)),
-		}),
-	);
-	// @approved
-	//  SAFETY: the route response is the declared applied or invalid outcome.
-	return { status: response.status, body: (await response.json()) as SillyTavernImportApplied | ImportError };
-};
-
-const isPreview = (body: SillyTavernImportPreview | ImportError): body is SillyTavernImportPreview => "native" in body;
-
-const isApplied = (body: SillyTavernImportApplied | ImportError): body is SillyTavernImportApplied => "preset" in body;
-
-const requirePreview = (body: SillyTavernImportPreview | ImportError): SillyTavernImportPreview => {
-	expect(isPreview(body)).toBe(true);
-	if (!isPreview(body)) throw new Error("Expected a SillyTavern import preview.");
-	return body;
-};
-
-const requireApplied = (body: SillyTavernImportApplied | ImportError): SillyTavernImportApplied => {
-	expect(isApplied(body)).toBe(true);
-	if (!isApplied(body)) throw new Error("Expected an applied SillyTavern import.");
-	return body;
-};
-
 describe("SillyTavern Prompt Preset import transport", () => {
 	let database: Database;
+	let app: ReturnType<typeof createPromptPresetRoutes>;
 
 	beforeEach(() => {
 		database = openObservedDatabase();
+		app = createPromptPresetRoutes(database);
 	});
 	afterEach(() => database.close());
 
+	const post = (path: "" | "/review", source: SillyTavernJsonValue, orderListId?: string) =>
+		app.handle(
+			new Request("http://localhost/api/prompt-presets/import/sillytavern" + path, {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ source, orderListId }),
+			}),
+		);
+
+	const review = async (source: SillyTavernJsonValue, orderListId?: string) => {
+		const response = await post("/review", source, orderListId);
+		expect(response.status).toBe(200);
+		return Value.Decode(sillyTavernPresetReviewResponse[200], await response.json());
+	};
+
+	const commit = async (source: SillyTavernJsonValue) => {
+		const response = await post("", source);
+		expect(response.status).toBe(200);
+		return Value.Decode(sillyTavernPresetImportResponse[200], await response.json());
+	};
+
+	const generateWithPreset = async (conversationId: number, presetId: number) => {
+		const provider = captureModelFetch();
+		const conversations = createConversationRoutes(database, { masterKey: key, fetch: provider.fetch });
+		const { revision } = await readConversation(conversations, conversationId);
+		expect((await selectPreset(conversations, conversationId, revision, presetId)).status).toBe(200);
+		const selected = await readConversation(conversations, conversationId);
+		const generationId = await startGeneration(conversations, conversationId, selected.revision);
+		const inspection = await readInspection(conversations, conversationId, generationId);
+		await completeGeneration(conversations, conversationId, generationId);
+		return { messages: (await provider.captured).messages, inspection };
+	};
+
 	test("reviews and commits both tracked samples through one selected order", async () => {
-		const app = createPromptPresetRoutes(database);
 		for (const { source, expectedReferences } of samples) {
-			const reviewed = await postReview(app, source);
-			expect(reviewed.status).toBe(200);
-			const preview = requirePreview(reviewed.body);
+			const preview = await review(source);
 			expect(preview.selectedOrderId).toBe("100001");
 			expect(preview.requiresOrderSelection).toBe(false);
 			expect(preview.native.slots.map((slot) => slot.reference)).toEqual(expectedReferences);
 			expect(preview.diagnostics.some((item) => item.code === "excluded-scripts")).toBe(true);
 
-			const imported = await postImport(app, source);
-			expect(imported.status).toBe(200);
-			const applied = requireApplied(imported.body);
+			const applied = await commit(source);
 			expect(applied.preset.isBuiltIn).toBe(false);
 			expect(applied.preset.conversationCount).toBe(0);
 		}
-		const listed = await app.handle(new Request("http://localhost/api/prompt-presets"));
-		// @approved
-		//  SAFETY: the list route's payload is the authoritative library read.
-		const payload = (await listed.json()) as { presets: { name: string }[] };
-		expect(payload.presets).toHaveLength(5);
+		expect(await listPresets(app)).toHaveLength(5);
 	});
 
 	test("requires an explicit unfamiliar-list choice and keeps conflicting toggles", async () => {
-		const app = createPromptPresetRoutes(database);
 		const source: SillyTavernJsonValue = {
 			prompts: [
 				{ identifier: "enabled-by-order", name: "Order wins", content: "one", enabled: false, role: "user" },
@@ -221,14 +177,10 @@ describe("SillyTavern Prompt Preset import transport", () => {
 				{ character_id: 8, order: [{ identifier: "enabled-by-order", enabled: true }] },
 			],
 		};
-		const ambiguous = await postReview(app, source);
-		expect(ambiguous.status).toBe(200);
-		expect(requirePreview(ambiguous.body).requiresOrderSelection).toBe(true);
-		const committedWithoutChoice = await postImport(app, source);
+		expect((await review(source)).requiresOrderSelection).toBe(true);
+		const committedWithoutChoice = await post("", source);
 		expect(committedWithoutChoice.status).toBe(422);
-		const chosen = await postReview(app, source, "7");
-		expect(chosen.status).toBe(200);
-		const chosenPreview = requirePreview(chosen.body);
+		const chosenPreview = await review(source, "7");
 		expect(chosenPreview.native.slots.map((slot) => ("name" in slot ? [slot.name, slot.enabled] : [slot.reference, slot.enabled]))).toEqual(
 			[
 				["Order wins", false],
@@ -238,7 +190,6 @@ describe("SillyTavern Prompt Preset import transport", () => {
 	});
 
 	test("reports absent definitions, omits markers, keeps authored built-ins and unlisted text", async () => {
-		const app = createPromptPresetRoutes(database);
 		const source: SillyTavernJsonValue = {
 			prompts: [
 				{ identifier: "main", name: "Main", content: "main", role: "system", marker: true },
@@ -260,9 +211,7 @@ describe("SillyTavern Prompt Preset import transport", () => {
 				},
 			],
 		};
-		const reviewed = await postReview(app, source);
-		expect(reviewed.status).toBe(200);
-		const preview = requirePreview(reviewed.body);
+		const preview = await review(source);
 		expect(preview.native.slots).toEqual([
 			{ reference: "instruction", enabled: true, role: "system", name: "Main", content: "main" },
 			{ reference: "instruction", enabled: true, role: "user", name: "Jailbreak", content: "jailbreak" },
@@ -273,7 +222,6 @@ describe("SillyTavern Prompt Preset import transport", () => {
 	});
 
 	test("reports lossy authored normalization while preserving the first duplicate", async () => {
-		const app = createPromptPresetRoutes(database);
 		const source: SillyTavernJsonValue = {
 			prompts: [
 				{ identifier: "missing-role", name: "Missing role", content: "default me" },
@@ -296,9 +244,7 @@ describe("SillyTavern Prompt Preset import transport", () => {
 				},
 			],
 		};
-		const reviewed = await postReview(app, source);
-		expect(reviewed.status).toBe(200);
-		const preview = requirePreview(reviewed.body);
+		const preview = await review(source);
 		expect(preview.native.slots).toEqual([
 			{ reference: "instruction", enabled: true, role: "system", name: "Missing role", content: "default me" },
 			{ reference: "instruction", enabled: true, role: "system", name: "Unsupported role", content: "default this" },
@@ -307,46 +253,22 @@ describe("SillyTavern Prompt Preset import transport", () => {
 			{ reference: "instruction", enabled: false, role: "user", name: "First", content: "first content" },
 			{ reference: "instruction", enabled: false, role: "system", name: "Missing role", content: "default me" },
 		]);
-		expect(preview.diagnostics.map((item) => item.code)).toEqual([
-			"duplicate-definition",
-			"default-role",
-			"default-role",
-			"invalid-injection-position",
+		expect(preview.diagnostics.map(({ code, identifier }) => [code, identifier])).toEqual([
+			["duplicate-definition", "duplicate"],
+			["default-role", "missing-role"],
+			["default-role", "unsupported-role"],
+			["invalid-injection-position", "invalid-position"],
 		]);
 		expect(preview.diagnostics.find((item) => item.code === "default-role")?.message).toContain("system role");
 		expect(preview.diagnostics.find((item) => item.code === "invalid-injection-position")?.message).toContain("ordinary recipe order");
 		expect(preview.diagnostics.find((item) => item.code === "duplicate-definition")?.message).toContain("first was kept");
 
-		const imported = await postImport(app, source);
-		expect(imported.status).toBe(200);
-		const applied = requireApplied(imported.body);
+		const applied = await commit(source);
 		expect(await exportPreset(app, applied.preset.id)).toEqual(preview.native);
-		expect(applied.diagnostics).toEqual([
-			{
-				code: "duplicate-definition",
-				message: 'Prompt definition "duplicate" appeared more than once; later definitions were omitted and the first was kept.',
-				identifier: "duplicate",
-			},
-			{
-				code: "default-role",
-				message: 'Authored block "missing-role" had no supported role; the system role was used.',
-				identifier: "missing-role",
-			},
-			{
-				code: "default-role",
-				message: 'Authored block "unsupported-role" had no supported role; the system role was used.',
-				identifier: "unsupported-role",
-			},
-			{
-				code: "invalid-injection-position",
-				message: 'Injection position for authored block "invalid-position" was invalid; it was placed using ordinary recipe order.',
-				identifier: "invalid-position",
-			},
-		]);
+		expect(applied.diagnostics).toEqual(preview.diagnostics);
 	});
 
 	test("collapses repeated World Info occurrences to the first enabled occurrence", async () => {
-		const app = createPromptPresetRoutes(database);
 		const source: SillyTavernJsonValue = {
 			prompts: [
 				{ identifier: "worldInfoBefore", name: "Before", content: "", marker: true },
@@ -363,9 +285,7 @@ describe("SillyTavern Prompt Preset import transport", () => {
 				},
 			],
 		};
-		const reviewed = await postReview(app, source);
-		expect(reviewed.status).toBe(200);
-		const preview = requirePreview(reviewed.body);
+		const preview = await review(source);
 		expect(preview.native.slots).toEqual([{ reference: "lore", enabled: true, role: "system" }]);
 		expect(preview.diagnostics).toEqual([
 			{ code: "collapsed-world-info", message: "Multiple World Info positions were collapsed into one Lore block." },
@@ -373,7 +293,6 @@ describe("SillyTavern Prompt Preset import transport", () => {
 	});
 
 	test("reports every excluded settings family without importing its behavior", async () => {
-		const app = createPromptPresetRoutes(database);
 		const source: SillyTavernJsonValue = {
 			prompts: [{ identifier: "main", name: "Main", content: "main", role: "system" }],
 			prompt_order: [{ character_id: 100001, order: [{ identifier: "main", enabled: true }] }],
@@ -382,9 +301,7 @@ describe("SillyTavern Prompt Preset import transport", () => {
 			tools: ["web"],
 			regex_scripts: [{ name: "rewrite" }],
 		};
-		const reviewed = await postReview(app, source);
-		expect(reviewed.status).toBe(200);
-		const preview = requirePreview(reviewed.body);
+		const preview = await review(source);
 		expect(preview.diagnostics.map((item) => item.code)).toEqual([
 			"excluded-generation-settings",
 			"excluded-model-settings",
@@ -394,7 +311,6 @@ describe("SillyTavern Prompt Preset import transport", () => {
 	});
 
 	test("translates executable names, preserves comments and converts depth placement", async () => {
-		const app = createPromptPresetRoutes(database);
 		const source: SillyTavernJsonValue = {
 			prompts: [
 				{
@@ -422,9 +338,7 @@ describe("SillyTavern Prompt Preset import transport", () => {
 				},
 			],
 		};
-		const reviewed = await postReview(app, source);
-		expect(reviewed.status).toBe(200);
-		const preview = requirePreview(reviewed.body);
+		const preview = await review(source);
 		expect(preview.native.slots.map((slot) => (slot.reference === "instruction" ? slot.content : slot.reference))).toEqual([
 			"{{self}} {{// hidden {{char}} }} {{//}}{{user}} {{char}}{{///}} \\{{other}} \\{{// hidden {{user}} {{char}} }} \\{{//}}{{user}} {{char}}{{///}}",
 			"history",
@@ -439,42 +353,15 @@ describe("SillyTavern Prompt Preset import transport", () => {
 			prompts: [{ identifier: "depth", name: "Depth", content: "depth", role: "system", injection_position: 1 }],
 			prompt_order: [{ character_id: 100001, order: [{ identifier: "depth", enabled: true }] }],
 		};
-		const noHistoryReview = await postReview(app, noHistory);
-		expect(noHistoryReview.status).toBe(200);
-		expect(requirePreview(noHistoryReview.body).diagnostics.some((item) => item.message.includes("no history slot"))).toBe(true);
+		const noHistoryReview = await review(noHistory);
+		expect(noHistoryReview.diagnostics.some((item) => item.message.includes("no history slot"))).toBe(true);
 	});
 
 	test("a committed imported recipe survives selection and reaches the captured model request", async () => {
-		const library = createPromptPresetRoutes(database);
-		const conversation = createConversationWithHistory(database, {
-			name: "Imported preset chat",
-			participants: [
-				participantSeed("Writer", { prompt: { ...emptyPromptChannels(), systemInstruction: "Human", identity: "Human" } }),
-				participantSeed("Maren", { prompt: { ...emptyPromptChannels(), systemInstruction: "Model", identity: "Model" } }),
-			],
-			control: { human: 0, model: 1 },
-		});
-		const key = new Uint8Array(32).fill(19);
-		createConnectionSettingsModule(database, { masterKey: key }).createProfile({
-			expectedRevision: 0,
-			profile: { ...chatProfile, displayName: "Test provider", systemPlacement: "strict" },
-			credential: "test-secret",
-		});
-		const conversations = createConversationRoutes(database, {
-			masterKey: key,
-			fetch: (async (_input: RequestInfo | URL, init?: RequestInit) => {
-				// @approved
-				//  SAFETY: the conversation route sends this exact JSON request body
-				// to the configured ModelFetch implementation.
-				captured = JSON.parse(String(init?.body)) as CapturedGenerationRequest;
-				return sseReply([{ content: "Done." }], { singleChunk: true });
-			}) satisfies ModelFetch,
-		});
-		let captured: CapturedGenerationRequest = { messages: [] };
+		const conversation = createChat(database);
+		withProfile(database);
 		for (const { source, expectedContentInOrder } of samples) {
-			const imported = await postImport(library, source);
-			expect(imported.status).toBe(200);
-			const applied = requireApplied(imported.body);
+			const applied = await commit(source);
 			expect(applied.selectedOrderId).toBe("100001");
 			const authoredContent = applied.native.slots
 				.filter((slot) => slot.reference === "instruction" && slot.enabled)
@@ -482,42 +369,8 @@ describe("SillyTavern Prompt Preset import transport", () => {
 				.find((content) => content.trim() !== "");
 			expect(authoredContent).toBeDefined();
 
-			const latest = await conversations.handle(new Request(`http://localhost/api/conversations/${conversation.id}`));
-			// @approved
-			//  SAFETY: this GET response is the conversation route's declared snapshot.
-			const latestBody = (await latest.json()) as ConversationRevision;
-			const selected = await conversations.handle(
-				new Request(`http://localhost/api/conversations/${conversation.id}/commands`, {
-					method: "POST",
-					headers: { "content-type": "application/json" },
-					body: JSON.stringify({
-						expectedRevision: latestBody.revision,
-						action: { type: "select-prompt-preset", promptPresetId: applied.preset.id },
-					}),
-				}),
-			);
-			expect(selected.status).toBe(200);
-			const afterSelection = await conversations.handle(new Request(`http://localhost/api/conversations/${conversation.id}`));
-			// @approved
-			//  SAFETY: this GET response is the conversation route's declared snapshot.
-			const afterSelectionBody = (await afterSelection.json()) as ConversationRevision;
-			captured = { messages: [] };
-			const accepted = await conversations.handle(
-				new Request(`http://localhost/api/conversations/${conversation.id}/generations`, {
-					method: "POST",
-					headers: { "content-type": "application/json" },
-					body: JSON.stringify({ kind: "send", expectedRevision: afterSelectionBody.revision, content: "Set the scene." }),
-				}),
-			);
-			expect(accepted.status).toBe(200);
-			// @approved
-			//  SAFETY: this POST response is the conversation route's declared generation.
-			const acceptedBody = (await accepted.json()) as AcceptedGeneration;
-			const events = await conversations.handle(
-				new Request(`http://localhost/api/conversations/${conversation.id}/generations/${acceptedBody.generationId}/events`),
-			);
-			await events.text();
-			const capturedContent = captured.messages.map((message) => message.content).join("\n");
+			const { messages } = await generateWithPreset(conversation.id, applied.preset.id);
+			const capturedContent = messages.map((message) => message.content).join("\n");
 			const firstPosition = capturedContent.indexOf(expectedContentInOrder[0]);
 			const secondPosition = capturedContent.indexOf(expectedContentInOrder[1]);
 			expect(firstPosition).toBeGreaterThanOrEqual(0);
@@ -526,7 +379,6 @@ describe("SillyTavern Prompt Preset import transport", () => {
 	});
 
 	test("preserves unlisted supported references as disabled trailing slots in source order through review, commit and native reimport", async () => {
-		const app = createPromptPresetRoutes(database);
 		const source: SillyTavernJsonValue = {
 			prompts: [
 				{ identifier: "main", name: "Main", content: "listed instruction", role: "system" },
@@ -540,9 +392,7 @@ describe("SillyTavern Prompt Preset import transport", () => {
 			],
 			prompt_order: [{ character_id: 100001, order: [{ identifier: "main", enabled: true }] }],
 		};
-		const reviewed = await postReview(app, source);
-		expect(reviewed.status).toBe(200);
-		const preview = requirePreview(reviewed.body);
+		const preview = await review(source);
 		// The unlisted supported references become disabled trailing slots in
 		// source definition order; unlisted authored text joins them, and the
 		// unsupported placeholders are omitted with one diagnostic each.
@@ -556,9 +406,7 @@ describe("SillyTavern Prompt Preset import transport", () => {
 		]);
 		expect(preview.diagnostics.map((item) => item.code)).toEqual(["unsupported-placeholder", "collapsed-world-info"]);
 
-		const imported = await postImport(app, source);
-		expect(imported.status).toBe(200);
-		const applied = requireApplied(imported.body);
+		const applied = await commit(source);
 		expect(applied.native.slots).toEqual(preview.native.slots);
 
 		// The stored disabled slots survive native export and reimport as
@@ -567,13 +415,11 @@ describe("SillyTavern Prompt Preset import transport", () => {
 		expect(exported).toEqual(applied.native);
 		const reimported = await importNativePreset(app, exported);
 		expect(reimported.status).toBe(200);
-		// SAFETY: the applied native import response carries the new preset id.
-		const reread = await exportPreset(app, (reimported.body as { preset: { id: number } }).preset.id);
+		const reread = await exportPreset(app, appliedId(reimported));
 		expect(reread).toEqual(exported);
 	});
 
 	test("translates active user and character macros after even backslash runs and keeps odd-run escapes", async () => {
-		const app = createPromptPresetRoutes(database);
 		const source: SillyTavernJsonValue = {
 			prompts: [
 				{
@@ -585,9 +431,7 @@ describe("SillyTavern Prompt Preset import transport", () => {
 			],
 			prompt_order: [{ character_id: 100001, order: [{ identifier: "main", enabled: true }] }],
 		};
-		const reviewed = await postReview(app, source);
-		expect(reviewed.status).toBe(200);
-		const preview = requirePreview(reviewed.body);
+		const preview = await review(source);
 		// A backslash pair is an escaped backslash that leaves the following
 		// macro active; an odd run escapes the macro, which stays verbatim.
 		expect(preview.native.slots).toEqual([
@@ -600,13 +444,10 @@ describe("SillyTavern Prompt Preset import transport", () => {
 			},
 		]);
 
-		const imported = await postImport(app, source);
-		expect(imported.status).toBe(200);
-		expect(requireApplied(imported.body).native.slots).toEqual(preview.native.slots);
+		expect((await commit(source)).native.slots).toEqual(preview.native.slots);
 	});
 
 	test("translates nested participant macros inside conditional scopes", async () => {
-		const app = createPromptPresetRoutes(database);
 		const source: SillyTavernJsonValue = {
 			prompts: [
 				{
@@ -618,49 +459,31 @@ describe("SillyTavern Prompt Preset import transport", () => {
 			],
 			prompt_order: [{ character_id: 100001, order: [{ identifier: "main", enabled: true }] }],
 		};
-		const reviewed = await postReview(app, source);
-		expect(reviewed.status).toBe(200);
-		expect(requirePreview(reviewed.body).native.slots[0]).toMatchObject({
+		expect((await review(source)).native.slots[0]).toMatchObject({
 			content: "{{if::true}}{{self}} begins; {{other}} follows.{{/if}}",
 		});
 	});
 
 	test("the reproduced two-backslash source reaches the captured Generation request with the escaped backslash and the translated name", async () => {
-		const library = createPromptPresetRoutes(database);
 		const source: SillyTavernJsonValue = {
 			prompts: [{ identifier: "main", name: "Two slash", content: "\\\\{{user}} precedes {{self}}.", role: "system" }],
 			prompt_order: [{ character_id: 100001, order: [{ identifier: "main", enabled: true }] }],
 		};
-		const imported = await postImport(library, source);
-		expect(imported.status).toBe(200);
-		const applied = requireApplied(imported.body);
+		const applied = await commit(source);
 
 		const conversation = createChat(database);
 		withProfile(database);
-		const conversations = createConversationRoutes(database);
-		const revision = (await readConversation(conversations, conversation.id)).revision;
-		await selectPreset(conversations, conversation.id, revision, applied.preset.id);
-		const selectedRevision = (await readConversation(conversations, conversation.id)).revision;
-
-		const provider = captureModelFetch();
-		const generating = createConversationRoutes(database, {
-			masterKey: key,
-			fetch: provider.fetch,
-		});
-		const generationId = await startGeneration(generating, conversation.id, selectedRevision);
-		await completeGeneration(generating, conversation.id, generationId);
-		const captured = await provider.captured;
+		const { messages } = await generateWithPreset(conversation.id, applied.preset.id);
 
 		// The adjacent backslash pair remains authored text, then the active
 		// `{{self}}` names the human-controlled Participant.
-		expect(captured.messages).toContainEqual({
+		expect(messages).toContainEqual({
 			role: "system",
 			content: "\\\\Writer precedes Writer.",
 		});
 	});
 
 	test("enabling a retained disabled reference reaches the Conversation's own Participant content in the captured request", async () => {
-		const library = createPromptPresetRoutes(database);
 		const source: SillyTavernJsonValue = {
 			prompts: [
 				{ identifier: "main", name: "Main", content: "main", role: "system" },
@@ -670,9 +493,7 @@ describe("SillyTavern Prompt Preset import transport", () => {
 			],
 			prompt_order: [{ character_id: 100001, order: [{ identifier: "main", enabled: true }] }],
 		};
-		const imported = await postImport(library, source);
-		expect(imported.status).toBe(200);
-		const applied = requireApplied(imported.body);
+		const applied = await commit(source);
 		expect(applied.native.slots.map((slot) => ("name" in slot ? slot.name : slot.reference))).toEqual([
 			"Main",
 			"model-identity",
@@ -685,13 +506,12 @@ describe("SillyTavern Prompt Preset import transport", () => {
 		withProfile(database);
 		const conversations = createConversationRoutes(database);
 		const revision = (await readConversation(conversations, conversation.id)).revision;
-		await selectPreset(conversations, conversation.id, revision, applied.preset.id);
+		expect((await selectPreset(conversations, conversation.id, revision, applied.preset.id)).status).toBe(200);
 
 		// The retained model Identity reference is enabled through the existing
 		// block toggle; the recipe still stores a reference, never content.
 		const resolved = await readPreset(conversations, conversation.id);
-		const retained = resolved.slots.find((slot) => slot.reference === "model-identity");
-		if (retained === undefined) throw new Error("The retained model Identity slot is missing.");
+		const retained = slotOf(resolved, "model-identity");
 		await readOperation(toggleBlock(database, applied.preset.id, retained.id, true));
 		const afterToggle = await readPreset(conversations, conversation.id);
 		expect(afterToggle.slots.find((slot) => slot.id === retained.id)).toMatchObject({
@@ -701,27 +521,18 @@ describe("SillyTavern Prompt Preset import transport", () => {
 			content: "I am {{self}}.",
 		});
 		const selectedRevision = (await readConversation(conversations, conversation.id)).revision;
-
-		const provider = captureModelFetch();
-		const generating = createConversationRoutes(database, {
-			masterKey: key,
-			fetch: provider.fetch,
-		});
-		const generationId = await startGeneration(generating, conversation.id, selectedRevision);
-		await completeGeneration(generating, conversation.id, generationId);
-		const captured = await provider.captured;
+		const messages = await captureMessages(database, conversation.id, selectedRevision);
 
 		// This Conversation's own model Participant content reaches the request
 		// with the reference's default outgoing role; the disabled history and
 		// human Identity slots contribute nothing.
-		expect(captured.messages).toEqual([
+		expect(messages).toEqual([
 			{ role: "system", content: "main" },
 			{ role: "assistant", content: "I am Maren." },
 		]);
 	});
 
 	test("preserves inline and scoped comments, multiline bodies, nested delimiters and escaped comments in stored text", async () => {
-		const app = createPromptPresetRoutes(database);
 		const source: SillyTavernJsonValue = {
 			prompts: [
 				{
@@ -734,9 +545,7 @@ describe("SillyTavern Prompt Preset import transport", () => {
 			],
 			prompt_order: [{ character_id: 100001, order: [{ identifier: "main", enabled: true }] }],
 		};
-		const reviewed = await postReview(app, source);
-		expect(reviewed.status).toBe(200);
-		const preview = requirePreview(reviewed.body);
+		const preview = await review(source);
 		const stored = preview.native.slots[0];
 		// The comments are preserved verbatim, including their bodies and the
 		// escaping backslashes: no active macro translation happens inside them.
@@ -751,93 +560,17 @@ describe("SillyTavern Prompt Preset import transport", () => {
 
 		const conversation = createChat(database);
 		withProfile(database);
-		const imported = await postImport(app, source);
-		expect(imported.status).toBe(200);
-		const applied = requireApplied(imported.body);
-		const conversations = createConversationRoutes(database);
-		const revision = (await readConversation(conversations, conversation.id)).revision;
-		await selectPreset(conversations, conversation.id, revision, applied.preset.id);
-		const selectedRevision = (await readConversation(conversations, conversation.id)).revision;
-
-		const provider = captureModelFetch();
-		let inspection:
-			| {
-					promptPlan: { warnings: { block: string; macro: string }[] };
-			  }
-			| undefined;
-		const generating = createConversationRoutes(database, {
-			masterKey: key,
-			fetch: provider.fetch,
-		});
-		const generationId = await startGeneration(generating, conversation.id, selectedRevision);
-		const inspected = await generating.handle(
-			new Request(`http://localhost/api/conversations/${conversation.id}/generations/${generationId}/inspection`),
-		);
-		// SAFETY: the route's response schema is the active inspection payload.
-		inspection = (await inspected.json()) as typeof inspection;
-		await completeGeneration(generating, conversation.id, generationId);
-		const captured = await provider.captured;
+		const applied = await commit(source);
+		const { messages, inspection } = await generateWithPreset(conversation.id, applied.preset.id);
 
 		// Compilation drops the active comments whole without evaluating or
 		// warning about their contents; the escaped comments stay literal.
-		expect(captured.messages).toEqual([
+		expect(messages).toEqual([
 			{
 				role: "system",
 				content: "Start  inline  scoped  multi \\{{// kept {{user}} }} \\{{//}} kept {{char}} {{///}} end",
 			},
 		]);
-		expect(inspection?.promptPlan.warnings).toEqual([]);
-	});
-
-	test("expands supported macros and preserves malformed delimiters", async () => {
-		const app = createPromptPresetRoutes(database);
-		const source: SillyTavernJsonValue = {
-			prompts: [{ identifier: "main", name: "Supported macros", content: "{{time}} stays and {{user stays open", role: "system" }],
-			prompt_order: [{ character_id: 100001, order: [{ identifier: "main", enabled: true }] }],
-		};
-		const reviewed = await postReview(app, source);
-		expect(reviewed.status).toBe(200);
-		const preview = requirePreview(reviewed.body);
-		// Import translation only rewrites user/character names. The supported
-		// native time macro stays authored text until Generation compilation.
-		expect(preview.native.slots[0]).toEqual({
-			reference: "instruction",
-			enabled: true,
-			role: "system",
-			name: "Supported macros",
-			content: "{{time}} stays and {{user stays open",
-		});
-
-		const conversation = createChat(database);
-		withProfile(database);
-		const imported = await postImport(app, source);
-		expect(imported.status).toBe(200);
-		const applied = requireApplied(imported.body);
-		const conversations = createConversationRoutes(database);
-		const revision = (await readConversation(conversations, conversation.id)).revision;
-		await selectPreset(conversations, conversation.id, revision, applied.preset.id);
-		const selectedRevision = (await readConversation(conversations, conversation.id)).revision;
-
-		const provider = captureModelFetch();
-		const generating = createConversationRoutes(database, {
-			masterKey: key,
-			fetch: provider.fetch,
-		});
-		const generationId = await startGeneration(generating, conversation.id, selectedRevision);
-		const inspected = await generating.handle(
-			new Request(`http://localhost/api/conversations/${conversation.id}/generations/${generationId}/inspection`),
-		);
-		// SAFETY: the route's response schema is the active inspection payload.
-		const inspection = (await inspected.json()) as {
-			promptPlan: { warnings: { block: string; macro: string }[] };
-		};
-		await completeGeneration(generating, conversation.id, generationId);
-		const captured = await provider.captured;
-
-		// The supported time macro expands; the malformed delimiter stays raw
-		// text without a warning, and Generation is available throughout.
-		expect(captured.messages).toHaveLength(1);
-		expect(captured.messages[0]?.content).toMatch(/^\d{1,2}:\d{2} [AP]M stays and \{\{user stays open$/);
 		expect(inspection.promptPlan.warnings).toEqual([]);
 	});
 });

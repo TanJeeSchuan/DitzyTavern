@@ -11,9 +11,6 @@ function containsForbiddenSymbolName(name: string): boolean {
 export const noForbiddenTermInSymbolNamesRule = defineRule({
 	meta: {
 		type: "problem",
-		docs: {
-			description: 'Disallow the case-insensitive substring "shape" in JavaScript, TypeScript, private, and JSX symbol names.',
-		},
 		messages: {
 			forbiddenSymbolName: 'Rename symbol "{{name}}" for its domain role; "shape" describes structure rather than ownership.',
 		},

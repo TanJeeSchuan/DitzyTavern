@@ -1,10 +1,6 @@
-import { describe, it } from "node:test";
-import { RuleTester } from "oxlint/plugins-dev";
+import { RuleTester } from "../../rule-tester.ts";
 
 import { noContractDefinitionOutsideContractRule } from "./no-contract-definition-outside-contract.ts";
-
-RuleTester.describe = describe;
-RuleTester.it = it;
 
 const tester = new RuleTester({
 	languageOptions: { parserOptions: { lang: "ts" } },

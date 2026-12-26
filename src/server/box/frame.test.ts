@@ -20,6 +20,16 @@ const frameIn = (database: Database) => {
 	return { chat, instance, token: openBoxFrame({ box: "race", conversationId: chat.id, instance, version: undefined }) };
 };
 
+const grantImages = (database: Database, images: number, size: number) => {
+	for (let index = 0; index < images; index++) {
+		const hash = index.toString(16).padStart(64, "0");
+		database
+			.query("INSERT INTO image (hash, bytes, media_type, byte_size, width, height) VALUES (?, x'00', 'image/png', ?, 1, 1)")
+			.run(hash, size);
+		database.query("INSERT INTO box_image_grant (box_id, hash) VALUES ('race', ?)").run(hash);
+	}
+};
+
 // @approved
 //  A frame shows an Image only when the host says its Box owns it: a Portrait
 // of its own Chat's Cast, or an upload it made through a frame. Another
@@ -75,13 +85,7 @@ test.each([
 ] as const)("a Box past its upload %s is refused", async (_, images, size) => {
 	const database = openInitializedDatabase({ path: ":memory:" });
 	const { token } = frameIn(database);
-	for (let index = 0; index < images; index++) {
-		const hash = index.toString(16).padStart(64, "0");
-		database
-			.query("INSERT INTO image (hash, bytes, media_type, byte_size, width, height) VALUES (?, x'00', 'image/png', ?, 1, 1)")
-			.run(hash, size);
-		database.query("INSERT INTO box_image_grant (box_id, hash) VALUES ('race', ?)").run(hash);
-	}
+	grantImages(database, images, size);
 	const stored = database.query("SELECT count(*) AS images FROM image").get();
 	await expect(uploadBoxFrameImage(database, token, pngFixture({ width: 6 }))).rejects.toThrow(
 		"The race Box already holds its 200 images or 100 MiB of uploads.",
@@ -93,13 +97,7 @@ test.each([
 test("concurrent uploads from two of a Box's frames cannot both pass its quota, and a frame closed mid-upload stores nothing", async () => {
 	const database = openInitializedDatabase({ path: ":memory:" });
 	const [first, second] = [frameIn(database), frameIn(database)];
-	for (let index = 0; index < BOX_IMAGE_COUNT - 1; index++) {
-		const hash = index.toString(16).padStart(64, "0");
-		database
-			.query("INSERT INTO image (hash, bytes, media_type, byte_size, width, height) VALUES (?, x'00', 'image/png', 1, 1, 1)")
-			.run(hash);
-		database.query("INSERT INTO box_image_grant (box_id, hash) VALUES ('race', ?)").run(hash);
-	}
+	grantImages(database, BOX_IMAGE_COUNT - 1, 1);
 	const results = await Promise.allSettled([
 		uploadBoxFrameImage(database, first.token, pngFixture({ width: 7 })),
 		uploadBoxFrameImage(database, second.token, pngFixture({ width: 8 })),

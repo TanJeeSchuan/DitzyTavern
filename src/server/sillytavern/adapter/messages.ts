@@ -189,7 +189,7 @@ const variantsFromSwipes = (record: JsonObject, position: number, swipes: JsonVa
 			content,
 			// @approved
 			//  The alternative's own timestamp when recorded, else the row
-			// send_date; both are the source's own times, never manufactured.
+			// send_date; both are real source values, never manufactured.
 			timestamp: isoTimestamp(isString(info.send_date) ? info.send_date : sendDate),
 			selected: index === swipeId,
 			data,

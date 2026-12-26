@@ -10,4 +10,8 @@ Object.defineProperty(globalThis, "window", {
 });
 
 const { cleanupRenderedHooks } = await import("./render-hook");
-afterEach(cleanupRenderedHooks);
+const originalFetch = globalThis.fetch;
+afterEach(() => {
+	globalThis.fetch = originalFetch;
+	return cleanupRenderedHooks();
+});

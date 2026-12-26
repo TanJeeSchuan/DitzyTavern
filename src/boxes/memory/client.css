@@ -149,11 +149,6 @@
 	white-space: normal;
 }
 
-.memory-people > button span {
-	color: var(--text-faint);
-	font-variant-numeric: tabular-nums;
-}
-
 .memory-people > button[data-state="on"] {
 	border-color: var(--primary);
 	background: var(--accent-softer);
@@ -514,7 +509,6 @@
 
 @media (prefers-reduced-motion: reduce) {
 	.memory-bucket,
-	.memory-source-notes,
 	.memory-loading > span {
 		animation: none !important;
 		transition: none;

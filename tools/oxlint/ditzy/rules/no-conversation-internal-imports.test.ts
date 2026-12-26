@@ -1,9 +1,6 @@
-import { describe, it } from "node:test";
-import { RuleTester } from "oxlint/plugins-dev";
+import { RuleTester } from "../../rule-tester.ts";
 import { noConversationInternalImportsRule } from "./no-conversation-internal-imports.ts";
 
-RuleTester.describe = describe;
-RuleTester.it = it;
 const tester = new RuleTester({ languageOptions: { parserOptions: { lang: "ts" } } });
 tester.run("no-conversation-internal-imports", noConversationInternalImportsRule, {
 	valid: [

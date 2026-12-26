@@ -1,23 +1,24 @@
 import { openObservedDatabase } from "../test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
+import { createConversationRoutes } from "./conversation";
+import { createPromptPresetRoutes } from "./prompt-preset-routes";
 import {
-	completeGeneration,
-	conversationApp,
-	captureModelFetch,
+	addInstruction,
+	appliedId,
+	captureMessages,
 	createChat,
 	duplicateBlock,
-	key,
-	libraryRoutes,
+	readConversation,
 	moveBlock,
-	recipeRoutes,
 	readOperation,
 	readPreset,
 	readStoredRecipe,
 	removeBlock,
 	saveInstructionContent,
 	slotOf,
-	startGeneration,
+	runPresetCommand,
+	selectPreset,
 	toggleBlock,
 	withProfile,
 } from "./prompt-preset-test-fixtures";
@@ -35,18 +36,11 @@ describe("Prompt Preset authored instructions", () => {
 	});
 	afterEach(() => database.close());
 
-	const addInstruction = (presetId: number) =>
-		recipeRoutes(database).handle(
-			new Request(`http://localhost/api/prompt-presets/${presetId}/instructions`, {
-				method: "POST",
-			}),
-		);
-
 	test("add, save, move, toggle, duplicate and remove work for authored instruction blocks", async () => {
 		const conversation = createChat(database);
-		const preset = await readPreset(conversationApp(database), conversation.id);
+		const preset = await readPreset(createConversationRoutes(database), conversation.id);
 
-		await readOperation(addInstruction(preset.id));
+		await readOperation(addInstruction(database, preset.id));
 		const added = readStoredRecipe(database, preset.id);
 		const instruction = added.slots.at(-1);
 		expect(instruction).toEqual({
@@ -70,7 +64,6 @@ describe("Prompt Preset authored instructions", () => {
 		);
 		const saved = readStoredRecipe(database, preset.id);
 		const savedSlot = slotOf(saved, "instruction");
-		if (savedSlot === undefined) throw new Error("The saved instruction is missing.");
 		expect(savedSlot).toEqual({
 			id: expect.any(Number),
 			reference: "instruction",
@@ -92,13 +85,11 @@ describe("Prompt Preset authored instructions", () => {
 		// disabling one occurrence leaves the other enabled and in place.
 		await readOperation(toggleBlock(database, preset.id, savedSlot.id, false));
 		const toggled = readStoredRecipe(database, preset.id);
-		expect(slotOf(toggled, "instruction")?.enabled).toBe(false);
+		expect(slotOf(toggled, "instruction").enabled).toBe(false);
 
 		// A deliberate duplicate is independently editable: saving the second
 		// copy's text and role leaves the disabled original untouched.
-		const copy = toggled.slots.filter((slot) => slot.reference === "instruction")[1];
-		if (copy === undefined) throw new Error("The duplicated instruction is missing.");
-		// SAFETY: the copy exists in the authoritative stored recipe.
+		const copy = slotOf(toggled, "instruction", 1);
 		await readOperation(saveInstructionContent(database, preset.id, copy.id, { name: "Copy", content: "Independent text.", role: "user" }));
 		const copySaved = readStoredRecipe(database, preset.id);
 		const copies = copySaved.slots.filter((slot) => slot.reference === "instruction");
@@ -127,9 +118,8 @@ describe("Prompt Preset authored instructions", () => {
 
 	test("refuses a text save on a referenced occurrence", async () => {
 		const conversation = createChat(database);
-		const preset = await readPreset(conversationApp(database), conversation.id);
+		const preset = await readPreset(createConversationRoutes(database), conversation.id);
 		const identity = slotOf(preset, "human-identity");
-		if (identity === undefined) throw new Error("The Default recipe has no Identity slot.");
 
 		const response = await saveInstructionContent(database, preset.id, identity.id, {
 			name: "Nope",
@@ -142,143 +132,43 @@ describe("Prompt Preset authored instructions", () => {
 		expect(outcome.outcome).toBe("invalid");
 		expect(outcome.reason).toContain("instruction");
 	});
-});
-describe("Prompt Preset authored instructions, shared and copied", () => {
-	let database: Database;
-
-	beforeEach(() => {
-		database = openObservedDatabase();
-	});
-	afterEach(() => database.close());
-
-	const presetRevision = async (presetId: number): Promise<number> => {
-		const response = await libraryRoutes(database).handle(new Request("http://localhost/api/prompt-presets"));
-		expect(response.status).toBe(200);
-		// SAFETY: the route's response schema is the typed preset list.
-		const payload = (await response.json()) as { presets: { id: number; revision: number }[] };
-		const summary = payload.presets.find((preset) => preset.id === presetId);
-		if (summary === undefined) throw new Error("The preset is not listed.");
-		return summary.revision;
-	};
-
-	const addInstruction = (presetId: number) =>
-		recipeRoutes(database).handle(
-			new Request(`http://localhost/api/prompt-presets/${presetId}/instructions`, {
-				method: "POST",
-			}),
-		);
-
-	const duplicatePreset = async (presetId: number, name: string) => {
-		const expectedRevision = await presetRevision(presetId);
-		const response = await libraryRoutes(database).handle(
-			new Request("http://localhost/api/prompt-presets/commands", {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ type: "duplicate", presetId, expectedRevision, name }),
-			}),
-		);
-		expect(response.status).toBe(200);
-		// SAFETY: this test controls the typed applied response.
-		return (await response.json()) as {
-			outcome: "applied";
-			preset: { id: number; name: string; revision: number };
-		};
-	};
-
-	const selectPresetFor = async (conversationId: number, expectedRevision: number, promptPresetId: number) => {
-		const response = await conversationApp(database).handle(
-			new Request(`http://localhost/api/conversations/${conversationId}/commands`, {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({
-					expectedRevision,
-					action: { type: "select-prompt-preset", promptPresetId },
-				}),
-			}),
-		);
-		expect(response.status).toBe(200);
-		// SAFETY: the route's response schema is the conversation applied summary.
-		return (await response.json()) as { conversation: { revision: number } };
-	};
-
-	const captureMessages = async (conversationId: number, revision: number) => {
-		const provider = captureModelFetch();
-		const generating = conversationApp(database, {
-			masterKey: key,
-			fetch: provider.fetch,
-		});
-		const generationId = await startGeneration(generating, conversationId, revision);
-		await completeGeneration(generating, conversationId, generationId);
-		const captured = await provider.captured;
-		return captured;
-	};
-
 	test("shared authored text reaches every selecting Chat while a duplicated preset stays independent", async () => {
 		const first = createChat(database);
 		const second = createChat(database);
 		const third = createChat(database);
 		withProfile(database);
-		const preset = await readPreset(conversationApp(database), first.id);
+		const app = createConversationRoutes(database);
+		const preset = await readPreset(app, first.id);
 
 		// The third Chat uses an independent copy of the shared preset.
-		const duplicated = await duplicatePreset(preset.id, "Copy");
-		const thirdRevision = await selectPresetFor(third.id, third.revision, duplicated.preset.id);
-
-		// A saved instruction on the shared preset reaches both selecting
-		// Chats and never reaches the copy.
-		await readOperation(addInstruction(preset.id));
-		const added = readStoredRecipe(database, preset.id);
-		const instruction = added.slots.at(-1);
-		if (instruction === undefined) throw new Error("The instruction was not added.");
-		await readOperation(
-			saveInstructionContent(database, preset.id, instruction.id, { name: "Tone", content: "Write like {{self}}.", role: "assistant" }),
-		);
-
-		const firstRequest = await captureMessages(first.id, first.revision);
-		const secondRequest = await captureMessages(second.id, second.revision);
-		const thirdRequest = await captureMessages(third.id, thirdRevision.conversation.revision);
-
-		// The two shared-preset Chats assemble the saved instruction with their
-		// own Participant names; the copy's recipe has no instruction at all.
-		expect(firstRequest?.messages).toContainEqual({
-			role: "assistant",
-			content: "Write like Writer.",
+		const duplicated = await runPresetCommand(createPromptPresetRoutes(database), {
+			type: "duplicate",
+			presetId: preset.id,
+			expectedRevision: 1,
+			name: "Copy",
 		});
-		expect(secondRequest?.messages).toContainEqual({
-			role: "assistant",
-			content: "Write like Writer.",
-		});
-		expect(thirdRequest?.messages.some((message) => message.content.startsWith("Write like"))).toBe(false);
-	});
+		expect(duplicated.status).toBe(200);
+		const copyId = appliedId(duplicated);
+		expect((await selectPreset(app, third.id, third.revision, copyId)).status).toBe(200);
+		const selected = await readConversation(app, third.id);
 
-	test("the copy's own saved instruction never reaches the shared preset or its Chats", async () => {
-		const shared = createChat(database);
-		const copy = createChat(database);
-		withProfile(database);
-		const preset = await readPreset(conversationApp(database), shared.id);
+		for (const [id, content] of [
+			[preset.id, "Write like {{self}}."],
+			[copyId, "Only the copy has this."],
+		] as const) {
+			await readOperation(addInstruction(database, id));
+			const instruction = readStoredRecipe(database, id).slots.at(-1);
+			if (instruction === undefined) throw new Error("The instruction was not added.");
+			await readOperation(saveInstructionContent(database, id, instruction.id, { name: "Tone", content, role: "assistant" }));
+		}
 
-		const duplicated = await duplicatePreset(preset.id, "Copy");
-		const copyRevision = await selectPresetFor(copy.id, copy.revision, duplicated.preset.id);
-
-		// Editing the copy's recipe later is invisible to the shared preset.
-		await readOperation(addInstruction(duplicated.preset.id));
-		const added = readStoredRecipe(database, duplicated.preset.id);
-		const instruction = added.slots.at(-1);
-		if (instruction === undefined) throw new Error("The instruction was not added.");
-		await readOperation(
-			saveInstructionContent(database, duplicated.preset.id, instruction.id, {
-				name: "CopyOnly",
-				content: "Only the copy has this.",
-				role: "system",
-			}),
-		);
-
-		const copyRequest = await captureMessages(copy.id, copyRevision.conversation.revision);
-		const sharedRequest = await captureMessages(shared.id, shared.revision);
-		expect(copyRequest?.messages).toContainEqual({
-			role: "system",
-			content: "Only the copy has this.",
-		});
-		expect(sharedRequest?.messages.some((message) => message.content === "Only the copy has this.")).toBe(false);
+		for (const chat of [first, second]) {
+			const messages = await captureMessages(database, chat.id, chat.revision);
+			expect(messages).toContainEqual({ role: "assistant", content: "Write like Writer." });
+			expect(messages.some((message) => message.content === "Only the copy has this.")).toBe(false);
+		}
+		const copy = await captureMessages(database, third.id, selected.revision);
+		expect(copy).toContainEqual({ role: "assistant", content: "Only the copy has this." });
+		expect(copy.some((message) => message.content.startsWith("Write like"))).toBe(false);
 	});
 });

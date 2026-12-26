@@ -20,7 +20,7 @@ import {
 	effectiveRecord,
 	readBoxFold,
 	readRecordSlots,
-	readVariantSeeds,
+	variantSeed,
 	slotStatus,
 	writeAutomaticRecord,
 	writeDigestError,
@@ -32,7 +32,7 @@ import { readEffectiveBoxDelegateSettings, resolveBoxDelegate } from "./delegate
 import { withBoxOperations, boxAt, chatBox, chatBoxes, type LoadedBox } from "./registry";
 import { boxServices } from "./services";
 import { isHostChatKey, readBoxLifecycles, readBoxSetups } from "./setup";
-import { boxSeed, variantSeedOf } from "./seed";
+import { boxSeed } from "./seed";
 import { readBoxWindow, type HostWindowRead } from "./window";
 import { announceChange } from "../database/changes";
 import { settledWithin } from "./settled";
@@ -147,7 +147,7 @@ const digestRecord = async (database: Database, queue: DigestQueue, job: DigestJ
 		.flatMap(({ messageId, author, authorParticipantId, variant }) =>
 			variant === null ? [] : [{ messageId, speaker: author, authorId: authorParticipantId, content: variant.content }],
 		);
-	const seed = boxSeed(variantSeedOf(readVariantSeeds(drizzle(database), [job.variantId]).get(job.variantId), job.variantId), job.box);
+	const seed = boxSeed(variantSeed(drizzle(database), job.variantId), job.box);
 	const services = boxServices(database, queue.fetch, job.controller.signal)(job.box, resolveBoxDecision(database, job.box));
 	const data = (readConversationData(database, job.conversationId, { namespace: boxReference(job.box) })?.entries ?? []).filter(
 		({ key }) => !isHostChatKey(key),

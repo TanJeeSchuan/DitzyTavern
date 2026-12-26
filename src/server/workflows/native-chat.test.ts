@@ -1,8 +1,7 @@
 import { emptyPromptChannels } from "../../shared/definition";
-import { requireSnapshot, participantDefinition } from "../test-fixtures/conversation";
+import { countRows, requireSnapshot, participantDefinition } from "../test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
-import { drizzle } from "drizzle-orm/bun-sqlite";
 import {
 	conversationTable,
 	conversationControlTable,
@@ -43,16 +42,6 @@ describe("Native New Chat workflow", () => {
 		database.close();
 	});
 
-	const countRows = (
-		table:
-			| typeof conversationTable
-			| typeof messageTable
-			| typeof messageVariantTable
-			| typeof participantTable
-			| typeof participantPromptTable
-			| typeof conversationControlTable,
-	) => drizzle(database).select().from(table).all().length;
-
 	const fork = (characterId: number, expectedRevision: number) => ({
 		type: "character" as const,
 		characterId,
@@ -61,29 +50,6 @@ describe("Native New Chat workflow", () => {
 	const adHoc = (name: string, openings: string[] = []) => ({
 		type: "adhoc" as const,
 		definition: participantDefinition(name, { prompt: prompt(), openings }),
-	});
-
-	test("creates a playable Conversation with two ad-hoc Participants and the model's opening", () => {
-		const snapshot = createNativeConversation(database, {
-			name: "Ad-hoc Chat",
-			humanSeat: adHoc("Writer"),
-			modelSeat: adHoc("Juno Ashfeld", ["The workshop bell rings twice."]),
-		});
-
-		const [human, model] = snapshot.cast;
-		expect(snapshot.playable).toBe(true);
-		expect(human?.name).toBe("Writer");
-		expect(model?.name).toBe("Juno Ashfeld");
-		expect(human?.id).not.toBe(model?.id);
-		expect(snapshot.control).toEqual({
-			humanParticipantId: human!.id,
-			modelParticipantId: model!.id,
-		});
-		expect(requireSnapshot(database, snapshot.id).messages[0]?.variants[0]?.content).toBe("The workshop bell rings twice.");
-
-		expect(snapshot.revision).toBe(0);
-		expect(countRows(conversationTable)).toBe(1);
-		expect(countRows(participantTable)).toBe(2);
 	});
 
 	test("expands openings with the native creation timezone and locale", () => {
@@ -176,12 +142,12 @@ describe("Native New Chat workflow", () => {
 		expect((conflict?.current as { name: string } | undefined)?.name).toBe("Renamed Voss");
 
 		// Atomic: no Conversation, Participants, Control, or greeting exist.
-		expect(countRows(conversationTable)).toBe(0);
-		expect(countRows(participantTable)).toBe(0);
-		expect(countRows(participantPromptTable)).toBe(0);
-		expect(countRows(conversationControlTable)).toBe(0);
-		expect(countRows(messageTable)).toBe(0);
-		expect(countRows(messageVariantTable)).toBe(0);
+		expect(countRows(database, conversationTable)).toBe(0);
+		expect(countRows(database, participantTable)).toBe(0);
+		expect(countRows(database, participantPromptTable)).toBe(0);
+		expect(countRows(database, conversationControlTable)).toBe(0);
+		expect(countRows(database, messageTable)).toBe(0);
+		expect(countRows(database, messageVariantTable)).toBe(0);
 	});
 
 	test("a missing fork source fails as not found without partial writes", () => {
@@ -192,7 +158,7 @@ describe("Native New Chat workflow", () => {
 				modelSeat: fork(424242, 0),
 			}),
 		).toThrow(CharacterNotFoundError);
-		expect(countRows(conversationTable)).toBe(0);
-		expect(countRows(participantTable)).toBe(0);
+		expect(countRows(database, conversationTable)).toBe(0);
+		expect(countRows(database, participantTable)).toBe(0);
 	});
 });

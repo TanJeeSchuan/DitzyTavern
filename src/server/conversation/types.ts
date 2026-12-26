@@ -1,38 +1,44 @@
 import type { GenerationFailureKind } from "../../shared/contract/generation-events";
 import type { StoredGenerationIntent } from "../../shared/contract/generation-intent";
-import type { BoxRecords } from "../../shared/contract/box-generation";
-import type { BoxTraces } from "../../shared/contract/box-generation";
+import type { BoxRecords, BoxTraces } from "../../shared/contract/box-generation";
 import type { Static } from "@sinclair/typebox";
-import type { GenerationJsonValue } from "../../shared/contract/json-value";
 import type { artifactMetadata } from "../../shared/contract/chat-import";
 import type {
-	GenerationBudgetInspection,
-	GenerationTarget,
-	ActiveGenerationDetails as SharedActiveGenerationDetails,
-	CapabilityAvailability as SharedCapabilityAvailability,
-	CastParticipant as SharedCastParticipant,
-	ChatHistoryAuthorStamp as SharedChatHistoryAuthorStamp,
-	ChatHistoryMessage as SharedChatHistoryMessage,
-	ChatHistoryPage as SharedChatHistoryPage,
-	ChatHistoryVariant as SharedChatHistoryVariant,
-	VariantText as SharedVariantText,
+	CastParticipant,
 	ConversationAction as SharedConversationAction,
-	ConversationDataScope as SharedConversationDataScope,
-	ConversationSummary as SharedConversationSummary,
-	ConversationCapabilities as SharedConversationCapabilities,
-	ConversationControl as SharedConversationControl,
-	ConversationControlValidity as SharedConversationControlValidity,
-	ConversationGenerationSettings as SharedConversationGenerationSettings,
-	HistoricalControlSnapshot as SharedHistoricalControlSnapshot,
-	MessageSwipeEligibility as SharedMessageSwipeEligibility,
-	ParticipantDefinition as SharedParticipantDefinition,
+	ConversationControlValidity,
+	ConversationGenerationSettings,
+	ConversationSummary,
+	GenerationBudgetInspection,
+	GenerationFormattingContext,
+	GenerationTarget,
+	MessageSwipeEligibility,
+	ParticipantDefinition,
 	PromptPlan,
-	VariantDetails as SharedVariantDetails,
 } from "../../shared/contract/conversation-schema";
-import type { CanonicalGenerationSettings } from "../../shared/contract/generation-settings";
-import type { MacroVariableWrite } from "../../shared/contract/macro-variables";
-import type { GenerationFormattingContext } from "../../shared/contract/conversation-schema";
+import type { MacroVariableWrite } from "../../shared/contract/macro-variable-write";
 import type { LoreActivationRecord } from "../../shared/contract/lore-activation";
+
+export type {
+	ActiveGenerationDetails,
+	CapabilityAvailability,
+	CastParticipant as CastParticipantSnapshot,
+	ChatHistoryAuthorStamp as AuthorStampSnapshot,
+	ChatHistoryMessage,
+	ChatHistoryPage,
+	ChatHistoryVariant,
+	ConversationCapabilities,
+	ConversationControl as ConversationControlSnapshot,
+	ConversationControlValidity,
+	ConversationDataScope,
+	ConversationGenerationSettings,
+	ConversationSummary,
+	HistoricalControlSnapshot,
+	MessageSwipeEligibility,
+	ParticipantDefinition,
+	VariantDetails,
+	VariantText,
+} from "../../shared/contract/conversation-schema";
 
 // Public contract of the deep Conversation seam. The module owns Cast,
 // Control, Messages, Variants, authorship, and derived capabilities;
@@ -44,20 +50,6 @@ export interface ConversationDataEntry {
 	value: string;
 }
 
-// JSON values are the only opaque values allowed across server-owned
-// persistence seams. Keeping this closed recursive type avoids admitting
-// provider classes, credentials, or unserializable runtime values.
-export type ConversationJsonValue = GenerationJsonValue;
-
-// Conversation-local generation controls derive from the canonical
-// Generation Settings declaration (ADR-0032) instead of restating its
-// fields: adding a canonical field changes the domain type, the defaults,
-// and the storage adapter together, so the copies cannot drift. Request
-// Overrides retain separate namespaces for each API Format so switching a
-// selected Connection Profile never transmits settings authored for another
-// wire format.
-export type ConversationGenerationSettings = SharedConversationGenerationSettings;
-
 export type { GenerationJsonObject as GenerationRequestOverrides } from "../../shared/contract/json-value";
 
 // Suffixes are intentionally a closed set. They are request-time formatting
@@ -65,19 +57,13 @@ export type { GenerationJsonObject as GenerationRequestOverrides } from "../../s
 // from the canonical declaration it rides on.
 export type ContinuationPrefillSuffix = ConversationGenerationSettings["continuationPrefillSuffix"];
 
-// The update input is the complete canonical declaration: the server is
-// authoritative and never accepts omitted client fields. The Conversation
-// module still fills defaults when it creates settings server-side, but an
-// update command always states every canonical field.
-export type ConversationGenerationSettingsInput = CanonicalGenerationSettings;
-
 // Narrowing for the on-demand Conversation data read. The filter is
 // vocabulary-free: namespace and key strings pass through uninterpreted, so
 // the owning domain (the import adapter, etc.) keeps deciding their meaning.
 export interface ConversationDataReadFilter {
 	// Restrict to one namespace; omitted reads every namespace.
 	namespace?: string | undefined;
-	// Restrict to an explicit key set; omitted or empty reads every key.
+	// Restrict to an explicit key set; omit to read every key. An empty set reads none.
 	keys?: readonly string[] | undefined;
 }
 
@@ -109,95 +95,9 @@ export interface SelectedHistoryReadRequest {
 // creation seam and the Chat Import wire contract cannot drift.
 export type ConversationArtifactSeed = Static<typeof artifactMetadata>;
 
-// A complete Conversation-local identity Definition. Derived from the
-// canonical shared schema (ADR-0032) so it stays structurally identical to a
-// library Definition and application workflows can copy either direction
-// without translation, while this seam stays independent of the library.
-export type ParticipantDefinition = SharedParticipantDefinition;
-
-// The Cast Participant snapshot derives from the canonical wire schema
-// (ADR-0032): the transport projection and this seam share one declaration,
-// so a derived field added at the boundary automatically appears in the
-// snapshot. Its field semantics are documented on the canonical schema:
-// immutable Character provenance, derived duplicate labels, and derived
-// removal eligibility and impact.
-export type CastParticipantSnapshot = SharedCastParticipant;
-
-// Derived, never stored. A seated Participant is ineligible for removal
-// until Control changes; unseated Participants are eligible. The impact is
-// part of the same derived answer: deletion mode decides the confirmation
-// wording (hard delete versus tombstone) and affected-generation count
-// states how many Messages lose future sibling Variant generation. All
-// three names stay derived from the canonical snapshot so the vocabulary
-// cannot drift.
-export type ParticipantRemovalEligibility = CastParticipantSnapshot["removal"];
-
-export type ParticipantRemovalBlockReason = NonNullable<ParticipantRemovalEligibility["reason"]>;
-
-// Derived, never stored. A Conversation is playable only when two distinct
-// Cast Participants occupy the human and model seats; Control validity is
-// the same rule stated explicitly so clients do not reproduce it.
-// Control and its derived validity derive from the canonical wire schemas
-// (ADR-0032); the playability rule is stated once at the boundary and both
-// layers read the same shapes.
-export type ConversationControlSnapshot = SharedConversationControl;
-
-export type ConversationControlValidity = SharedConversationControlValidity;
-
+export type ParticipantRemovalEligibility = CastParticipant["removal"];
 export type ControlValidityReason = NonNullable<ConversationControlValidity["reason"]>;
-
-// Derived, never stored. Play-gated capabilities derive from the canonical
-// wire schemas (ADR-0032) so a new capability or block reason changes both
-// layers together.
-export type CapabilityAvailability = SharedCapabilityAvailability;
-
-export type ConversationCapabilities = SharedConversationCapabilities;
-
-// Derived, never stored. Whether a new sibling Variant may be generated for
-// one Message. Conversation playability gates every play action; without a
-// captured historical Control pair — or when a required historical
-// Participant no longer has a usable Definition — sibling generation is
-// denied with the typed reason while existing Variants remain selectable and
-// editable. Discriminated on `eligible` so code never fabricates a reason
-// for an ineligible Message (or a reason for an eligible one).
-export type MessageSwipeEligibility = SharedMessageSwipeEligibility;
-
 export type MessageSwipeBlockReason = Extract<MessageSwipeEligibility, { eligible: false }>["reason"];
-
-// Derived at snapshot time, never stored: whether the authoring Participant
-// is still an active Cast member. Historical Messages keep displaying the
-// captured name with a no-longer-in-Cast state after the Participant is
-// removed. False for preservation records with no resolved author as well as
-// for removed Participants.
-export type AuthorStampSnapshot = SharedChatHistoryAuthorStamp;
-
-// The human/model pair active when native generation began. Imported
-// Messages carry no fabricated pair.
-export type HistoricalControlSnapshot = SharedHistoricalControlSnapshot;
-
-export type ConversationSummary = SharedConversationSummary;
-
-// One lightweight Variant in a paginated history read. The history read
-// models derive from the canonical shared schemas (ADR-0032): the paginated
-// seam and the wire contract share one declaration, so a read-model field
-// added for rendering automatically participates in transport validation.
-// Reasoning Content is part of the rendered response and therefore crosses
-// this boundary when it exists; other provenance remains behind deliberate
-// detail operations.
-export type ChatHistoryVariant = SharedChatHistoryVariant;
-export type VariantText = SharedVariantText;
-
-// Stable Participant identity needed to render one Message: the immutable
-// Author Stamp name plus the current active-Cast state. No prompts,
-// openings, provenance, or editable Definition content is included.
-export type ChatHistoryMessage = SharedChatHistoryMessage;
-
-// The normal Chat read model for reading history: stable chronological
-// pages of native Messages with the lightweight Participant identity needed
-// for rendering. Persisted Reasoning Content is included with each Variant.
-// Exact artifact bytes, the canonical archive text, signatures, and other
-// heavy provenance load only through deliberate detail operations.
-export type ChatHistoryPage = SharedChatHistoryPage;
 
 export interface ChatHistoryPageRequest {
 	aroundMessageId?: number;
@@ -208,16 +108,7 @@ export interface ChatHistoryPageRequest {
 	pageSize?: number;
 }
 
-export type ConversationDataScope = SharedConversationDataScope;
-
-// The command vocabulary derives from the canonical wire union (ADR-0032):
-// a transport command added to the shared schema automatically becomes a
-// domain action, so the two vocabularies cannot drift. The one deliberate
-// extension: the domain add-participant action carries a server-only
-// `sourceCharacterId` that the wire schema deliberately omits — clients can
-// never forge or bypass provenance/revision rules at the transport
-// boundary; only server-owned fork workflows supply it inside the
-// transaction.
+// Only server-owned Character forks can supply sourceCharacterId.
 export type ConversationAction =
 	| Exclude<SharedConversationAction, { type: "add-participant" }>
 	| (Extract<SharedConversationAction, { type: "add-participant" }> & {
@@ -229,22 +120,6 @@ export interface ConversationCommand {
 	expectedRevision: number;
 	action: ConversationAction;
 }
-
-// Deliberate, on-demand read of one server-owned Active Generation. Derived
-// from the canonical shared schema (ADR-0032): the inspection contract and
-// the domain seam share one declaration, so an inspection field cannot
-// drift between transport validation and the deep read. The captured plan
-// and omitted history are intentionally absent from ordinary Conversation
-// snapshots and history pages; they exist only while the active/replay
-// lifecycle retains the generation row.
-export type ActiveGenerationDetails = SharedActiveGenerationDetails;
-
-// On-demand details for a terminal Variant. Derived from the canonical
-// shared schema (ADR-0032) so the compact provenance contract cannot drift
-// between transport validation and the deep read. Reasoning and arbitrary
-// data rows remain outside this contract; Generation provenance is compact
-// and safe while the normal history read stays lightweight.
-export type VariantDetails = SharedVariantDetails;
 
 // Captured, provider-neutral input stored with an Active Generation. The
 // domain treats the plan/settings/connection values as opaque JSON so this

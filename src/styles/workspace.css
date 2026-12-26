@@ -61,7 +61,6 @@
 .details-panel {
 	position: relative;
 	z-index: 1;
-	height: calc(100dvh - 1.5rem);
 	border: 1px solid color-mix(in oklch, var(--border) 84%, transparent);
 	background: var(--surface);
 }
@@ -364,8 +363,7 @@
 }
 
 .macro-position-field .app-select-trigger,
-.macro-variable-editor input,
-.macro-variable-editor textarea {
+.macro-variable-editor input {
 	width: 100%;
 	border: 1px solid var(--border);
 	border-radius: 0.75rem;
@@ -373,19 +371,8 @@
 	color: var(--foreground);
 	font: inherit;
 	font-weight: 450;
-}
-
-.macro-position-field .app-select-trigger,
-.macro-variable-editor input {
 	height: 2.45rem;
 	padding: 0 0.7rem;
-}
-
-.macro-variable-editor textarea {
-	min-height: 7rem;
-	padding: 0.65rem 0.7rem;
-	line-height: 1.48;
-	resize: vertical;
 }
 
 .macro-value-editor {
@@ -401,8 +388,7 @@
 }
 
 .macro-value-editor:focus-within,
-.macro-variable-editor input:focus-visible,
-.macro-variable-editor textarea:focus-visible {
+.macro-variable-editor input:focus-visible {
 	outline: 0;
 	border-color: var(--focus);
 	box-shadow: 0 0 0 3px color-mix(in oklch, var(--focus) 18%, transparent);
@@ -655,9 +641,6 @@
 
 .new-chat-footer .primary-button {
 	width: 100%;
-}
-.new-chat-footer .panel-note {
-	margin: 0.5rem 0 0;
 }
 
 .editor-frame {

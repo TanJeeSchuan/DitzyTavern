@@ -1,6 +1,5 @@
-import { withDeadline } from "../src/shared/test-fixtures/deadline";
 import type { Page } from "@playwright/test";
-import { test, expect, send, story } from "./fixtures";
+import { test, expect, send, story, holdRoute } from "./fixtures";
 
 // Chat information looks up Import Details, which a Chat made in DitzyTavern does not have.
 test.use({ allowedBrowserErrors: /status of 404/ });
@@ -15,11 +14,7 @@ test("Remove Fork link uses the Summary while the Fork's history is loading", as
 	const message = story(page).locator("article[data-message-id]").last();
 	await message.hover();
 	await message.getByRole("button", { name: "Fork", exact: true }).click();
-	const held = Promise.withResolvers<void>();
-	await page.route("**/api/conversations/*/history*", async (route) => {
-		await withDeadline(held.promise, "release of the held history route");
-		await route.continue();
-	});
+	const held = await holdRoute(page, "**/api/conversations/*/history*");
 	try {
 		const forked = page.waitForResponse((response) => response.url().endsWith("/fork") && response.ok(), { timeout: 5_000 });
 		await page.getByRole("dialog", { name: "Fork Chat" }).getByRole("button", { name: "Fork", exact: true }).click();
@@ -37,7 +32,7 @@ test("Remove Fork link uses the Summary while the Fork's history is loading", as
 		await expect(origin).toBeHidden();
 		expect((await (await request.get(url)).json()).forkedFrom).toBeNull();
 	} finally {
-		held.resolve();
+		held.release();
 	}
 });
 

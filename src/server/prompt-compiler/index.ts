@@ -3,7 +3,7 @@
 // and one ordered writing context into a deterministic provider-neutral
 // Prompt Plan. No SQLite, HTTP, credentials, or provider vocabulary.
 
-export { boxItemExpansionKey, compileOpening, compilePrompt, referencedDefinitionBlocks } from "./compiler";
+export { boxItemExpansionKey, compilePrompt, planRoleFor, referencedDefinitionBlocks } from "./compiler";
 export { resolvePromptImages, type ImageLookup, type PromptImageResolution } from "./images";
 export {
 	budgetPromptPlan,

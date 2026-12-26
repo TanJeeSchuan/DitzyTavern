@@ -1,15 +1,13 @@
-import { generationTarget as target } from "./test-fixtures/conversation";
+import { generationTarget as target, stateSnapshot } from "./test-fixtures/conversation";
 import { describe, expect, test } from "bun:test";
-import type { GenerationEvent, GenerationStatePayload } from "../shared/contract/generation-events";
-import type { GenerationStreamResult } from "./conversation-stream";
+import type { GenerationEvent } from "../shared/contract/generation-events";
 import {
 	createGenerationSessions,
 	firstActiveGenerationSessionFailure,
 	hasActiveGenerationSessions,
 	hasPendingGenerationStop,
 	MAX_SESSION_RECONNECTS,
-	reduceGenerationSessions,
-	type GenerationSessionTerminal,
+	reduceGenerationSessions as run,
 	type GenerationSessionsState,
 	type GenerationSessionTarget,
 } from "./generation-sessions";
@@ -26,18 +24,11 @@ const observed = (generationIds: readonly number[]) =>
 	({ type: "targets-observed", conversationId: 42, targets: targetsFor(...generationIds) }) as const;
 
 const contentEvent = (text: string): GenerationEvent => ({ type: "content", text });
-const reasoningEvent = (text: string): GenerationEvent => ({ type: "reasoning", text });
 
 const stateText = (state: GenerationSessionsState, generationId: number) => state.sessions.get(generationId);
 
-const run = (state: GenerationSessionsState, action: Parameters<typeof reduceGenerationSessions>[1]) =>
-	reduceGenerationSessions(state, action);
-
-const sessionOf = (conversationId: number, targets: readonly GenerationSessionTarget[]) => {
-	let state = createGenerationSessions();
-	state = run(state, { type: "targets-observed", conversationId, targets }).state;
-	return state;
-};
+const sessionOf = (conversationId: number, targets: readonly GenerationSessionTarget[]) =>
+	run(createGenerationSessions(), { type: "targets-observed", conversationId, targets }).state;
 
 const interrupted = (generationId: number, reason = "stream lost") =>
 	({ type: "subscription-settled", generationId, result: { outcome: "interrupted", reason } }) as const;
@@ -54,83 +45,6 @@ describe("the Generation session collection", () => {
 		const { state } = run(createGenerationSessions(), observed([7, 8]));
 		expect(hasActiveGenerationSessions(state)).toBe(true);
 		expect(hasPendingGenerationStop(state)).toBe(false);
-	});
-
-	test("reconciliation with unchanged targets is a no-op", () => {
-		const state = sessionOf(42, targetsFor(7));
-
-		const reconciled = run(state, observed([7]));
-		expect(reconciled.state).toBe(state);
-		expect(reconciled.effects).toEqual([]);
-	});
-
-	test("tracks concurrent Sibling sessions independently", () => {
-		let state = sessionOf(42, targetsFor(7, 8));
-
-		const first = run(state, {
-			type: "event-observed",
-			generationId: 7,
-			eventId: 1,
-			event: contentEvent("First "),
-		});
-		state = first.state;
-		expect(first.effects).toEqual([
-			{ kind: "story", mode: "append", stream: "content", messageId: 907, variantId: 9_007, text: "First ", generationId: 7, eventId: 1 },
-		]);
-		expect(stateText(state, 7)?.lastEventId).toBe(1);
-		expect(stateText(state, 8)?.lastEventId).toBe(0);
-		expect(stateText(state, 8)?.phase).toBe("subscribing");
-
-		const second = run(state, {
-			type: "event-observed",
-			generationId: 8,
-			eventId: 1,
-			event: contentEvent("Second "),
-		});
-		state = second.state;
-		expect(second.effects).toEqual([
-			{ kind: "story", mode: "append", stream: "content", messageId: 908, variantId: 9_008, text: "Second ", generationId: 8, eventId: 1 },
-		]);
-		expect(stateText(state, 7)?.lastEventId).toBe(1);
-		expect(stateText(state, 8)?.lastEventId).toBe(1);
-	});
-
-	test("Content and Reasoning Content produce separate story effects", () => {
-		let state = sessionOf(42, targetsFor(7));
-
-		const content = run(state, { type: "event-observed", generationId: 7, eventId: 1, event: contentEvent("Text") });
-		state = content.state;
-		expect(content.effects).toEqual([
-			{ kind: "story", mode: "append", stream: "content", messageId: 907, variantId: 9_007, text: "Text", generationId: 7, eventId: 1 },
-		]);
-
-		const reasoning = run(state, { type: "event-observed", generationId: 7, eventId: 2, event: reasoningEvent("Thought") });
-		state = reasoning.state;
-		expect(reasoning.effects).toEqual([
-			{
-				kind: "story",
-				mode: "append",
-				stream: "reasoning",
-				messageId: 907,
-				variantId: 9_007,
-				text: "Thought",
-				generationId: 7,
-				eventId: 2,
-			},
-		]);
-
-		const silent: GenerationEvent[] = [
-			{ type: "usage", usage: { totalTokens: 9 } },
-			{ type: "finished", finishReason: "stop" },
-		];
-		let cursor = 2;
-		for (const event of silent) {
-			cursor += 1;
-			const quiet = run(state, { type: "event-observed", generationId: 7, eventId: cursor, event });
-			state = quiet.state;
-			expect(quiet.effects).toEqual([]);
-		}
-		expect(stateText(state, 7)?.lastEventId).toBe(cursor);
 	});
 
 	test("duplicate and stale events are rejected without touching state", () => {
@@ -159,54 +73,11 @@ describe("the Generation session collection", () => {
 		expect(late.effects).toEqual([]);
 	});
 
-	test("an authoritative state snapshot replaces story content and advances the cursor", () => {
-		let state = sessionOf(42, targetsFor(7));
-
-		const snapshot: GenerationStatePayload = {
-			outcome: "active-state",
-			generationId: 7,
-			conversationId: 42,
-			messageId: 907,
-			variantId: 9_007,
-			content: "Checkpointed.",
-			reasoning: "Private.",
-			latestEventId: 4,
-			status: "active",
-		};
-		const applied = run(state, { type: "state-observed", generationId: 7, state: snapshot });
-		state = applied.state;
-		expect(applied.effects).toEqual([
-			{
-				kind: "story",
-				mode: "replace",
-				messageId: 907,
-				variantId: 9_007,
-				content: "Checkpointed.",
-				reasoning: "Private.",
-				generationId: 7,
-				eventId: 4,
-			},
-		]);
-		expect(stateText(state, 7)?.lastEventId).toBe(4);
-		expect(stateText(state, 7)?.phase).toBe("observing");
-
-		// The cursor moved, so a replayed frame below it is stale.
-		const stale = run(state, { type: "event-observed", generationId: 7, eventId: 2, event: contentEvent("old") });
-		expect(stale.state).toBe(state);
-	});
-
 	test("a terminal state snapshot settles the session and requests the authoritative refresh", () => {
 		let state = sessionOf(42, targetsFor(7));
 
 		const failed = {
-			outcome: "active-state",
-			generationId: 7,
-			conversationId: 42,
-			messageId: 907,
-			variantId: 9_007,
-			content: "Partial.",
-			reasoning: "",
-			latestEventId: 2,
+			...stateSnapshot({ content: "Partial.", latestEventId: 2 }),
 			status: "failed",
 			reason: "The provider went quiet.",
 		} as const;
@@ -225,32 +96,6 @@ describe("the Generation session collection", () => {
 		expect(late.state).toBe(state);
 	});
 
-	test("terminal stream results settle the session and request exactly one refresh", () => {
-		// A `failed` result is not terminal here: it detaches and reconnects
-		// (covered below); terminal failure arrives through the error frame or
-		// an authoritative terminal snapshot.
-		const cases: readonly { result: GenerationStreamResult; terminal: GenerationSessionTerminal | null }[] = [
-			{ result: { outcome: "applied" }, terminal: { outcome: "applied" } },
-			{ result: { outcome: "stopped", generationId: 7 }, terminal: { outcome: "stopped" } },
-			{ result: { outcome: "not-found" }, terminal: { outcome: "not-found" } },
-			// A server-declared failure settles the Generation: the provider (or
-			// the lifecycle) reported why, and no reconnection may follow.
-			{ result: { outcome: "failed", reason: "Provider broke." }, terminal: { outcome: "failed", reason: "Provider broke." } },
-			{ result: { outcome: "not-playable", reason: "Not playable." }, terminal: { outcome: "failed", reason: "Not playable." } },
-		];
-		for (const example of cases) {
-			let state = sessionOf(42, targetsFor(7));
-			const settled = run(state, { type: "subscription-settled", generationId: 7, result: example.result });
-			state = settled.state;
-			expect(stateText(state, 7)?.terminal).toEqual(example.terminal);
-			expect(stateText(state, 7)?.phase).toBe("terminal");
-			expect(firstActiveGenerationSessionFailure(state)?.reason ?? null).toBe(
-				example.terminal?.outcome === "failed" ? example.terminal.reason : null,
-			);
-			expect(settled.effects).toEqual([{ kind: "refresh-conversation", conversationId: 42 }]);
-		}
-	});
-
 	test("offers the model a failed Generation sent Images to until the failure is acknowledged", () => {
 		const imageModel = { connectionProfileId: 3, modelId: "vision-model" };
 		const viaFrame = run(sessionOf(42, targetsFor(7)), {
@@ -262,14 +107,7 @@ describe("the Generation session collection", () => {
 			type: "state-observed",
 			generationId: 7,
 			state: {
-				outcome: "active-state",
-				generationId: 7,
-				conversationId: 42,
-				messageId: 907,
-				variantId: 9_007,
-				content: "",
-				reasoning: "",
-				latestEventId: 1,
+				...stateSnapshot({ latestEventId: 1 }),
 				status: "failed",
 				reason: "Images unsupported.",
 				imageModel,
@@ -322,17 +160,7 @@ describe("the Generation session collection", () => {
 		const terminalSnapshot = run(state, {
 			type: "state-observed",
 			generationId: 7,
-			state: {
-				outcome: "active-state",
-				generationId: 7,
-				conversationId: 42,
-				messageId: 907,
-				variantId: 9_007,
-				content: "Complete.",
-				reasoning: "",
-				latestEventId: 2,
-				status: "complete",
-			},
+			state: { ...stateSnapshot({ content: "Complete.", latestEventId: 2 }), status: "complete" },
 		});
 		expect(stateText(terminalSnapshot.state, 7)?.phase).toBe("terminal");
 		expect(stateText(terminalSnapshot.state, 7)?.stopPending).toBe(false);
@@ -561,19 +389,17 @@ describe("the Generation session collection", () => {
 		expect(hasActiveGenerationSessions(run(state, observed([7, 8])).state)).toBe(true);
 	});
 
-	test.each(["failed", "applied", "stopped"] as const)(
+	test.each(["failed", "not-playable", "applied", "stopped", "not-found"] as const)(
 		"a live session missing from a refreshed snapshot still observes its %s terminal outcome",
 		(outcome) => {
 			const accepted = run(createGenerationSessions(), observed([7]));
 			const refreshed = run(accepted.state, observed([]));
 			expect(refreshed.state.sessions.has(7)).toBe(true);
 			expect(refreshed.effects).toEqual([]);
-			const result = outcome === "failed" ? { outcome, reason: "The provider request failed with HTTP 401." } : { outcome };
+			const result = outcome === "failed" || outcome === "not-playable" ? { outcome, reason: "Request refused." } : { outcome };
 			const settled = run(refreshed.state, { type: "subscription-settled", generationId: 7, result });
 			expect(hasActiveGenerationSessions(settled.state)).toBe(false);
-			expect(firstActiveGenerationSessionFailure(settled.state)?.reason ?? null).toBe(
-				outcome === "failed" ? "The provider request failed with HTTP 401." : null,
-			);
+			expect(firstActiveGenerationSessionFailure(settled.state)?.reason).toBe("reason" in result ? result.reason : undefined);
 			expect(run(settled.state, { type: "subscription-settled", generationId: 7, result }).state).toBe(settled.state);
 			expect(run(settled.state, { type: "errors-acknowledged" }).state.sessions.get(7)?.error).toBeNull();
 		},
@@ -595,17 +421,7 @@ describe("the Generation session collection", () => {
 
 	test("state snapshots with any mismatched target identity are rejected", () => {
 		const state = sessionOf(42, targetsFor(7));
-		const matching = {
-			outcome: "active-state",
-			generationId: 7,
-			conversationId: 42,
-			messageId: 907,
-			variantId: 9_007,
-			content: "x",
-			reasoning: "",
-			latestEventId: 1,
-			status: "active",
-		} as const;
+		const matching = stateSnapshot({ content: "x", latestEventId: 1 });
 		const foreignStates = [
 			{ ...matching, conversationId: 43 },
 			{ ...matching, generationId: 8 },

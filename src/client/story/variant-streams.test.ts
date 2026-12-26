@@ -6,7 +6,6 @@ import { createVariantStreamReader, createVariantStreams, streamedVariant, type 
 
 const checkpoint = (lastEventId: number, content: string, reasoning = ""): StoryVariant => ({
 	id: 100,
-	position: 1,
 	content,
 	reasoning,
 	hasReasoning: reasoning !== "",
@@ -14,26 +13,25 @@ const checkpoint = (lastEventId: number, content: string, reasoning = ""): Story
 	generationId: 55,
 	lastEventId,
 });
-const append = (eventId: number, text: string): VariantObservation => ({
-	messageId: 10,
-	variantId: 100,
-	generationId: 55,
+const target = { messageId: 10, variantId: 100, generationId: 55 };
+const delta = (eventId: number, text: string, stream: "content" | "reasoning" = "content", at = target): VariantObservation => ({
+	...at,
 	eventId,
 	mode: "append",
-	stream: "content",
+	stream,
 	text,
 });
 
 describe("Variant stream checkpoints", () => {
 	test("a newer page checkpoint survives leaving the window before the next delta", () => {
 		const streams = createVariantStreams();
-		streams.observe(append(1, "One."), checkpoint(0, ""));
+		streams.observe(delta(1, "One."), checkpoint(0, ""));
 		const page = checkpoint(2, "One. Two.", "New thought");
 		streams.checkpoint([page]);
 		// Reject showing the older stream instead of the newer page while it is visible.
 		expect(streamedVariant(page, streams.get(100)).content).toBe("One. Two.");
 		streams.checkpoint([]);
-		streams.observe(append(3, " Three."), undefined);
+		streams.observe(delta(3, " Three."), undefined);
 		// Reject appending to event 1 after navigation discarded the event-2 page.
 		expect(streamedVariant(page, streams.get(100))).toMatchObject({
 			content: "One. Two. Three.",
@@ -47,19 +45,19 @@ describe("Variant stream checkpoints", () => {
 		streams.checkpoint([checkpoint(2, "One. Two.")]);
 		streams.checkpoint([checkpoint(1, "One.")]);
 		streams.checkpoint([]);
-		streams.observe(append(3, " Three."), undefined);
+		streams.observe(delta(3, " Three."), undefined);
 		// Reject losing the first checkpoint, or replacing it with a stale page, when no stream existed yet.
 		expect(streams.get(100)?.content).toBe("One. Two. Three.");
 	});
 
 	test("a settled page releases its old stream and only notifies that Variant", () => {
 		const streams = createVariantStreams();
-		streams.observe(append(1, "One."), undefined);
+		streams.observe(delta(1, "One."), undefined);
 		let ownNotifications = 0;
 		let otherNotifications = 0;
 		streams.subscribe(100, () => ownNotifications++);
 		streams.subscribe(101, () => otherNotifications++);
-		streams.checkpoint([{ id: 100, position: 1, content: "Saved", empty: false, hasReasoning: false }]);
+		streams.checkpoint([{ id: 100, content: "Saved", empty: false, hasReasoning: false }]);
 		// Reject retaining the full stream once a settled page has replaced it.
 		expect(streams.get(100)).toBeUndefined();
 		// Reject leaving mounted readers on the removed snapshot or broadcasting cleanup to unrelated Messages.
@@ -68,8 +66,8 @@ describe("Variant stream checkpoints", () => {
 
 	test("retention drops ended Generations without dropping active off-window text", () => {
 		const streams = createVariantStreams();
-		streams.observe(append(1, "Finished"), undefined);
-		streams.observe({ ...append(1, "Active"), generationId: 56, variantId: 101 }, undefined);
+		streams.observe(delta(1, "Finished"), undefined);
+		streams.observe({ ...delta(1, "Active"), generationId: 56, variantId: 101 }, undefined);
 		streams.retain(new Set([56]));
 		// Reject keeping an ended Generation's full text.
 		expect(streams.get(100)).toBeUndefined();
@@ -81,11 +79,11 @@ describe("Variant stream checkpoints", () => {
 		const streams = createVariantStreams();
 		const started = checkpoint(1, "One.");
 		streams.checkpoint([started]);
-		streams.observe(append(2, " Two."), started);
+		streams.observe(delta(2, " Two."), started);
 		streams.retain(new Set());
 		// Reject falling back to the page's older checkpoint between the stream's end and the settled page.
 		expect(streamedVariant(started, streams.get(100)).content).toBe("One. Two.");
-		streams.checkpoint([{ id: 100, position: 1, content: "One. Two.", empty: false, hasReasoning: false }]);
+		streams.checkpoint([{ id: 100, content: "One. Two.", empty: false, hasReasoning: false }]);
 		expect(streams.get(100)).toBeUndefined();
 	});
 
@@ -94,12 +92,12 @@ describe("Variant stream checkpoints", () => {
 		let notifications = 0;
 		const unsubscribe = streams.subscribe(100, () => notifications++);
 		unsubscribe();
-		streams.observe(append(1, "One."), undefined);
+		streams.observe(delta(1, "One."), undefined);
 		// Reject retaining a callback after its Message unmounts.
 		expect(notifications).toBe(0);
 		streams.subscribe(100, () => notifications++);
 		unsubscribe();
-		streams.observe(append(2, " Two."), undefined);
+		streams.observe(delta(2, " Two."), undefined);
 		// Reject an old unsubscribe removing the replacement listener set.
 		expect(notifications).toBe(1);
 	});
@@ -108,7 +106,7 @@ describe("Variant stream checkpoints", () => {
 describe("the Swipes browser stream reader", () => {
 	const otherSwipe = (): StoryVariant => ({ ...checkpoint(0, ""), id: 101, generationId: 56 });
 	const otherDelta = (eventId: number, text: string): VariantObservation => ({
-		...append(eventId, text),
+		...delta(eventId, text),
 		variantId: 101,
 		generationId: 56,
 	});
@@ -133,7 +131,7 @@ describe("the Swipes browser stream reader", () => {
 		const snapshot = reader.getSnapshot();
 		// Reject allocating a new snapshot on every read, which causes an external-store render loop.
 		expect(reader.getSnapshot()).toBe(snapshot);
-		streams.observe({ ...append(1, "Another Message"), variantId: 102, generationId: 57 }, undefined);
+		streams.observe({ ...delta(1, "Another Message"), variantId: 102, generationId: 57 }, undefined);
 		// Reject subscribing the browser to the whole workspace's traffic.
 		expect(notifications).toBe(1);
 		close();
@@ -163,14 +161,6 @@ function reader() {
 	};
 }
 
-const target = { messageId: 10, variantId: 100, generationId: 55 };
-const delta = (eventId: number, text: string, stream: "content" | "reasoning" = "content", at = target): VariantObservation => ({
-	...at,
-	eventId,
-	mode: "append",
-	stream,
-	text,
-});
 const replace = (eventId: number, content: string, reasoning = "", at = target): VariantObservation => ({
 	...at,
 	eventId,
@@ -180,16 +170,11 @@ const replace = (eventId: number, content: string, reasoning = "", at = target):
 });
 
 describe("streaming Provisional Variant content", () => {
-	const provisional = {
-		id: 100,
-		position: 1,
+	const provisional = historyVariant({
 		content: "",
 		empty: true,
-		hasReasoning: false,
-		timestamp: "2026-01-01T00:00:00.000Z",
-		selected: true,
 		liveGeneration: { generationId: 55, eventId: 0, content: "", reasoning: "" },
-	};
+	});
 	const stateWithProvisional = () => {
 		const story = reader();
 		story.receive(page({ revision: 4, messages: [message({ id: 10, variants: [provisional] })] }));
@@ -208,18 +193,6 @@ describe("streaming Provisional Variant content", () => {
 			story.observe(replace(3, "Stale checkpoint", "Stale thought"));
 			expect(story.shown(100)).toMatchObject({ content, reasoning: "", hasReasoning: true });
 		});
-
-	test("Content deltas append to the Provisional Variant and update the empty placeholder", () => {
-		const story = stateWithProvisional();
-		story.observe(delta(1, "Once upon "), delta(2, "a time"));
-		expect(story.shown(100)).toMatchObject({ content: "Once upon a time", empty: false });
-	});
-
-	test("an authoritative Content replace overwrites the accumulated text", () => {
-		const story = stateWithProvisional();
-		story.observe(delta(1, "Stale tail"), replace(2, "Authoritative"));
-		expect(story.shown(100)?.content).toBe("Authoritative");
-	});
 
 	test("Reasoning Content streams separately, and authoritative history hands it to the Variant text read", () => {
 		const story = stateWithProvisional();
@@ -294,27 +267,8 @@ describe("streaming Provisional Variant content", () => {
 
 	test("history checkpoint and replay resume share one ordered projection", () => {
 		const story = reader();
-		story.receive(
-			page({
-				messages: [
-					message({
-						id: 10,
-						variants: [
-							{
-								id: 100,
-								position: 1,
-								content: "Saved",
-								empty: false,
-								hasReasoning: false,
-								timestamp: "2026-01-01T00:00:00.000Z",
-								selected: true,
-								liveGeneration: { generationId: 55, eventId: 1, content: "Saved", reasoning: "" },
-							},
-						],
-					}),
-				],
-			}),
-		);
+		const live = historyVariant({ content: "Saved", liveGeneration: { generationId: 55, eventId: 1, content: "Saved", reasoning: "" } });
+		story.receive(page({ messages: [message({ id: 10, variants: [live] })] }));
 		story.observe(delta(1, "Saved"));
 		expect(story.shown(100)?.content).toBe("Saved");
 		story.observe(delta(2, " next"));

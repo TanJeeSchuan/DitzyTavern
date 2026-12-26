@@ -1,27 +1,10 @@
-import type { Page } from "@playwright/test";
-import { test, expect, story, insertBox } from "../../../e2e/fixtures";
+import type { APIRequestContext } from "@playwright/test";
+import { test, expect, story, insertBox, raceItem } from "../../../e2e/fixtures";
 import type { ConversationAction } from "../../shared/contract/conversation-schema";
 
-const raceItem = async (page: Page) => {
-	const preview = page.getByRole("complementary", { name: "Prompt Plan preview" });
-	await preview.getByText(/^Race ·/).click();
-	return preview.getByRole("textbox", { name: /^box:race block/ }).innerText();
-};
+import { emptyPromptChannels } from "../../shared/definition";
 
-const emptyPrompt = () => ({
-	systemInstruction: "",
-	identity: "",
-	appearance: "",
-	scenario: "",
-	exampleDialogue: "",
-	postHistoryInstruction: "",
-});
-
-// @approved One Cast member's stats are written once, seed a new Chat's copy,
-// and stay hers when the Character changes afterwards.
-test("a Cast Runner's stats copy on seeding and survive Character edits", async ({ page, request, llm }) => {
-	test.setTimeout(120_000);
-	await llm.chat({ chunks: ["The field breaks from the gate."] });
+const castRunner = async (request: APIRequestContext) => {
 	const workspace = await (await request.get("/api/workspace")).json();
 	const chatId: number = workspace.activeChatId;
 	const conversation = await (await request.get(`/api/conversations/${chatId}`)).json();
@@ -29,6 +12,33 @@ test("a Cast Runner's stats copy on seeding and survive Character edits", async 
 		(participant: { id: number; sourceCharacterId: number | null }) =>
 			participant.sourceCharacterId !== null && participant.id !== conversation.control.humanParticipantId,
 	);
+	return { chatId, runner };
+};
+
+const secondStable = async (request: APIRequestContext, characterId: number) => {
+	const characters = await (await request.get("/api/characters")).json();
+	const character = characters.characters.find((entry: { id: number }) => entry.id === characterId);
+	const created = await (
+		await request.post("/api/conversations/native", {
+			data: {
+				name: "Second stable",
+				humanSeat: {
+					type: "adhoc",
+					definition: { name: "Writer", prompt: emptyPromptChannels(), sendAppearanceImages: true, openings: [] },
+				},
+				modelSeat: { type: "character", characterId: character.id, expectedRevision: character.revision },
+			},
+		})
+	).json();
+	return { character, created };
+};
+
+// @approved One Cast member's stats are written once, seed a new Chat's copy,
+// and stay hers when the Character changes afterwards.
+test("a Cast Runner's stats copy on seeding and survive Character edits", async ({ page, request, llm }) => {
+	test.setTimeout(120_000);
+	await llm.chat({ chunks: ["The field breaks from the gate."] });
+	const { chatId, runner } = await castRunner(request);
 
 	await page.goto("/");
 	await insertBox(page, "Race");
@@ -63,17 +73,7 @@ test("a Cast Runner's stats copy on seeding and survive Character edits", async 
 	await sheet.getByRole("button", { name: "Cancel" }).click();
 
 	// A new Chat seeded from the Character copies its declared Participant data.
-	const characters = await (await request.get("/api/characters")).json();
-	const character = characters.characters.find((entry: { id: number }) => entry.id === runner.sourceCharacterId);
-	const created = await (
-		await request.post("/api/conversations/native", {
-			data: {
-				name: "Second stable",
-				humanSeat: { type: "adhoc", definition: { name: "Writer", prompt: emptyPrompt(), sendAppearanceImages: true, openings: [] } },
-				modelSeat: { type: "character", characterId: character.id, expectedRevision: character.revision },
-			},
-		})
-	).json();
+	const { created } = await secondStable(request, runner.sourceCharacterId);
 	expect(created.outcome).toBe("created");
 	await page.goto("/");
 	expect((await (await request.get("/api/workspace")).json()).activeChatId).toBe(created.conversation.id);
@@ -100,12 +100,7 @@ test.describe("a Character stats save from a stale read", () => {
 	// @approved Another Chat saving the Character's stats refuses this sheet's
 	// save once, and the retry goes through without losing its edits.
 	test("Add is refused once, then the retry saves to the Character", async ({ page, request }) => {
-		const { activeChatId } = await (await request.get("/api/workspace")).json();
-		const conversation = await (await request.get(`/api/conversations/${activeChatId}`)).json();
-		const runner = conversation.cast.find(
-			(participant: { id: number; sourceCharacterId: number | null }) =>
-				participant.sourceCharacterId !== null && participant.id !== conversation.control.humanParticipantId,
-		);
+		const { runner } = await castRunner(request);
 
 		await page.goto("/");
 		await insertBox(page, "Race");
@@ -116,17 +111,7 @@ test.describe("a Character stats save from a stale read", () => {
 		await sheet.getByRole("spinbutton", { name: "Speed" }).fill("777");
 		await sheet.getByRole("switch", { name: `Save to ${runner.name}` }).click();
 
-		const characters = await (await request.get("/api/characters")).json();
-		const character = characters.characters.find((entry: { id: number }) => entry.id === runner.sourceCharacterId);
-		const created = await (
-			await request.post("/api/conversations/native", {
-				data: {
-					name: "Second stable",
-					humanSeat: { type: "adhoc", definition: { name: "Writer", prompt: emptyPrompt(), sendAppearanceImages: true, openings: [] } },
-					modelSeat: { type: "character", characterId: character.id, expectedRevision: character.revision },
-				},
-			})
-		).json();
+		const { character, created } = await secondStable(request, runner.sourceCharacterId);
 		const elsewhere = created.conversation;
 		const command = async (expectedRevision: number, action: ConversationAction) =>
 			(await (await request.post(`/api/conversations/${elsewhere.id}/commands`, { data: { expectedRevision, action } })).json())

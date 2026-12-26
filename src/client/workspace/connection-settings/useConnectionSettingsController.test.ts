@@ -1,15 +1,11 @@
 import { installFetch as installRawFetch } from "../../test-fixtures/conversation";
-import { afterEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { flushHook, renderHook } from "../../test-fixtures/render-hook";
 import { QueryClient } from "@tanstack/react-query";
 import { blankConnectionProfileDraft } from "../../../shared/contract/connection-settings";
 import type { ConnectionProfile, ConnectionSettings } from "../../connection-settings";
 
 const { useConnectionSettingsController } = await import("./useConnectionSettingsController");
-const originalFetch = globalThis.fetch;
-afterEach(() => {
-	globalThis.fetch = originalFetch;
-});
 const key = ["connection-settings", "settings"];
 const profile = (name: string): ConnectionProfile => ({
 	...blankConnectionProfileDraft,

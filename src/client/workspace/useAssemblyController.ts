@@ -8,7 +8,6 @@ import {
 } from "../conversation";
 import type { GenerationPreview, PromptPlan } from "../../shared/contract/conversation-schema";
 import type { GenerationAttemptTarget } from "../../shared/contract/generation-events";
-import { canStartAssembly } from "../assembly";
 import { useConversationVisit } from "../lib/visit";
 import { hasMoves, pickMoves, seatBound } from "../../shared/contract/box-generation";
 import { chatBoxDescriptor } from "../box-windows/registry";
@@ -252,12 +251,7 @@ export function useAssemblyController({
 		inspectionLocked: assembly !== null || (start.phase === "preparing" && start.inspect),
 		directStartError: start.phase === "idle" ? start.error : null,
 		acknowledgeDirectStartError: () => void transition({ type: "error-acknowledged", visit: signal }),
-		assemblyAvailable: canStartAssembly({
-			playable: conversation?.playable === true,
-			isGenerating,
-			assemblyActive: start.phase !== "idle",
-			variantPreviewActive,
-		}),
+		assemblyAvailable: conversation?.playable === true && start.phase === "idle" && !isGenerating && !variantPreviewActive,
 		editPromptPlanPreview,
 		refreshPromptPlanPreview,
 		cancelPromptPlanPreview,

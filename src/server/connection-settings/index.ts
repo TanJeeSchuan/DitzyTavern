@@ -9,8 +9,6 @@ import {
 import { getConnectionSecretKey } from "../connection-secrets";
 import { guardRevision, StaleRevisionError } from "../revision";
 import { ConnectionCredentialConfirmationError, InvalidConnectionProfileError, UnreadableConnectionSecretError } from "./errors";
-import { listConnectionPresets } from "./presets";
-import { connectionProfileDraftOf } from "../../shared/contract/connection-settings";
 import type { ModelClientConnectionSnapshot } from "../model-client/types";
 import {
 	advanceRevision,
@@ -24,7 +22,7 @@ import {
 	writePinnedModels,
 	writeSecretState,
 } from "./persistence";
-import type { ConnectionProfileRow, ConnectionSettingsDb, ConnectionSettingsRow } from "./persistence";
+import type { ConnectionProfileRow, ConnectionSettingsDb } from "./persistence";
 import {
 	applyConnectionHeaderOperations,
 	applyHeaderOperations,
@@ -48,19 +46,10 @@ import type {
 	SetConnectionCredentialInput,
 } from "./types";
 
-interface RevisionedWriteTx {
+interface RevisionedProfileWriteTx {
 	readonly db: ConnectionSettingsDb;
-	readonly settings: ConnectionSettingsRow;
-}
-
-interface RevisionedProfileWriteTx extends RevisionedWriteTx {
 	readonly profile: ConnectionProfileRow;
 }
-
-// @approved
-//  Every successful revisioned mutation advances the
-// Connection Settings revision exactly once.
-type RevisionedWriteOutcome = { readonly kind: "advanced" };
 
 export interface ConnectionSettingsModuleOptions {
 	readonly masterKey?: Uint8Array;
@@ -126,13 +115,13 @@ export function createConnectionSettingsModule(
 	// once by construction rather than by caller discipline.
 	function revisionedWrite(input: {
 		readonly expectedRevision: number;
-		readonly mutate: (tx: RevisionedWriteTx) => RevisionedWriteOutcome;
+		readonly mutate: (db: ConnectionSettingsDb) => void;
 	}): ConnectionSettingsSnapshot {
 		const write = database.transaction(() => {
 			const db = connect(database);
 			const settings = readSettingsRow(db);
 			guardRevision("settings", input.expectedRevision, settings, read);
-			input.mutate({ db, settings });
+			input.mutate(db);
 			advanceRevision(db, settings.revision);
 			return read();
 		});
@@ -142,14 +131,11 @@ export function createConnectionSettingsModule(
 	function revisionedProfileWrite(input: {
 		readonly expectedRevision: number;
 		readonly profileId: number;
-		readonly mutate: (tx: RevisionedProfileWriteTx) => RevisionedWriteOutcome;
+		readonly mutate: (tx: RevisionedProfileWriteTx) => void;
 	}): ConnectionSettingsSnapshot {
 		return revisionedWrite({
 			expectedRevision: input.expectedRevision,
-			mutate: (tx) => {
-				const profile = requireProfile(tx.db, input.profileId);
-				return input.mutate({ ...tx, profile });
-			},
+			mutate: (db) => input.mutate({ db, profile: requireProfile(db, input.profileId) }),
 		});
 	}
 
@@ -172,7 +158,7 @@ export function createConnectionSettingsModule(
 		const headerOperations = validateHeaderOperations(input.headers ?? []);
 		return revisionedWrite({
 			expectedRevision: input.expectedRevision,
-			mutate: ({ db }) => {
+			mutate: (db) => {
 				ensureProfileNameAvailable(db, profile.displayName);
 
 				const inserted = db.insert(connectionProfileTable).values(toProfileRow(profile)).returning({ id: connectionProfileTable.id }).get();
@@ -195,8 +181,6 @@ export function createConnectionSettingsModule(
 					},
 					getKey(),
 				);
-
-				return { kind: "advanced" };
 			},
 		});
 	};
@@ -231,7 +215,6 @@ export function createConnectionSettingsModule(
 						},
 						getKey(),
 					);
-				return { kind: "advanced" };
 			},
 		});
 	};
@@ -248,7 +231,6 @@ export function createConnectionSettingsModule(
 				// replacement id — the same final state, still one immediate
 				// transaction.
 				db.delete(connectionProfileTable).where(eq(connectionProfileTable.id, input.profileId)).run();
-				return { kind: "advanced" };
 			},
 		});
 
@@ -259,10 +241,7 @@ export function createConnectionSettingsModule(
 		return revisionedProfileWrite({
 			expectedRevision: input.expectedRevision,
 			profileId: input.profileId,
-			mutate: (tx) => {
-				writeCredentialKeepingHeaders(tx, input.credential);
-				return { kind: "advanced" };
-			},
+			mutate: (tx) => writeCredentialKeepingHeaders(tx, input.credential),
 		});
 	};
 
@@ -271,10 +250,7 @@ export function createConnectionSettingsModule(
 		return revisionedProfileWrite({
 			expectedRevision: input.expectedRevision,
 			profileId: input.profileId,
-			mutate: ({ db }) => {
-				writePinnedModels(db, input.profileId, pinnedModels);
-				return { kind: "advanced" };
-			},
+			mutate: ({ db }) => writePinnedModels(db, input.profileId, pinnedModels),
 		});
 	};
 
@@ -326,21 +302,13 @@ export function createConnectionSettingsModule(
 		return revisionedProfileWrite({
 			expectedRevision: input.expectedRevision,
 			profileId: input.profileId,
-			mutate: (tx) => {
-				writeCredentialKeepingHeaders(tx, null);
-				return { kind: "advanced" };
-			},
+			mutate: (tx) => writeCredentialKeepingHeaders(tx, null),
 		});
 	};
 
 	return {
 		get: read,
 		getProfileSecrets,
-		listPresets: () =>
-			listConnectionPresets().map((preset) => ({
-				...preset,
-				profile: connectionProfileDraftOf(preset.profile),
-			})),
 		createProfile,
 		applyProfile,
 		deleteProfile,
@@ -354,7 +322,6 @@ export function createConnectionSettingsModule(
 
 export { applyConnectionHeaderOperations, InvalidConnectionProfileError, validateConnectionProfileDraft };
 export type {
-	ConnectionPreset,
 	ConnectionProfile,
 	ConnectionProfileDraft,
 	ConnectionProfileSecretSnapshot,

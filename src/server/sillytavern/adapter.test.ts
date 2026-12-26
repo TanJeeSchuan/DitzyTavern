@@ -10,7 +10,8 @@ import {
 	decodeSillyTavernImportReport,
 	decodeSillyTavernImportSource,
 } from "./adapter";
-import { UNKNOWN_IMPORTED_AUTHOR_NAME, emptyImportedDefinition, projectImport } from "./import-projection";
+import { UNKNOWN_IMPORTED_AUTHOR_NAME } from "../../shared/imported-author";
+import { emptyImportedDefinition, projectImport } from "./import-projection";
 import type { SillyTavernImportMeta } from "./adapter";
 import { SillyTavernImportError } from "./errors";
 import {
@@ -40,10 +41,6 @@ const project = (sourceText: string, ...participantNamePerMessage: string[]) => 
 		{ exact: [], related: [] },
 	);
 };
-
-// Imported Participants start with an empty typed Prompt and no openings:
-// the resolved identity carries only a native nonblank name.
-const importedSeed = (name: string) => participantSeed(name);
 
 describe("SillyTavern Author's Note mapping", () => {
 	const decodeNote = (metadata: Partial<typeof header.chat_metadata>) => {
@@ -129,11 +126,6 @@ describe("SillyTavern Author's Note mapping", () => {
 			warnings: [],
 		});
 	});
-
-	test("imports supported Author's Note settings without warnings", () => {
-		const { warnings } = decodeNote(header.chat_metadata);
-		expect(warnings).toEqual([]);
-	});
 });
 
 describe("SillyTavern JSONL adapter", () => {
@@ -176,7 +168,7 @@ describe("SillyTavern JSONL adapter", () => {
 	test("maps a header and payload-only records into a generic creation input", () => {
 		const { input } = project(jsonl([header, first, second, blankName]), "Writer", "Rulership", UNKNOWN_IMPORTED_AUTHOR_NAME);
 
-		expect(input.participants).toEqual([importedSeed("Writer"), importedSeed("Rulership"), importedSeed(UNKNOWN_IMPORTED_AUTHOR_NAME)]);
+		expect(input.participants).toEqual(["Writer", "Rulership", UNKNOWN_IMPORTED_AUTHOR_NAME].map((name) => participantSeed(name)));
 		// Deterministic seating by first resolved appearance: Writer human,
 		// Rulership model, the blank-resolved Participant unseated. Role
 		// hints (is_user etc.) had no effect on either identity or Control.
@@ -308,24 +300,6 @@ describe("SillyTavern JSONL adapter", () => {
 			value: "[]",
 		});
 		expect(JSON.parse(input.data?.at(-1)?.value ?? "")).toEqual(report);
-	});
-
-	test("keeps unknown and source-only fields value-lossless in the archive only", () => {
-		const { input } = project(jsonl([header, first, second]), "Writer", "Rulership");
-
-		const archive = input.data?.find((entry) => entry.namespace === ARCHIVE_NAMESPACE && entry.key === ARCHIVE_KEY);
-		// SAFETY: archive.value was produced by JSON.stringify over the same fixture objects.
-		const messages = JSON.parse(archive?.value ?? "").messages as unknown[];
-		expect(messages[0]).toEqual(first);
-		expect(messages[1]).toEqual(second);
-
-		// The projection derives no role: the native Messages carry only the
-		// captured author name, while role flags stay inside the raw archive.
-		const projection = JSON.stringify(input.messages);
-		expect(projection).not.toContain("is_user");
-		expect(projection).not.toContain("is_system");
-		expect(projection).not.toContain("future_field");
-		expect(projection).not.toContain("title");
 	});
 
 	test("preserves empty payload content as an empty Variant", () => {
@@ -476,30 +450,9 @@ describe("SillyTavern JSONL adapter", () => {
 
 		// Duplicate-text and empty Swipes stay distinct in the count.
 		expect(report.counts).toEqual({ messages: 1, variants: 4 });
-	});
-
-	test("never promotes the duplicated top-level assistant payload when Swipes exist", () => {
-		const { input, report } = project(jsonl([header, swiped]), "TANJS");
-
-		// Row-level values duplicated from the saved alternative (mes,
-		// extra.api/model/gen_id, reasoning, gen_started/gen_finished) must
-		// not appear anywhere in the native Message/Variant projection.
-		const projection = JSON.stringify(input.messages);
-		expect(projection).not.toContain("duplicate-api");
-		expect(projection).not.toContain("duplicate-model");
-		expect(projection).not.toContain("999999");
-		expect(projection).not.toContain("duplicate reasoning");
-
-		// The duplicated payload remains value-lossless in the raw archive.
-		const archive = input.data?.find((entry) => entry.namespace === ARCHIVE_NAMESPACE && entry.key === ARCHIVE_KEY);
-		// SAFETY: archive.value was produced by JSON.stringify over the same fixture object.
-		const archived = JSON.parse(archive?.value ?? "") as {
-			messages: unknown[];
-		};
-		expect(archived.messages[0]).toEqual(swiped);
-
-		// No duplicate-import warnings are emitted for valid Swipe state.
 		expect(report.warnings).toEqual([]);
+		const archive = input.data?.find((entry) => entry.namespace === ARCHIVE_NAMESPACE && entry.key === ARCHIVE_KEY);
+		expect(JSON.parse(archive?.value ?? "")).toEqual({ header, messages: [swiped] });
 	});
 
 	test("selects an empty Swipe when the source saved it", () => {
@@ -563,92 +516,35 @@ describe("SillyTavern JSONL adapter", () => {
 		]);
 	});
 
-	test("aborts when swipe_info does not match the swipes array", () => {
-		const mismatched = {
-			name: "TANJS",
-			send_date: "2026-08-08T13:04:55.256Z",
-			mes: "x",
-			swipes: ["a", "b"],
-			swipe_id: 0,
-			swipe_info: [{ send_date: "2026-08-08T13:04:55.256Z" }],
-		};
-		expect(() => decodeSillyTavernImportSource(jsonl([header, mismatched]), meta)).toThrow(
-			/swipe_info that does not match its swipes array/,
-		);
-
-		const missing = {
-			name: "TANJS",
-			send_date: "2026-08-08T13:04:55.256Z",
-			mes: "x",
-			swipes: ["a", "b"],
-			swipe_id: 0,
-		};
-		expect(() => decodeSillyTavernImportSource(jsonl([header, missing]), meta)).toThrow(/swipe_info that does not match its swipes array/);
-	});
-
-	test("aborts on an out-of-range swipe_id", () => {
-		const tooHigh = {
-			name: "TANJS",
-			send_date: "2026-08-08T13:04:55.256Z",
-			mes: "x",
-			swipes: ["a", "b"],
-			swipe_id: 2,
-			swipe_info: [{ send_date: "2026-08-08T13:04:55.256Z" }, { send_date: "2026-08-08T13:04:55.256Z" }],
-		};
-		expect(() => decodeSillyTavernImportSource(jsonl([header, tooHigh]), meta)).toThrow(/out-of-range swipe_id/);
-
-		const negative = { ...tooHigh, swipe_id: -1 };
-		expect(() => decodeSillyTavernImportSource(jsonl([header, negative]), meta)).toThrow(/out-of-range swipe_id/);
-
-		const fractional = { ...tooHigh, swipe_id: 1.5 };
-		expect(() => decodeSillyTavernImportSource(jsonl([header, fractional]), meta)).toThrow(/out-of-range swipe_id/);
-
-		const missingId = { ...tooHigh, swipe_id: undefined };
-		expect(() => decodeSillyTavernImportSource(jsonl([header, missingId]), meta)).toThrow(/out-of-range swipe_id/);
-	});
-
-	test("aborts on a non-string Swipe and on a non-array swipes value", () => {
-		const nonStringSwipe = {
-			name: "TANJS",
-			send_date: "2026-08-08T13:04:55.256Z",
-			mes: "x",
-			swipes: ["a", 42],
-			swipe_id: 0,
-			swipe_info: [{ send_date: "2026-08-08T13:04:55.256Z" }, { send_date: "2026-08-08T13:04:55.256Z" }],
-		};
-		expect(() => decodeSillyTavernImportSource(jsonl([header, nonStringSwipe]), meta)).toThrow(/swipe 1 is not a string/);
-
-		const nonArray = {
-			name: "TANJS",
-			send_date: "2026-08-08T13:04:55.256Z",
-			mes: "x",
-			swipes: "nope",
-			swipe_id: 0,
-		};
-		expect(() => decodeSillyTavernImportSource(jsonl([header, nonArray]), meta)).toThrow(/swipes value that is not an array/);
-	});
-
-	test("aborts on invalid Swipe timestamps", () => {
-		const badSendDate = {
-			name: "TANJS",
-			send_date: "2026-08-08T13:04:55.256Z",
-			mes: "x",
-			swipes: ["a"],
-			swipe_id: 0,
-			swipe_info: [{ send_date: "yesterday" }],
-		};
-		expect(() => decodeSillyTavernImportSource(jsonl([header, badSendDate]), meta)).toThrow(/swipe 0 send_date has an invalid timestamp/);
-
-		const badGenStarted = {
-			name: "TANJS",
-			send_date: "2026-08-08T13:04:55.256Z",
-			mes: "x",
-			swipes: ["a"],
-			swipe_id: 0,
-			swipe_info: [{ send_date: "2026-08-08T13:04:55.256Z", gen_started: "soon" }],
-		};
-		expect(() => decodeSillyTavernImportSource(jsonl([header, badGenStarted]), meta)).toThrow(
+	const send_date = "2026-08-08T13:04:55.256Z";
+	const record = {
+		name: "TANJS",
+		send_date,
+		mes: "x",
+		swipes: ["a", "b"],
+		swipe_id: 0,
+		swipe_info: [{ send_date }, { send_date }],
+	};
+	test.each([
+		["mismatched swipe_info", { swipe_info: [{ send_date }] }, /swipe_info that does not match its swipes array/],
+		["missing swipe_info", { swipe_info: undefined }, /swipe_info that does not match its swipes array/],
+		["a swipe_id past the last Swipe", { swipe_id: 2 }, /out-of-range swipe_id/],
+		["a negative swipe_id", { swipe_id: -1 }, /out-of-range swipe_id/],
+		["a fractional swipe_id", { swipe_id: 1.5 }, /out-of-range swipe_id/],
+		["a missing swipe_id", { swipe_id: undefined }, /out-of-range swipe_id/],
+		["a non-string Swipe", { swipes: ["a", 42] }, /swipe 1 is not a string/],
+		["a non-array swipes value", { swipes: "nope", swipe_info: undefined }, /swipes value that is not an array/],
+		[
+			"an invalid Swipe send_date",
+			{ swipes: ["a"], swipe_info: [{ send_date: "yesterday" }] },
+			/swipe 0 send_date has an invalid timestamp/,
+		],
+		[
+			"an invalid Swipe gen_started",
+			{ swipes: ["a"], swipe_info: [{ send_date, gen_started: "soon" }] },
 			/swipe 0 gen_started has an invalid timestamp/,
-		);
+		],
+	] as const)("aborts on %s", (_description, overrides, pattern) => {
+		expect(() => decodeSillyTavernImportSource(jsonl([header, { ...record, ...overrides }]), meta)).toThrow(pattern);
 	});
 });

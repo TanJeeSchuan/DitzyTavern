@@ -20,7 +20,7 @@ import type { BoxDecisionSettings, BoxDelegateSettings } from "../shared/contrac
 //  the authoritative current read its conflict recovers with, all projected
 //  through the shared wire contracts the 409 schemas declare. Only the prose
 //  "generation" envelope carries no state (`undefined`).
-export type CurrentByAggregate = {
+type CurrentByAggregate = {
 	settings: ConnectionSettingsPayload | SemanticTriggerSettingsPayload | BoxDecisionSettings | BoxDelegateSettings;
 	preset: PromptPresetSummary;
 	lorebook: Lorebook;
@@ -29,7 +29,7 @@ export type CurrentByAggregate = {
 	generation: undefined;
 };
 
-export type RevisionAggregate = keyof CurrentByAggregate;
+type RevisionAggregate = keyof CurrentByAggregate;
 
 // @approved
 //  The discriminated constructor/guard argument tuples derived from the map:
@@ -52,7 +52,6 @@ const staleAggregateLabel = {
 
 export class StaleRevisionError extends Error {
 	readonly outcome = "conflict" as const;
-	readonly aggregate: RevisionAggregate;
 	readonly expectedRevision: number;
 	readonly actualRevision: number;
 	readonly current: CurrentByAggregate[RevisionAggregate] | undefined;
@@ -62,7 +61,6 @@ export class StaleRevisionError extends Error {
 		const [aggregate, expectedRevision, actualRevision, current] = args;
 		super(`Expected ${staleAggregateLabel[aggregate]} revision ${expectedRevision}, but the current revision is ${actualRevision}.`);
 		this.name = "StaleRevisionError";
-		this.aggregate = aggregate;
 		this.expectedRevision = expectedRevision;
 		this.actualRevision = actualRevision;
 		this.current = current;

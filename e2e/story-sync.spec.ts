@@ -1,6 +1,5 @@
-import { withDeadline } from "../src/shared/test-fixtures/deadline";
 import type { Page } from "@playwright/test";
-import { test, expect, fillHistory, openMemoryCoverageAtStart, story } from "./fixtures";
+import { test, expect, fillHistory, openMemoryCoverageAtStart, story, activeChatUrl, command, holdRoute } from "./fixtures";
 
 test.use({ allowedBrowserErrors: /status of (404|409)/ });
 
@@ -18,50 +17,39 @@ const focus = (page: Page, visibilityState: "hidden" | "visible") =>
 		window.dispatchEvent(new Event("visibilitychange"));
 	}, visibilityState);
 
+const refocus = async (page: Page) => {
+	await focus(page, "hidden");
+	await focus(page, "visible");
+};
+
 test("Load more pressed during a history refresh loads the older page once the refresh lands", async ({ page, request }) => {
-	const { activeChatId } = await (await request.get("/api/workspace")).json();
-	const url = `/api/conversations/${activeChatId}`;
+	const url = await activeChatUrl(request);
 	await fillHistory(request, url, 75);
 	await page.goto("/");
 	const messages = story(page).locator("article[data-message-id]");
 	await expect(messages).toHaveCount(50);
-	const refreshing = Promise.withResolvers<void>();
-	const held = Promise.withResolvers<void>();
-	await page.route(
-		(target) => target.pathname === `${url}/history` && target.searchParams.get("page") === "1",
-		async (route) => {
-			refreshing.resolve();
-			await withDeadline(held.promise, "release of the held history refresh");
-			await route.continue();
-		},
-		{ times: 1 },
-	);
+	const refresh = await holdRoute(page, (target) => target.pathname === `${url}/history` && target.searchParams.get("page") === "1", {
+		times: 1,
+	});
 	await fillHistory(request, url, 76);
-	await focus(page, "hidden");
-	await focus(page, "visible");
-	await withDeadline(refreshing.promise, "the history refresh after a change");
-	await story(page).getByRole("button", { name: "Load more Messages", exact: true }).click();
-	held.resolve();
+	await refocus(page);
+	try {
+		await refresh.reached();
+		await story(page).getByRole("button", { name: "Load more Messages", exact: true }).click();
+	} finally {
+		refresh.release();
+	}
 	await expect(messages).toHaveCount(76);
 });
 
 test("an inline Save uses refreshed history after an unrelated write", async ({ page, request }) => {
-	const { activeChatId } = await (await request.get("/api/workspace")).json();
-	const url = `/api/conversations/${activeChatId}`;
-	const conversation = await (await request.get(url)).json();
+	const url = await activeChatUrl(request);
 	await page.goto("/");
 	const message = story(page).locator("article[data-message-id]").last();
 	await message.hover();
 	await message.getByRole("button", { name: "Edit", exact: true }).click();
 	await message.getByRole("textbox", { name: "Edit Message" }).fill("One click saves this draft.");
-	const renamed = await request.post(`${url}/commands`, {
-		data: {
-			expectedRevision: conversation.revision,
-			action: { type: "rename-conversation", name: "Renamed elsewhere" },
-		},
-	});
-	expect(renamed.ok()).toBe(true);
-	const { conversation: changed } = await renamed.json();
+	const changed = await command(request, url, { type: "rename-conversation", name: "Renamed elsewhere" });
 	await focus(page, "hidden");
 	await Promise.all([
 		page.waitForResponse((response) => new URL(response.url()).pathname === `${url}/history` && response.ok(), { timeout: 5_000 }),
@@ -133,28 +121,24 @@ test("New Chat forks the current Character once Create is pressed again after a 
 	await expect(modelSeat.getByRole("combobox")).toContainText("Renamed Elsewhere");
 	await create.click();
 	await expect(story(page).getByRole("heading", { name, exact: true })).toBeVisible();
-	const { activeChatId } = await (await request.get("/api/workspace")).json();
-	const { cast } = await (await request.get(`/api/conversations/${activeChatId}`)).json();
+	const { cast } = await (await request.get(await activeChatUrl(request))).json();
 	expect(cast.map((participant: { name: string }) => participant.name)).toContain("Renamed Elsewhere");
 });
 
 test("Save and leave cannot retarget a draft after another tab selects a different Swipe", async ({ page, request }) => {
-	const { activeChatId } = await (await request.get("/api/workspace")).json();
-	const url = `/api/conversations/${activeChatId}`;
+	const url = await activeChatUrl(request);
 	let conversation = await (await request.get(url)).json();
-	const created = await request.post(`${url}/commands`, {
-		data: {
-			expectedRevision: conversation.revision,
-			action: {
-				type: "create-message",
-				timestamp: new Date().toISOString(),
-				authorParticipantId: conversation.control.modelParticipantId,
-				variantContents: ["Swipe A.", "Swipe B."],
-			},
+	conversation = await command(
+		request,
+		url,
+		{
+			type: "create-message",
+			timestamp: new Date().toISOString(),
+			authorParticipantId: conversation.control.modelParticipantId,
+			variantContents: ["Swipe A.", "Swipe B."],
 		},
-	});
-	expect(created.ok()).toBe(true);
-	({ conversation } = await created.json());
+		conversation.revision,
+	);
 	const history = await (await request.get(`${url}/history`)).json();
 	const target = history.messages.at(-1);
 	await page.goto("/");
@@ -164,15 +148,8 @@ test("Save and leave cannot retarget a draft after another tab selects a differe
 	await message.getByRole("button", { name: "Edit", exact: true }).click();
 	const editor = message.getByRole("textbox", { name: "Edit Message" });
 	await editor.fill("Draft for Swipe A.");
-	const selected = await request.post(`${url}/commands`, {
-		data: {
-			expectedRevision: conversation.revision,
-			action: { type: "select-variant", messageId: target.id, variantId: target.variants[1].id },
-		},
-	});
-	expect(selected.ok()).toBe(true);
-	await focus(page, "hidden");
-	await focus(page, "visible");
+	await command(request, url, { type: "select-variant", messageId: target.id, variantId: target.variants[1].id }, conversation.revision);
+	await refocus(page);
 	await expect(message).toContainText("2 of 2");
 	await message.getByRole("button", { name: "Save", exact: true }).click();
 	await expect(message.getByRole("alert")).toBeVisible();
@@ -188,8 +165,7 @@ test("Save and leave cannot retarget a draft after another tab selects a differe
 });
 
 test("Save and leave keeps a refused Save as new Swipe as a copy", async ({ page, request }) => {
-	const { activeChatId } = await (await request.get("/api/workspace")).json();
-	const url = `/api/conversations/${activeChatId}`;
+	const url = await activeChatUrl(request);
 	const conversation = await (await request.get(url)).json();
 	const history = await (await request.get(`${url}/history`)).json();
 	const original = history.messages.at(-1);
@@ -199,28 +175,24 @@ test("Save and leave keeps a refused Save as new Swipe as a copy", async ({ page
 	await message.hover();
 	await message.getByRole("button", { name: "Edit", exact: true }).click();
 	await message.getByRole("textbox", { name: "Edit Message" }).fill("My draft belongs in a copy.");
-	const changed = await request.post(`${url}/commands`, {
-		data: {
-			expectedRevision: conversation.revision,
-			action: { type: "edit-variant", messageId: original.id, variantId: selected.id, content: "Changed in another tab." },
+	const changedConversation = await command(
+		request,
+		url,
+		{ type: "edit-variant", messageId: original.id, variantId: selected.id, content: "Changed in another tab." },
+		conversation.revision,
+	);
+	await command(
+		request,
+		url,
+		{
+			type: "create-message",
+			timestamp: new Date().toISOString(),
+			authorParticipantId: conversation.control.humanParticipantId,
+			variantContents: ["A new Message from the other tab."],
 		},
-	});
-	expect(changed.ok()).toBe(true);
-	const { conversation: changedConversation } = await changed.json();
-	const added = await request.post(`${url}/commands`, {
-		data: {
-			expectedRevision: changedConversation.revision,
-			action: {
-				type: "create-message",
-				timestamp: new Date().toISOString(),
-				authorParticipantId: conversation.control.humanParticipantId,
-				variantContents: ["A new Message from the other tab."],
-			},
-		},
-	});
-	expect(added.ok()).toBe(true);
-	await focus(page, "hidden");
-	await focus(page, "visible");
+		changedConversation.revision,
+	);
+	await refocus(page);
 	await expect(story(page).getByText("A new Message from the other tab.")).toBeVisible();
 	await message.getByRole("button", { name: "Save as new Swipe" }).click();
 	await expect(message.getByRole("alert")).toContainText("Changed elsewhere");
@@ -244,23 +216,20 @@ for (const changeSecondDraft of [false, true])
 		page,
 		request,
 	}) => {
-		const { activeChatId } = await (await request.get("/api/workspace")).json();
-		const url = `/api/conversations/${activeChatId}`;
+		const url = await activeChatUrl(request);
 		let conversation = await (await request.get(url)).json();
 		for (const position of [1, 2]) {
-			const created = await request.post(`${url}/commands`, {
-				data: {
-					expectedRevision: conversation.revision,
-					action: {
-						type: "create-message",
-						timestamp: new Date().toISOString(),
-						authorParticipantId: conversation.control.humanParticipantId,
-						variantContents: [`Original ${position}.`],
-					},
+			conversation = await command(
+				request,
+				url,
+				{
+					type: "create-message",
+					timestamp: new Date().toISOString(),
+					authorParticipantId: conversation.control.humanParticipantId,
+					variantContents: [`Original ${position}.`],
 				},
-			});
-			expect(created.ok()).toBe(true);
-			({ conversation } = await created.json());
+				conversation.revision,
+			);
 		}
 		await page.goto("/");
 		const drafts = story(page)
@@ -278,11 +247,7 @@ for (const changeSecondDraft of [false, true])
 		page.on("request", (sent) => {
 			if (sent.url().endsWith(`${url}/commands`) && sent.method() === "POST") commands.push(sent.postDataJSON());
 		});
-		const held = Promise.withResolvers<void>();
-		await page.route(`**${url}/history*`, async (route) => {
-			await withDeadline(held.promise, "release of the held history route");
-			await route.continue();
-		});
+		const history = await holdRoute(page, `**${url}/history*`);
 		const guard = page.getByRole("dialog", { name: "Unsaved changes" });
 		let secondId: number;
 		try {
@@ -296,16 +261,15 @@ for (const changeSecondDraft of [false, true])
 			if (changeSecondDraft) {
 				const { messages } = await (await request.get(`${url}/history`)).json();
 				const target = messages.find((message: { id: number }) => message.id === secondId);
-				const changed = await request.post(`${url}/commands`, {
-					data: {
-						expectedRevision: commands[0]!.expectedRevision + 1,
-						action: { type: "edit-variant", messageId: secondId, variantId: target.variants[0].id, content: "Changed in another tab." },
-					},
-				});
-				expect(changed.ok()).toBe(true);
+				await command(
+					request,
+					url,
+					{ type: "edit-variant", messageId: secondId, variantId: target.variants[0].id, content: "Changed in another tab." },
+					commands[0]!.expectedRevision + 1,
+				);
 			}
 		} finally {
-			held.resolve();
+			history.release();
 		}
 		if (changeSecondDraft) {
 			await expect(guard.getByRole("alert")).toBeVisible();
@@ -332,29 +296,13 @@ for (const [scenario, title] of [
 	["delete", "a deleted off-window Message drops its draft"],
 ] as const)
 	test(title, async ({ page, request }) => {
-		const { activeChatId } = await (await request.get("/api/workspace")).json();
-		const url = `/api/conversations/${activeChatId}`;
-		let conversation = await (await request.get(url)).json();
-		for (let i = 0; i < 65; i++) {
-			const created = await request.post(`${url}/commands`, {
-				data: {
-					expectedRevision: conversation.revision,
-					action: {
-						type: "create-message",
-						timestamp: new Date().toISOString(),
-						authorParticipantId: conversation.control.humanParticipantId,
-						variantContents: [`Newer passage ${i}.`],
-					},
-				},
-			});
-			expect(created.ok()).toBe(true);
-			({ conversation } = await created.json());
-		}
+		const url = await activeChatUrl(request);
+		const conversation = await fillHistory(request, url, 75);
 		const older = await (await request.get(`${url}/history?page=2`)).json();
 		const [source, edited] = older.messages;
 		await page.goto("/");
 		const transcript = story(page);
-		await expect(transcript.getByText("Newer passage 64.")).toBeVisible();
+		await expect(transcript.getByText("Passage 75.")).toBeVisible();
 		const coverage = await openMemoryCoverageAtStart(page);
 		await coverage.press("Enter");
 		const row = transcript.locator(`[data-message-id="${edited.id}"]`);
@@ -365,20 +313,13 @@ for (const [scenario, title] of [
 		await expect(editor).toHaveText("Keep this inline draft.");
 
 		if (scenario === "recover") {
-			const deleted = await request.post(`${url}/commands`, {
-				data: {
-					expectedRevision: conversation.revision,
-					action: { type: "delete-message", messageId: source.id },
-				},
-			});
-			expect(deleted.ok()).toBe(true);
-			await focus(page, "hidden");
-			await focus(page, "visible");
+			await command(request, url, { type: "delete-message", messageId: source.id }, conversation.revision);
+			await refocus(page);
 		} else {
 			await coverage.press("End");
 			await coverage.press("Enter");
 		}
-		await expect(transcript.getByText("Newer passage 64.")).toBeVisible();
+		await expect(transcript.getByText("Passage 75.")).toBeVisible();
 		await expect(row).toHaveCount(0);
 		const guard = page.getByRole("dialog", { name: "Unsaved changes" });
 		await expect(guard).toBeHidden();
@@ -387,15 +328,8 @@ for (const [scenario, title] of [
 				(response) => response.url().endsWith(`${url}/history?aroundMessageId=${edited.id}`) && response.status() === 404,
 				{ timeout: 5_000 },
 			);
-			const deleted = await request.post(`${url}/commands`, {
-				data: {
-					expectedRevision: conversation.revision,
-					action: { type: "delete-message", messageId: edited.id },
-				},
-			});
-			expect(deleted.ok()).toBe(true);
-			await focus(page, "hidden");
-			await focus(page, "visible");
+			await command(request, url, { type: "delete-message", messageId: edited.id }, conversation.revision);
+			await refocus(page);
 			await checked;
 			await page.getByRole("button", { name: "Chats", exact: true }).click();
 			await page.getByRole("button", { name: /^The Lantern House/ }).click();
@@ -411,8 +345,7 @@ for (const [scenario, title] of [
 	});
 
 test("conflict and focus refresh every loaded history page across two tabs", async ({ page, context, request }) => {
-	const { activeChatId } = await (await request.get("/api/workspace")).json();
-	const url = `/api/conversations/${activeChatId}`;
+	const url = await activeChatUrl(request);
 	await fillHistory(request, url, 75);
 	const history = await (await request.get(`${url}/history`)).json();
 	const editedId = history.messages.at(-1).id;
@@ -484,24 +417,8 @@ test("conflict and focus refresh every loaded history page across two tabs", asy
 test.describe(() => {
 	test.use({ allowedBrowserErrors: /status of 500/ });
 	test("Jump to latest after a history error preserves an older Message draft", async ({ page, request }) => {
-		const { activeChatId } = await (await request.get("/api/workspace")).json();
-		const url = `/api/conversations/${activeChatId}`;
-		let conversation = await (await request.get(url)).json();
-		for (let i = 0; i < 50; i++) {
-			const added = await request.post(`${url}/commands`, {
-				data: {
-					expectedRevision: conversation.revision,
-					action: {
-						type: "create-message",
-						timestamp: new Date().toISOString(),
-						authorParticipantId: conversation.control.humanParticipantId,
-						variantContents: [`Passage ${i}.`],
-					},
-				},
-			});
-			expect(added.ok()).toBe(true);
-			({ conversation } = await added.json());
-		}
+		const url = await activeChatUrl(request);
+		const conversation = await fillHistory(request, url, 75);
 		await page.goto("/");
 		const transcript = story(page);
 		await transcript.getByRole("button", { name: "Load more Messages", exact: true }).click();
@@ -512,15 +429,8 @@ test.describe(() => {
 		const draft = older.getByRole("textbox", { name: "Edit Message" });
 		await draft.fill("Keep these edits.");
 		await page.route(`**${url}/history*`, (route) => route.fulfill({ status: 500, json: { error: "Unavailable" } }));
-		const renamed = await request.post(`${url}/commands`, {
-			data: {
-				expectedRevision: conversation.revision,
-				action: { type: "rename-conversation", name: "Recovery test" },
-			},
-		});
-		expect(renamed.ok()).toBe(true);
-		await focus(page, "hidden");
-		await focus(page, "visible");
+		await command(request, url, { type: "rename-conversation", name: "Recovery test" }, conversation.revision);
+		await refocus(page);
 		await expect(transcript.getByRole("alert").filter({ hasText: "The Chat history could not be loaded." })).toBeVisible();
 		await page.unroute(`**${url}/history*`);
 		const jump = transcript.getByRole("button", { name: "Jump to latest", exact: true });
@@ -532,8 +442,7 @@ test.describe(() => {
 	});
 
 	test("retrying the active Chat preserves the unsent composer draft and readable transcript", async ({ page, request }) => {
-		const { activeChatId } = await (await request.get("/api/workspace")).json();
-		const url = `/api/conversations/${activeChatId}`;
+		const url = await activeChatUrl(request);
 		await page.goto("/");
 		const articles = story(page).locator("article[data-message-id]");
 		await expect(articles.first()).toBeVisible();
@@ -541,16 +450,8 @@ test.describe(() => {
 		const draft = page.getByRole("textbox", { name: "Message draft" });
 		await draft.fill("Unsent guidance survives retry.");
 		await page.route(`**${url}/history*`, (route) => route.fulfill({ status: 500, json: { error: "Unavailable" } }));
-		const conversation = await (await request.get(url)).json();
-		expect(
-			(
-				await request.post(`${url}/commands`, {
-					data: { expectedRevision: conversation.revision, action: { type: "rename-conversation", name: "Retry this Chat" } },
-				})
-			).ok(),
-		).toBe(true);
-		await focus(page, "hidden");
-		await focus(page, "visible");
+		await command(request, url, { type: "rename-conversation", name: "Retry this Chat" });
+		await refocus(page);
 		await expect(story(page).getByRole("alert").filter({ hasText: "The Chat history could not be loaded." })).toBeVisible();
 		await expect(story(page).getByRole("button", { name: "Jump to latest", exact: true })).toBeVisible();
 		await page.getByRole("button", { name: "Chats", exact: true }).click();

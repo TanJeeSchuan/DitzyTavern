@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { staticPlugin } from "@elysiajs/static";
 import { createContract } from "./contract";
-import type { ConversationRouteOptions } from "./contract/conversation";
+import type { GenerationCoordinatorOptions } from "./application/generation-coordinator";
 import { defaultArtifactDirectory } from "./artifact";
 import { observeConversationWrites, readActiveGenerationsForRecovery } from "./conversation";
 import { shutdownApplication } from "./application/shutdown";
@@ -17,7 +17,7 @@ import { appPagePolicy } from "../shared/box-frame";
 import { createAuthoring, type AuthoringFolders } from "./authoring";
 import { prepareConversationEffects } from "./application/conversation-effects";
 
-export interface AppOptions extends ConversationRouteOptions {
+export interface AppOptions extends GenerationCoordinatorOptions {
 	database: Database;
 	artifactDirectory?: string;
 	updates?: UpdateCheckerOptions;
@@ -46,7 +46,8 @@ export async function createApp(options: AppOptions) {
 			console.error(`[boxes] Chat ${conversationId}'s Box versions did not load:`, error),
 		);
 	}
-	reportRecovery("Startup", recoverActiveGenerations(database));
+	const { failed } = recoverActiveGenerations(database);
+	if (failed > 0) console.error(`[generation-recovery] Startup recovery left ${failed} generation(s) unresolved.`);
 
 	const serveIndex = async (request: Request) =>
 		revalidatedText(request, await bootIndex(database), {
@@ -122,10 +123,4 @@ export async function createApp(options: AppOptions) {
 		));
 	};
 	return { app, close };
-}
-
-function reportRecovery(phase: string, recovery: { failed: number }) {
-	if (recovery.failed > 0) {
-		console.error(`[generation-recovery] ${phase} recovery left ${recovery.failed} generation(s) unresolved.`);
-	}
 }

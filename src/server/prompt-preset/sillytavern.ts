@@ -35,7 +35,6 @@ interface SourceOrderList {
 }
 
 interface NormalizedSource {
-	name: string | undefined;
 	definitions: SourceDefinition[];
 	duplicateDefinitionIdentifiers: string[];
 	orders: SourceOrderList[];
@@ -176,7 +175,6 @@ const normalizeSource = (value: SillyTavernJsonValue): NormalizedSource => {
 		throw new InvalidPromptPresetCommandError("SillyTavern JSON contains no order lists to import.");
 	}
 	return {
-		name: source.name !== undefined && isJsonString(source.name) ? source.name : undefined,
 		definitions,
 		duplicateDefinitionIdentifiers,
 		orders,

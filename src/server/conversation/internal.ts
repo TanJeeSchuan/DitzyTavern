@@ -23,7 +23,7 @@ import { readConversationSummaryFromConnection } from "./snapshot";
 import type { ParticipantDefinition } from "./types";
 import type { ControlAssignment } from "../../shared/cast";
 import { isServerOwnedDataNamespace } from "../../shared/import-data";
-import { isMacroDataNamespace } from "../prompt-macros";
+import { MACRO_DATA_NAMESPACE } from "../../shared/variant-data-codecs";
 import { boxIdOf, type BoxDescriptor, type BoxId } from "../../shared/contract/box";
 import { chatBox, chatBoxes, type LoadedBox } from "../box/registry";
 import { BOX_VERSION_NAMESPACE } from "../box/version-pin";
@@ -188,17 +188,6 @@ export const requireParticipantOpenings = (openings: string[]): string[] => {
 	return openings;
 };
 
-// @approved
-//  Validates a complete Participant Definition for Cast management
-// commands, mirroring creation-time rules.
-export const requireParticipantDefinition = (definition: ParticipantDefinition): ParticipantDefinition => ({
-	name: requireParticipantName(definition.name),
-	prompt: definition.prompt,
-	sendAppearanceImages: definition.sendAppearanceImages,
-	openings: requireParticipantOpenings(definition.openings),
-	portrait: definition.portrait,
-});
-
 export type ParticipantRow = typeof participantTable.$inferSelect;
 
 // @approved
@@ -334,7 +323,7 @@ export const requireGenericDataNamespace = (namespace: string): void => {
 	if (namespace === SEED_NAMESPACE || namespace === BOX_VERSION_NAMESPACE || boxIdOf(namespace) !== undefined) {
 		throw new InvalidConversationCommandError(`The ${namespace} namespace is Box-owned; generic data commands cannot address it.`);
 	}
-	if (isMacroDataNamespace(namespace)) {
+	if (namespace === MACRO_DATA_NAMESPACE) {
 		throw new InvalidConversationCommandError(`The ${namespace} namespace is macro-owned state; generic data commands cannot address it.`);
 	}
 };
@@ -395,12 +384,6 @@ export const requireVariant = (db: ConversationDatabase, conversationId: number,
 	return variant;
 };
 
-export interface InsertedParticipant {
-	id: number;
-	name: string;
-	openings: readonly string[];
-}
-
 // @approved
 //  One Participant insertion: the active row, its complete local
 // Definition prompt, and its ordered openings. Shared by native creation and
@@ -412,7 +395,7 @@ export const insertParticipant = (
 	db: ConversationDatabase,
 	conversationId: number,
 	{ position, definition, sourceCharacterId }: { position: number; definition: ParticipantDefinition; sourceCharacterId: number | null },
-): InsertedParticipant => {
+) => {
 	const name = normalizeParticipantName(definition.name);
 	const inserted = db
 		.insert(participantTable)
@@ -437,7 +420,7 @@ export const insertParticipant = (
 		})
 		.run();
 
-	const openings = [...definition.openings];
+	const { openings } = definition;
 	if (openings.length > 0) {
 		db.insert(participantOpeningTable)
 			.values(
@@ -498,7 +481,7 @@ export const insertParticipant = (
 				.run();
 	}
 
-	return { id: inserted.id, name, openings };
+	return { id: inserted.id, name };
 };
 
 // @approved

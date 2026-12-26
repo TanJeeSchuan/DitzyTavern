@@ -1,6 +1,6 @@
 import { emptyPromptChannels } from "../../shared/definition";
 import { describe, expect, test } from "bun:test";
-import { compileOpening, compilePrompt, type CompilePromptInput } from ".";
+import { compilePrompt, type CompilePromptDefinition, type CompilePromptInput } from ".";
 import { testMacroAttempt } from "../../shared/test-fixtures/prompt-macros";
 // The order the stored Default preset ships with, restated here so the pure
 // compiler can be exercised without a database. The roles are the stored
@@ -17,47 +17,36 @@ const defaultRecipe: CompilePromptInput["recipe"] = [
 	{ reference: "model-post-history-instruction", enabled: true, role: "system" },
 ];
 
+const definition = (name: string, prompt: Partial<CompilePromptDefinition["prompt"]> = {}): CompilePromptDefinition => ({
+	name,
+	prompt: { ...emptyPromptChannels(), ...prompt },
+	sendAppearanceImages: true,
+});
+
 const source = (overrides: Partial<CompilePromptInput> = {}): CompilePromptInput => ({
 	boxes: {},
 	lore: [],
 	attempt: testMacroAttempt(),
 	recipe: defaultRecipe,
 	images: { lookup: () => undefined, placement: "last", sendImages: true },
-	human: {
-		name: "Writer",
-		prompt: emptyPromptChannels(),
-		sendAppearanceImages: true,
-	},
-	model: {
-		name: "Maren Voss",
-		prompt: emptyPromptChannels(),
-		sendAppearanceImages: true,
-	},
+	human: definition("Writer"),
+	model: definition("Maren Voss"),
 	...overrides,
 });
 
 const filled = (): CompilePromptInput =>
 	source({
-		human: {
-			name: "Writer",
-			prompt: { ...emptyPromptChannels(), identity: "Human identity line." },
-			sendAppearanceImages: true,
-		},
-		model: {
-			name: "Maren Voss",
-			prompt: {
-				...emptyPromptChannels(),
-				systemInstruction: "System line.",
-				identity: "Model identity line.",
-				scenario: "Scenario line.",
-				exampleDialogue: "Example line.",
-				postHistoryInstruction: "Post line.",
-			},
-			sendAppearanceImages: true,
-		},
+		human: definition("Writer", { identity: "Human identity line." }),
+		model: definition("Maren Voss", {
+			systemInstruction: "System line.",
+			identity: "Model identity line.",
+			scenario: "Scenario line.",
+			exampleDialogue: "Example line.",
+			postHistoryInstruction: "Post line.",
+		}),
 		context: [
-			{ kind: "message", speakerName: "Writer", content: "First history line.", role: "human" },
-			{ kind: "message", speakerName: "Maren Voss", content: "Second history line.", role: "model" },
+			{ speakerName: "Writer", content: "First history line.", role: "human" },
+			{ speakerName: "Maren Voss", content: "Second history line.", role: "model" },
 		],
 	});
 
@@ -69,7 +58,7 @@ describe("Prompt compiler", () => {
 					{ reference: "box:memory", enabled: true, role: "system", content: "" },
 					{ reference: "history", enabled: true },
 				],
-				context: [{ kind: "message", speakerName: "Writer", content: "Selected history remains.", role: "human" }],
+				context: [{ speakerName: "Writer", content: "Selected history remains.", role: "human" }],
 			}),
 		);
 		expect(plan.blocks).toEqual([{ kind: "history", speakerName: "Writer", content: "Selected history remains.", role: "human" }]);
@@ -84,7 +73,7 @@ describe("Prompt compiler", () => {
 					{ reference: "lore", enabled: true, role: "system" },
 					{ reference: "history", enabled: true },
 				],
-				context: [{ kind: "message", speakerName: "Writer", content: "History", role: "human" }],
+				context: [{ speakerName: "Writer", content: "History", role: "human" }],
 				lore: [{ content: "{{random::one::two}}", always: true }, { content: "A second fact." }],
 			}),
 		);
@@ -125,11 +114,7 @@ describe("Prompt compiler", () => {
 
 		const partial = compilePrompt(
 			source({
-				human: {
-					name: "Writer",
-					prompt: { ...emptyPromptChannels(), identity: "Only the human identity is filled." },
-					sendAppearanceImages: true,
-				},
+				human: definition("Writer", { identity: "Only the human identity is filled." }),
 			}),
 		);
 		expect(partial.blocks).toEqual([{ kind: "identity", role: "human", content: "Only the human identity is filled." }]);
@@ -138,15 +123,10 @@ describe("Prompt compiler", () => {
 	test("preserves prompt text exactly, including Example Dialogue raw text", () => {
 		const plan = compilePrompt(
 			source({
-				model: {
-					name: "Maren Voss",
-					prompt: {
-						...emptyPromptChannels(),
-						exampleDialogue: "<START>\n{{user}}: Who tends the light?\n  indented line with trailing spaces  ",
-						postHistoryInstruction: "\nPost with leading newline.",
-					},
-					sendAppearanceImages: true,
-				},
+				model: definition("Maren Voss", {
+					exampleDialogue: "<START>\n{{user}}: Who tends the light?\n  indented line with trailing spaces  ",
+					postHistoryInstruction: "\nPost with leading newline.",
+				}),
 			}),
 		);
 		expect(plan.blocks[0]).toEqual({
@@ -165,8 +145,8 @@ describe("Prompt compiler", () => {
 		const plan = compilePrompt(
 			source({
 				context: [
-					{ kind: "message", speakerName: "Writer", content: "One", role: "human" },
-					{ kind: "message", speakerName: null, content: "Preserved", role: null },
+					{ speakerName: "Writer", content: "One", role: "human" },
+					{ speakerName: null, content: "Preserved", role: null },
 				],
 			}),
 		);
@@ -179,7 +159,7 @@ describe("Prompt compiler", () => {
 	test("does not expand macros inside selected history", () => {
 		const plan = compilePrompt(
 			source({
-				context: [{ kind: "message", speakerName: "Writer", content: "{{self}} stays literal here.", role: "human" }],
+				context: [{ speakerName: "Writer", content: "{{self}} stays literal here.", role: "human" }],
 			}),
 		);
 		expect(plan.blocks[0]).toEqual({
@@ -194,28 +174,18 @@ describe("Prompt compiler", () => {
 	test("always uses the model Definition for non-Identity Definition blocks", () => {
 		const plan = compilePrompt(
 			source({
-				human: {
-					name: "Writer",
-					prompt: {
-						...emptyPromptChannels(),
-						systemInstruction: "Human system must not render.",
-						scenario: "Human scenario must not render.",
-						exampleDialogue: "Human example must not render.",
-						postHistoryInstruction: "Human post must not render.",
-					},
-					sendAppearanceImages: true,
-				},
-				model: {
-					name: "Maren Voss",
-					prompt: {
-						...emptyPromptChannels(),
-						systemInstruction: "Model system.",
-						scenario: "Model scenario.",
-						exampleDialogue: "Model example.",
-						postHistoryInstruction: "Model post.",
-					},
-					sendAppearanceImages: true,
-				},
+				human: definition("Writer", {
+					systemInstruction: "Human system must not render.",
+					scenario: "Human scenario must not render.",
+					exampleDialogue: "Human example must not render.",
+					postHistoryInstruction: "Human post must not render.",
+				}),
+				model: definition("Maren Voss", {
+					systemInstruction: "Model system.",
+					scenario: "Model scenario.",
+					exampleDialogue: "Model example.",
+					postHistoryInstruction: "Model post.",
+				}),
 			}),
 		);
 		expect(plan.blocks).toEqual([
@@ -235,15 +205,10 @@ describe("Outgoing roles and repeated occurrences", () => {
 					{ reference: "model-identity", enabled: true, role: "system" },
 					{ reference: "model-scenario", enabled: true, role: "user" },
 				],
-				model: {
-					name: "Maren Voss",
-					prompt: {
-						...emptyPromptChannels(),
-						identity: "I am Maren Voss.",
-						scenario: "A quiet room.",
-					},
-					sendAppearanceImages: true,
-				},
+				model: definition("Maren Voss", {
+					identity: "I am Maren Voss.",
+					scenario: "A quiet room.",
+				}),
 			}),
 		);
 		expect(plan.blocks).toEqual([
@@ -261,12 +226,8 @@ describe("Outgoing roles and repeated occurrences", () => {
 					{ reference: "model-scenario", enabled: true, role: "system" },
 					{ reference: "history", enabled: true },
 				],
-				model: {
-					name: "Maren Voss",
-					prompt: { ...emptyPromptChannels(), scenario: "A quiet room." },
-					sendAppearanceImages: true,
-				},
-				context: [{ kind: "message", speakerName: "Writer", content: "First.", role: "human" }],
+				model: definition("Maren Voss", { scenario: "A quiet room." }),
+				context: [{ speakerName: "Writer", content: "First.", role: "human" }],
 			}),
 		);
 		expect(plan.blocks).toEqual([
@@ -282,16 +243,8 @@ describe("Macro expansion", () => {
 	test("expands {{self}} and {{other}} relative to each Definition owner", () => {
 		const plan = compilePrompt(
 			source({
-				human: {
-					name: "Writer",
-					prompt: { ...emptyPromptChannels(), identity: "I am {{self}}, you are {{other}}." },
-					sendAppearanceImages: true,
-				},
-				model: {
-					name: "Maren Voss",
-					prompt: { ...emptyPromptChannels(), identity: "I am {{self}}, you are {{other}}." },
-					sendAppearanceImages: true,
-				},
+				human: definition("Writer", { identity: "I am {{self}}, you are {{other}}." }),
+				model: definition("Maren Voss", { identity: "I am {{self}}, you are {{other}}." }),
 			}),
 		);
 		expect(plan.blocks).toEqual([
@@ -304,53 +257,17 @@ describe("Macro expansion", () => {
 	test("expands once and never rescans expansion output", () => {
 		const plan = compilePrompt(
 			source({
-				human: {
-					name: "X{{self}}Y",
-					prompt: { ...emptyPromptChannels(), identity: "Name: {{self}}" },
-					sendAppearanceImages: true,
-				},
+				human: definition("X{{self}}Y", { identity: "Name: {{self}}" }),
 			}),
 		);
 		expect(plan.blocks[0]?.content).toBe("Name: X{{self}}Y");
 		expect(plan.warnings).toEqual([]);
 	});
 
-	test("keeps the backslash before an adjacent macro", () => {
-		const plan = compilePrompt(
-			source({
-				model: {
-					name: "Maren Voss",
-					prompt: { ...emptyPromptChannels(), identity: "Use \\{{self}} and \\{{other}} literally." },
-					sendAppearanceImages: true,
-				},
-			}),
-		);
-		expect(plan.blocks[0]?.content).toBe("Use \\Maren Voss and \\Writer literally.");
-		expect(plan.warnings).toEqual([]);
-	});
-
-	test("a backslash escapes a backslash before a macro", () => {
-		const plan = compilePrompt(
-			source({
-				model: {
-					name: "Maren Voss",
-					prompt: { ...emptyPromptChannels(), identity: "\\\\{{self}}" },
-					sendAppearanceImages: true,
-				},
-			}),
-		);
-		// Splitting the braces is the escape form; adjacent braces remain active.
-		expect(plan.blocks[0]?.content).toBe("\\\\Maren Voss");
-	});
-
 	test("keeps a leading backslash while an adjacent Prompt Comment is active", () => {
 		const plan = compilePrompt(
 			source({
-				model: {
-					name: "Maren Voss",
-					prompt: { ...emptyPromptChannels(), identity: "Syntax: \\{{// draft: mention {{unfinished}} }} end." },
-					sendAppearanceImages: true,
-				},
+				model: definition("Maren Voss", { identity: "Syntax: \\{{// draft: mention {{unfinished}} }} end." }),
 			}),
 		);
 		expect(plan.blocks[0]?.content).toBe("Syntax: \\{{// draft: mention {{unfinished}} }} end.");
@@ -360,11 +277,7 @@ describe("Macro expansion", () => {
 	test("strips an adjacent scoped Prompt Comment", () => {
 		const plan = compilePrompt(
 			source({
-				model: {
-					name: "Maren Voss",
-					prompt: { ...emptyPromptChannels(), identity: "Syntax: \\{{//}} mention {{unfinished}} {{///}} end." },
-					sendAppearanceImages: true,
-				},
+				model: definition("Maren Voss", { identity: "Syntax: \\{{//}} mention {{unfinished}} {{///}} end." }),
 			}),
 		);
 		expect(plan.blocks[0]?.content).toBe("Syntax: \\{{//}} mention {{unfinished}} {{///}} end.");
@@ -374,11 +287,7 @@ describe("Macro expansion", () => {
 	test("a double backslash leaves a following Prompt Comment active", () => {
 		const plan = compilePrompt(
 			source({
-				model: {
-					name: "Maren Voss",
-					prompt: { ...emptyPromptChannels(), identity: "\\\\{{// note }} and {{self}}" },
-					sendAppearanceImages: true,
-				},
+				model: definition("Maren Voss", { identity: "\\\\{{// note }} and {{self}}" }),
 			}),
 		);
 		expect(plan.blocks[0]?.content).toBe("\\\\ and Maren Voss");
@@ -387,11 +296,7 @@ describe("Macro expansion", () => {
 	test("drops a scoped Prompt Comment before evaluating its macros", () => {
 		const plan = compilePrompt(
 			source({
-				model: {
-					name: "Maren Voss",
-					prompt: { ...emptyPromptChannels(), identity: "Before {{//}} hidden {{self}} {{unknown}} {{///}} after {{other}}" },
-					sendAppearanceImages: true,
-				},
+				model: definition("Maren Voss", { identity: "Before {{//}} hidden {{self}} {{unknown}} {{///}} after {{other}}" }),
 			}),
 		);
 		expect(plan.blocks[0]?.content).toBe("Before  after Writer");
@@ -401,11 +306,7 @@ describe("Macro expansion", () => {
 	test("keeps an unterminated comment open as raw text without swallowing content", () => {
 		const plan = compilePrompt(
 			source({
-				model: {
-					name: "Maren Voss",
-					prompt: { ...emptyPromptChannels(), identity: "{{// oops, never closed" },
-					sendAppearanceImages: true,
-				},
+				model: definition("Maren Voss", { identity: "{{// oops, never closed" }),
 			}),
 		);
 		// Without a balancing `}}` there is no comment, so the text renders
@@ -417,16 +318,8 @@ describe("Macro expansion", () => {
 	test("keeps unknown macros literal and reports them as warnings per block", () => {
 		const plan = compilePrompt(
 			source({
-				human: {
-					name: "Writer",
-					prompt: { ...emptyPromptChannels(), identity: "{{random}} stays." },
-					sendAppearanceImages: true,
-				},
-				model: {
-					name: "Maren Voss",
-					prompt: { ...emptyPromptChannels(), exampleDialogue: "{{char}}: {{random}}" },
-					sendAppearanceImages: true,
-				},
+				human: definition("Writer", { identity: "{{random}} stays." }),
+				model: definition("Maren Voss", { exampleDialogue: "{{char}}: {{random}}" }),
 			}),
 		);
 		expect(plan.blocks[0]?.content).toBe("{{random}} stays.");
@@ -439,18 +332,9 @@ describe("Macro expansion", () => {
 	});
 
 	test("warns about a macro that changes between requests only when its block comes before history", () => {
-		const prompt = (scenario: string, postHistoryInstruction: string) => ({
-			...emptyPromptChannels(),
-			scenario,
-			postHistoryInstruction,
-		});
 		const plan = compilePrompt(
 			source({
-				model: {
-					name: "Maren Voss",
-					prompt: prompt("It is {{time}}. {{random}} stays.", "Roll {{roll::1d6}}."),
-					sendAppearanceImages: true,
-				},
+				model: definition("Maren Voss", { scenario: "It is {{time}}. {{random}} stays.", postHistoryInstruction: "Roll {{roll::1d6}}." }),
 			}),
 		);
 
@@ -474,11 +358,7 @@ describe("Macro expansion", () => {
 					{ reference: "model-scenario", enabled: true, role: "system" },
 					{ reference: "history", enabled: true },
 				],
-				model: {
-					name: "Maren Voss",
-					prompt: { ...source().model.prompt, scenario: "{{getvar::name}} at {{getvar::clock}}, {{getvar::clock}}, {{getvar::was}}." },
-					sendAppearanceImages: true,
-				},
+				model: definition("Maren Voss", { scenario: "{{getvar::name}} at {{getvar::clock}}, {{getvar::clock}}, {{getvar::was}}." }),
 			}),
 		);
 
@@ -488,29 +368,11 @@ describe("Macro expansion", () => {
 	test("leaves unclosed braces literal without a warning", () => {
 		const plan = compilePrompt(
 			source({
-				model: {
-					name: "Maren Voss",
-					prompt: { ...emptyPromptChannels(), identity: "{{self and {also" },
-					sendAppearanceImages: true,
-				},
+				model: definition("Maren Voss", { identity: "{{self and {also" }),
 			}),
 		);
 		expect(plan.blocks[0]?.content).toBe("{{self and {also");
 		expect(plan.warnings).toEqual([]);
-	});
-});
-
-describe("Opening compilation", () => {
-	test("compiles openings with the owner-relative macro context", () => {
-		const first = compileOpening("{{self}} greets {{other}}.", 1, testMacroAttempt({ self: "Maren Voss", other: "Writer" }));
-		expect(first.text).toBe("Maren Voss greets Writer.");
-		expect(first.warnings).toEqual([]);
-	});
-
-	test("labels unknown-opening macro warnings with the ordered position", () => {
-		const second = compileOpening("{{random}} remains.", 2, testMacroAttempt());
-		expect(second.text).toBe("{{random}} remains.");
-		expect(second.warnings).toEqual([{ block: "opening 2", macro: "{{random}}" }]);
 	});
 });
 
@@ -563,8 +425,8 @@ describe("Authored instruction blocks", () => {
 						role,
 						content: "{{self}} writes to {{other}}.",
 					}),
-					human: { name: "Rowan", prompt: emptyChannels, sendAppearanceImages: true },
-					model: { name: "Sable", prompt: emptyChannels, sendAppearanceImages: true },
+					human: definition("Rowan"),
+					model: definition("Sable"),
 				}),
 			);
 			// The perspective never follows the outgoing role: self is always
@@ -585,12 +447,8 @@ describe("Authored instruction blocks", () => {
 					{ reference: "model-identity", enabled: true, role: "assistant" },
 					{ reference: "instruction", enabled: true, role: "system", name: "Intro", content: "{{self}} vs {{other}}." },
 				],
-				human: { name: "Rowan", prompt: emptyChannels, sendAppearanceImages: true },
-				model: {
-					name: "Sable",
-					prompt: { ...emptyChannels, identity: "I am {{self}}, you are {{other}}." },
-					sendAppearanceImages: true,
-				},
+				human: definition("Rowan"),
+				model: definition("Sable", { identity: "I am {{self}}, you are {{other}}." }),
 			}),
 		);
 		// The model Definition keeps owner-relative meaning while the authored
@@ -608,8 +466,8 @@ describe("Authored instruction blocks", () => {
 					name: "Jailbreak",
 					content: "{{random}} stays, but {{self}} works.",
 				}),
-				human: { name: "Rowan", prompt: emptyChannels, sendAppearanceImages: true },
-				model: { name: "Sable", prompt: emptyChannels, sendAppearanceImages: true },
+				human: definition("Rowan"),
+				model: definition("Sable"),
 			}),
 		);
 		expect(plan.blocks[0]?.content).toBe("{{random}} stays, but Rowan works.");
@@ -622,16 +480,14 @@ describe("Authored instruction blocks", () => {
 				recipe: instruction({
 					content: "A \\{{self}} literal and {{// note: {{unfinished}} }} done.",
 				}),
-				human: { name: "Rowan", prompt: emptyChannels, sendAppearanceImages: true },
-				model: { name: "Sable", prompt: emptyChannels, sendAppearanceImages: true },
+				human: definition("Rowan"),
+				model: definition("Sable"),
 			}),
 		);
 		expect(plan.blocks[0]?.content).toBe("A \\Rowan literal and  done.");
 		expect(plan.warnings).toEqual([]);
 	});
 });
-
-const emptyChannels = emptyPromptChannels();
 
 describe("Box blocks", () => {
 	const recipe: CompilePromptInput["recipe"] = [

@@ -20,6 +20,7 @@
 		"!e2e/fixtures/boxes/*/**/*.js", // Guest scripts and vendored packages loaded by the Box host.
 		"!src/**/{test-fixtures.ts,test-fixtures/**}!", // Intentional test support.
 		"!src/server/contract/*-test-fixtures.ts!",
+		"!src/boxes/memory/server-test-fixtures.ts!",
 		"!src/server/{image/image-fixtures,lorebook/fixtures,sillytavern/fixtures}.ts!"
 	],
 	"includeEntryExports": true,
@@ -77,7 +78,7 @@
 
 		// Existing test and CLI entry points.
 		"src/server/database/database.ts": ["openDatabase", "initializeDatabase"], // Database tests exercise opening and migration directly.
-		"src/server/database/seed.ts": ["adHocPersonas", "seed", "AdHocPersona"], // The browser harness and teardown tests use the seed and its values.
+		"src/server/database/seed.ts": ["seed"], // The browser harness and teardown tests seed the database.
 		"src/server/database/teardown.ts": ["teardown"], // Teardown tests verify seed removal through the CLI's function.
 		"src/server/box/registry.ts": ["discoverBoxes", "installCatalog"], // Box loading and installation tests exercise the production registry.
 		"src/boxes/race/shared-data.ts": ["raceRoster"], // The Race avatar seed CLI matches its files against the roster.
@@ -103,7 +104,6 @@
 		"src/server/conversation/history.ts": ["DEFAULT_HISTORY_PAGE_SIZE", "MAX_HISTORY_PAGE_SIZE"], // History tests request and verify the supported page sizes.
 		"src/server/connection-settings/index.ts": ["InvalidConnectionProfileError"], // Connection Settings tests distinguish profile validation failures.
 		"src/server/workflows/generate.ts": ["runGenerationLifecycle"], // Workflow tests run the production Generation lifecycle.
-		"src/server/workflows/generation-preview.ts": ["GENERATION_PREVIEW_SESSION_TTL_MS"], // Preview tests advance time beyond the actual token lifetime.
 		"src/server/workflows/generation-runtime.ts": ["CheckpointOutput"], // Runtime tests exercise checkpoint output.
 		"src/server/sillytavern/staged.ts": ["STAGED_IMPORT_SESSION_TTL_MS"], // Staged import tests expire a session past its real lifetime.
 		"src/server/sillytavern/import-details.ts": ["ChatImportDetails"], // Import tests build typed expected details.
@@ -119,15 +119,9 @@
 		"src/client/story/prose.tsx": ["renderBlocks", "revealedLength", "settledFloor"], // Prose tests verify rendering, reveal length and settling.
 		"src/client/story/variant-streams.ts": ["streamedVariant", "createVariantStreamReader"], // Stream tests exercise the production reader and streamed Variant.
 		"src/client/NewChatPanel.tsx": ["openingsFromText"], // New Chat tests verify parsing writer-provided openings.
-		"src/client/import-chat.ts": ["discardImport"], // Import tests verify the staged discard path.
 		"src/client/connection-settings-state.ts": ["emptyConnectionProfileDraft", "headerEditorDataFor"], // Settings tests exercise profile drafts and header editing.
-		"src/client/conversation-stream.ts": [
-			"subscribeConversationGeneration",
-			"GenerationStreamDelta",
-			"GenerationStreamState",
-			"GenerationStreamSubscription"
-		], // Stream tests consume the live SSE subscription and its contract.
-		"src/client/generation-sessions.ts": ["MAX_SESSION_RECONNECTS", "GenerationSessionTarget", "GenerationSessionTerminal"], // Generation tests construct sessions and verify bounded reconnects.
+		"src/client/conversation-stream.ts": ["subscribeConversationGeneration", "GenerationStreamSubscription"], // Stream tests consume the live SSE subscription and its contract.
+		"src/client/generation-sessions.ts": ["MAX_SESSION_RECONNECTS", "GenerationSessionTarget"], // Generation tests construct sessions and verify bounded reconnects.
 		"src/client/prompt-preset-editor-state.ts": ["draftToPatch"], // Preset editor tests verify the actual draft conversion.
 
 		// Contract schemas the routes use; tests and the action profiler import them to type and check responses.

@@ -1,5 +1,5 @@
-import { buildMetadata, type BuildMetadata } from "./build-metadata";
-import type { UpdateStatus } from "../shared/contract/updates";
+import { buildMetadata } from "./build-metadata";
+import type { BuildMetadata, UpdateStatus } from "../shared/contract/updates";
 import { Value } from "@sinclair/typebox/value";
 import { registryPullToken, publishedBuildIndex } from "../shared/contract/update-registry";
 import type { Database } from "bun:sqlite";

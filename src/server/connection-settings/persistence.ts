@@ -13,12 +13,12 @@ import {
 } from "../database/schema";
 import { ConnectionSecretDecryptionError, decryptConnectionSecretSync, encryptConnectionSecretSync } from "../connection-secrets";
 import type { ConnectionProfile, ConnectionProfileDraft, ConnectionProfileSecretSnapshot } from "./types";
-import { ConnectionProfileNameConflictError, ConnectionProfileNotFoundError } from "./errors";
+import { ConnectionProfileNotFoundError, InvalidConnectionProfileError } from "./errors";
 import { normalizeDiscoveryCatalog } from "./validation";
 
 const SETTINGS_ROW_ID = 1;
 export type ConnectionSettingsDb = ReturnType<typeof drizzle>;
-export type ConnectionSettingsRow = typeof connectionSettingsTable.$inferSelect;
+type ConnectionSettingsRow = typeof connectionSettingsTable.$inferSelect;
 export type ConnectionProfileRow = typeof connectionProfileTable.$inferSelect;
 
 export function connect(database: Database): ConnectionSettingsDb {
@@ -222,7 +222,7 @@ export function ensureProfileNameAvailable(db: ConnectionSettingsDb, displayName
 		.from(connectionProfileTable)
 		.all()
 		.some((profile) => profile.id !== excludedProfileId && profile.displayName.toLowerCase() === normalized);
-	if (conflict) throw new ConnectionProfileNameConflictError(displayName);
+	if (conflict) throw new InvalidConnectionProfileError(`A Connection Profile named "${displayName}" already exists.`);
 }
 
 export function requireProfile(db: ConnectionSettingsDb, profileId: number): ConnectionProfileRow {

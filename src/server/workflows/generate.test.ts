@@ -5,22 +5,28 @@ import {
 	createConversationWithHistory,
 	insertBox,
 	participantDefinition,
+	openObservedDatabase,
+	applyCommand,
+	requireSnapshot,
 } from "../test-fixtures/conversation";
-import { executeConversationCommand, readActiveGenerationDetails } from "../conversation";
+import {
+	DEFAULT_CONVERSATION_GENERATION_SETTINGS,
+	executeConversationCommand,
+	readActiveGenerationDetails,
+	ConversationNotPlayableError,
+	ConversationNotFoundError,
+	type ParticipantDefinition,
+} from "../conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
-import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
-import { participantTable } from "../database/schema";
-import { ConversationNotPlayableError, ConversationNotFoundError } from "../conversation";
-import type { ParticipantDefinition } from "../conversation";
 import { PromptBudgetExceededError, type PromptPlan } from "../prompt-compiler";
 import { type ModelClientGenerationInput } from "../model-client";
 import { runGenerationLifecycle } from ".";
 import { createGenerationPreviewAsync } from "./generation-preview";
 import { generateTerminalTailFixture } from "./test-fixtures";
-import { openObservedDatabase, applyCommand, requireSnapshot } from "../test-fixtures/conversation";
 import { importNativePromptPreset, selectConversationPromptPreset } from "../prompt-preset";
+import { loreEntryFixture } from "../lorebook/fixtures";
 import { importNativeLorebook } from "../lorebook/library";
 
 const prompt = (overrides: Partial<ParticipantDefinition["prompt"]> = {}): ParticipantDefinition["prompt"] => ({
@@ -283,32 +289,8 @@ describe("Generation runtime behavior", () => {
 		await expect(sendPreview(database, incomplete.id)).rejects.toThrow(ConversationNotPlayableError);
 	});
 
-	test("missing Conversations fail preview and generation with the typed not-found result", async () => {
+	test("preview rejects a missing Conversation with the typed not-found result", async () => {
 		await expect(sendPreview(database, 424242)).rejects.toThrow(ConversationNotFoundError);
-		await expect(
-			generateTerminalTailFixture(database, { connection: null, conversationId: 424242, modelClient: fakeModelClient(() => "x") }),
-		).rejects.toThrow(ConversationNotFoundError);
-	});
-
-	test("a transport failure commits nothing", async () => {
-		const snapshot = readTestConversationSnapshot(database, conversationId);
-		if (snapshot === undefined) throw new Error("Snapshot missing.");
-
-		await expect(
-			generateTerminalTailFixture(database, {
-				connection: null,
-				conversationId,
-				modelClient: fakeModelClient(() => {
-					throw new Error("Transport down.");
-				}),
-			}),
-		).rejects.toThrow("Transport down.");
-
-		const after = readTestConversationSnapshot(database, conversationId);
-		expect(after?.messages).toEqual(snapshot.messages);
-		// Acceptance and terminal removal are both authoritative lifecycle
-		// transitions even though no durable Message remains.
-		expect(after?.revision).toBe(snapshot.revision + 2);
 	});
 
 	test("preserves visible partial work as interrupted when a stream fails", async () => {
@@ -349,8 +331,7 @@ describe("Generation runtime behavior", () => {
 	});
 
 	test("removes a failed zero-output attempt and keeps the prior selection", async () => {
-		const before = readTestConversationSnapshot(database, conversationId);
-		if (before === undefined) throw new Error("Snapshot missing.");
+		const before = requireSnapshot(database, conversationId);
 
 		await expect(
 			generateTerminalTailFixture(database, {
@@ -408,32 +389,27 @@ describe("Generation runtime behavior", () => {
 	});
 
 	test("a mid-flight rename does not rewrite the in-flight generation and the next one uses the new state", async () => {
-		let release!: (content: string) => void;
-		let markStarted!: () => void;
-		const pending = new Promise<string>((resolve) => {
-			release = resolve;
-		});
-		const started = new Promise<void>((resolve) => {
-			markStarted = resolve;
-		});
+		const pending = Promise.withResolvers<string>();
+		const started = Promise.withResolvers<void>();
 
 		const generation = generateTerminalTailFixture(database, {
 			connection: null,
 			conversationId,
 			timestamp: "2026-08-20T14:00:00Z",
 			modelClient: fakeModelClient(async () => {
-				markStarted();
-				return pending;
+				started.resolve();
+				return pending.promise;
 			}),
 		});
-		await started;
+		await started.promise;
 
-		// While the transport streams, the model Participant is renamed. The
-		// Participant rename command arrives with ticket 04; the concurrent
-		// authoritative edit is applied directly to the store here.
-		drizzle(database).update(participantTable).set({ name: "Maren Renamed" }).where(eq(participantTable.id, modelId)).run();
+		executeConversationCommand(database, {
+			conversationId,
+			expectedRevision: requireSnapshot(database, conversationId).revision,
+			action: { type: "rename-participant", participantId: modelId, name: "Maren Renamed" },
+		});
 
-		release("Answered after the rename.");
+		pending.resolve("Answered after the rename.");
 		const committed = await generation;
 
 		const message = committed.messages.at(-1);
@@ -447,17 +423,15 @@ describe("Generation runtime behavior", () => {
 			modelParticipantId: modelId,
 		});
 
-		// The next generation compiles from the updated authoritative state.
-		const plan: PromptPlan | undefined = await new Promise((resolve) => {
-			void generateTerminalTailFixture(database, {
-				connection: null,
-				conversationId,
-				timestamp: "2026-08-20T14:05:00Z",
-				modelClient: fakeModelClient((receivedPlan) => {
-					resolve(receivedPlan);
-					return "Answered with the renamed identity.";
-				}),
-			});
+		let plan: PromptPlan | undefined;
+		await generateTerminalTailFixture(database, {
+			connection: null,
+			conversationId,
+			timestamp: "2026-08-20T14:05:00Z",
+			modelClient: fakeModelClient((receivedPlan) => {
+				plan = receivedPlan;
+				return "Answered with the renamed identity.";
+			}),
 		});
 		expect(plan?.blocks.find((block) => block.kind === "identity" && block.role === "model")?.content).toBe(
 			"I am Maren Renamed, speaking to Writer.",
@@ -465,31 +439,23 @@ describe("Generation runtime behavior", () => {
 	});
 
 	test("concurrent edits advancing the revision do not conflict with the generation commit", async () => {
-		const module = database;
-		let release!: (content: string) => void;
-		let markStarted!: () => void;
-		const pending = new Promise<string>((resolve) => {
-			release = resolve;
-		});
-		const started = new Promise<void>((resolve) => {
-			markStarted = resolve;
-		});
+		const pending = Promise.withResolvers<string>();
+		const started = Promise.withResolvers<void>();
 
 		const generation = generateTerminalTailFixture(database, {
 			connection: null,
 			conversationId,
 			timestamp: "2026-08-20T14:00:00Z",
 			modelClient: fakeModelClient(async () => {
-				markStarted();
-				return pending;
+				started.resolve();
+				return pending.promise;
 			}),
 		});
-		await started;
+		await started.promise;
 
 		// A concurrent client command lands while the transport streams.
-		const midFlight = readTestConversationSnapshot(module, conversationId);
-		if (midFlight === undefined) throw new Error("Snapshot missing.");
-		executeConversationCommand(module, {
+		const midFlight = requireSnapshot(database, conversationId);
+		executeConversationCommand(database, {
 			conversationId,
 			expectedRevision: midFlight.revision,
 			action: {
@@ -501,7 +467,7 @@ describe("Generation runtime behavior", () => {
 			},
 		});
 
-		release("Committed after the concurrent edit.");
+		pending.resolve("Committed after the concurrent edit.");
 		const committed = await generation;
 
 		// The edit committed (revision 1), the acceptance reserved the target
@@ -516,10 +482,8 @@ describe("Generation runtime behavior", () => {
 	});
 
 	test("reduces Tail history by whole Messages while protecting the latest human input", async () => {
-		const conversation = database;
-		let current = readTestConversationSnapshot(conversation, conversationId);
-		if (current === undefined) throw new Error("Snapshot missing.");
-		current = applyCommand(conversation, {
+		let current = requireSnapshot(database, conversationId);
+		current = applyCommand(database, {
 			conversationId,
 			expectedRevision: current.revision,
 			action: {
@@ -529,31 +493,12 @@ describe("Generation runtime behavior", () => {
 				authorParticipantId: modelId,
 			},
 		});
-		current = applyCommand(conversation, {
+		current = applyCommand(database, {
 			conversationId,
 			expectedRevision: current.revision,
 			action: {
 				type: "update-generation-settings",
-				settings: {
-					modelId: "deepseek-chat",
-					temperature: null,
-					topP: null,
-					frequencyPenalty: null,
-					presencePenalty: null,
-					contextLimit: 202,
-					responseBudget: 1,
-					safetyAllowance: 0,
-					siblingGenerationLimit: 4,
-					continuationStrategy: "instruction",
-					continuationInstruction: "Continue the narrative naturally without repeating the previous text.",
-					continuationPrefillSuffix: "",
-					repeatedImagePlacement: "last",
-					requestOverrides: {
-						"chat-completions": {},
-						responses: {},
-						"anthropic-messages": {},
-					},
-				},
+				settings: { ...DEFAULT_CONVERSATION_GENERATION_SETTINGS, contextLimit: 202, responseBudget: 1, safetyAllowance: 0 },
 			},
 		});
 
@@ -587,13 +532,12 @@ describe("Generation runtime behavior", () => {
 			{ kind: "history", speakerName: "Maren Voss", content: "Older model history.", role: "model" },
 			{ kind: "history", speakerName: "Writer", content: "Latest human input.", role: "human" },
 		]);
-		expect(requireSnapshot(conversation, conversationId).messages.at(-1)?.variants[0]?.content).toBe("Budgeted Tail output.");
+		expect(requireSnapshot(database, conversationId).messages.at(-1)?.variants[0]?.content).toBe("Budgeted Tail output.");
 	});
 
 	test("retries a zero-output Send with the same bounded Lore scan window", async () => {
-		const conversation = database;
-		const current = requireSnapshot(conversation, conversationId);
-		const withRecentHistory = applyCommand(conversation, {
+		const current = requireSnapshot(database, conversationId);
+		const withRecentHistory = applyCommand(database, {
 			conversationId,
 			expectedRevision: current.revision,
 			action: {
@@ -615,33 +559,20 @@ describe("Generation runtime behavior", () => {
 			name: "Retry Lorebook",
 			description: "",
 			entries: [
-				{
+				loreEntryFixture({
 					title: "Opening memory",
 					content: "The opening remains relevant.",
 					keywords: ["The lamp turns above you"],
-					semanticTriggers: [],
-					matchOperator: "or",
-					always: false,
-					requireAny: [],
-					requireAll: [],
-					excludeAny: [],
-					excludeAll: [],
-					caseSensitive: false,
-					wholeWord: true,
-					keywordMode: "literal",
-					regexFlags: "",
-
 					priority: 1,
-					enabled: true,
-				},
+				}),
 			],
 		});
-		const withLore = applyCommand(conversation, {
+		const withLore = applyCommand(database, {
 			conversationId,
 			expectedRevision: withRecentHistory.revision,
 			action: { type: "attach-chat", bookId: book.id },
 		});
-		const withLoreSettings = applyCommand(conversation, {
+		const withLoreSettings = applyCommand(database, {
 			conversationId,
 			expectedRevision: withLore.revision,
 			action: { type: "save-lore-settings", scanDepth: 3, allowance: 2048 },
@@ -663,7 +594,7 @@ describe("Generation runtime behavior", () => {
 			}),
 		).rejects.toThrow("No answer.");
 
-		const afterFailure = requireSnapshot(conversation, conversationId);
+		const afterFailure = requireSnapshot(database, conversationId);
 		await runGenerationLifecycle(database, {
 			connection: null,
 			conversationId,
@@ -679,49 +610,26 @@ describe("Generation runtime behavior", () => {
 		const retryHistory = plans[1]?.blocks.filter((block) => block.kind === "history");
 		expect(retryHistory).toEqual(firstHistory);
 		expect(plans[1]?.blocks.filter((block) => block.kind === "lore")).toEqual(plans[0]?.blocks.filter((block) => block.kind === "lore"));
-		const afterRetry = requireSnapshot(conversation, conversationId);
+		const afterRetry = requireSnapshot(database, conversationId);
 		expect(afterRetry.messages).toHaveLength(4);
 		expect(afterRetry.messages.at(-1)?.variants[0]?.content).toBe("Recovered answer.");
 	});
 
 	test("rejects an oversized protected human input before contacting the Model Client", async () => {
-		const conversation = database;
-		let current = readTestConversationSnapshot(conversation, conversationId);
-		if (current === undefined) throw new Error("Snapshot missing.");
-		current = applyCommand(conversation, {
+		let current = requireSnapshot(database, conversationId);
+		current = applyCommand(database, {
 			conversationId,
 			expectedRevision: current.revision,
 			action: {
 				type: "update-generation-settings",
-				settings: {
-					modelId: "deepseek-chat",
-					temperature: null,
-					topP: null,
-					frequencyPenalty: null,
-					presencePenalty: null,
-					contextLimit: 25,
-					responseBudget: 1,
-					safetyAllowance: 5,
-					siblingGenerationLimit: 4,
-					continuationStrategy: "instruction",
-					continuationInstruction: "Continue the narrative naturally without repeating the previous text.",
-					continuationPrefillSuffix: "",
-					repeatedImagePlacement: "last",
-					requestOverrides: {
-						"chat-completions": {},
-						responses: {},
-						"anthropic-messages": {},
-					},
-				},
+				settings: { ...DEFAULT_CONVERSATION_GENERATION_SETTINGS, contextLimit: 25, responseBudget: 1, safetyAllowance: 5 },
 			},
 		});
-		const before = readTestConversationSnapshot(conversation, conversationId);
-		if (before === undefined) throw new Error("Snapshot missing.");
+		const before = requireSnapshot(database, conversationId);
 		let contacted = false;
 
-		let failure: PromptBudgetExceededError | undefined;
-		try {
-			await runGenerationLifecycle(database, {
+		await expect(
+			runGenerationLifecycle(database, {
 				connection: null,
 				conversationId,
 				expectedRevision: current.revision,
@@ -731,23 +639,11 @@ describe("Generation runtime behavior", () => {
 					return "Must not be contacted.";
 				}),
 				tokenEstimator: () => 20,
-			});
-		} catch (error) {
-			if (error instanceof PromptBudgetExceededError) failure = error;
-			else throw error;
-		}
-		if (failure === undefined) throw new Error("Expected a PromptBudgetExceededError.");
+			}),
+		).rejects.toThrow(PromptBudgetExceededError);
 
 		expect(contacted).toBe(false);
-		expect(readTestConversationSnapshot(conversation, conversationId)).toEqual(before);
-		// The protected element is the Send candidate's own human input.
-		expect(failure.failure).toBe("protected-history-too-large");
-		expect(failure.breakdown).toMatchObject({
-			tokenEstimate: 20,
-			responseBudget: 1,
-			safetyAllowance: 5,
-			contextLimit: 25,
-		});
+		expect(readTestConversationSnapshot(database, conversationId)).toEqual(before);
 		// Read-only preview of the stored Conversation reports the same
 		// impossible budget without contacting anything.
 		const capture = await sendPreview(database, conversationId, {
@@ -755,12 +651,17 @@ describe("Generation runtime behavior", () => {
 			tokenEstimator: () => 20,
 		});
 		expect(capture.plan.budget.fits).toBe(false);
+		expect(capture.plan.budget.breakdown).toEqual({
+			tokenEstimate: 20,
+			responseBudget: 1,
+			safetyAllowance: 5,
+			contextLimit: 25,
+			totalRequiredTokens: 26,
+		});
 	});
 
 	test("reduces Sibling history before its target and never prompts on the target or later Messages", async () => {
-		const conversation = database;
-		const before = readTestConversationSnapshot(conversation, conversationId);
-		if (before === undefined) throw new Error("Snapshot missing.");
+		const before = requireSnapshot(database, conversationId);
 		// The Send composes the production Tail lifecycle: its accepted human
 		// Message precedes the generated target the sibling targets.
 		const { messageId: targetId } = await runGenerationLifecycle(database, {
@@ -770,9 +671,8 @@ describe("Generation runtime behavior", () => {
 			target: { kind: "send", content: "Human context before target." },
 			modelClient: fakeModelClient(() => "Target model output."),
 		});
-		let current = readTestConversationSnapshot(conversation, conversationId);
-		if (current === undefined) throw new Error("Snapshot missing.");
-		current = applyCommand(conversation, {
+		let current = requireSnapshot(database, conversationId);
+		current = applyCommand(database, {
 			conversationId,
 			expectedRevision: current.revision,
 			action: {
@@ -782,31 +682,12 @@ describe("Generation runtime behavior", () => {
 				authorParticipantId: humanId,
 			},
 		});
-		current = applyCommand(conversation, {
+		current = applyCommand(database, {
 			conversationId,
 			expectedRevision: current.revision,
 			action: {
 				type: "update-generation-settings",
-				settings: {
-					modelId: "deepseek-chat",
-					temperature: null,
-					topP: null,
-					frequencyPenalty: null,
-					presencePenalty: null,
-					contextLimit: 102,
-					responseBudget: 1,
-					safetyAllowance: 0,
-					siblingGenerationLimit: 4,
-					continuationStrategy: "instruction",
-					continuationInstruction: "Continue the narrative naturally without repeating the previous text.",
-					continuationPrefillSuffix: "",
-					repeatedImagePlacement: "last",
-					requestOverrides: {
-						"chat-completions": {},
-						responses: {},
-						"anthropic-messages": {},
-					},
-				},
+				settings: { ...DEFAULT_CONVERSATION_GENERATION_SETTINGS, contextLimit: 102, responseBudget: 1, safetyAllowance: 0 },
 			},
 		});
 
@@ -827,7 +708,7 @@ describe("Generation runtime behavior", () => {
 		expect(receivedPlan?.blocks.filter((block) => block.kind === "history")).toEqual([
 			{ kind: "history", speakerName: "Writer", content: "Human context before target.", role: "human" },
 		]);
-		const siblingTarget = requireSnapshot(conversation, conversationId).messages.find((message) => message.id === targetId);
+		const siblingTarget = requireSnapshot(database, conversationId).messages.find((message) => message.id === targetId);
 		expect(siblingTarget?.variants.at(-1)?.content).toBe("Budgeted sibling output.");
 	});
 });

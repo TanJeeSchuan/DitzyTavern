@@ -1,30 +1,14 @@
-import { emptyPromptChannels } from "../../shared/definition";
 import { createConversationWithHistory, participantDefinition } from "../test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { openInitializedDatabase } from "../database/database";
-import { createCharacterLibraryModule, type CharacterDefinition, type CharacterCommand } from "../character-library";
+import { createCharacterLibraryModule, type CharacterCommand } from "../character-library";
 import type { ConversationAction } from "../conversation";
-import type { PromptChannels } from "../../shared/contract/prompt-schema";
 import { createNativeConversation } from "../workflows";
 import { createCharacterLibraryRoutes } from "./character-library";
 import { createConversationRoutes } from "./conversation";
 import { createNativeConversationRoutes } from "./native-conversation";
 
-const definition = (overrides: Partial<CharacterDefinition> = {}): CharacterDefinition => ({
-	name: "Maren Voss",
-	prompt: {
-		...emptyPromptChannels(),
-		systemInstruction: "System text.",
-		identity: "Identity text.",
-	},
-	sendAppearanceImages: true,
-	openings: [],
-	...overrides,
-});
-
-// Transport tests cover request/response contracts and typed error mapping
-// only; the domain matrix lives behind the Character Library seam tests.
 describe("Character Library transport adapters", () => {
 	let database: Database;
 	let app: ReturnType<typeof createCharacterLibraryRoutes>;
@@ -48,7 +32,7 @@ describe("Character Library transport adapters", () => {
 	});
 
 	test("returns a Character detail and a typed not-found outcome", async () => {
-		const created = await (await post({ type: "create", definition: definition() })).json();
+		const created = await (await post({ type: "create", definition: participantDefinition("Maren Voss") })).json();
 		const characterId = created.character.id;
 
 		const found = await app.handle(new Request(`http://localhost/api/characters/${characterId}`));
@@ -63,7 +47,7 @@ describe("Character Library transport adapters", () => {
 	test("maps validation failures and missing Characters to their typed outcomes", async () => {
 		const invalid = await post({
 			type: "create",
-			definition: definition({ name: "   ", openings: ["ok"] }),
+			definition: participantDefinition("   ", { openings: ["ok"] }),
 		});
 		expect(invalid.status).toBe(422);
 		const invalidBody = await invalid.json();
@@ -81,7 +65,7 @@ describe("Character Library transport adapters", () => {
 	});
 
 	test("deletes an unreferenced Character through the typed deletion result and hides it from every read", async () => {
-		const created = await (await post({ type: "create", definition: definition() })).json();
+		const created = await (await post({ type: "create", definition: participantDefinition("Maren Voss") })).json();
 
 		const deleted = await post({
 			type: "delete",
@@ -104,32 +88,11 @@ describe("Character Library transport adapters", () => {
 	});
 });
 
-// Transport tests for the native New Chat workflow cover the request and
-// response contract plus typed error mapping; workflow behavior lives
-// behind its own interface tests.
 describe("Native Conversation transport adapter", () => {
 	let database: Database;
 	let app: ReturnType<typeof createNativeConversationRoutes>;
 
-	interface AdHocSeatPayload {
-		type: "adhoc";
-		definition: {
-			name: string;
-			prompt: PromptChannels;
-			sendAppearanceImages: boolean;
-			openings: string[];
-		};
-	}
-
-	type NewChatSeatPayload = AdHocSeatPayload | { type: "character"; characterId: number; expectedRevision: number };
-
-	interface NativeCreationBody {
-		name: string;
-		humanSeat: NewChatSeatPayload;
-		modelSeat: NewChatSeatPayload;
-	}
-
-	const post = (body: NativeCreationBody) =>
+	const post = (body: Parameters<typeof createNativeConversation>[1]) =>
 		app.handle(
 			new Request("http://localhost/api/conversations/native", {
 				method: "POST",
@@ -147,15 +110,7 @@ describe("Native Conversation transport adapter", () => {
 		database.close();
 	});
 
-	const adHocSeat = (name = "Writer"): AdHocSeatPayload => ({
-		type: "adhoc",
-		definition: {
-			name,
-			prompt: emptyPromptChannels(),
-			sendAppearanceImages: true,
-			openings: [],
-		},
-	});
+	const adHocSeat = (name = "Writer") => ({ type: "adhoc" as const, definition: participantDefinition(name) });
 
 	test("creates a playable native Conversation and returns its snapshot", async () => {
 		const response = await post({
@@ -173,7 +128,7 @@ describe("Native Conversation transport adapter", () => {
 
 	test("maps a stale fork source to the typed conflict payload", async () => {
 		const library = createCharacterLibraryModule(database);
-		const source = library.execute({ type: "create", definition: definition() });
+		const source = library.execute({ type: "create", definition: participantDefinition("Maren Voss") });
 		await library.execute({
 			type: "rename",
 			characterId: source.id,
@@ -222,9 +177,6 @@ describe("Native Conversation transport adapter", () => {
 	});
 });
 
-// Transport tests for the Cast/Control surface mirror the Conversation seam:
-// request/response contracts, revision propagation, and typed error mapping.
-// The domain matrix lives behind the seam's own interface tests.
 describe("Conversation Cast/Control transport adapters", () => {
 	let database: Database;
 	let app: ReturnType<typeof createConversationRoutes>;
@@ -283,19 +235,6 @@ describe("Conversation Cast/Control transport adapters", () => {
 		database.close();
 	});
 
-	test("applies Cast commands and propagates the Conversation revision", async () => {
-		const { id } = setupConversation();
-		const applied = await command(id, 0, {
-			type: "add-participant",
-			definition: adHocDefinition("Juno Ashfeld"),
-		});
-		expect(applied.status).toBe(200);
-		const body = await applied.json();
-		expect(body.outcome).toBe("applied");
-		expect(body.conversation.revision).toBe(1);
-		expect(body.conversation.cast.map((p: { name: string }) => p.name)).toEqual(["Writer", "Maren Voss", "Juno Ashfeld"]);
-	});
-
 	test("the raw command route never accepts client-supplied Character provenance", async () => {
 		// Character-to-Cast forks must flow through the workflow route so
 		// the source Character and destination Conversation revisions are
@@ -305,7 +244,7 @@ describe("Conversation Cast/Control transport adapters", () => {
 		const library = createCharacterLibraryModule(database);
 		const source = library.execute({
 			type: "create",
-			definition: definition({ name: "Fork Source" }),
+			definition: participantDefinition("Fork Source"),
 		});
 
 		// SAFETY: this payload deliberately carries a field the transport
@@ -373,6 +312,7 @@ describe("Conversation Cast/Control transport adapters", () => {
 				definition: adHocDefinition("Juno Ashfeld"),
 			})
 		).json();
+		expect(withThird).toMatchObject({ outcome: "applied", conversation: { revision: 1 } });
 		const junoId = withThird.conversation.cast.at(-1)?.id;
 		const replaced = await (
 			await command(id, 1, {
@@ -442,7 +382,7 @@ describe("Conversation Cast/Control transport adapters", () => {
 		const library = createCharacterLibraryModule(database);
 		const source = library.execute({
 			type: "create",
-			definition: definition({ name: "Maren Voss", openings: ["The lamp turns."] }),
+			definition: participantDefinition("Maren Voss", { openings: ["The lamp turns."] }),
 		});
 
 		const response = await addCharacter(id, {
@@ -462,7 +402,7 @@ describe("Conversation Cast/Control transport adapters", () => {
 		const library = createCharacterLibraryModule(database);
 		const source = library.execute({
 			type: "create",
-			definition: definition(),
+			definition: participantDefinition("Maren Voss"),
 		});
 		await library.execute({
 			type: "rename",
@@ -509,15 +449,6 @@ describe("Conversation Cast/Control transport adapters", () => {
 		});
 		expect(missingConversation.status).toBe(404);
 	});
-});
-
-// Transport tests for the Save-as-Character workflow cover the request and
-// response contract plus typed error mapping and revision propagation. The
-// workflow behavior itself lives behind its own interface tests.
-describe("Save Participant as Character transport adapter", () => {
-	let database: Database;
-	let app: ReturnType<typeof createConversationRoutes>;
-
 	const saveParticipant = (conversationId: number, participantId: number, expectedConversationRevision: number) =>
 		app.handle(
 			new Request(`http://localhost/api/conversations/${conversationId}/cast/participants/${participantId}/characters`, {
@@ -527,60 +458,9 @@ describe("Save Participant as Character transport adapter", () => {
 			}),
 		);
 
-	const adHocDefinition = (name: string, openings: string[] = []) =>
-		participantDefinition(name, {
-			prompt: {
-				...emptyPromptChannels(),
-				systemInstruction: "System text.",
-				identity: "Identity text.",
-			},
-			openings,
-		});
-
-	const setupConversation = () => {
-		const created = createNativeConversation(database, {
-			name: "Transport Chat",
-			humanSeat: {
-				type: "adhoc",
-				definition: adHocDefinition("Writer"),
-			},
-			modelSeat: {
-				type: "adhoc",
-				definition: adHocDefinition("Maren Voss", ["Hello"]),
-			},
-		});
-		return {
-			id: created.id,
-			modelId: created.cast[1]?.id ?? 0,
-			revision: created.revision,
-		};
-	};
-
-	beforeEach(() => {
-		database = openInitializedDatabase({ path: ":memory:" });
-		app = createConversationRoutes(database);
-	});
-
-	afterEach(() => {
-		database.close();
-	});
-
 	test("maps a stale Conversation revision to the typed conflict with the current summary", async () => {
 		const { id, modelId } = setupConversation();
-		// Advance the Conversation after the client's read revision (0).
-		await app.handle(
-			new Request(`http://localhost/api/conversations/${id}/commands`, {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({
-					expectedRevision: 0,
-					action: {
-						type: "add-participant",
-						definition: adHocDefinition("Added Later"),
-					},
-				}),
-			}),
-		);
+		await command(id, 0, { type: "add-participant", definition: adHocDefinition("Added Later") });
 
 		const stale = await saveParticipant(id, modelId, 0);
 		expect(stale.status).toBe(409);

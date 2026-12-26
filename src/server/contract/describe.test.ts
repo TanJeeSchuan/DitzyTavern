@@ -10,16 +10,36 @@ import { uploadImage } from "../image";
 import { pngFixture } from "../image/image-fixtures";
 import { appearanceImageHashes, emptyPromptChannels } from "../../shared/definition";
 import { formatImageReference } from "../../shared/image-reference";
-import { description } from "../../shared/contract/describe";
-import { captureModelFetch, key, profile } from "./prompt-preset-test-fixtures";
+import { description, type DescribeRequest } from "../../shared/contract/describe";
+import type { Database } from "bun:sqlite";
+import { captureModelFetch, key, withProfile } from "./prompt-preset-test-fixtures";
+
+const selectDescribingModel = (database: Database, model = "describing-model") => {
+	const profileId = withProfile(database).profiles[0]!.id;
+	applyDescribingModelSettings(database, { type: "apply", expectedRevision: 0, profileId, model });
+	return profileId;
+};
+
+const describeOver = async (database: Database, body: DescribeRequest) => {
+	const requests: unknown[] = [];
+	const app = createDescribeRoutes(database, {
+		masterKey: key,
+		fetch: captureModelFetch({ onCapture: (request) => requests.push(request) }).fetch,
+	});
+	const response = await app.handle(
+		new Request("http://localhost/api/describe", {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify(body),
+		}),
+	);
+	return { response, requests };
+};
 
 for (const useAppearance of [true, false]) {
 	test(`Describe sends ${useAppearance ? "each distinct Appearance picture once in first-Reference order" : "the Portrait when Appearance has no pictures"} and the Ask`, async () => {
 		using database = openObservedDatabase();
-		const connections = createConnectionSettingsModule(database, { masterKey: key });
-		connections.createProfile({ expectedRevision: 0, profile, credential: "describe-secret" });
-		const profileId = connections.get().profiles[0]!.id;
-		applyDescribingModelSettings(database, { type: "apply", expectedRevision: 0, profileId, model: "describing-model" });
+		selectDescribingModel(database);
 		const bytes = [pngFixture({ width: 10 }), pngFixture({ width: 11 }), pngFixture({ width: 12 })];
 		const pictures = await Promise.all(bytes.map((bytes) => uploadImage(database, bytes)));
 		const definition = {
@@ -31,22 +51,10 @@ for (const useAppearance of [true, false]) {
 			},
 			portrait: { hash: pictures[2]!.hash, focalX: 0.5, focalY: 0.5 },
 		};
-		let captured: unknown;
-		const app = createDescribeRoutes(database, {
-			masterKey: key,
-			fetch: captureModelFetch({
-				onCapture: (request) => {
-					captured = request;
-				},
-			}).fetch,
-		});
-		const response = await app.handle(
-			new Request("http://localhost/api/describe", {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ hashes: appearanceImageHashes(definition), ask: "Focus on clothing." }),
-			}),
-		);
+		const {
+			response,
+			requests: [captured],
+		} = await describeOver(database, { hashes: appearanceImageHashes(definition), ask: "Focus on clothing." });
 		expect(response.status).toBe(200);
 		expect(Value.Decode(description, await response.json())).toEqual({ text: "Done." });
 		expect(captured).toMatchObject({
@@ -85,34 +93,18 @@ for (const useAppearance of [true, false]) {
 
 test("a Text-only describing model refuses Describe without sending a provider request", async () => {
 	using database = openObservedDatabase();
-	const connections = createConnectionSettingsModule(database, { masterKey: key });
-	connections.createProfile({ expectedRevision: 0, profile, credential: "describe-secret" });
-	const profileId = connections.get().profiles[0]!.id;
-	connections.setTextOnlyModel({ profileId, modelId: "text-only", textOnly: true });
-	applyDescribingModelSettings(database, { type: "apply", expectedRevision: 0, profileId, model: "text-only" });
+	const profileId = selectDescribingModel(database, "text-only");
+	createConnectionSettingsModule(database, { masterKey: key }).setTextOnlyModel({ profileId, modelId: "text-only", textOnly: true });
 	const picture = await uploadImage(database, pngFixture({ width: 10 }));
-	const captured: unknown[] = [];
-	const app = createDescribeRoutes(database, {
-		masterKey: key,
-		fetch: captureModelFetch({ onCapture: (request) => captured.push(request) }).fetch,
-	});
-	const response = await app.handle(
-		new Request("http://localhost/api/describe", {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ hashes: [picture.hash] }),
-		}),
-	);
+	const { response, requests } = await describeOver(database, { hashes: [picture.hash] });
 	expect(response.status).toBe(422);
 	expect(await response.json()).toEqual({ outcome: "invalid", reason: "Choose a describing model that accepts Images" });
-	expect(captured).toEqual([]);
+	expect(requests).toEqual([]);
 });
 
 test("the app-wide describing model selection is revisioned independently of the Image Model", async () => {
 	using database = openObservedDatabase();
-	const connections = createConnectionSettingsModule(database, { masterKey: key });
-	connections.createProfile({ expectedRevision: 0, profile, credential: "describe-secret" });
-	const profileId = connections.get().profiles[0]!.id;
+	const profileId = withProfile(database).profiles[0]!.id;
 	const app = createModelSelectionRoutes(database);
 	const save = (expectedRevision: number) =>
 		app.handle(
@@ -130,33 +122,17 @@ test("the app-wide describing model selection is revisioned independently of the
 
 test("Describe sends each chosen Image once and keeps Ask References as Anchors", async () => {
 	using database = openObservedDatabase();
-	const connections = createConnectionSettingsModule(database, { masterKey: key });
-	connections.createProfile({ expectedRevision: 0, profile, credential: "describe-secret" });
-	applyDescribingModelSettings(database, {
-		type: "apply",
-		expectedRevision: 0,
-		profileId: connections.get().profiles[0]!.id,
-		model: "describing-model",
-	});
+	selectDescribingModel(database);
 	const chosenBytes = pngFixture({ width: 20 });
 	const chosen = await uploadImage(database, chosenBytes);
 	const other = await uploadImage(database, pngFixture({ width: 21 }));
-	let captured: unknown;
-	const app = createDescribeRoutes(database, {
-		masterKey: key,
-		fetch: captureModelFetch({
-			onCapture: (request) => {
-				captured = request;
-			},
-		}).fetch,
+	const {
+		response,
+		requests: [captured],
+	} = await describeOver(database, {
+		hashes: [chosen.hash, chosen.hash],
+		ask: `Describe the coat. ${formatImageReference("Other", other.hash)}`,
 	});
-	const response = await app.handle(
-		new Request("http://localhost/api/describe", {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ hashes: [chosen.hash, chosen.hash], ask: `Describe the coat. ${formatImageReference("Other", other.hash)}` }),
-		}),
-	);
 	expect(response.status).toBe(200);
 	expect(captured).toMatchObject({
 		messages: [

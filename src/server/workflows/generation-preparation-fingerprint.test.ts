@@ -57,8 +57,6 @@ const preparationWithSemanticSettings = (semanticSettings: SemanticSettingsSnaps
 				finalLoreText: "",
 				manuallyEdited: false,
 			},
-			scan: [],
-			matches: [],
 			allowance: 2048,
 			sources: {
 				scanMessages: [],
