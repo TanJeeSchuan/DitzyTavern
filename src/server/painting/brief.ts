@@ -116,6 +116,7 @@ export async function* writeBrief(
 	const plan = assertGenerationPlan(
 		compileGenerationPlan({
 			...captured,
+			protectedHistoryIndex: captured.context.length - 1,
 			boxes: {},
 			lore: lore.candidates,
 			loreAllowance: lore.allowance,

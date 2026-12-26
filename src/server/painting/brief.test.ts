@@ -9,6 +9,8 @@ import {
 	openObservedDatabase,
 	requireSnapshot,
 	pairChat,
+	defaultGenerationSettings,
+	insertPassage,
 	createConversationWithHistory,
 	participantSeed,
 } from "../test-fixtures/conversation";
@@ -27,6 +29,7 @@ import { macroWritesToData } from "../prompt-macros";
 import { importNativePromptPreset } from "../prompt-preset";
 import { createPaintingModule } from ".";
 import { writeBrief } from "./brief";
+import { PromptBudgetExceededError } from "../prompt-compiler";
 
 const collectBrief = (database: Database, chatId: number, request: BriefRequest, requests: CapturedRequest[]) => {
 	const { fetch } = captureModelFetch({ onCapture: (captured) => requests.push(captured) });
@@ -46,6 +49,34 @@ const sceneChat = (database: Database, openings: string[]) =>
 	pairChat(database, "Scene", {
 		participants: [participantSeed("Writer", { prompt: humanPrompt }), participantSeed("Maren", { prompt: modelPrompt, openings })],
 	});
+
+test("a Brief refuses an oversized target instead of describing the preceding Message", async () => {
+	const database = openObservedDatabase();
+	try {
+		const chat = createChat(database);
+		withProfile(database);
+		executeConversationCommand(database, {
+			conversationId: chat.id,
+			expectedRevision: chat.revision,
+			action: { type: "update-generation-settings", settings: { ...defaultGenerationSettings, contextLimit: 4096 } },
+		});
+		insertPassage(database, chat.id, {
+			position: 1,
+			author: { id: chat.control.humanParticipantId!, name: "Writer" },
+			content: "A quiet room.",
+		});
+		const { variantId } = insertPassage(database, chat.id, {
+			position: 2,
+			author: { id: chat.control.modelParticipantId!, name: "Maren" },
+			content: "The river runs through the city. ".repeat(600),
+		});
+		const requests: CapturedRequest[] = [];
+		await expect(collectBrief(database, chat.id, { variantId, ask: "" }, requests)).rejects.toThrow(PromptBudgetExceededError);
+		expect(requests).toHaveLength(0);
+	} finally {
+		database.close();
+	}
+});
 
 test("a Brief uses its Paint Preset, the last N selected Messages ending at the target, matching Lore and a literal final Ask without storing output", async () => {
 	const database = openObservedDatabase();

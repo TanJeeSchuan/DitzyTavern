@@ -70,6 +70,7 @@ export interface CompileGenerationPlanInput {
 	readonly model: CompilePromptDefinition;
 	readonly castAppearance?: readonly (CompilePromptDefinition & { otherName: string })[];
 	readonly context: readonly PromptContextEntry[];
+	readonly protectedHistoryIndex?: number;
 	readonly trailingMessages?: readonly LiteralPromptMessage[];
 	// The selected Prompt Preset's ordered recipe, captured with the rest of
 	// the attempt's inputs so execution never rereads mutable preset state.

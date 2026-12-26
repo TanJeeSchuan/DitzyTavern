@@ -157,7 +157,7 @@ export const compileGenerationPlan = (input: CompileGenerationPlanInput): Genera
 	// intent without preceding model history has no prefix to continue from,
 	// so the compilation fails clearly instead of misreporting a budget index.
 	const protectedHistoryIndex =
-		intent?.type === "continuation" && intent.strategy === "assistant-prefill" ? input.context.length - 1 : undefined;
+		intent?.type === "continuation" && intent.strategy === "assistant-prefill" ? input.context.length - 1 : input.protectedHistoryIndex;
 	if (protectedHistoryIndex !== undefined && protectedHistoryIndex < 0) {
 		throw new Error("An assistant-prefill Continuation requires preceding model history to prefill from.");
 	}
