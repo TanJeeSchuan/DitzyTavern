@@ -362,6 +362,81 @@ test("a created Profile settles against itself when a newer revision arrives dur
 	expect(editor.current.draft.displayName).toBe("Created");
 });
 
+const delayedConnectionRequest = async () => {
+	const cache = client();
+	const first = { ...profile("First"), modelsUrl: "https://provider.example/models" };
+	const second = { ...profile("Second"), id: 2 };
+	cache.setQueryData(key, { revision: 1, profiles: [first, second] });
+	const response = Promise.withResolvers<Response>();
+	installFetch(async (url) => (url.endsWith("/presets") ? Response.json({ presets: [] }) : response.promise));
+	const editor = await renderHook(useConnectionSettingsController, cache);
+	return { first, second, editor, response };
+};
+
+test("a refused deletion cannot put its error in the next Connection's dialog", async () => {
+	const { first, second, editor, response } = await delayedConnectionRequest();
+	await editor.act(async () => editor.current.requestProfileDeletion(first));
+	let deleting: Promise<void>;
+	await editor.act(async () => {
+		deleting = editor.current.deletePendingProfile();
+	});
+	await editor.act(async () => editor.current.requestProfileDeletion(null));
+	await editor.act(async () => editor.current.requestProfileDeletion(second));
+	await editor.act(async () => {
+		response.resolve(Response.json({ outcome: "invalid", reason: "First is in use." }, { status: 422 }));
+		await deleting;
+	});
+	expect(editor.current.pendingDeletionProfile?.id).toBe(second.id);
+	expect(editor.current.error).toBeNull();
+});
+
+test.each(["success", "failure"])("a late credential reset %s stays out of the next Connection", async (outcome) => {
+	const { first, second, editor, response } = await delayedConnectionRequest();
+	await editor.act(async () => editor.current.chooseProfile(first));
+	let resetting: Promise<void>;
+	await editor.act(async () => {
+		resetting = editor.current.resetCredential();
+	});
+	await editor.act(async () => editor.current.closeEditor());
+	await editor.act(async () => editor.current.chooseProfile(second));
+	const settings: ConnectionSettings = { revision: 2, profiles: [{ ...first, credentialState: "none" }, second] };
+	await editor.act(async () => {
+		response.resolve(
+			outcome === "success"
+				? Response.json({ outcome: "applied", settings })
+				: Response.json({ outcome: "invalid", reason: "Reset refused." }, { status: 422 }),
+		);
+		await resetting;
+	});
+	await flushHook();
+	expect(editor.current.error).toBeNull();
+	expect(editor.current.notice).toBeNull();
+	if (outcome === "success") expect(editor.current.settings?.profiles.find(({ id }) => id === first.id)?.credentialState).toBe("none");
+});
+
+test.each(["success", "failure"])("a late catalog %s belongs to the Connection that requested it", async (outcome) => {
+	const { first, second, editor, response } = await delayedConnectionRequest();
+	await editor.act(async () => editor.current.chooseProfile(first));
+	await editor.act(async () => editor.current.refreshModels());
+	await flushHook();
+	expect(editor.current.discoveryPending).toBe(true);
+	await editor.act(async () => editor.current.closeEditor());
+	await editor.act(async () => editor.current.chooseProfile(second));
+	expect(editor.current.discoveryPending).toBe(false);
+	const result =
+		outcome === "success"
+			? { outcome, settingsRevision: 2, profile: { ...first, discoveryCatalog: ["found-model"] } }
+			: { outcome, kind: "timeout", message: "First timed out." };
+	await editor.act(async () => response.resolve(Response.json(result)));
+	await flushHook();
+	expect(editor.current.error).toBeNull();
+	expect(editor.current.notice).toBeNull();
+	if (outcome === "success") {
+		await editor.act(async () => editor.current.chooseProfile(first));
+		expect(editor.current.discoveryCatalog).toEqual(["found-model"]);
+	}
+});
+
 test("an unsaved Request URL change hides cached discovery options and blocks refresh", async () => {
 	const cache = client();
 	const googleProfile: ConnectionProfile = {

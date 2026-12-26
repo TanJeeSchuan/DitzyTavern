@@ -61,10 +61,8 @@ const readFile = async (folder: string, { file, offset = 0 }: Static<typeof read
 	const source = Bun.file(join(folder, file));
 	if (!(await source.exists())) return `${file} is not written yet.`;
 	const bytes = Buffer.from(await source.arrayBuffer());
-	const piece = bytes
-		.subarray(offset, offset + TOOL_RESULT_BYTES - 256)
-		.toString("utf8")
-		.replace(/�+$/, "");
+	const chunk = bytes.subarray(offset, offset + TOOL_RESULT_BYTES - 256);
+	const piece = new TextDecoder("utf-8", { ignoreBOM: true }).decode(chunk, { stream: offset + chunk.length < bytes.length });
 	const next = offset + Buffer.byteLength(piece);
 	return next < bytes.length ? `${piece}\n[${file} continues: call read_file with offset ${next}.]` : piece;
 };

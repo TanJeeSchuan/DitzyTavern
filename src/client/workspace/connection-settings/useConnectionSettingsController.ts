@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useReducer, useRef } from "react";
 import {
 	loadConnectionPresets,
@@ -54,8 +54,8 @@ const LOAD_ERROR = "Connection Settings could not be loaded.";
 // mutation can adopt the server's copy for the editor that sent it.
 type ConnectionCommandSubmission =
 	| { type: "apply"; command: ConnectionSettingsCommand; submitted: ProfileEdit }
-	| { type: "delete"; command: ConnectionSettingsCommand; deletedProfileId: number; deletedDisplayName: string }
-	| { type: "reset-credential"; command: ConnectionSettingsCommand };
+	| { type: "delete"; command: Extract<ConnectionSettingsCommand, { type: "delete-profile" }>; deletedDisplayName: string }
+	| { type: "reset-credential"; command: Extract<ConnectionSettingsCommand, { type: "reset-credential" }> };
 
 export type ConnectionSettingsController = {
 	settings: ConnectionSettings | null;
@@ -91,13 +91,12 @@ export type ConnectionSettingsController = {
 	setDraft: (draft: ConnectionProfileDraft) => void;
 	setCredentialDraft: (value: string) => void;
 	setHeaderEditorData: (value: HeaderEditorData) => void;
-	setPendingDeletionProfileId: (value: number | null) => void;
 	testDraft: () => Promise<void>;
 	refreshModels: () => Promise<void>;
 	applyDraft: () => Promise<boolean>;
 	discardDraft: () => void;
 	keepMine: () => void;
-	requestProfileDeletion: (profile: ConnectionProfile) => void;
+	requestProfileDeletion: (profile: ConnectionProfile | null) => void;
 	deletePendingProfile: () => Promise<void>;
 	resetCredential: () => Promise<void>;
 };
@@ -168,13 +167,22 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 		return current !== undefined && actualRevision < current.revision;
 	};
 
+	const failCommand = (submission: ConnectionCommandSubmission, message: string) => {
+		if (submission.type === "apply") settleApply({ type: "apply-failed", submitted: submission.submitted, message });
+		else
+			dispatch({
+				type: submission.type === "delete" ? "delete-failed" : "profile-error",
+				profileId: submission.command.profileId,
+				message,
+			});
+	};
 	const command = useMutation({
 		mutationKey: ["connection-settings", "command"],
 		mutationFn: (submission: ConnectionCommandSubmission) => saveConnectionCommand(submission.command),
 		onSuccess: (result, submission) => {
 			if (result.outcome === "conflict") {
 				publishConnectionSettings(client, result.current);
-				if (submission.type === "reset-credential") dispatch({ type: "set-error", message: "Credential reset failed." });
+				if (submission.type === "reset-credential") failCommand(submission, "Credential reset failed.");
 				else if (submission.type === "apply") {
 					const id = submission.command.type === "apply-profile" ? submission.command.profileId : null;
 					const current = result.current.profiles.find((profile) => profile.id === id);
@@ -188,7 +196,7 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 							theirs: { value: theirs, revision: result.current.revision },
 							message: APPLY_CONFLICT_ERROR,
 						});
-				} else if (!conflictIsStale(result.actualRevision)) dispatch({ type: "set-error", message: APPLY_CONFLICT_ERROR });
+				} else if (!conflictIsStale(result.actualRevision)) failCommand(submission, APPLY_CONFLICT_ERROR);
 				return;
 			}
 			if (result.outcome !== "available") {
@@ -198,8 +206,7 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 						: result.outcome === "network"
 							? "The connection could not be reached."
 							: PROFILE_NOT_FOUND_ERROR;
-				if (submission.type === "apply") settleApply({ type: "apply-failed", submitted: submission.submitted, message });
-				else dispatch({ type: "set-error", message });
+				failCommand(submission, message);
 				return;
 			}
 			publishConnectionSettings(client, result.value.settings);
@@ -210,16 +217,12 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 			else if (submission.type === "delete")
 				dispatch({
 					type: "delete-succeeded",
-					deletedProfileId: submission.deletedProfileId,
+					deletedProfileId: submission.command.profileId,
 					deletedDisplayName: submission.deletedDisplayName,
 				});
-			else dispatch({ type: "reset-credential-succeeded" });
+			else dispatch({ type: "profile-notice", profileId: submission.command.profileId, notice: "Credential reset." });
 		},
-		onError: (_error, submission) => {
-			const message = "Connection settings could not be saved.";
-			if (submission.type === "apply") settleApply({ type: "apply-failed", submitted: submission.submitted, message });
-			else dispatch({ type: "set-error", message });
-		},
+		onError: (_error, submission) => failCommand(submission, "Connection settings could not be saved."),
 	});
 	const test = useMutation({
 		mutationKey: ["connection-settings", "test"],
@@ -227,19 +230,26 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 		onSuccess: (result, { editor }) => dispatch({ type: "test-succeeded", editor, result }),
 		onError: (_error, { editor }) => dispatch({ type: "test-failed", editor, message: "Test Connection could not be completed." }),
 	});
+	const discoveryKey = ["connection-settings", "discovery", selectedProfileId];
+	const discoveryPending = useIsMutating({ mutationKey: discoveryKey }) > 0;
 	const refresh = useMutation({
-		mutationKey: ["connection-settings", "discovery"],
+		mutationKey: discoveryKey,
 		mutationFn: refreshDiscoveryCatalog,
-		onSuccess: (result) => {
+		onSuccess: (result, profileId) => {
 			if (result.outcome === "conflict") {
 				publishConnectionSettings(client, result.current);
 				if (!conflictIsStale(result.actualRevision))
-					dispatch({ type: "set-error", message: "Connection Settings changed while models were refreshing. Your draft is preserved." });
+					dispatch({
+						type: "profile-error",
+						profileId,
+						message: "Connection Settings changed while models were refreshing. Your draft is preserved.",
+					});
 				return;
 			}
 			if (result.outcome !== "available") {
 				dispatch({
-					type: "refresh-failed",
+					type: "profile-error",
+					profileId,
 					message:
 						result.outcome === "invalid" || result.outcome === "unusable"
 							? result.reason
@@ -261,21 +271,27 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 								profiles: current.profiles.map((profile) => (profile.id === refreshed.id ? refreshed : profile)),
 							},
 				);
+				const count = refreshed.discoveryCatalog.length;
 				dispatch({
-					type: "refresh-succeeded",
-					notice: `Model catalog refreshed. ${refreshed.discoveryCatalog.length} model IDs are available for autocomplete.`,
+					type: "profile-notice",
+					profileId,
+					notice: `Model catalog refreshed. ${count} ${count === 1 ? "model" : "models"} available.`,
 				});
 				return;
 			}
-			dispatch({ type: "refresh-failed", message: result.value.outcome === "failure" ? result.value.message : PROFILE_NOT_FOUND_ERROR });
+			dispatch({
+				type: "profile-error",
+				profileId,
+				message: result.value.outcome === "failure" ? result.value.message : PROFILE_NOT_FOUND_ERROR,
+			});
 		},
-		onError: () => dispatch({ type: "refresh-failed", message: "Model catalog refresh could not be completed." }),
+		onError: (_error, profileId) =>
+			dispatch({ type: "profile-error", profileId, message: "Model catalog refresh could not be completed." }),
 	});
 
 	const setDraft = (value: ConnectionProfileDraft) => dispatch({ type: "set-draft", draft: value });
 	const setCredentialDraft = (value: string) => dispatch({ type: "set-credential-draft", value });
 	const setHeaderEditorData = (value: HeaderEditorData) => dispatch({ type: "set-header-editor-data", value });
-	const setPendingDeletionProfileId = (value: number | null) => dispatch({ type: "set-pending-deletion", value });
 
 	const selectedProfile = settings?.profiles.find((profile) => profile.id === selectedProfileId);
 	const pendingDeletionProfile = settings?.profiles.find((profile) => profile.id === pendingDeletionProfileId);
@@ -289,7 +305,7 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 				? "Enter a Models URL before refreshing."
 				: unsavedEndpointUrl
 					? "Save URL changes before refreshing."
-					: refresh.isPending
+					: discoveryPending
 						? "A model refresh is already in progress."
 						: undefined;
 	const resolvedRequestUrl = useMemo(() => {
@@ -361,7 +377,7 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 			dispatch({ type: "set-error", message: "Save URL changes before refreshing the catalog." });
 			return;
 		}
-		dispatch({ type: "refresh-started" });
+		dispatch({ type: "clear-feedback" });
 		refresh.mutate(selectedProfileId);
 	};
 
@@ -401,12 +417,8 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 	const discardDraft = () => dispatch({ type: "discard-draft" });
 	const keepMine = () => dispatch({ type: "keep-mine" });
 
-	const requestProfileDeletion = (profile: ConnectionProfile) => {
-		dispatch({
-			type: "request-deletion",
-			profileId: profile.id,
-		});
-	};
+	const requestProfileDeletion = (profile: ConnectionProfile | null) =>
+		dispatch({ type: "request-deletion", profileId: profile?.id ?? null });
 
 	const deletePendingProfile = async () => {
 		if (settings === null || pendingDeletionProfileId === null || !pendingDeletionProfile) return;
@@ -414,7 +426,6 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 		await command.mutateAsync({
 			type: "delete",
 			command: { type: "delete-profile", expectedRevision: settings.revision, profileId: pendingDeletionProfile.id },
-			deletedProfileId: pendingDeletionProfile.id,
 			deletedDisplayName: pendingDeletionProfile.displayName,
 		});
 	};
@@ -439,7 +450,7 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 		testModelId,
 		testResult,
 		testPending: test.isPending,
-		discoveryPending: refresh.isPending,
+		discoveryPending,
 		discoveryCatalog,
 		pendingDeletionProfileId,
 		editorOpen,
@@ -461,7 +472,6 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 		setDraft,
 		setCredentialDraft,
 		setHeaderEditorData,
-		setPendingDeletionProfileId,
 		testDraft,
 		refreshModels,
 		applyDraft,

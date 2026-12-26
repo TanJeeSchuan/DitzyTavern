@@ -211,11 +211,15 @@ test("two tagged passages run in order, the second seeing the first's record", a
 		...applies({ kind: "place", prop: "table" }),
 	);
 	touch(chat.id, second, first);
-	await settled(() => bodies.length === 1);
-	await Bun.sleep(30);
-	expect(bodies).toHaveLength(1);
-	expect(promptOf(0)).toContain("light the lantern");
-	release.resolve();
+	try {
+		await settled(() => bodies.length === 1);
+		await Bun.sleep(30);
+		expect(bodies).toHaveLength(1);
+		expect(promptOf(0)).toContain("light the lantern");
+		expect(readDelegate(database, chat.id, "scene")).toMatchObject({ pending: 0, landed: 0, catchUp: null });
+	} finally {
+		release.resolve();
+	}
 	await settled(() => slot(second)?.automatic !== undefined);
 	expect(promptOf(2)).toContain(JSON.stringify(JSON.stringify(["lantern"])).slice(1, -1));
 	expect(slot(second)?.automatic).toEqual({ props: ["lantern", "table"] });

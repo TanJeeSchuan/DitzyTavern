@@ -1,4 +1,4 @@
-import { test, expect, enableDecisionModels } from "./fixtures";
+import { test, expect, enableDecisionModels, holdRoute } from "./fixtures";
 import { firstCall, isChatModelCall, isDecisionModelCall } from "./protocol";
 
 test("a new connection discovers models and passes a connection test with its saved key", async ({ page, llm }) => {
@@ -18,6 +18,7 @@ test("a new connection discovers models and passes a connection test with its sa
 	await page.getByRole("combobox", { name: "Default model" }).click();
 	await page.getByRole("dialog").getByRole("button", { name: "Refresh" }).click();
 	await page.getByRole("option", { name: "e2e-model" }).click();
+	await expect(page.getByRole("status").filter({ hasText: "Model catalog refreshed" })).toBeVisible();
 	await page.getByRole("button", { name: "Test connection" }).click();
 	await expect(page.getByText("Connection succeeded. The provider answered the test request.")).toBeVisible();
 
@@ -48,6 +49,44 @@ test("a saved key the server can no longer decrypt is flagged and can be removed
 	await page.getByRole("button", { name: "Remove", exact: true }).click();
 	await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
 	await expect(page.getByRole("textbox", { name: "API key" })).toHaveAttribute("placeholder", "Enter API key");
+	await expect(page.getByRole("status").filter({ hasText: "Credential reset." })).toBeVisible();
+});
+
+test.describe("deleting a Connection", () => {
+	test.use({ allowedBrowserErrors: /status of 422/ });
+	test("a rejected deletion explains why in the open dialog", async ({ page }) => {
+		await page.goto("/");
+		await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Connections" }).click();
+		await page.getByRole("button", { name: "More actions for E2E provider" }).click();
+		await page.getByRole("menuitem", { name: "Delete" }).click();
+		const dialog = page.getByRole("dialog", { name: "Delete E2E provider?" });
+		await page.route("**/api/connection-settings/commands", (route) =>
+			route.fulfill({ status: 422, json: { outcome: "invalid", reason: "Deletion refused." } }),
+		);
+		await dialog.getByRole("button", { name: "Delete" }).click();
+		await expect(dialog.getByRole("alert")).toHaveText("Deletion refused.");
+		await dialog.getByRole("button", { name: "Cancel" }).click();
+		await expect(page.getByRole("alert")).toHaveCount(0);
+	});
+});
+
+test("opening Semantic Triggers while loading waits for the Decision Model", async ({ page, request }) => {
+	await enableDecisionModels(request);
+	await page.goto("/");
+	const settings = await holdRoute(page, "**/api/semantic-trigger-settings");
+	try {
+		await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Connections" }).click();
+		await settings.reached();
+		await page
+			.getByRole("region", { name: "Semantic Triggers" })
+			.getByRole("button", { name: /Loading/ })
+			.click();
+		await expect(page.getByRole("status").filter({ hasText: "Loading Semantic Triggers" })).toBeVisible();
+		await expect(page.getByRole("alert")).toHaveCount(0);
+	} finally {
+		settings.release();
+	}
+	await expect(page.getByRole("button", { name: /Semantic Trigger Decision Model: OpenRouter Decisions/ })).toBeVisible();
 });
 
 test("OpenRouter Decisions refreshes its filtered catalog and tests a discovered model", async ({ page, llm }) => {

@@ -144,7 +144,9 @@ export function DecisionSettingsEditor<S extends Settings>({
 						{title}
 					</h3>
 					<p>{description}</p>
-					{settings === null || draft === null ? (
+					{editor.loading ? (
+						<p role="status">Loading {title}…</p>
+					) : settings === null || draft === null ? (
 						<div className="grid justify-items-start gap-2">
 							<p className="text-xs text-destructive" role="alert">
 								{editor.error ?? `${title} settings could not be loaded.`}

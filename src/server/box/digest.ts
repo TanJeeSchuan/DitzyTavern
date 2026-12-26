@@ -662,9 +662,12 @@ export const readDelegate = (database: Database, conversationId: number, box: Bo
 		);
 		const landed = statuses.filter(({ status }) => status.kind === "fresh").length;
 		const { tag } = loaded.descriptor.delegate;
+		const queue = queues.get(database);
 		const pending = statuses.filter(
-			({ content, status }) =>
-				(status.kind === "missing" || status.kind === "stale") && delegateRequest(content, tag, otherBoxTags(tag)) !== undefined,
+			({ variantId, content, status }) =>
+				(status.kind === "missing" || status.kind === "stale") &&
+				delegateRequest(content, tag, otherBoxTags(tag)) !== undefined &&
+				(queue === undefined || !queuedFor(queue, keyOf(variantId, box), sha256(content), true)),
 		).length;
 		return {
 			setting: setting.kind === "ready" ? { kind: "ready" } : setting,

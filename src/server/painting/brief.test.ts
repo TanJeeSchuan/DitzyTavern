@@ -1,4 +1,7 @@
 import { createPaintingRoutes } from "../contract/painting";
+import { configureDecisionModels } from "../contract/decision-model-test-fixtures";
+import { importNativeLorebook } from "../lorebook/library";
+import { loreEntryFixture } from "../lorebook/fixtures";
 import type { Database } from "bun:sqlite";
 import type { BriefRequest } from "../../shared/contract/painting";
 import { formatImageReference } from "../../shared/image-reference";
@@ -11,6 +14,8 @@ import {
 	openObservedDatabase,
 	requireSnapshot,
 	pairChat,
+	defaultGenerationSettings,
+	insertPassage,
 	createConversationWithHistory,
 	participantSeed,
 } from "../test-fixtures/conversation";
@@ -29,6 +34,7 @@ import { macroWritesToData } from "../prompt-macros";
 import { importNativePromptPreset } from "../prompt-preset";
 import { createPaintingModule } from ".";
 import { writeBrief } from "./brief";
+import { PromptBudgetExceededError } from "../prompt-compiler";
 
 const collectBrief = (database: Database, chatId: number, request: BriefRequest, requests: CapturedRequest[]) => {
 	const { fetch } = captureModelFetch({ onCapture: (captured) => requests.push(captured) });
@@ -48,6 +54,47 @@ const sceneChat = (database: Database, openings: string[]) =>
 	pairChat(database, "Scene", {
 		participants: [participantSeed("Writer", { prompt: humanPrompt }), participantSeed("Maren", { prompt: modelPrompt, openings })],
 	});
+
+test("a Brief refuses an oversized target before sending it to the Decision Model or describing the preceding Message", async () => {
+	const database = openObservedDatabase();
+	try {
+		const chat = createChat(database);
+		withProfile(database);
+		configureDecisionModels(database, key);
+		const book = importNativeLorebook(database, {
+			name: "River",
+			description: "",
+			entries: [loreEntryFixture({ semanticTriggers: ["The river runs through a city."] })],
+		});
+		const attached = executeConversationCommand(database, {
+			conversationId: chat.id,
+			expectedRevision: chat.revision,
+			action: { type: "attach-chat", bookId: book.id },
+		});
+		executeConversationCommand(database, {
+			conversationId: chat.id,
+			expectedRevision: attached.revision,
+			action: { type: "update-generation-settings", settings: { ...defaultGenerationSettings, contextLimit: 4096 } },
+		});
+		const short = insertPassage(database, chat.id, {
+			position: 1,
+			author: { id: chat.control.humanParticipantId!, name: "Writer" },
+			content: "A quiet room.",
+		});
+		const { variantId } = insertPassage(database, chat.id, {
+			position: 2,
+			author: { id: chat.control.modelParticipantId!, name: "Maren" },
+			content: "The river runs through the city. ".repeat(600),
+		});
+		const requests: CapturedRequest[] = [];
+		await expect(collectBrief(database, chat.id, { variantId, ask: "" }, requests)).rejects.toThrow(PromptBudgetExceededError);
+		expect(requests).toHaveLength(0);
+		await collectBrief(database, chat.id, { variantId: short.variantId, ask: "" }, requests);
+		expect(requests[0]).toHaveProperty("state.scene", ["A quiet room."]);
+	} finally {
+		database.close();
+	}
+});
 
 test("a Brief uses its Paint Preset, the last N selected Messages ending at the target, matching Lore and a literal final Ask without storing output", async () => {
 	const database = openObservedDatabase();

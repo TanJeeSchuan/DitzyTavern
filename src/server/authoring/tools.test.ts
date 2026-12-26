@@ -93,7 +93,7 @@ test("an example's unknown file is refused naming the files it has", async () =>
 // comes in pieces whose offsets the agent follows.
 test("read_file returns a file the agent never wrote, in pieces past libfx's limit", async () => {
 	const candidate = await createCandidate(join(root, "authoring"));
-	const logic = `// ${"é".repeat(TOOL_RESULT_BYTES)}\nexport default {};\n`;
+	const logic = `// ${"é".repeat(TOOL_RESULT_BYTES)}\nexport default {};\n// \uFFFD`;
 	await Bun.write(join(candidate.folder, "logic.js"), logic);
 	const read = authoringTools(candidate, join(root, "plugins"), { spend: async () => undefined, onScenario: () => undefined }).find(
 		({ name }) => name === "read_file",
@@ -105,6 +105,7 @@ test("read_file returns a file the agent never wrote, in pieces past libfx's lim
 		const piece: string = await call({ file: "logic.js", offset });
 		expect(Buffer.byteLength(piece)).toBeLessThanOrEqual(TOOL_RESULT_BYTES);
 		const next = /\n\[logic\.js continues: call read_file with offset (\d+)\.\]$/.exec(piece);
+		if (next !== null) expect(Number(next[1])).toBeGreaterThan(offset);
 		joined += next === null ? piece : piece.slice(0, next.index);
 		offset = next === null ? undefined : Number(next[1]);
 	}

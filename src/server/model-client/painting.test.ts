@@ -175,3 +175,31 @@ test.each(["openrouter", "openai-compatible"] as const)(
 		).rejects.toThrow(/^Rejected \[REDACTED\]: maximum of 1 image allowed, the request sent 10\.$/);
 	},
 );
+
+test.each(["openrouter", "openai-compatible"] as const)(
+	"%s reports HTTP status when a short custom header collides with provider details",
+	async (adapter) => {
+		const paint = (response: Response) =>
+			paintImage({
+				profile: { ...blankConnectionProfileDraft, apiFormat: "images", adapter, requestUrl: "https://example.com/images" },
+				modelId: "painter",
+				secrets: { credential: "abc", headers: { "X-Api-Version": "1", "X-Flag": "true", "X-Pin": "9876", "X-Custom": "custom-secret" } },
+				brief: "A map",
+				aspectRatio: "1:1",
+				loadImage: () => undefined,
+				fetch: async () => response,
+			});
+		for (const failure of [
+			new Response("Maximum of 1 image allowed, the request sent 10.", { status: 403 }),
+			new Response("Wrong PIN: 9876.", { status: 403 }),
+			Response.json({ error: { message: "Invalid model", strict: true } }, { status: 403 }),
+		]) {
+			await expect(paint(failure)).rejects.toThrow(
+				/^The provider request failed with HTTP 403\. Response omitted to protect a custom header\.$/,
+			);
+		}
+		await expect(paint(new Response("Invalid abc and custom-secret.", { status: 403 }))).rejects.toThrow(
+			"Invalid [REDACTED] and [REDACTED].",
+		);
+	},
+);

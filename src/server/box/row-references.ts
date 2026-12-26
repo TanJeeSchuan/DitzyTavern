@@ -57,9 +57,7 @@ export function rewriteRowReferences<T extends TSchema>(
 				}),
 			);
 		}
-		if (JSON.stringify(node).includes('"rowReference"'))
-			throw new Error(`A Row Reference under ${String(node[Kind])} at ${path || "/"} cannot be rewritten.`);
-		return current;
+		throw new Error(`A Row Reference under ${String(node[Kind])} at ${path || "/"} cannot be rewritten.`);
 	};
 	// SAFETY: the walk preserves the schema shape and replaces ids with ids.
 	return walk(schema, value, "") as Static<T>;
