@@ -3,7 +3,7 @@ import { numericWire } from "./wire";
 import { invalidOutcome, notFoundOutcome, revisionConflict } from "./outcomes";
 
 const loreMatchOperator = Type.Union([Type.Literal("and"), Type.Literal("or")]);
-const loreKeywordMode = Type.Union([Type.Literal("literal"), Type.Literal("regex")]);
+export const loreKeywordMode = Type.Union([Type.Literal("literal"), Type.Literal("regex"), Type.Literal("mixed")]);
 const participantLoreAttachmentScope = Type.Union([Type.Literal("controlled-participant"), Type.Literal("cast")]);
 const loreAttachmentScope = Type.Union([...participantLoreAttachmentScope.anyOf, Type.Literal("chat")]);
 export type LoreAttachmentScope = Static<typeof loreAttachmentScope>;
@@ -80,6 +80,7 @@ const loreEntryFields = Type.Object({
 	enabled: Type.Boolean(),
 });
 export type LoreEntryFields = Static<typeof loreEntryFields>;
+export const usesEntryRegexFlags = (entry: LoreEntryFields) => entry.keywordMode === "regex";
 
 const loreEntry = Type.Intersect([Type.Object({ id: Type.Integer(), position: Type.Integer() }), loreEntryFields]);
 export type LoreEntry = Static<typeof loreEntry>;

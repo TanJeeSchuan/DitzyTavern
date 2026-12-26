@@ -84,6 +84,36 @@ const importBook = async (request: APIRequestContext, name: string) => {
 	return book;
 };
 
+test("an imported entry keeps Regex flags while editing and drops them on a Mixed save", async ({ page }) => {
+	await page.goto("/");
+	await page.getByRole("button", { name: "Lorebooks" }).click();
+	await page.getByLabel("Import Lorebook JSON").setInputFiles({
+		name: "Harbor.json",
+		mimeType: "application/json",
+		buffer: Buffer.from(JSON.stringify({ name: "Harbor", entries: [{ comment: "Tide", content: "Low tide", key: ["Al", "/AI/"] }] })),
+	});
+	const editor = page.getByRole("dialog", { name: "Edit Lorebook" });
+	await editor.getByRole("button", { name: /Tide/ }).click();
+	const mode = editor.getByRole("combobox", { name: "Mode" });
+	await expect(mode).toHaveText("Mixed");
+	await mode.click();
+	await page.getByRole("option", { name: "Regex" }).click();
+	await editor.getByLabel("Regex flags").fill("i");
+	await mode.click();
+	await page.getByRole("option", { name: "Literal" }).click();
+	await mode.click();
+	await page.getByRole("option", { name: "Regex" }).click();
+	await expect(editor.getByLabel("Regex flags")).toHaveValue("i");
+	await mode.click();
+	await page.getByRole("option", { name: "Mixed" }).click();
+	await editor.getByLabel("Title", { exact: true }).fill("Tide report");
+	await editor.getByRole("button", { name: "Save", exact: true }).click();
+	await expect(editor.getByText("Lorebook saved.")).toBeVisible();
+	await editor.getByLabel("Writing to test").fill("Alice said hello.");
+	await editor.getByRole("button", { name: "Test matches" }).click();
+	await expect(editor.getByText("0 active entries")).toBeVisible();
+});
+
 // Another surface edits the Chat while a Lore surface holds its stale revision.
 const renameChat = async (request: APIRequestContext, conversationId: number) => {
 	const { revision } = await (await request.get(`/api/conversations/${conversationId}`)).json();
