@@ -71,9 +71,6 @@ export function ImportChatPanel({ flow, signal, onDispatch, onImportLaunched, on
 		onClose();
 	};
 
-	// @approved
-	//  The view discards the staged handle (when one
-	// exists) and closes the nested flow.
 	const handleConfirmCancel = () => {
 		void discardStagedImport(flow.handle?.token ?? null);
 		onClose();

@@ -13,8 +13,6 @@ export interface ArtifactModuleOptions {
 	directory: string;
 }
 
-// @approved
-// The persisted artifact row shape, derived from the Drizzle table so the module cannot drift from the schema.
 type ArtifactRow = typeof artifactTable.$inferSelect;
 
 const toMetadata = (row: ArtifactRow): ArtifactMetadata => ({
