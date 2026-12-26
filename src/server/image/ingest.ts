@@ -24,25 +24,55 @@ const sniff = (bytes: Uint8Array): ImageMediaType | undefined => {
 	return undefined;
 };
 
-type Size = { width: number; height: number };
+type ImageHeader = { width: number; height: number; orientation?: number };
 
-const jpegSize = (view: DataView): Size | undefined => {
+const exifOrientation = (app1: DataView) => {
+	if (app1.byteLength < 32 || app1.getUint32(0) !== 0x45786966 || app1.getUint16(4) !== 0) return 1;
+	const little = app1.getUint32(6) === 0x49492a00;
+	if (!little && app1.getUint32(6) !== 0x4d4d002a) return 1;
+	const directory = 6 + app1.getUint32(10, little);
+	if (directory < 14 || directory + 2 > app1.byteLength) return 1;
+	const end = directory + 2 + app1.getUint16(directory, little) * 12;
+	if (end + 4 > app1.byteLength) return 1;
+	for (let entry = directory + 2; entry < end; entry += 12) {
+		if (app1.getUint16(entry, little) !== 0x0112) continue;
+		if (app1.getUint16(entry + 2, little) !== 3 || app1.getUint32(entry + 4, little) !== 1) return 1;
+		const orientation = app1.getUint16(entry + 8, little);
+		return orientation >= 2 && orientation <= 8 ? orientation : 1;
+	}
+	return 1;
+};
+
+const orientJpeg = (stripped: Uint8Array, orientation: number) => {
+	const orientationOnlyApp1 = Buffer.from("ffe100224578696600004d4d002a00000008000101120003000000010000000000000000", "hex");
+	orientationOnlyApp1.writeUInt16BE(orientation, 28);
+	return Buffer.concat([stripped.subarray(0, 2), orientationOnlyApp1, stripped.subarray(2)]);
+};
+
+const jpegHeader = (view: DataView): ImageHeader | undefined => {
 	let offset = 2;
+	let orientation = 1;
+	let frame: number | undefined;
 	while (offset + 9 <= view.byteLength) {
 		if (view.getUint8(offset) !== 0xff) return undefined;
 		const marker = view.getUint8(offset + 1);
+		if (marker === 0xda || marker === 0xd9) break;
 		if (marker === 0xff) {
 			offset += 1;
 			continue;
 		}
 		const isFrameHeader = marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
-		if (isFrameHeader) return { height: view.getUint16(offset + 5), width: view.getUint16(offset + 7) };
-		offset += 2 + view.getUint16(offset + 2);
+		if (isFrameHeader) frame ??= offset;
+		const next = offset + 2 + view.getUint16(offset + 2);
+		if (marker === 0xe1 && next >= offset + 4 && next <= view.byteLength && orientation === 1) {
+			orientation = exifOrientation(new DataView(view.buffer, view.byteOffset + offset + 4, next - offset - 4));
+		}
+		offset = next;
 	}
-	return undefined;
+	return frame === undefined ? undefined : { height: view.getUint16(frame + 5), width: view.getUint16(frame + 7), orientation };
 };
 
-const webpSize = (view: DataView): Size | undefined => {
+const webpSize = (view: DataView): ImageHeader | undefined => {
 	if (view.byteLength < 30) return undefined;
 	const chunk = String.fromCharCode(view.getUint8(12), view.getUint8(13), view.getUint8(14), view.getUint8(15));
 	if (chunk === "VP8 ") return { width: view.getUint16(26, true) & 0x3fff, height: view.getUint16(28, true) & 0x3fff };
@@ -57,12 +87,12 @@ const webpSize = (view: DataView): Size | undefined => {
 	return undefined;
 };
 
-const readSize = (bytes: Uint8Array, mediaType: ImageMediaType): Size | undefined => {
+const readHeader = (bytes: Uint8Array, mediaType: ImageMediaType): ImageHeader | undefined => {
 	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 	if (mediaType === "image/png") return view.byteLength < 24 ? undefined : { width: view.getUint32(16), height: view.getUint32(20) };
 	if (mediaType === "image/gif")
 		return view.byteLength < 10 ? undefined : { width: view.getUint16(6, true), height: view.getUint16(8, true) };
-	return mediaType === "image/jpeg" ? jpegSize(view) : webpSize(view);
+	return mediaType === "image/jpeg" ? jpegHeader(view) : webpSize(view);
 };
 
 export const ingestImage = async (original: Uint8Array): Promise<IngestedImage> => {
@@ -76,10 +106,17 @@ export const ingestImage = async (original: Uint8Array): Promise<IngestedImage> 
 	const stripped = await transformExif(original).catch(() => {
 		throw new InvalidImageError("The image could not be read.");
 	});
-	const size = readSize(stripped, mediaType);
-	if (size === undefined || size.width < 1 || size.height < 1) {
+	const header = readHeader(mediaType === "image/jpeg" ? original : stripped, mediaType);
+	if (header === undefined || header.width < 1 || header.height < 1) {
 		throw new InvalidImageError("The image dimensions could not be read.");
 	}
-	const bytes = Buffer.from(stripped);
+	const { width, height, orientation = 1 } = header;
+	const size = orientation >= 5 ? { width: height, height: width } : { width, height };
+	const bytes = orientation === 1 ? Buffer.from(stripped) : orientJpeg(stripped, orientation);
+	if (mediaType === "image/webp" && bytes.length < original.byteLength) {
+		bytes.writeUInt32LE(bytes.length - 8, 4);
+		const exifAndXmp = 0x08 | 0x04;
+		if (bytes.toString("ascii", 12, 16) === "VP8X") bytes[20] = bytes[20]! & ~exifAndXmp;
+	}
 	return { hash: createHash("sha256").update(bytes).digest("hex"), bytes, mediaType, ...size };
 };
