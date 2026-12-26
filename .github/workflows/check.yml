@@ -50,7 +50,7 @@ jobs:
       - run: bun run test --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
   e2e:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     strategy:
       fail-fast: false
