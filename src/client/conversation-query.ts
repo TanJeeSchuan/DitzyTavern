@@ -63,7 +63,7 @@ export const publishConversation = (client: QueryClient, conversation: Conversat
 		client.setQueryData<ConversationSummary | null>(queryKey, adoptConversation(client, conversation, conversation.id, true));
 	};
 	if (boxVersionsBuilt(conversation)) publish();
-	else void loadBoxVersions(conversation).then(publish, publish);
+	else void loadBoxVersions(conversation).then(publish);
 };
 
 export const conversationQuery = (client: QueryClient, id: number) => ({
