@@ -184,16 +184,18 @@ test("unverified alias promotion is a failed publication", async () => {
 	await expect(publishDockerBuild(build, remote)).rejects.toThrow("digest mismatch");
 });
 
-test("master smoke failure prevents numbered publication", async () => {
-	const remote = registry();
-	const runCommand = remote.run;
-	remote.run = async (command) => {
-		if (command[0] === "bash") throw new Error("Smoke check failed");
-		await runCommand(command);
-	};
-	await expect(publishDockerBuild(build, remote)).rejects.toThrow("Smoke");
-	expect(remote.tags.size).toBe(0);
-});
+for (const probe of ["linux/amd64", "linux/arm64", "scripts/docker-smoke.sh"]) {
+	test(`a failed ${probe} check prevents numbered publication`, async () => {
+		const remote = registry();
+		const runCommand = remote.run;
+		remote.run = async (command) => {
+			if (command[0] === "bash" && command.includes(probe)) throw new Error("Probe failed");
+			await runCommand(command);
+		};
+		await expect(publishDockerBuild(build, remote)).rejects.toThrow("Probe failed");
+		expect(remote.tags.size).toBe(0);
+	});
+}
 
 test("network and authentication failures perform no Docker work", async () => {
 	const remote = registry();

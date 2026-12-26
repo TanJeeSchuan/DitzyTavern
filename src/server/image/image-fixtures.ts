@@ -27,6 +27,17 @@ export const pngFixture = (options: { card?: string; width?: number; height?: nu
 
 const jpegSegment = (marker: number, data: Uint8Array) => concat(Buffer.from([0xff, marker]), u16be(data.byteLength + 2), data);
 
+export const phonePhoto = (jpeg: Buffer, orientation: number, littleEndian: boolean, offset = 2) => {
+	const short = littleEndian ? u16le : u16be;
+	const long = littleEndian ? u32le : u32be;
+	const header = concat(ascii(littleEndian ? "II" : "MM"), short(42), long(8));
+	const name = ascii("Private Camera\0");
+	const maker = concat(short(0x010f), short(2), long(name.length), long(38));
+	const direction = concat(short(0x0112), short(3), long(1), short(orientation), short(0));
+	const exif = jpegSegment(0xe1, concat(ascii("Exif\0\0"), header, short(2), maker, direction, long(0), name));
+	return concat(jpeg.subarray(0, offset), exif, jpeg.subarray(offset));
+};
+
 export const jpegFixture = (options: { gps?: boolean; width?: number; height?: number } = {}) => {
 	const { width = 5, height = 4 } = options;
 	const exif = concat(ascii("Exif\0\0"), ascii("II*\0GPS-LATITUDE-48.8584N GPS-LONGITUDE-2.2945E"));
@@ -43,21 +54,21 @@ export const jpegFixture = (options: { gps?: boolean; width?: number; height?: n
 const riffChunk = (type: string, data: Uint8Array) =>
 	concat(ascii(type), u32le(data.byteLength), data, data.byteLength % 2 === 1 ? Buffer.from([0]) : Buffer.alloc(0));
 
-export const webpFixture = (options: { xmp?: boolean; width?: number; height?: number } = {}) => {
-	const { width = 6, height = 4 } = options;
-	const vp8x = Buffer.concat([
-		Buffer.from([options.xmp ? 0x04 : 0, 0, 0, 0]),
-		u32le(width - 1).subarray(0, 3),
-		u32le(height - 1).subarray(0, 3),
-	]);
-	const pixels = Buffer.from([0x2f, 0x00, 0x00, 0x00, 0x00, 0x11, 0x22, 0x33]);
+export const webpFixture = async () => {
+	const width = 6;
+	const height = 4;
+	const encoded = await new Bun.Image(pngFixture({ width, height })).webp({ lossless: true }).toBuffer();
+	const pixels = encoded.subarray(12);
+	const vp8x = concat(Buffer.from([0x2c, 0, 0, 0]), u32le(width - 1).subarray(0, 3), u32le(height - 1).subarray(0, 3));
 	const body = concat(
 		ascii("WEBP"),
 		riffChunk("VP8X", vp8x),
-		riffChunk("VP8L", pixels),
-		options.xmp ? riffChunk("XMP ", ascii("<x:xmpmeta>GPS 48.8584N</x:xmpmeta>")) : Buffer.alloc(0),
+		riffChunk("ICCP", ascii("sRGB profile")),
+		pixels,
+		riffChunk("EXIF", ascii("GPS 48N")),
+		riffChunk("XMP ", ascii("<x:xmpmeta>GPS 48.8584N</x:xmpmeta>")),
 	);
-	return concat(ascii("RIFF"), u32le(body.byteLength), body);
+	return { webp: concat(ascii("RIFF"), u32le(body.byteLength), body), pixels };
 };
 
 export const gifFixture = (options: { comment?: string } = {}) => {

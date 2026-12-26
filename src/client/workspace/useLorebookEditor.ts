@@ -13,7 +13,7 @@ import {
 } from "../lorebook-library";
 import { splitList, type EntryListKey } from "./lorebook-entry-fields";
 import type { DraftEvent, DraftSession, Revisioned } from "../lib/revisioned-draft";
-import type { LoreEntryFields } from "../../shared/contract/lorebook";
+import { usesEntryRegexFlags, type LoreEntryFields } from "../../shared/contract/lorebook";
 import {
 	blankEntry,
 	bookFieldsOf,
@@ -160,7 +160,8 @@ export function useLorebookEditor(bookId: number) {
 				//  An entry edited or left while the book saved is not the draft this save carries.
 				if (live.entryId !== start.entryId || live.entryDraft?.status !== "dirty" || live.entryDraft.mine !== start.entryDraft.mine)
 					return false;
-				const submitted = live.entryDraft.mine;
+				const draft = live.entryDraft.mine;
+				const submitted = usesEntryRegexFlags(draft) ? draft : { ...draft, regexFlags: "" };
 				dispatch({ type: "entry-draft", event: { type: "save-started", submitted } });
 				const action: LorebookCommand = {
 					type: "save-entry",
