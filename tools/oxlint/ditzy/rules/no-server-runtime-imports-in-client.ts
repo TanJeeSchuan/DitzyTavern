@@ -10,9 +10,6 @@ const isServerModule = (path: string, source: string): boolean =>
 export const noServerRuntimeImportsInClientRule = defineRule({
 	meta: {
 		type: "problem",
-		docs: {
-			description: "Restrict client imports of server modules to type-only imports.",
-		},
 		messages: {
 			serverRuntimeDependency:
 				"src/client depends on server code only through type-only imports. Move the runtime dependency behind the transport boundary or into src/shared.",

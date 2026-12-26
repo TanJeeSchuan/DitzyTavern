@@ -8,13 +8,10 @@ export interface MacroContext {
 	other: string;
 }
 
-type MacroToken =
-	| { kind: "backslash-pair"; end: number }
-	| { kind: "escaped-macro"; name: string; end: number }
-	| { kind: "escaped-comment"; end: number }
-	| { kind: "comment"; end: number }
-	| { kind: "macro"; name: string; end: number }
-	| { kind: "char"; end: number };
+interface MacroToken {
+	kind: "backslash-pair" | "escaped-macro" | "escaped-comment" | "comment" | "macro" | "char";
+	end: number;
+}
 
 const isEscaped = (source: string, index: number): boolean => {
 	let slashes = 0;
@@ -94,32 +91,20 @@ const promptCommentEnd = (source: string, start: number): number | null => {
 	return macroEnd(source, start, true);
 };
 
-interface MacroMatch {
-	name: string;
-	end: number;
-}
-
-const matchMacro = (source: string, start: number): MacroMatch | null => {
-	const end = macroEnd(source, start, true);
-	return end === null ? null : { name: source.slice(start + 2, end - 2), end };
-};
-
-const scanMacroToken = (source: string, index: number, recognizes: (name: string) => boolean): MacroToken => {
+const scanMacroToken = (source: string, index: number): MacroToken => {
 	if (source[index] === "\\") {
 		if (source[index + 1] === "\\") return { kind: "backslash-pair", end: index + 2 };
 		const escapedCommentEnd = promptCommentEnd(source, index + 1);
 		if (escapedCommentEnd !== null) return { kind: "escaped-comment", end: escapedCommentEnd };
-		const escaped = matchMacro(source, index + 1);
-		if (escaped !== null && recognizes(escaped.name)) {
-			return { kind: "escaped-macro", name: escaped.name, end: escaped.end };
-		}
+		const end = macroEnd(source, index + 1, true);
+		if (end !== null) return { kind: "escaped-macro", end };
 		return { kind: "char", end: index + 1 };
 	}
 	if (source[index] !== "{") return { kind: "char", end: index + 1 };
 	const commentEnd = promptCommentEnd(source, index);
 	if (commentEnd !== null) return { kind: "comment", end: commentEnd };
-	const macro = matchMacro(source, index);
-	if (macro !== null) return { kind: "macro", name: macro.name, end: macro.end };
+	const end = macroEnd(source, index, true);
+	if (end !== null) return { kind: "macro", end };
 	return { kind: "char", end: index + 1 };
 };
 
@@ -130,7 +115,7 @@ export const unescapeMacroText = (source: string): string => {
 	let output = "";
 	let index = 0;
 	while (index < source.length) {
-		const token = scanMacroToken(source, index, () => true);
+		const token = scanMacroToken(source, index);
 		const splitBraceEscape =
 			token.kind === "char" &&
 			source[index] === "\\" &&
@@ -230,7 +215,7 @@ interface MacroScanStep {
 
 /** @approved One step both the argument-separator scan and the node parser take: escaped comments and backslash pairs advance past their token, and a nested macro contributes its end only when it closes inside the scan. */
 const macroScanStep = (source: string, cursor: number, end: number): MacroScanStep => {
-	const token = scanMacroToken(source, cursor, () => true);
+	const token = scanMacroToken(source, cursor);
 	if (token.kind === "escaped-comment" || token.kind === "backslash-pair") {
 		return { skipTo: Math.min(token.end, end), nestedEnd: null };
 	}

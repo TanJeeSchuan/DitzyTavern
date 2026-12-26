@@ -1,6 +1,6 @@
 import { emptyPromptChannels } from "../../shared/definition";
 import { describe, expect, test } from "bun:test";
-import { compileOpening, compilePrompt, type CompilePromptInput } from ".";
+import { compilePrompt, type CompilePromptInput } from ".";
 import { testMacroAttempt } from "../../shared/test-fixtures/prompt-macros";
 // The order the stored Default preset ships with, restated here so the pure
 // compiler can be exercised without a database. The roles are the stored
@@ -56,8 +56,8 @@ const filled = (): CompilePromptInput =>
 			sendAppearanceImages: true,
 		},
 		context: [
-			{ kind: "message", speakerName: "Writer", content: "First history line.", role: "human" },
-			{ kind: "message", speakerName: "Maren Voss", content: "Second history line.", role: "model" },
+			{ speakerName: "Writer", content: "First history line.", role: "human" },
+			{ speakerName: "Maren Voss", content: "Second history line.", role: "model" },
 		],
 	});
 
@@ -69,7 +69,7 @@ describe("Prompt compiler", () => {
 					{ reference: "box:memory", enabled: true, role: "system", content: "" },
 					{ reference: "history", enabled: true },
 				],
-				context: [{ kind: "message", speakerName: "Writer", content: "Selected history remains.", role: "human" }],
+				context: [{ speakerName: "Writer", content: "Selected history remains.", role: "human" }],
 			}),
 		);
 		expect(plan.blocks).toEqual([{ kind: "history", speakerName: "Writer", content: "Selected history remains.", role: "human" }]);
@@ -84,7 +84,7 @@ describe("Prompt compiler", () => {
 					{ reference: "lore", enabled: true, role: "system" },
 					{ reference: "history", enabled: true },
 				],
-				context: [{ kind: "message", speakerName: "Writer", content: "History", role: "human" }],
+				context: [{ speakerName: "Writer", content: "History", role: "human" }],
 				lore: [{ content: "{{random::one::two}}", always: true }, { content: "A second fact." }],
 			}),
 		);
@@ -165,8 +165,8 @@ describe("Prompt compiler", () => {
 		const plan = compilePrompt(
 			source({
 				context: [
-					{ kind: "message", speakerName: "Writer", content: "One", role: "human" },
-					{ kind: "message", speakerName: null, content: "Preserved", role: null },
+					{ speakerName: "Writer", content: "One", role: "human" },
+					{ speakerName: null, content: "Preserved", role: null },
 				],
 			}),
 		);
@@ -179,7 +179,7 @@ describe("Prompt compiler", () => {
 	test("does not expand macros inside selected history", () => {
 		const plan = compilePrompt(
 			source({
-				context: [{ kind: "message", speakerName: "Writer", content: "{{self}} stays literal here.", role: "human" }],
+				context: [{ speakerName: "Writer", content: "{{self}} stays literal here.", role: "human" }],
 			}),
 		);
 		expect(plan.blocks[0]).toEqual({
@@ -266,7 +266,7 @@ describe("Outgoing roles and repeated occurrences", () => {
 					prompt: { ...emptyPromptChannels(), scenario: "A quiet room." },
 					sendAppearanceImages: true,
 				},
-				context: [{ kind: "message", speakerName: "Writer", content: "First.", role: "human" }],
+				context: [{ speakerName: "Writer", content: "First.", role: "human" }],
 			}),
 		);
 		expect(plan.blocks).toEqual([
@@ -469,20 +469,6 @@ describe("Macro expansion", () => {
 		);
 		expect(plan.blocks[0]?.content).toBe("{{self and {also");
 		expect(plan.warnings).toEqual([]);
-	});
-});
-
-describe("Opening compilation", () => {
-	test("compiles openings with the owner-relative macro context", () => {
-		const first = compileOpening("{{self}} greets {{other}}.", 1, testMacroAttempt({ self: "Maren Voss", other: "Writer" }));
-		expect(first.text).toBe("Maren Voss greets Writer.");
-		expect(first.warnings).toEqual([]);
-	});
-
-	test("labels unknown-opening macro warnings with the ordered position", () => {
-		const second = compileOpening("{{random}} remains.", 2, testMacroAttempt());
-		expect(second.text).toBe("{{random}} remains.");
-		expect(second.warnings).toEqual([{ block: "opening 2", macro: "{{random}}" }]);
 	});
 });
 

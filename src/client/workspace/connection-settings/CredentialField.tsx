@@ -8,29 +8,23 @@ import type { ConnectionProfile } from "../../connection-settings";
 const unreadableHelper = "The saved value cannot be decrypted with this server's master key. Enter it again or remove it.";
 
 export function CredentialField({
-	id,
-	label,
 	value,
 	onChange,
 	saved,
-	pending = false,
+	pending,
 	onRemove,
-	placeholder,
 }: {
-	id: string;
-	label: string;
 	value: string;
 	onChange: (value: string) => void;
 	saved: ConnectionProfile["credentialState"];
-	pending?: boolean;
+	pending: boolean;
 	onRemove: () => void;
-	placeholder: string;
 }) {
 	const [confirming, setConfirming] = useState(false);
 	return (
 		<Field
-			htmlFor={id}
-			label={label}
+			htmlFor="connection-credential"
+			label="API key"
 			helper={saved === "unreadable" ? unreadableHelper : "Stored apart from Chat data and never shown again after saving."}
 		>
 			<div className="flex items-center gap-2">
@@ -40,13 +34,15 @@ export function CredentialField({
 						aria-hidden="true"
 					/>
 					<input
-						id={id}
+						id="connection-credential"
 						className="field-input pl-8!"
 						type="password"
 						autoComplete="new-password"
 						value={value}
 						onChange={(event) => onChange(event.target.value)}
-						placeholder={saved === "none" ? placeholder : saved === "saved" ? "Saved · type to replace" : "Unreadable · type to replace"}
+						placeholder={
+							saved === "none" ? "Enter API key" : saved === "saved" ? "Saved · type to replace" : "Unreadable · type to replace"
+						}
 					/>
 				</div>
 				{saved !== "none" && (
@@ -70,7 +66,7 @@ export function CredentialField({
 			>
 				<DialogContent showCloseButton={false} className="sm:max-w-sm">
 					<DialogHeader>
-						<DialogTitle>Remove saved {label}?</DialogTitle>
+						<DialogTitle>Remove saved API key?</DialogTitle>
 						<DialogDescription>The saved value is deleted now. You can enter a new one later.</DialogDescription>
 					</DialogHeader>
 					<DialogFooter>

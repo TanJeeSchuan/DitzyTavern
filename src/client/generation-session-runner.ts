@@ -139,11 +139,7 @@ export function createGenerationSessionRunner(host: GenerationSessionRunnerHost)
 				const open = () =>
 					void host.adapter
 						.subscribe({
-							conversationId: effect.conversationId,
-							generationId: effect.generationId,
-							messageId: effect.messageId,
-							variantId: effect.variantId,
-							afterEventId: effect.afterEventId,
+							...effect,
 							signal: controller.signal,
 							onEvent: (observation) => {
 								if (controller.signal.aborted) return;

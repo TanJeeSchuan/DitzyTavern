@@ -1,7 +1,7 @@
 import { Check } from "lucide-react";
-import type { ChatImportReceipt } from "../import-chat";
+import type { ChatImportReceipt } from "../../shared/contract/chat-import";
 import { ImportWarningsList } from "./ImportNotices";
-import { sourceSize } from "./presentation";
+import { formatSize } from "../lib/format";
 
 export function SuccessStep({ receipt, onOpen, onClose }: { receipt: ChatImportReceipt | null; onOpen: () => void; onClose: () => void }) {
 	if (receipt === null) {
@@ -39,7 +39,7 @@ export function SuccessStep({ receipt, onOpen, onClose }: { receipt: ChatImportR
 				</div>
 				<div>
 					<dt>Size</dt>
-					<dd>{sourceSize(receipt.byteLength)}</dd>
+					<dd>{formatSize(receipt.byteLength)}</dd>
 				</div>
 			</dl>
 

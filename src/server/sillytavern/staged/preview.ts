@@ -1,9 +1,12 @@
 import type { Database } from "bun:sqlite";
 import { createCharacterLibraryModule, type CharacterLibrarySummary } from "../../character-library";
-import type { SillyTavernChatInspection, SillyTavernExactAuthor } from "../adapter";
+import type { SillyTavernDecodedImportSource, SillyTavernExactAuthor } from "../adapter";
 import { findPriorImportsBySource } from "../prior-imports";
-import { groupImportedAuthors, UNKNOWN_IMPORTED_AUTHOR_NAME } from "../import-projection";
-import type { ChatImportGroup, ChatImportSuggestion, SuggestionMatchKind } from "./types";
+import { groupImportedAuthors } from "../import-projection";
+import { UNKNOWN_IMPORTED_AUTHOR_NAME } from "../../../shared/imported-author";
+import type { ChatImportGroup, ChatImportSuggestion } from "../../../shared/contract/chat-import";
+
+type SuggestionMatchKind = ChatImportSuggestion["match"];
 
 // @approved
 //  Name-only matching: SillyTavern roles, header fields, avatar data,
@@ -41,19 +44,15 @@ const tierRank = (tier: SuggestionMatchKind): number => (tier === "exact" ? 0 : 
 // tier. The library list is already library-ordered (pinned, then name,
 // then id), so the first candidate of the winning tier is the strongest.
 const strongestSuggestion = (key: string, characters: readonly CharacterLibrarySummary[]): ChatImportSuggestion | null => {
-	let best: { name: string; characterId: number; tier: SuggestionMatchKind } | null = null;
+	let best: ChatImportSuggestion | null = null;
 	for (const character of characters) {
 		const tier = suggestionTier(character.name, key);
 		if (tier === null) continue;
-		if (best === null || tierRank(tier) < tierRank(best.tier)) {
-			best = {
-				name: character.name,
-				characterId: character.id,
-				tier,
-			};
+		if (best === null || tierRank(tier) < tierRank(best.match)) {
+			best = { characterId: character.id, name: character.name, match: tier };
 		}
 	}
-	return best === null ? null : { characterId: best.characterId, name: best.name, match: best.tier, confirmed: false };
+	return best;
 };
 
 const buildGroups = (authors: readonly SillyTavernExactAuthor[], characters: readonly CharacterLibrarySummary[]): ChatImportGroup[] =>
@@ -65,20 +64,21 @@ const buildGroups = (authors: readonly SillyTavernExactAuthor[], characters: rea
 		isBlank: group.key === null,
 		messagePositions: group.positions,
 		messageVariantCounts: group.variantCounts,
-		messageCount: group.positions.length,
-		variantCount: group.variantCounts.reduce((total, count) => total + count, 0),
 		participantNameDefault: group.key ?? UNKNOWN_IMPORTED_AUTHOR_NAME,
 		suggestion: group.key === null ? null : strongestSuggestion(group.key, characters),
 	}));
 
-export const buildPreviewDetails = (database: Database, inspection: SillyTavernChatInspection) => {
+export const buildPreviewDetails = (
+	database: Database,
+	{ report, authors }: Pick<SillyTavernDecodedImportSource, "report" | "authors">,
+) => {
 	const characters = createCharacterLibraryModule(database).list();
-	const matches = findPriorImportsBySource(database, inspection.report.source);
+	const matches = findPriorImportsBySource(database, report.source);
 	return {
-		integrity: inspection.report.source.integrity ?? null,
-		counts: { ...inspection.report.counts },
-		warnings: [...inspection.report.warnings],
-		groups: buildGroups(inspection.authors, characters),
+		integrity: report.source.integrity ?? null,
+		counts: { ...report.counts },
+		warnings: [...report.warnings],
+		groups: buildGroups(authors, characters),
 		duplicates: matches,
 	};
 };

@@ -35,12 +35,6 @@ interface GenerationRuntimeProgress {
 
 export type GenerationRuntimeState = GenerationRuntimeProgress & GenerationStatus;
 
-export interface GenerationRuntimeSubscription {
-	readonly replayAvailable: boolean;
-	readonly state: GenerationRuntimeState;
-	close(): void;
-}
-
 export interface GenerationCheckpointOptions {
 	/**
 	 * @approved Checkpoint after this many visible deltas (the normal bounded
@@ -170,10 +164,6 @@ export class GenerationRuntimeRegistry {
 		return this.runtimes.get(generationId);
 	}
 
-	remove(generationId: number): void {
-		this.runtimes.delete(generationId);
-	}
-
 	/** @approved Drop terminal runtime state after the bounded reconnect/replay window.
 	 * Called lazily on registry access and by the process-state sweep tick
 	 * while the process is idle; retention is also enforced independently by
@@ -250,22 +240,14 @@ export class GenerationRuntime {
 		return { ...this.progress, ...status };
 	}
 
-	publish(event: ModelClientEvent): GenerationEventEnvelope {
-		if (this.phase.kind !== "active") {
-			// @approved
-			//  A late provider frame is ignored rather than being allowed to mutate
-			// a terminal generation or appear out of order to a reconnecting client.
-			return {
-				generationId: this.progress.generationId,
-				eventId: this.progress.latestEventId,
-				event,
-			};
-		}
-
-		return this.appendEvent(event);
+	publish(event: ModelClientEvent): void {
+		// @approved
+		//  A late provider frame is ignored rather than being allowed to mutate
+		// a terminal generation or appear out of order to a reconnecting client.
+		if (this.phase.kind === "active") this.appendEvent(event);
 	}
 
-	private appendEvent(event: ModelClientEvent): GenerationEventEnvelope {
+	private appendEvent(event: ModelClientEvent): void {
 		if (event.type === "content") this.progress.content += event.text;
 		if (event.type === "reasoning") this.progress.reasoning += event.text;
 
@@ -303,7 +285,6 @@ export class GenerationRuntime {
 				}
 			}
 		}
-		return envelope;
 	}
 
 	complete(): void {
@@ -372,7 +353,7 @@ export class GenerationRuntime {
 		}
 	}
 
-	subscribe(afterEventId: number, onEvent: Subscriber, onState?: StateSubscriber): GenerationRuntimeSubscription {
+	subscribe(afterEventId: number, onEvent: Subscriber, onState?: StateSubscriber): () => void {
 		const normalizedAfter = Number.isInteger(afterEventId) && afterEventId >= 0 ? afterEventId : 0;
 		const oldest = this.events[0]?.eventId ?? this.progress.latestEventId + 1;
 		const replayAvailable = normalizedAfter >= oldest - 1;
@@ -415,16 +396,7 @@ export class GenerationRuntime {
 			}
 		}
 
-		let closed = false;
-		return {
-			replayAvailable,
-			state: this.state,
-			close: () => {
-				if (closed) return;
-				closed = true;
-				this.subscribers.delete(subscriber);
-			},
-		};
+		return () => this.subscribers.delete(subscriber);
 	}
 
 	onStateChange(onState: StateSubscriber): () => void {

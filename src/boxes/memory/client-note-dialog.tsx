@@ -11,13 +11,11 @@ export function MemoryNoteDialog({
 	settings,
 	onClose,
 	onSettings,
-	onSaved,
 }: {
 	conversationId: number;
 	settings: ConversationMemoryAllowance;
 	onClose: () => void;
 	onSettings: (settings: ConversationMemoryAllowance) => void;
-	onSaved: () => void;
 }) {
 	const [note, setNote] = useState(settings.note);
 	const [revision, setRevision] = useState(settings.revision);
@@ -33,7 +31,7 @@ export function MemoryNoteDialog({
 			const result = await saveMemoryNote(conversationId, revision, note);
 			if (result.outcome === "available") {
 				onSettings(result.value.settings);
-				onSaved();
+				onClose();
 			} else if (result.outcome === "conflict") {
 				onSettings(result.currentSettings);
 				setRevision(result.currentSettings.revision);

@@ -24,7 +24,7 @@ import {
 import { mergeMemoryLabels, readConversationMemories, setMemoryAllowance, setMemoryIdentity, setMemoryNote } from "./server-memories";
 import { readMemoryChatSettings } from "./server-chat";
 import { readMemorySources } from "./server-sources";
-import { createMemorySettingsModule } from "./server-settings";
+import { applyMemorySettings, readMemorySettings } from "./server-settings";
 
 const allowanceResponse = { 200: conversationMemoryAllowanceApplied, 409: conversationMemoryAllowanceConflict, 422: invalidOutcome };
 const labelsResponse = { 200: memoryLabelsMerged, 409: memoryLabelsConflict, 422: invalidOutcome };
@@ -39,12 +39,12 @@ const ids = (list: string) => (list === "" ? [] : list.split(",").map(Number));
 //  routes.
 export const memoryRoutes = (database: Database) =>
 	new Elysia({ tags: ["Memory Box"] })
-		.get("/settings", () => createMemorySettingsModule(database).get(), { response: memorySettingsResponse })
+		.get("/settings", () => readMemorySettings(database), { response: memorySettingsResponse })
 		.post(
 			"/settings/commands",
 			({ body }) => {
 				try {
-					return { outcome: "applied" as const, settings: createMemorySettingsModule(database).apply(body) };
+					return { outcome: "applied" as const, settings: applyMemorySettings(database, body) };
 				} catch (error) {
 					return presentDomainError(error, settingsResponse);
 				}

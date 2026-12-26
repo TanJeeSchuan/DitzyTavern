@@ -25,7 +25,7 @@ import type { GenerationJsonValue } from "../../shared/contract/json-value";
 import type { BoxTraces } from "../../shared/contract/box-generation";
 import { generationPreview, type PromptPlan } from "../../shared/contract/conversation-schema";
 import { configureDecisionModels } from "../../server/contract/decision-model-test-fixtures";
-import { createMemorySettingsModule, readMemoryEmbedding } from "./server-settings";
+import { applyMemorySettings, readMemoryEmbedding, readMemorySettings } from "./server-settings";
 import { mergeMemoryLabels, readConversationMemories, setMemoryAllowance } from "./server-memories";
 import { readMemoryChatSettings } from "./server-chat";
 import { embedTexts } from "../../server/box/embedding";
@@ -36,11 +36,10 @@ import { resetWriterRecord, writeAutomaticRecord, writeDigestError, writeWriterR
 import { readBoxLifecycles } from "../../server/box/setup";
 
 const configureMemoryEmbeddings = (database: Database, endpoint: string, model: string) => {
-	const memory = createMemorySettingsModule(database);
-	const { revision, ...settings } = memory.get();
-	return memory.apply({
+	const { revision: expectedRevision, ...settings } = readMemorySettings(database);
+	return applyMemorySettings(database, {
 		...settings,
-		expectedRevision: revision,
+		expectedRevision,
 		embeddingProfileId: configureEmbeddings(database, endpoint),
 		embeddingModel: model,
 	});
@@ -305,9 +304,8 @@ describe("Memory recall in Generation preparation", () => {
 			expect(inspected.status).toBe(200);
 			const preview = Value.Parse(generationPreview, await inspected.json());
 			if (change === "settings") {
-				const memory = createMemorySettingsModule(database);
-				const { revision, ...settings } = memory.get();
-				memory.apply({ ...settings, expectedRevision: revision, recallRelevanceMinimum: 2 });
+				const { revision: expectedRevision, ...settings } = readMemorySettings(database);
+				applyMemorySettings(database, { ...settings, expectedRevision, recallRelevanceMinimum: 2 });
 			} else if (change === "decision-model" || change === "decision-limit") {
 				const { revision, ...selection } = readBoxDecisionSettings(database, "memory");
 				applyBoxDecisionSettings(database, "memory", {
@@ -361,9 +359,8 @@ describe("Memory recall in Generation preparation", () => {
 		expect(inspected.status).toBe(200);
 		const preview = Value.Parse(generationPreview, await inspected.json());
 		expect(memoryOf(preview)).toMatchObject({ candidates: [{ relevance: "useful", admission: "admitted" }] });
-		const memory = createMemorySettingsModule(database);
-		const { revision, ...settings } = memory.get();
-		memory.apply({ ...settings, expectedRevision: revision, retainProbabilityMinimum: 0.95 });
+		const { revision: expectedRevision, ...settings } = readMemorySettings(database);
+		applyMemorySettings(database, { ...settings, expectedRevision, retainProbabilityMinimum: 0.95 });
 		const accepted = await app.handle(
 			post(`/api/conversations/${conversation.id}/generations`, {
 				kind: "send",

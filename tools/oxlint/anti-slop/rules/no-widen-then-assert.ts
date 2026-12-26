@@ -288,10 +288,6 @@ function assertionIsNarrower(
 export const noWidenThenAssertRule = defineRule({
 	meta: {
 		type: "problem",
-		docs: {
-			description:
-				"Disallow local const flows that explicitly widen a known value before asserting the widened binding to a narrower type.",
-		},
 		messages: {
 			widenThenAssert:
 				'Binding "{{name}}" discards type evidence and later recreates it with an assertion. Keep the precise type from initialization through use; parse boundary input once.',

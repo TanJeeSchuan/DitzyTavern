@@ -13,7 +13,7 @@ import { formatImageReference } from "../../shared/image-reference";
 import { memoryRecord } from "./contract";
 import { readConversationMemories, setMemoryIdentity, setMemoryNote } from "./server-memories";
 import { readMemoryChatSettings } from "./server-chat";
-import { createMemorySettingsModule, readMemoryEmbedding } from "./server-settings";
+import { applyMemorySettings, readMemoryEmbedding, readMemorySettings } from "./server-settings";
 
 type Calls = {
 	extraction: string[];
@@ -98,10 +98,10 @@ describe("Memory's digest", () => {
 			profile,
 			credential: "fake-secret",
 		}).profiles[0]!.id;
-		const settings = createMemorySettingsModule(database);
-		settings.apply({
-			...settings.get(),
-			expectedRevision: settings.get().revision,
+		const { revision: expectedRevision, ...settings } = readMemorySettings(database);
+		applyMemorySettings(database, {
+			...settings,
+			expectedRevision,
 			extractionProfileId: profileId,
 			extractionModel: "fake-extraction",
 		});
@@ -129,8 +129,8 @@ describe("Memory's digest", () => {
 		{ minimum: 0.3, kept: 1 },
 		{ minimum: 0.9, kept: 0 },
 	])("keeps claims whose retain probability meets the $minimum minimum", async ({ minimum, kept }) => {
-		const settings = createMemorySettingsModule(database);
-		settings.apply({ ...settings.get(), expectedRevision: settings.get().revision, retainProbabilityMinimum: minimum });
+		const { revision: expectedRevision, ...settings } = readMemorySettings(database);
+		applyMemorySettings(database, { ...settings, expectedRevision, retainProbabilityMinimum: minimum });
 		const story = passage(1, "Maren promised Writer the brass key.");
 		const record = await digest(story.variantId, provider(calls, { retain: 0.8 }));
 		expect(record?.automatic?.claims).toMatchObject(
@@ -154,10 +154,10 @@ describe("Memory's digest", () => {
 	});
 
 	test("drops the oldest preceding Messages until the source fits the extraction context", async () => {
-		const settings = createMemorySettingsModule(database);
-		settings.apply({
-			...settings.get(),
-			expectedRevision: settings.get().revision,
+		const { revision: expectedRevision, ...settings } = readMemorySettings(database);
+		applyMemorySettings(database, {
+			...settings,
+			expectedRevision,
 			contextLimit: 1000,
 			outputReserve: 100,
 			safetyAllowance: 0,
@@ -249,10 +249,10 @@ describe("Memory's digest", () => {
 	});
 
 	test("embeds the claims it keeps once, at the chosen embedding connection", async () => {
-		const settings = createMemorySettingsModule(database);
-		settings.apply({
-			...settings.get(),
-			expectedRevision: settings.get().revision,
+		const { revision: expectedRevision, ...settings } = readMemorySettings(database);
+		applyMemorySettings(database, {
+			...settings,
+			expectedRevision,
 			embeddingProfileId: configureEmbeddings(database, "http://embedding.test/v1/embeddings"),
 			embeddingModel: "memory-v1",
 		});

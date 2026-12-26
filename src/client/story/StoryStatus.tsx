@@ -32,15 +32,13 @@ export function GenerationControls({
 	showStopAll: boolean;
 	pending?: boolean;
 	onStopAll: () => void;
-	onInspect?: () => void;
+	onInspect: () => void;
 }) {
 	return (
 		<div className="generation-controls" aria-label="Generation controls">
-			{onInspect !== undefined && (
-				<button className="edit-action" type="button" onClick={onInspect}>
-					<ScanSearch aria-hidden="true" /> Inspect Generation
-				</button>
-			)}
+			<button className="edit-action" type="button" onClick={onInspect}>
+				<ScanSearch aria-hidden="true" /> Inspect Generation
+			</button>
 			{showStopAll && (
 				<button className="edit-action" type="button" onClick={onStopAll} disabled={pending}>
 					<SquareStack aria-hidden="true" />

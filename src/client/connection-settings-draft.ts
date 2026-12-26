@@ -1,4 +1,7 @@
-import { sharedConnectionProfileValidationError } from "../shared/connection-profile-validation";
+import {
+	sharedConnectionHeaderNamesValidationError,
+	sharedConnectionProfileDraftValidationError,
+} from "../shared/connection-profile-validation";
 import type { ConnectionProfileDraft } from "./connection-settings";
 import type { HeaderEditorData } from "./connection-settings-state";
 
@@ -9,5 +12,5 @@ export function connectionDraftValidationError(draft: ConnectionProfileDraft, he
 	if (draft.pinnedModels.some((model) => model.trim().length === 0)) {
 		return "Pinned model IDs cannot be blank.";
 	}
-	return sharedConnectionProfileValidationError(draft, Object.keys(headerEditorData));
+	return sharedConnectionProfileDraftValidationError(draft) ?? sharedConnectionHeaderNamesValidationError(Object.keys(headerEditorData));
 }

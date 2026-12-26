@@ -1,5 +1,5 @@
-import type { ConnectionPreset, ConnectionProfileDraft } from "./types";
-import { blankConnectionProfileDraft, connectionProfileDraftOf } from "../../shared/contract/connection-settings";
+import type { ConnectionProfileDraft } from "./types";
+import { blankConnectionProfileDraft, type ConnectionPresetPayload } from "../../shared/contract/connection-settings";
 
 const deepSeekProfile: ConnectionProfileDraft = {
 	displayName: "DeepSeek",
@@ -14,7 +14,7 @@ const deepSeekProfile: ConnectionProfileDraft = {
 	pinnedModels: ["deepseek-flash", "deepseek-v4-pro"],
 };
 
-const presets: readonly ConnectionPreset[] = [
+export const connectionPresets: readonly ConnectionPresetPayload[] = [
 	{
 		id: "openrouter-images",
 		label: "OpenRouter Images",
@@ -94,16 +94,12 @@ const presets: readonly ConnectionPreset[] = [
 		id: "generic-openai-compatible",
 		label: "OpenAI Compatible",
 		description: "A blank Chat Completions profile for local or proxied endpoints.",
-		profile: connectionProfileDraftOf(blankConnectionProfileDraft),
+		profile: { ...blankConnectionProfileDraft },
 	},
 	{
 		id: "openai-compatible-embeddings",
 		label: "Embeddings",
 		description: "An OpenAI-compatible embeddings endpoint for Memory recall.",
-		profile: { ...connectionProfileDraftOf(blankConnectionProfileDraft), apiFormat: "embeddings", timeoutMs: 5000 },
+		profile: { ...blankConnectionProfileDraft, apiFormat: "embeddings", timeoutMs: 5000 },
 	},
 ];
-
-export function listConnectionPresets(): readonly ConnectionPreset[] {
-	return presets;
-}

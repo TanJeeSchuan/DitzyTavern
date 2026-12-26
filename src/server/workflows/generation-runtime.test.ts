@@ -102,12 +102,11 @@ describe("Generation runtime", () => {
 		}
 		const states: string[] = [];
 		const events: number[] = [];
-		const subscription = runtime.subscribe(
+		runtime.subscribe(
 			1,
 			(event) => events.push(event.eventId),
 			(state) => states.push(state.content),
 		);
-		expect(subscription.replayAvailable).toBe(false);
 		expect(states).toEqual(["x".repeat(originalLimit + 3)]);
 		expect(events).toEqual([]);
 	});
@@ -126,8 +125,8 @@ describe("Generation runtime", () => {
 			},
 		});
 		const disconnected: number[] = [];
-		const subscription = runtime.subscribe(0, (event) => disconnected.push(event.eventId));
-		subscription.close();
+		const unsubscribe = runtime.subscribe(0, (event) => disconnected.push(event.eventId));
+		unsubscribe();
 		runtime.publish({ type: "content", text: "still running" });
 		const replayed: number[] = [];
 		runtime.subscribe(0, (event) => replayed.push(event.eventId));

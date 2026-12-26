@@ -20,18 +20,22 @@ import {
 	removePromptPresetBlock,
 	type PromptPresetOperationOutcome,
 } from "../../prompt-preset-library";
-import { outgoingRoleLabels, isPromptOutgoingRole, slotTitle } from "../../prompt-preset-presentation";
+import { outgoingRoleLabels, isPromptOutgoingRole, promptPresetSelectClass, slotTitle } from "../../prompt-preset-presentation";
 import { draftIsDirty, type BlockDraft } from "../../prompt-preset-editor-state";
-import { PromptPresetSelect } from "./PromptPresetSelect";
+import { AppSelect } from "@/components/ui/select";
 
 const nameInputClass = "field-input font-normal";
 const textInputClass = "field-input min-h-56 max-h-[55vh] resize-y overflow-y-auto leading-relaxed [field-sizing:content]";
 
 const unknownMacrosOf = (text: string, label: string): string[] => {
-	const { warnings } = validateMacroText(text, label);
+	const warnings = validateMacroText(text, label);
 	return [...new Set(warnings.map((warning) => warning.macro))];
 };
 
+// @approved
+//  One typed preset select: the canonical guard decides which vocabulary entries
+// are offered and which change values are accepted, so no caller hand-rolls its own
+// narrowing and every select renders with the shared styling.
 const OutgoingRoleSelect = ({
 	id,
 	value,
@@ -43,14 +47,14 @@ const OutgoingRoleSelect = ({
 	disabled: boolean;
 	onChange: (role: PromptOutgoingRole) => void;
 }) => (
-	<PromptPresetSelect
+	<AppSelect
 		id={id}
+		className={promptPresetSelectClass}
 		value={value}
-		labels={outgoingRoleLabels}
-		isOption={isPromptOutgoingRole}
+		options={Object.entries(outgoingRoleLabels).map(([value, label]) => ({ value, label }))}
 		disabled={disabled}
-		onChange={(role) => {
-			if (role !== "") onChange(role);
+		onValueChange={(role) => {
+			if (isPromptOutgoingRole(role)) onChange(role);
 		}}
 	/>
 );

@@ -77,15 +77,6 @@ export interface SillyTavernExactAuthor {
 	variantCount: number;
 }
 
-// Inspection result for staged previews: the same complete source
-// validation as the import path plus the per-record exact author values.
-// Preview grouping keys on the resolved (trimmed) values through the shared
-// Import Projection primitive; the verbatim values themselves stay available
-// in preserved source data.
-export interface SillyTavernChatInspection {
-	report: SillyTavernImportReport;
-	authors: SillyTavernExactAuthor[];
-}
 export interface SillyTavernDecodedImportSource {
 	authorNote: string;
 	// One native Message per retained record in source order. The exact raw

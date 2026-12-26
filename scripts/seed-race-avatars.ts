@@ -17,18 +17,18 @@ import { boxImageGrantTable, libraryDataTable } from "../src/server/database/sch
 
 export const RACE_AVATAR_FOLDER = "race-avatars";
 
-export const raceAvatarFiles = (folder = RACE_AVATAR_FOLDER) =>
-	existsSync(folder)
-		? readdirSync(folder).flatMap((file) =>
-				raceRoster.some(({ name }) => name === parse(file).name) ? [{ name: parse(file).name, path: join(folder, file) }] : [],
+export const raceAvatarFiles = () =>
+	existsSync(RACE_AVATAR_FOLDER)
+		? readdirSync(RACE_AVATAR_FOLDER).flatMap((file) =>
+				raceRoster.some(({ name }) => name === parse(file).name) ? [{ name: parse(file).name, path: join(RACE_AVATAR_FOLDER, file) }] : [],
 			)
 		: [];
 
-export async function seedRaceAvatars(databasePath?: string, folder?: string) {
-	const database = openInitializedDatabase({ path: databasePath });
+if (import.meta.main) {
+	const database = openInitializedDatabase();
 	try {
 		let loaded = 0;
-		for (const { name, path } of raceAvatarFiles(folder)) {
+		for (const { name, path } of raceAvatarFiles()) {
 			const { hash } = await uploadImage(database, await Bun.file(path).bytes());
 			drizzle(database).insert(boxImageGrantTable).values({ box_id: "race", hash }).onConflictDoNothing().run();
 			loaded += drizzle(database)
@@ -38,10 +38,8 @@ export async function seedRaceAvatars(databasePath?: string, folder?: string) {
 				.returning()
 				.all().length;
 		}
-		console.log(`[seed:race-avatars] loaded ${loaded} avatars from ${folder ?? RACE_AVATAR_FOLDER}/`);
+		console.log(`[seed:race-avatars] loaded ${loaded} avatars from ${RACE_AVATAR_FOLDER}/`);
 	} finally {
 		database.close();
 	}
 }
-
-if (import.meta.main) await seedRaceAvatars();

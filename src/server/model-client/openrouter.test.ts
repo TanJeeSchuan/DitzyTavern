@@ -84,8 +84,6 @@ describe("OpenRouter Model Client", () => {
 				request = {
 					url: String(input),
 					headers: new Headers(init?.headers),
-					// SAFETY: the controlled fake receives the adapter's JSON body and
-					// this test only inspects its provider-neutral request fields.
 					// SAFETY: the controlled fake receives the provider request and this
 					// test reads only its model and stream fields.
 					body: JSON.parse(String(init?.body)) as CapturedBody,

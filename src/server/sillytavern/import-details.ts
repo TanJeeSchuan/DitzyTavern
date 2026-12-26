@@ -23,7 +23,6 @@ import {
 	decodeSillyTavernImportReport,
 	IMPORT_KEYS,
 	IMPORT_NAMESPACE,
-	toSillyTavernImportSource,
 } from "./adapter";
 import { findPriorImportsBySource } from "./prior-imports";
 
@@ -69,8 +68,8 @@ export function createChatImportDetailsModule(database: Database, artifactDirect
 			//  A missing report entry means the Chat has no import provenance;
 			// an existing but invalid report is a distinct, visible read state.
 			if (read === undefined) return undefined;
-			const reportValue = importEntryValue(read.entries, IMPORT_KEYS.reportJson);
-			if (reportValue === null) return undefined;
+			const reportValue = read.entries[0]?.value;
+			if (reportValue === undefined) return undefined;
 			const report = decodeSillyTavernImportReport(reportValue);
 			if (report === null) {
 				return {
@@ -85,15 +84,10 @@ export function createChatImportDetailsModule(database: Database, artifactDirect
 			//  Byte length comes from the committed artifact metadata (the
 			// source-declared report never records a byte count).
 			const byteLength = artifact?.byteLength ?? null;
-			const sourceValue = toSillyTavernImportSource({
-				filename: report.source.filename,
-				sha256: report.source.sha256,
-				integrity: report.source.integrity,
-			});
 			// @approved
 			//  Declared integrity is advisory and optional; it participates in
 			// duplicate classification only when the report carried it.
-			const matches = findPriorImportsBySource(database, sourceValue);
+			const matches = findPriorImportsBySource(database, report.source);
 			const duplicates: ChatImportDuplicateEvidence = {
 				exact: matches.exact.filter((match) => match.id !== conversationId),
 				related: matches.related.filter((match) => match.id !== conversationId),
@@ -108,11 +102,8 @@ export function createChatImportDetailsModule(database: Database, artifactDirect
 					sha256: report.source.sha256,
 					byteLength,
 					integrity: report.source.integrity ?? null,
-					counts: {
-						messages: report.counts.messages,
-						variants: report.counts.variants,
-					},
-					warnings: [...report.warnings],
+					counts: report.counts,
+					warnings: report.warnings,
 					importerVersion: report.importerVersion,
 				},
 				duplicates,
@@ -125,12 +116,3 @@ export function createChatImportDetailsModule(database: Database, artifactDirect
 		},
 	};
 }
-
-// @approved
-//  One Conversation-scoped import entry by key from the read seam's entries.
-// The seam may legitimately return other import keys for the Chat, so the
-// lookup narrows by key and never assumes order or completeness.
-const importEntryValue = (entries: readonly { key: string; value: string }[], key: string): string | null => {
-	const entry = entries.find((candidate) => candidate.key === key);
-	return entry?.value ?? null;
-};

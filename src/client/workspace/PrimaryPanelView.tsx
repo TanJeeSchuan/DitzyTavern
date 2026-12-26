@@ -19,7 +19,6 @@ import { GenerationPanel } from "./GenerationPanel";
 import { LorebookPanel } from "./LorebookPanel";
 import type { ConnectionSettingsController } from "./connection-settings/useConnectionSettingsController";
 import type { GenerationPanelDraft } from "./GenerationPanel";
-import type { SplitInspector } from "./panel-coordination";
 import type { PrimaryPanel, PrimaryPanelName } from "./types";
 
 // @approved
@@ -86,7 +85,7 @@ export function PrimaryPanelView({
 	connectionSettings: ConnectionSettingsController;
 	delegateTarget?: { box: BoxId; request: number };
 	generationSettings: GenerationPanelDraft;
-	onOpenInspector: (inspector: SplitInspector) => void;
+	onOpenInspector: () => void;
 	onOpenPanel: (panel: PrimaryPanelName) => void;
 	onOpenWindow: (box: BoxId) => void;
 	mutationsDisabled?: boolean;
@@ -213,11 +212,7 @@ export function PrimaryPanelView({
 					)}
 					{panel === "generation" && (
 						<div className="panel-fill" inert={mutationsDisabled || undefined} aria-disabled={mutationsDisabled}>
-							<GenerationPanel
-								conversation={conversation}
-								controller={generationSettings}
-								onOpenInspector={() => onOpenInspector("generation")}
-							/>
+							<GenerationPanel conversation={conversation} controller={generationSettings} onOpenInspector={onOpenInspector} />
 						</div>
 					)}
 				</>

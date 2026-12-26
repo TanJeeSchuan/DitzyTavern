@@ -11,7 +11,7 @@ const thoughtBox = {
 } satisfies Box<undefined>;
 export default thoughtBox;
 
-function readThoughts({ conversationId, summary, history }: BoxWindowRead<undefined, undefined>): ThoughtRead {
+function readThoughts({ history }: BoxWindowRead<undefined, undefined>): ThoughtRead {
 	const thoughts = history.messages.flatMap(({ author, variant }) =>
 		variant === null
 			? []
@@ -19,5 +19,5 @@ function readThoughts({ conversationId, summary, history }: BoxWindowRead<undefi
 					.flatMap((segment) => (segment.kind === "thought" ? [segment.text] : []))
 					.map((text, index) => ({ key: `${variant.id}:${index}`, author: author?.capturedName ?? null, text })),
 	);
-	return { conversationId, revision: summary.revision, thoughts };
+	return { thoughts };
 }

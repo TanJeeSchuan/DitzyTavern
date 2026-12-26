@@ -3,8 +3,6 @@ import { conversationConflict, conversationSummary } from "./conversation-schema
 import { invalidOutcome, notFoundOutcome } from "./outcomes";
 import { numericWire } from "./wire";
 import { macroValue, macroVariableName, macroVariableDeleteWrite, macroVariableSetWrite } from "./macro-variable-write";
-export { isMacroValue, isMacroVariableName } from "./macro-variable-write";
-export type { MacroValue, MacroVariableWrite } from "./macro-variable-write";
 
 const macroVariableLocation = Type.Union([
 	Type.Object({ type: Type.Literal("initial") }),

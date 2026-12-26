@@ -12,9 +12,6 @@ const isManualTransaction = (node: ESTree.CallExpression): boolean =>
 export const noManualConversationTransactionRule = defineRule({
 	meta: {
 		type: "problem",
-		docs: {
-			description: "Route Conversation writes through runConversationTransaction.",
-		},
 		messages: {
 			manualTransaction:
 				"Conversation writes must use runConversationTransaction so immediate-mode setup and database connection wiring keep one owner.",

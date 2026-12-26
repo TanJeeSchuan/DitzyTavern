@@ -3,22 +3,8 @@ import type { PromptPresetSlot } from "../../shared/contract/prompt-preset";
 import type { BoxAdmission } from "../../shared/contract/box-generation";
 import type { BlockItem } from "../box/contract";
 import type { BoxItems, BoxResults } from "../box/registry";
-import { boxItemExpansionKey, measurePromptPlan, promptPlanEstimator, toEstimationTranscript } from "../prompt-compiler";
+import { boxItemExpansionKey, measurePromptPlan, planRoleFor, toEstimationTranscript } from "../prompt-compiler";
 import type { MacroAttemptState, PromptContextEntry, PromptLoreEntry, PromptPlan } from "../prompt-compiler";
-
-const estimateDynamicBlockTokens = (
-	kind: "lore" | PromptBoxReference,
-	role: "system" | "human" | "model",
-	content: string,
-	estimator: (transcript: string) => number = promptPlanEstimator,
-): number =>
-	content.length === 0
-		? 0
-		: Math.max(
-				0,
-				Math.ceil(estimator(toEstimationTranscript({ blocks: [{ kind, role, content }], warnings: [], images: [] }))) -
-					Math.ceil(estimator(toEstimationTranscript({ blocks: [], warnings: [], images: [] }))),
-			);
 
 type Admission<Candidate> = { candidate: Candidate; reason: BoxAdmission };
 export type LoreBudgetDecision = Admission<PromptLoreEntry>;
@@ -91,10 +77,15 @@ export const admitDynamicBlocks = (input: {
 	trial(input.lore, items);
 	for (const [slotIndex, slot] of input.recipe.entries()) {
 		if (!slot.enabled || slot.reference === "history" || (slot.reference !== "lore" && !isBoxReference(slot.reference))) continue;
-		const role = slot.role === "system" ? "system" : slot.role === "user" ? "human" : "model";
+		const role = planRoleFor[slot.role];
 		const kind = slot.reference;
-		const cost = (content: string) => estimateDynamicBlockTokens(kind, role, content, input.estimator);
-		if (slot.reference === "lore") {
+		const cost = (content: string) => {
+			if (content === "") return 0;
+			const estimate = (blocks: PromptPlan["blocks"]) =>
+				Math.ceil(input.estimator(toEstimationTranscript({ blocks, warnings: [], images: [] })));
+			return Math.max(0, estimate([{ kind, role, content }]) - estimate([]));
+		};
+		if (kind === "lore") {
 			const admission = admitWithin(
 				input.lore,
 				input.loreAllowance,
@@ -111,8 +102,7 @@ export const admitDynamicBlocks = (input: {
 			lore.push(...admission.admitted);
 			continue;
 		}
-		const reference = slot.reference;
-		const result = input.boxes[reference];
+		const result = input.boxes[kind];
 		if (result === undefined) continue;
 		type Item = NonNullable<BoxItems[PromptBoxReference]>[number];
 		const expanded = (item: Item) =>
@@ -126,20 +116,20 @@ export const admitDynamicBlocks = (input: {
 				.join("\n\n");
 			return content.trim() === "" ? "" : content;
 		};
-		const pinned = boxes[reference] ?? [];
+		const pinned = boxes[kind] ?? [];
 		// @approved
 		// Each item's admission, in the Box's order; pinned items are always admitted.
 		const blockDecisions = result.items.map((): BoxAdmission => "admitted");
-		decisions[reference] = blockDecisions;
-		const unpinned = (items[reference] ?? []).filter((item) => !item.pinned);
+		decisions[kind] = blockDecisions;
+		const unpinned = (items[kind] ?? []).filter((item) => !item.pinned);
 		const admission = admitWithin(
 			unpinned,
 			result.allowance ?? Infinity,
 			(entries) => cost(block(entries)),
-			(next) => fits(trial(lore, { ...boxes, [reference]: [...pinned, ...next] })),
+			(next) => fits(trial(lore, { ...boxes, [kind]: [...pinned, ...next] })),
 		);
 		for (const { candidate, reason } of admission.decisions) blockDecisions[candidate.index] = reason;
-		boxes[reference] = [...pinned, ...admission.admitted];
+		boxes[kind] = [...pinned, ...admission.admitted];
 	}
 	return { lore: { selected: lore, decisions: loreDecisions }, boxes, decisions };
 };

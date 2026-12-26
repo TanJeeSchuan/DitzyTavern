@@ -36,7 +36,7 @@ export const entryFieldsOf = (book: Lorebook, entryId: number | null): Revisione
 	return { value: entry === undefined ? blankEntry() : fieldsOf(entry), revision: book.revision };
 };
 export type LeaveIntent = { type: "library" } | { type: "entry"; id: number | null };
-export interface BookDeleteConfirmation {
+interface BookDeleteConfirmation {
 	name: string;
 	detail: string;
 }
@@ -92,7 +92,6 @@ const toggled = (session: DraftSession<LoreEntryFields> | null, enabled: boolean
 	return session.status === "clean" ? { status: "clean", base } : { status: "dirty", base, mine: { ...session.mine, enabled } };
 };
 export type EditorAction =
-	| { type: "reset" }
 	| { type: "loaded"; book: Lorebook }
 	| { type: "refreshed"; book: Lorebook }
 	| { type: "book-draft"; event: DraftEvent<BookFields> }
@@ -106,8 +105,6 @@ export type EditorAction =
 	| { type: "applied"; book: Lorebook; enabled?: boolean; notice: string | null };
 export function reduceLorebookEditor(state: LorebookEditorState, action: EditorAction): LorebookEditorState {
 	switch (action.type) {
-		case "reset":
-			return initialEditorState();
 		case "loaded":
 			return selectEntry(
 				{ ...initialEditorState(), book: action.book, bookDraft: opened(bookFieldsOf(action.book)) },

@@ -1,37 +1,10 @@
 import type { ConversationSummary } from "../../conversation";
-import type {
-	ChatImportCommitBody,
-	ChatImportGroup as ChatImportGroupContract,
-	ChatImportPreview as ChatImportPreviewContract,
-	ChatImportReceipt as ChatImportReceiptContract,
-	ChatImportResolvedParticipant,
-	ChatImportSuggestion,
-} from "../../../shared/contract/chat-import";
-
-// Compact post-commit receipt shared with the HTTP contract.
-export type ChatImportReceipt = ChatImportReceiptContract;
-export type { ChatImportSuggestion };
-export type SuggestionMatchKind = ChatImportSuggestion["match"];
-
-export type ChatImportGroup = ChatImportGroupContract;
-// The full staged preview. Everything here is derived from the exact
-// uploaded bytes and existing library/import state; previewing creates no
-// native or global domain record.
-export type ChatImportPreview = ChatImportPreviewContract;
+import type { ChatImportCommitBody, ChatImportPreview, ChatImportReceipt } from "../../../shared/contract/chat-import";
 
 interface StagedChatImportResult {
 	token: string;
 	preview: ChatImportPreview;
 }
-
-// One resulting Participant in the user-confirmed resolution plan. Whole
-// Messages are referenced by their 1-based record positions; every retained
-// Message must belong to exactly one Participant and none may be skipped.
-// The source author strings themselves are never part of the plan: preserved
-// import data keeps the exact captured values regardless of grouping.
-export type ChatImportResolvedParticipantPlan = ChatImportResolvedParticipant;
-
-export type ChatImportCommitInput = ChatImportCommitBody;
 
 interface ChatImportCommitResult {
 	conversation: ConversationSummary;
@@ -79,7 +52,7 @@ export interface ChatImportModule {
 	// nothing on disk, so the still-staged bytes keep serving a corrected
 	// retry until the session expires, when the expiring sweep collects the
 	// never-claimed path.
-	commit(token: string, input: ChatImportCommitInput): ChatImportCommitResult;
+	commit(token: string, input: ChatImportCommitBody): ChatImportCommitResult;
 	// Explicit cancellation: removes the handle and deletes only that
 	// flow's uncommitted staging bytes. Idempotent; unknown tokens are a
 	// successful no-op.

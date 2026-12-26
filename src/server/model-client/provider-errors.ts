@@ -19,7 +19,6 @@ export function providerErrorFields(error: Error): ProviderErrorLike {
 export interface ProviderErrorSnapshot {
 	readonly status?: number;
 	readonly contentType?: string;
-	readonly body?: string;
 	readonly bodyBytes: number;
 }
 
@@ -49,7 +48,6 @@ export function snapshotProviderError(error: ProviderErrorLike): ProviderErrorSn
 	return {
 		status: error.statusCode ?? error.status,
 		contentType: readHeader(error.responseHeaders, "content-type"),
-		body,
 		bodyBytes: body === undefined ? 0 : new TextEncoder().encode(body).byteLength,
 	};
 }
@@ -67,10 +65,6 @@ export function formatProviderError(snapshot: ProviderErrorSnapshot, subject: "p
 	}
 	const responseSize = snapshot.bodyBytes > 0 ? ` (${snapshot.bodyBytes}-byte response body)` : "";
 	return `${prefix} request failed${snapshot.status === undefined ? "" : ` with HTTP ${snapshot.status}`}${responseSize}.`;
-}
-
-export function providerErrorStatus(error: ProviderErrorLike): number | undefined {
-	return error.statusCode ?? error.status;
 }
 
 export function isTextualContentType(contentType: string): boolean {

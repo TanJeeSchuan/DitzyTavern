@@ -74,10 +74,3 @@ export function sharedConnectionProfileDraftValidationError(draft: ConnectionPro
 			: null)
 	);
 }
-
-export function sharedConnectionProfileValidationError(
-	draft: ConnectionProfileDraftPayload,
-	headerNames: readonly string[],
-): string | null {
-	return sharedConnectionProfileDraftValidationError(draft) ?? sharedConnectionHeaderNamesValidationError(headerNames);
-}

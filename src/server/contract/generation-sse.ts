@@ -58,14 +58,14 @@ export function generationSubscriptionEvents(runtime: GenerationRuntime, afterEv
 			close();
 		};
 		const removeStateListener = runtime.onStateChange(finish);
-		const subscription = runtime.subscribe(
+		const unsubscribe = runtime.subscribe(
 			afterEventId,
 			(envelope) => emit(sse({ event: "generation", data: envelope.event, id: envelope.eventId })),
 			(state) => emit(sse({ event: "state", data: activeGenerationPayload(state) })),
 		);
 		finish(runtime.state);
 		return () => {
-			subscription.close();
+			unsubscribe();
 			removeStateListener();
 		};
 	});

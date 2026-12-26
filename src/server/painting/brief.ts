@@ -63,7 +63,6 @@ export async function* writeBrief(
 			slot.reference === "brief-instruction" ? { ...slot, reference: "instruction", name: "Brief instruction" } : slot,
 		);
 		const context = messages.map((message) => ({
-			kind: "message" as const,
 			speakerName: message.author?.capturedName ?? null,
 			content: message.variant.content,
 			role: authorRoleOf(message, chat.control),

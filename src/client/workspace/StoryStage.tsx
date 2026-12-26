@@ -33,7 +33,6 @@ import { StoryMessageView } from "../story/StoryMessageView";
 import { EmptyChat, GenerationControls, HistoryLoading } from "../story/StoryStatus";
 import type { useConversationSession } from "./useConversationSession";
 import type { useGenerationController } from "./useGenerationController";
-import type { usePreviewController } from "./usePreviewController";
 import { useStoryMessageActions } from "./useStoryMessageActions";
 import { useStoryViewport } from "./useStoryViewport";
 import { useNavigationRequest } from "../SaveGuard";
@@ -53,7 +52,6 @@ export function StoryStage({
 	inert,
 	session,
 	generation,
-	preview,
 	boxWindows,
 	swipeBrowsing,
 	onEnterPreview,
@@ -82,7 +80,6 @@ export function StoryStage({
 	swipeBrowsing: SwipeBrowsing;
 	session: ReturnType<typeof useConversationSession>;
 	generation: ReturnType<typeof useGenerationController>;
-	preview: ReturnType<typeof usePreviewController>;
 	onEnterPreview: (enter: () => void) => void;
 	onOpenNavigation: () => void;
 	onOpenCast: () => void;
@@ -243,7 +240,7 @@ export function StoryStage({
 						<span>Message {story.preview.targetPosition} · Later Messages dimmed</span>
 					</div>
 					<div className="preview-dock-actions">
-						<button className="primary-button" type="button" disabled={historyPending} onClick={() => void preview.confirmPreview()}>
+						<button className="primary-button" type="button" disabled={historyPending} onClick={() => void storyActions.confirmPreview()}>
 							Confirm
 						</button>
 						<button
@@ -254,7 +251,7 @@ export function StoryStage({
 						>
 							Fork with this Variant
 						</button>
-						<button className="secondary-button" type="button" onClick={preview.cancelPreview}>
+						<button className="secondary-button" type="button" onClick={() => dispatchStory({ type: "preview-changed", preview: null })}>
 							Cancel
 						</button>
 					</div>

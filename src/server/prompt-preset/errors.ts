@@ -3,12 +3,9 @@ import type { PromptPresetSummary } from "../../shared/contract/prompt-preset";
 export class PromptPresetNotFoundError extends Error {
 	readonly outcome = "not-found" as const;
 
-	readonly presetId: number;
-
 	constructor(presetId: number) {
 		super(`Prompt Preset ${presetId} was not found.`);
 		this.name = "PromptPresetNotFoundError";
-		this.presetId = presetId;
 	}
 }
 

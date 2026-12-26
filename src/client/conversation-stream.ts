@@ -28,7 +28,7 @@ import { decodeWirePayload } from "./lib/wire-decode";
 
 export type GenerationStreamResult =
 	| { outcome: "applied" }
-	| { outcome: "stopped"; generationId?: number }
+	| { outcome: "stopped" }
 	| { outcome: "not-found" }
 	// @approved
 	// A server-declared terminal failure: the error frame or typed error
@@ -39,13 +39,6 @@ export type GenerationStreamResult =
 	//  without a terminal frame, undecodable status response). The Generation
 	// may still be server-active; observers reconnect from their cursor.
 	| { outcome: "interrupted"; reason: string };
-
-// @approved
-// Stream deltas are the shared normalized Generation event union, and state
-//  snapshots are the shared state payload: server production and client
-// consumption use one schema-owned vocabulary.
-export type GenerationStreamDelta = GenerationEvent;
-export type GenerationStreamState = GenerationStatePayload;
 
 // @approved
 // The session stream interface every Generation observation adapter
@@ -60,11 +53,11 @@ interface GenerationStreamObservation {
 	event: GenerationEvent;
 }
 
-export interface GenerationStreamSubscription {
-	conversationId: number;
-	generationId: number;
-	messageId: number;
-	variantId: number;
+// @approved
+// Stream deltas are the shared normalized Generation event union, and state
+//  snapshots are the shared state payload: server production and client
+// consumption use one schema-owned vocabulary.
+export interface GenerationStreamSubscription extends GenerationAttemptTarget {
 	// @approved
 	// Resume position: the latest event position the observer already
 	//  processed. The server replays after it or answers with an
@@ -72,7 +65,7 @@ export interface GenerationStreamSubscription {
 	afterEventId: number;
 	signal: AbortSignal;
 	onEvent: (observation: GenerationStreamObservation) => void;
-	onState: (state: GenerationStreamState) => void;
+	onState: (state: GenerationStatePayload) => void;
 }
 
 export interface GenerationStreamAdapter {
@@ -83,21 +76,8 @@ export interface GenerationStreamAdapter {
 // A GET subscription is deliberately separate from POST acceptance. Reloads
 //  and navigation can reconnect with the last observed event position without
 // contacting the provider or creating another Generation.
-export async function subscribeConversationGeneration(
-	conversationId: number,
-	generationId: number,
-	input: {
-		messageId: number;
-		variantId: number;
-		afterEventId?: number;
-		signal?: AbortSignal;
-		onDelta: (event: GenerationStreamDelta, eventId: number) => void;
-		onState?: (state: GenerationStreamState) => void;
-	},
-): Promise<GenerationStreamResult> {
-	const query = new URLSearchParams();
-	if (input.afterEventId !== undefined) query.set("after", String(input.afterEventId));
-	const suffix = query.size === 0 ? "" : `?${query.toString()}`;
+export async function subscribeConversationGeneration(input: GenerationStreamSubscription): Promise<GenerationStreamResult> {
+	const { conversationId, generationId, afterEventId } = input;
 	const started = performance.now();
 	// The server sends a byte every heartbeat, so a stream that stays silent
 	// past several of them is dead even when no proxy closed it.
@@ -121,9 +101,9 @@ export async function subscribeConversationGeneration(
 	try {
 		let response: Response;
 		try {
-			response = await fetch(`/api/conversations/${conversationId}/generations/${generationId}/events${suffix}`, {
+			response = await fetch(`/api/conversations/${conversationId}/generations/${generationId}/events?after=${afterEventId}`, {
 				method: "GET",
-				signal: input.signal === undefined ? silence.signal : AbortSignal.any([input.signal, silence.signal]),
+				signal: AbortSignal.any([input.signal, silence.signal]),
 			});
 		} catch (error) {
 			return interrupted(
@@ -155,7 +135,6 @@ export async function subscribeConversationGeneration(
 			...input,
 			heard,
 			interrupted: (what) => interrupted(silence.signal.aborted ? `went silent for ${seconds(STREAM_SILENCE_MS)}; ${what}` : what),
-			target: { conversationId, generationId, messageId: input.messageId, variantId: input.variantId },
 		});
 	} finally {
 		clearTimeout(silenceTimer);
@@ -255,11 +234,7 @@ const parseStreamPayload = (serialized: string): JsonValue | null => {
 
 async function consumeGenerationStream(
 	reader: ReadableStreamDefaultReader<Uint8Array>,
-	input: {
-		target: GenerationAttemptTarget;
-		onDelta: (event: GenerationStreamDelta, eventId: number) => void;
-		onState?: (state: GenerationStreamState) => void;
-		afterEventId?: number;
+	input: GenerationStreamSubscription & {
 		heard: () => void;
 		interrupted: (what: string) => GenerationStreamResult;
 	},
@@ -267,7 +242,7 @@ async function consumeGenerationStream(
 	const decoder = new TextDecoder();
 	let result: GenerationStreamResult | null = null;
 	// The server replays only after the requested position.
-	let lastEventId = input.afterEventId ?? 0;
+	let lastEventId = input.afterEventId;
 	let frames = 0;
 	let lastData = performance.now();
 	const progress = () => `${frames} frames, last event ${lastEventId}, last data ${seconds(performance.now() - lastData)} before`;
@@ -288,33 +263,33 @@ async function consumeGenerationStream(
 				//  position cannot join the ordered stream the session machine tracks.
 				if (frameId === undefined || frameId <= lastEventId) return;
 				lastEventId = frameId;
-				input.onDelta(event, lastEventId);
+				input.onEvent({ eventId: lastEventId, event });
 				return;
 			}
 			if (eventType === "state") {
 				const state = decodeWirePayload(generationStatePayload, payload);
-				if (state === null || !matchesGenerationAttemptTarget(input.target, state)) return;
+				if (state === null || !matchesGenerationAttemptTarget(input, state)) return;
 				lastEventId = Math.max(lastEventId, state.latestEventId);
-				input.onState?.(state);
+				input.onState(state);
 				return;
 			}
 			if (eventType === "complete") {
 				const applied = decodeWirePayload(generationAppliedPayload, payload);
-				if (applied !== null && matchesGenerationAttemptTarget(input.target, applied)) {
+				if (applied !== null && matchesGenerationAttemptTarget(input, applied)) {
 					result = { outcome: "applied" };
 				}
 				return;
 			}
 			if (eventType === "stopped") {
 				const stopped = decodeWirePayload(generationStoppedPayload, payload);
-				if (stopped !== null && matchesGenerationAttemptTarget(input.target, stopped)) {
-					result = { outcome: "stopped", generationId: stopped.generationId };
+				if (stopped !== null && matchesGenerationAttemptTarget(input, stopped)) {
+					result = { outcome: "stopped" };
 				}
 				return;
 			}
 			if (eventType === "error") {
 				const failure = decodeWirePayload(generationFailurePayload, payload);
-				if (failure === null || !matchesGenerationAttemptTarget(input.target, failure)) return;
+				if (failure === null || !matchesGenerationAttemptTarget(input, failure)) return;
 				if (failure.outcome === "not-found") result = { outcome: "not-found" };
 				else if (failure.outcome === "failed") result = { outcome: "failed", reason: failure.reason, imageModel: failure.imageModel };
 				else result = { outcome: failure.outcome, reason: failure.reason };
@@ -359,13 +334,10 @@ export const generationStreamAdapter: GenerationStreamAdapter = {
 			for (const observation of pending.splice(0)) if (!request.signal.aborted) request.onEvent(observation);
 		};
 		try {
-			return await subscribeConversationGeneration(request.conversationId, request.generationId, {
-				messageId: request.messageId,
-				variantId: request.variantId,
-				afterEventId: request.afterEventId,
-				signal: request.signal,
-				onDelta: (event, eventId) => {
-					pending.push({ eventId, event });
+			return await subscribeConversationGeneration({
+				...request,
+				onEvent: (observation) => {
+					pending.push(observation);
 					timer ??= setTimeout(flush, 16);
 				},
 				onState: (state) => {

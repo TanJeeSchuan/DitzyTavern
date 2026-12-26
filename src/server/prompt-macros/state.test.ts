@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { deriveMacroState, macroInitialValueKey, macroWritesToData, readMacroWrites } from "./state";
+import { deriveMacroState, macroInitialValueKey, macroWritesToData, readMacroWrites } from ".";
 import { MACRO_DATA_NAMESPACE, variantDataCodecs } from "../../shared/variant-data-codecs";
 
 const decodedRecords = (entry: { key: string; value: string } | null) =>

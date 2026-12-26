@@ -1,6 +1,7 @@
 import { installFetch } from "./test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
-import type { GenerationStreamDelta, GenerationStreamState } from "./conversation-stream";
+import type { GenerationEvent, GenerationStatePayload } from "../shared/contract/generation-events";
+import type { GenerationStreamSubscription } from "./conversation-stream";
 import { SSE_HEARTBEAT_MS } from "../shared/contract/sse";
 
 const originalFetch = globalThis.fetch;
@@ -18,6 +19,16 @@ const attemptTarget = {
 } as const;
 
 const terminalPayload = <Payload extends object>(payload: Payload): string => JSON.stringify({ ...attemptTarget, ...payload });
+
+const subscribe = (overrides: Partial<GenerationStreamSubscription> = {}) =>
+	subscribeConversationGeneration({
+		...attemptTarget,
+		afterEventId: 0,
+		signal: new AbortController().signal,
+		onEvent() {},
+		onState() {},
+		...overrides,
+	});
 
 // The page state an interruption reports; the suite shares no DOM.
 const pageGlobals = { document: { visibilityState: "hidden" }, navigator: { onLine: false } };
@@ -100,14 +111,10 @@ describe("server-owned Generation client", () => {
 			);
 		});
 
-		const deltas: GenerationStreamDelta[] = [];
-		const result = await subscribeConversationGeneration(42, 7, {
-			messageId: 9,
-			variantId: 10,
-			onDelta: (delta) => deltas.push(delta),
-		});
+		const deltas: GenerationEvent[] = [];
+		const result = await subscribe({ onEvent: ({ event }) => deltas.push(event) });
 
-		expect(requestUrl).toBe("/api/conversations/42/generations/7/events");
+		expect(requestUrl).toBe("/api/conversations/42/generations/7/events?after=0");
 		expect(deltas).toEqual([
 			{ type: "content", text: "Hello" },
 			{ type: "reasoning", text: "plan" },
@@ -120,7 +127,7 @@ describe("server-owned Generation client", () => {
 		installFetch(
 			async () => new Response(`event: complete\ndata: ${terminalPayload({ outcome: "applied", latestEventId: 3 })}\n`, eventStream),
 		);
-		const result = await subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, onDelta: () => {} });
+		const result = await subscribe();
 		expect(result.outcome).toBe("interrupted");
 	});
 
@@ -138,13 +145,13 @@ describe("server-owned Generation client", () => {
 				),
 		);
 		// Reject waiting for the watchdog when a proxy never closes the response.
-		expect(await subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, onDelta: () => {} })).toEqual({
+		expect(await subscribe()).toEqual({
 			outcome: "applied",
 		});
 	}, 1_000);
 
 	test("frames after the terminal frame in the same chunk are ignored", async () => {
-		const deltas: GenerationStreamDelta[] = [];
+		const deltas: GenerationEvent[] = [];
 		installFetch(
 			async () =>
 				new Response(
@@ -154,7 +161,7 @@ describe("server-owned Generation client", () => {
 					eventStream,
 				),
 		);
-		const result = await subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, onDelta: (delta) => deltas.push(delta) });
+		const result = await subscribe({ onEvent: ({ event }) => deltas.push(event) });
 		expect(result).toEqual({ outcome: "applied" });
 		expect(deltas).toEqual([]);
 	});
@@ -172,12 +179,8 @@ describe("server-owned Generation client", () => {
 				),
 		);
 
-		const deltas: GenerationStreamDelta[] = [];
-		const result = await subscribeConversationGeneration(42, 7, {
-			messageId: 9,
-			variantId: 10,
-			onDelta: (delta) => deltas.push(delta),
-		});
+		const deltas: GenerationEvent[] = [];
+		const result = await subscribe({ onEvent: ({ event }) => deltas.push(event) });
 		expect(deltas).toEqual([
 			{ type: "content", text: "B" },
 			{ type: "finished", finishReason: "stop" },
@@ -201,10 +204,7 @@ describe("server-owned Generation client", () => {
 			const states: number[] = [];
 			const order: string[] = [];
 			const result = await generationStreamAdapter.subscribe({
-				conversationId: 42,
-				generationId: 7,
-				messageId: 9,
-				variantId: 10,
+				...attemptTarget,
 				afterEventId: 3,
 				signal: new AbortController().signal,
 				onEvent: ({ eventId, event }) => {
@@ -236,10 +236,7 @@ describe("server-owned Generation client", () => {
 
 			const observations: number[] = [];
 			const result = await generationStreamAdapter.subscribe({
-				conversationId: 42,
-				generationId: 7,
-				messageId: 9,
-				variantId: 10,
+				...attemptTarget,
 				afterEventId: 0,
 				signal: new AbortController().signal,
 				onEvent: ({ eventId }) => observations.push(eventId),
@@ -256,10 +253,7 @@ describe("server-owned Generation client", () => {
 					new Response(JSON.stringify({ outcome: "not-found" }), { status: 404, headers: { "content-type": "application/json" } }),
 			);
 			const missing = await generationStreamAdapter.subscribe({
-				conversationId: 42,
-				generationId: 7,
-				messageId: 9,
-				variantId: 10,
+				...attemptTarget,
 				afterEventId: 0,
 				signal: new AbortController().signal,
 				onEvent: () => {},
@@ -272,10 +266,7 @@ describe("server-owned Generation client", () => {
 					new Response("", { status: 502, statusText: "Bad Gateway", headers: { "content-type": "text/plain", via: "1.1 proxy" } }),
 			);
 			const unreachable = await generationStreamAdapter.subscribe({
-				conversationId: 42,
-				generationId: 7,
-				messageId: 9,
-				variantId: 10,
+				...attemptTarget,
 				afterEventId: 0,
 				signal: new AbortController().signal,
 				onEvent: () => {},
@@ -290,7 +281,7 @@ describe("server-owned Generation client", () => {
 
 		test("a proxy page answered as success, or an error body that cannot be read, still names what answered", async () => {
 			installFetch(async () => new Response("<html>Sign in</html>", { headers: { "content-type": "text/html" } }));
-			const signIn = await subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, onDelta: () => {} });
+			const signIn = await subscribe();
 			// Reject reporting a sign-in page as a stream that closed without a terminal frame.
 			expect(signIn).toEqual({
 				outcome: "interrupted" as const,
@@ -308,7 +299,7 @@ describe("server-owned Generation client", () => {
 						{ status: 502, headers: { "content-type": "text/plain" } },
 					),
 			);
-			const unreadable = await subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, onDelta: () => {} });
+			const unreadable = await subscribe();
 			// Reject calling a body the client never finished reading empty.
 			expect(unreadable).toEqual({
 				outcome: "interrupted" as const,
@@ -329,7 +320,7 @@ describe("server-owned Generation client", () => {
 						{ headers: { "content-type": "text/html" } },
 					),
 			);
-			const subscription = subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, onDelta: () => {} });
+			const subscription = subscribe();
 			await new Promise((resolve) => setImmediate(resolve));
 			jest.advanceTimersByTime(2_000);
 			expect(await subscription).toEqual({ outcome: "interrupted" as const, reason: expect.stringContaining('body "<html>Sign in…"') });
@@ -340,7 +331,7 @@ describe("server-owned Generation client", () => {
 			installFetch(
 				async () => new Response(new ReadableStream({ start() {} }), { status: 502, headers: { "content-type": "text/plain" } }),
 			);
-			const subscription = subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, onDelta: () => {} });
+			const subscription = subscribe();
 			await new Promise((resolve) => setImmediate(resolve));
 			jest.advanceTimersByTime(2_000);
 			expect(await subscription).toEqual({
@@ -371,7 +362,7 @@ describe("server-owned Generation client", () => {
 						{ status: 200, headers: { "content-type": "text/html" } },
 					),
 			);
-			const result = await subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, onDelta: () => {} });
+			const result = await subscribe();
 			expect(result).toEqual({ outcome: "interrupted" as const, reason: expect.stringMatching(/body "<html>x{154}…"/) });
 			// Reject reading on to the end of a body only its first KiB is shown from.
 			expect(pulls).toBe(1);
@@ -380,7 +371,7 @@ describe("server-owned Generation client", () => {
 
 		test("a rejected answer of blank bytes is not reported as empty", async () => {
 			installFetch(async () => new Response("\n\n", { status: 502, headers: { "content-type": "text/plain" } }));
-			const result = await subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, onDelta: () => {} });
+			const result = await subscribe();
 			expect(result).toEqual({ outcome: "interrupted" as const, reason: expect.stringContaining("(text/plain, 2 blank bytes)") });
 		});
 
@@ -400,10 +391,8 @@ describe("server-owned Generation client", () => {
 						eventStream,
 					),
 			);
-			const result = await subscribeConversationGeneration(42, 7, {
-				messageId: 9,
-				variantId: 10,
-				onDelta: () => {
+			const result = await subscribe({
+				onEvent: () => {
 					throw new Error("observer broke");
 				},
 			});
@@ -415,11 +404,11 @@ describe("server-owned Generation client", () => {
 		test("the event-stream media type is matched exactly, ignoring case and parameters", async () => {
 			const frame = `event: complete\ndata: ${terminalPayload({ outcome: "applied", latestEventId: 3 })}\n\n`;
 			installFetch(async () => new Response(frame, { headers: { "content-type": "Text/Event-Stream; charset=utf-8" } }));
-			expect(await subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, onDelta: () => {} })).toEqual({
+			expect(await subscribe()).toEqual({
 				outcome: "applied",
 			});
 			installFetch(async () => new Response(frame, { headers: { "content-type": "text/event-streamx" } }));
-			expect(await subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, onDelta: () => {} })).toEqual({
+			expect(await subscribe()).toEqual({
 				outcome: "interrupted" as const,
 				reason: expect.stringContaining("other than an event stream"),
 			});
@@ -439,7 +428,7 @@ describe("server-owned Generation client", () => {
 						eventStream,
 					),
 			);
-			const result = await subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, afterEventId: 12, onDelta: () => {} });
+			const result = await subscribe({ afterEventId: 12 });
 			expect(result).toEqual({ outcome: "interrupted" as const, reason: expect.stringContaining("last event 12") });
 		});
 
@@ -458,7 +447,7 @@ describe("server-owned Generation client", () => {
 						eventStream,
 					),
 			);
-			const result = await subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, onDelta: () => {} });
+			const result = await subscribe();
 			expect(result).toEqual({
 				outcome: "interrupted" as const,
 				reason: expect.stringContaining("dropped (TypeError: network error; 1 frames, last event 1"),
@@ -474,7 +463,7 @@ describe("server-owned Generation client", () => {
 				fetched.resolve();
 				return new Response(new ReadableStream({ start() {} }), eventStream);
 			});
-			const subscription = subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, onDelta: () => {} });
+			const subscription = subscribe();
 			await fetched.promise;
 			await Promise.resolve();
 			jest.advanceTimersByTime(3 * SSE_HEARTBEAT_MS);
@@ -495,7 +484,7 @@ data: ${terminalPayload({ outcome: "failed", reason: "Images unsupported.", imag
 						{ status: 200, headers: { "content-type": "text/event-stream" } },
 					),
 			);
-			const result = await subscribeConversationGeneration(42, 7, { messageId: 9, variantId: 10, onDelta: () => undefined });
+			const result = await subscribe();
 			expect(result).toEqual({ outcome: "failed", reason: "Images unsupported.", imageModel });
 		});
 
@@ -511,19 +500,15 @@ data: ${terminalPayload({ outcome: "failed", reason: "Images unsupported.", imag
 			].join("");
 			installFetch(async () => new Response(stream, eventStream));
 
-			const deltas: GenerationStreamDelta[] = [];
-			const result = await subscribeConversationGeneration(42, 7, {
-				messageId: 9,
-				variantId: 10,
-				onDelta: (delta) => deltas.push(delta),
-			});
+			const deltas: GenerationEvent[] = [];
+			const result = await subscribe({ onEvent: ({ event }) => deltas.push(event) });
 
 			expect(deltas).toEqual([{ type: "content", text: "Valid." }]);
 			expect(result).toEqual(closedWithoutTerminal);
 		});
 
 		test("decodes the authoritative state snapshot through the shared schema", async () => {
-			const state: GenerationStreamState = {
+			const state: GenerationStatePayload = {
 				outcome: "active-state",
 				generationId: 7,
 				conversationId: 42,
@@ -534,7 +519,7 @@ data: ${terminalPayload({ outcome: "failed", reason: "Images unsupported.", imag
 				latestEventId: 4,
 				status: "active",
 			};
-			const failed: GenerationStreamState = { ...state, status: "failed", reason: "The provider went quiet." };
+			const failed: GenerationStatePayload = { ...state, status: "failed", reason: "The provider went quiet." };
 			const failedWithoutReason = { ...state, status: "failed" };
 			const stream =
 				"event: state\ndata: " +
@@ -555,20 +540,15 @@ data: ${terminalPayload({ outcome: "failed", reason: "Images unsupported.", imag
 					}),
 			);
 
-			const states: GenerationStreamState[] = [];
-			const result = await subscribeConversationGeneration(42, 7, {
-				messageId: 9,
-				variantId: 10,
-				onDelta: () => {},
-				onState: (decoded) => states.push(decoded),
-			});
+			const states: GenerationStatePayload[] = [];
+			const result = await subscribe({ onState: (decoded) => states.push(decoded) });
 
 			expect(states).toEqual([state, failed]);
 			expect(result).toEqual(closedWithoutTerminal);
 		});
 
 		test("rejects state and terminal frames for a different attempt target", async () => {
-			const foreignState: GenerationStreamState = {
+			const foreignState: GenerationStatePayload = {
 				outcome: "active-state",
 				generationId: 8,
 				conversationId: 42,
@@ -594,13 +574,8 @@ data: ${terminalPayload({ outcome: "failed", reason: "Images unsupported.", imag
 						}),
 				);
 
-				const states: GenerationStreamState[] = [];
-				const result = await subscribeConversationGeneration(42, 7, {
-					messageId: 9,
-					variantId: 10,
-					onDelta: () => {},
-					onState: (state) => states.push(state),
-				});
+				const states: GenerationStatePayload[] = [];
+				const result = await subscribe({ onState: (state) => states.push(state) });
 
 				expect(states).toEqual([]);
 				expect(result).toEqual(closedWithoutTerminal);
@@ -615,12 +590,8 @@ data: ${terminalPayload({ outcome: "failed", reason: "Images unsupported.", imag
 						headers: { "content-type": "text/event-stream" },
 					}),
 			);
-			const stopped = await subscribeConversationGeneration(42, 7, {
-				messageId: 9,
-				variantId: 10,
-				onDelta: () => {},
-			});
-			expect(stopped).toEqual({ outcome: "stopped", generationId: 7 });
+			const stopped = await subscribe();
+			expect(stopped).toEqual({ outcome: "stopped" });
 
 			installFetch(
 				async () =>
@@ -629,22 +600,14 @@ data: ${terminalPayload({ outcome: "failed", reason: "Images unsupported.", imag
 						headers: { "content-type": "text/event-stream" },
 					}),
 			);
-			const notFound = await subscribeConversationGeneration(42, 7, {
-				messageId: 9,
-				variantId: 10,
-				onDelta: () => {},
-			});
+			const notFound = await subscribe();
 			expect(notFound).toEqual({ outcome: "not-found" });
 
 			installFetch(
 				async () =>
 					new Response('event: error\ndata: {"outcome":"expired"}\n\n', { status: 200, headers: { "content-type": "text/event-stream" } }),
 			);
-			const unknownOutcome = await subscribeConversationGeneration(42, 7, {
-				messageId: 9,
-				variantId: 10,
-				onDelta: () => {},
-			});
+			const unknownOutcome = await subscribe();
 			expect(unknownOutcome).toEqual(closedWithoutTerminal);
 		});
 	});

@@ -36,12 +36,10 @@ import {
 	reducePanelCoordination,
 	type PanelCoordinationAction,
 	type PanelCoordinationState,
-	type SplitInspector,
 } from "./panel-coordination";
 import { useConversationSession } from "./useConversationSession";
 import { useGenerationController } from "./useGenerationController";
 import { useGenerationSettingsDraft } from "./useGenerationSettingsDraft";
-import { usePreviewController } from "./usePreviewController";
 import { useNarrow } from "../lib/use-media";
 import { useThemePreference } from "../lib/use-theme";
 import { useSwipeBrowsing } from "../lib/use-swipe-browsing";
@@ -149,12 +147,6 @@ export function ActiveWritingWorkspace({
 	useEffect(() => {
 		if (assemblyActive) dispatchPanel({ type: "workspace-reset" });
 	}, [assemblyActive]);
-	const preview = usePreviewController({
-		signal: session.signal,
-		story,
-		dispatchStory,
-		setConversation: session.setConversation,
-	});
 	useEffect(() => {
 		const root = document.documentElement;
 		const statusBars = document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]');
@@ -379,7 +371,7 @@ export function ActiveWritingWorkspace({
 			<ChatPins.Provider value={conversation ?? noPins}>
 				<VariantStreamsContext value={generation.streams}>
 					<Toast.Provider duration={8_000} swipeDirection="right">
-						<div className="workspace" data-ambience="coral">
+						<div className="workspace">
 							<div className="ambient-field" aria-hidden="true" />
 							<NavigationRail activePanel={panelState.primaryPanel} inspecting={inspectionLocked} onOpenPanel={togglePanel} />
 							<NavigationDrawer
@@ -412,8 +404,8 @@ export function ActiveWritingWorkspace({
 											connectionSettings={connectionSettings}
 											delegateTarget={delegateTarget}
 											generationSettings={generationSettings}
-											onOpenInspector={(inspector: SplitInspector) => {
-												if (!assemblyActive) dispatchPanel({ type: "inspector-opened", inspector });
+											onOpenInspector={() => {
+												if (!assemblyActive) dispatchPanel({ type: "inspector-opened" });
 											}}
 											mutationsDisabled={story.preview !== null || inspectionLocked}
 											onOpenPanel={togglePanel}
@@ -430,7 +422,6 @@ export function ActiveWritingWorkspace({
 										inert={covered}
 										session={session}
 										generation={generation}
-										preview={preview}
 										boxWindows={boxWindows}
 										onFork={(at) =>
 											saveNavigation.requestChatLeave((commit) => {

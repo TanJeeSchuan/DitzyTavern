@@ -110,14 +110,10 @@ export const characters: SeedCharacter[] = [
 	},
 ];
 
-export type AdHocPersona = ParticipantDefinition;
-
 // @approved
 //  Ad-hoc human personas. "Writer" is an ordinary possible Participant name;
-// it carries no special behavior. The satisfies check keeps the concrete
-// keys known to consumers (teardown and the seed itself) while validating
-// the AdHocPersona contract.
-export const adHocPersonas = {
+// it carries no special behavior.
+const adHocPersonas = {
 	writer: {
 		name: "Writer",
 		prompt: {
@@ -144,7 +140,7 @@ export const adHocPersonas = {
 		sendAppearanceImages: true,
 		openings: [],
 	},
-} satisfies Record<string, AdHocPersona>;
+} satisfies Record<string, ParticipantDefinition>;
 
 export interface SeedConversation {
 	name: string;
@@ -152,7 +148,7 @@ export interface SeedConversation {
 	//  Both Chat times derive from this base because native greetings carry no
 	// historical timestamps of their own.
 	createdAt: string;
-	humanSeat: NewChatSeat | { persona: keyof typeof adHocPersonas };
+	persona: keyof typeof adHocPersonas;
 	modelCharacterName: string;
 }
 
@@ -160,25 +156,25 @@ export const conversations: SeedConversation[] = [
 	{
 		name: "The Lantern House",
 		createdAt: "2026-07-02T10:15:00.000Z",
-		humanSeat: { persona: "writer" },
+		persona: "writer",
 		modelCharacterName: "Maren Voss",
 	},
 	{
 		name: "Salt and Ember",
 		createdAt: "2026-07-19T18:30:00.000Z",
-		humanSeat: { persona: "nightDesk" },
+		persona: "nightDesk",
 		modelCharacterName: "Silas Mercer",
 	},
 	{
 		name: "The Cartographer's Daughter",
 		createdAt: "2026-08-01T12:00:00.000Z",
-		humanSeat: { persona: "writer" },
+		persona: "writer",
 		modelCharacterName: "Isolde Fairfax",
 	},
 	{
 		name: "Night Shift at the Observatory",
 		createdAt: "2026-08-10T20:20:00.000Z",
-		humanSeat: { persona: "nightDesk" },
+		persona: "nightDesk",
 		modelCharacterName: "Theodora Kline",
 	},
 ];
@@ -238,16 +234,10 @@ export function seed(databasePath?: string) {
 				expectedRevision: snapshot.revision,
 			};
 		};
-		const personaSeat = (persona: keyof typeof adHocPersonas): NewChatSeat => ({
-			type: "adhoc",
-			definition: adHocPersonas[persona],
-		});
-
 		for (const conversation of conversations) {
-			const humanSeat = "persona" in conversation.humanSeat ? personaSeat(conversation.humanSeat.persona) : conversation.humanSeat;
 			createNativeConversation(database, {
 				name: conversation.name,
-				humanSeat,
+				humanSeat: { type: "adhoc", definition: adHocPersonas[conversation.persona] },
 				modelSeat: forkSeat(conversation.modelCharacterName),
 				createdAt: conversation.createdAt,
 			});

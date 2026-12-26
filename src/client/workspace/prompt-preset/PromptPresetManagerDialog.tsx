@@ -1,9 +1,9 @@
-import { useRef, useState, type ReactNode } from "react";
-import { Download, Plus, Upload } from "lucide-react";
+import { useRef, useState } from "react";
+import { Download, Plus, Settings2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { presetDeletionConfirmationCopy, presetDeletionResultNotice } from "../../prompt-preset-presentation";
+import { presetDeletionImpact, presetDeletionResultNotice } from "../../prompt-preset-presentation";
 import type { PresetCommandOutcome, PromptPresetCommand, PromptPresetSummary } from "../../prompt-preset-library";
 
 type PresetInlineEdit = {
@@ -23,7 +23,6 @@ export function PromptPresetManagerDialog({
 	onCommand,
 	onImportFile,
 	onExport,
-	trigger,
 }: {
 	presets: PromptPresetSummary[];
 	selectedId: number;
@@ -33,7 +32,6 @@ export function PromptPresetManagerDialog({
 	onCommand: (command: PromptPresetCommand, successNotice?: (outcome: PresetCommandOutcome) => string | null) => void;
 	onImportFile: (file: File) => void;
 	onExport: (presetId: number, name: string) => void;
-	trigger: ReactNode;
 }) {
 	const [open, setOpen] = useState(false);
 	const [managedId, setManagedId] = useState(selectedId);
@@ -52,7 +50,12 @@ export function PromptPresetManagerDialog({
 
 	return (
 		<Dialog open={open} onOpenChange={changeOpen}>
-			<DialogTrigger asChild>{trigger}</DialogTrigger>
+			<DialogTrigger asChild>
+				<Button variant="outline" size="sm" type="button" disabled={pending}>
+					<Settings2 aria-hidden="true" />
+					Manage shared presets
+				</Button>
+			</DialogTrigger>
 			<DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
 				<DialogHeader>
 					<DialogTitle>Manage shared presets</DialogTitle>
@@ -221,7 +224,6 @@ const PresetControls = ({
 	onEditSubmit: () => void;
 	onEditCancel: () => void;
 }) => {
-	const deleteCopy = presetDeletionConfirmationCopy(preset.name, preset.conversationCount);
 	return (
 		<div>
 			<p className="text-sm">
@@ -248,10 +250,10 @@ const PresetControls = ({
 				</div>
 			) : activeEdit.kind === "delete" ? (
 				<div className="mt-3 flex flex-col gap-2">
-					<p className="text-sm text-muted-foreground">{deleteCopy.impact}</p>
+					<p className="text-sm text-muted-foreground">{presetDeletionImpact(preset.conversationCount)}</p>
 					<div className="flex flex-wrap items-center gap-2">
 						<Button variant="destructive" size="xs" type="button" disabled={busy} onClick={onEditSubmit}>
-							{deleteCopy.confirmLabel}
+							Yes, delete preset
 						</Button>
 						<Button variant="ghost" size="xs" type="button" disabled={busy} onClick={onEditCancel}>
 							Cancel

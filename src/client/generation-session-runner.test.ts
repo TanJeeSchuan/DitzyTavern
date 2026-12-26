@@ -299,7 +299,7 @@ describe("the Generation session runner", () => {
 		const spy = host();
 		const runner = runnerWith(stream, spy);
 		spy.streams.checkpoint([
-			{ id: 9_007, position: 1, content: "One. Two.", reasoning: "", empty: false, hasReasoning: false, generationId: 7, lastEventId: 2 },
+			{ id: 9_007, content: "One. Two.", reasoning: "", empty: false, hasReasoning: false, generationId: 7, lastEventId: 2 },
 		]);
 		runner.dispatch({ type: "targets-observed", conversationId: 42, targets: [{ ...target(7), initialEventId: 2 }] });
 		stream.requests[0]!.onEvent({ eventId: 3, event: contentEvent(" Three.") });
@@ -344,7 +344,7 @@ describe("the Generation session runner", () => {
 			const spy = host();
 			const runner = runnerWith(stream, spy);
 			runner.dispatch(observeTargets([7]));
-			spy.streams.checkpoint([{ id: 9_007, position: 1, content: "", empty: true, hasReasoning: false, generationId: 7, lastEventId: 0 }]);
+			spy.streams.checkpoint([{ id: 9_007, content: "", empty: true, hasReasoning: false, generationId: 7, lastEventId: 0 }]);
 			stream.requests[0]!.onEvent({ eventId: 1, event: contentEvent("Live text") });
 			if (end === "dispose") runner.dispose();
 			else runner.dispatch({ type: "conversation-switched" });

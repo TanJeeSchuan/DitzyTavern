@@ -41,9 +41,6 @@ function parameterName(parameter: Parameter, sourceText: string): string {
 export const noUnknownParametersRule = defineRule({
 	meta: {
 		type: "problem",
-		docs: {
-			description: "Disallow explicitly unknown function parameters except `cause`; decode unknown input at its I/O boundary instead.",
-		},
 		messages: {
 			unknownParameter:
 				"Parameter `{{parameter}}` leaves input unparsed. Accept a named domain type; run the expected schema or parser at the I/O boundary before calling this function.",

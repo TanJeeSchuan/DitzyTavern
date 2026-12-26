@@ -60,9 +60,9 @@ export function LorebookEditorDialog({
 		setDescription,
 		updateEntryDraft,
 		updateList,
-		setLeaveIntent,
-		setBookDeleteConfirmation,
-		setEntryDeleteConfirmation,
+		openLeaveDialog,
+		openEntryDelete,
+		closeDialog,
 		confirmDeleteBook,
 		exportBook,
 		saveDirty,
@@ -75,24 +75,25 @@ export function LorebookEditorDialog({
 		else editor.selectEntry(intent.id);
 	};
 	const requestLeave = (intent: LeaveIntent) => {
-		if (dirty) setLeaveIntent(intent);
+		if (dirty) openLeaveDialog(intent);
 		else performLeave(intent);
 	};
 	const discardAndLeave = () => {
 		editor.discard();
 		const intent = dialog?.type === "leave" ? dialog.intent : null;
-		setLeaveIntent(null);
+		closeDialog();
 		if (intent) performLeave(intent);
 	};
 	const currentLeaveIntent = useEffectEvent(() => (dialog?.type === "leave" ? dialog.intent : null));
 	const saveAndLeave = async () => {
 		const intent = dialog?.type === "leave" ? dialog.intent : null;
 		if (intent && (await saveDirty()) && currentLeaveIntent() === intent) {
-			setLeaveIntent(null);
+			closeDialog();
 			performLeave(intent);
 		}
 	};
-	const saveAll = () => saveDirty();
+	const deletingBook = dialog?.type === "book-delete" ? dialog.confirmation : null;
+	const deleteLabel = deletingBook ? "Lorebook" : "entry";
 	const execute = (command: LorebookCommand, success?: string) => editor.executeLorebookCommand(command, success, onOpenBook);
 	useSaveGuard({ dirty, saving: pending || attachmentPending, save: saveDirty, discard: editor.discard });
 	return (
@@ -254,7 +255,7 @@ export function LorebookEditorDialog({
 										entry={entryDraft}
 										onChange={updateEntryDraft}
 										onListChange={updateList}
-										onDelete={entryId === null ? undefined : () => setEntryDeleteConfirmation(true)}
+										onDelete={entryId === null ? undefined : openEntryDelete}
 										pending={pending}
 									/>
 								)}
@@ -305,7 +306,7 @@ export function LorebookEditorDialog({
 								<Button type="button" size="sm" variant="ghost" onClick={() => requestLeave({ type: "library" })}>
 									Close
 								</Button>
-								<Button type="button" size="sm" disabled={pending || !dirty || conflict} onClick={() => void saveAll()}>
+								<Button type="button" size="sm" disabled={pending || !dirty || conflict} onClick={() => void saveDirty()}>
 									Save
 								</Button>
 							</div>
@@ -316,72 +317,41 @@ export function LorebookEditorDialog({
 			<UnsavedLorebookDialog
 				open={dialog?.type === "leave"}
 				pending={pending}
-				onKeepEditing={() => setLeaveIntent(null)}
+				onKeepEditing={closeDialog}
 				onDiscard={discardAndLeave}
 				onSave={() => void saveAndLeave()}
 			/>
 			<Dialog
-				open={dialog?.type === "book-delete"}
+				open={deletingBook !== null || dialog?.type === "entry-delete"}
 				onOpenChange={(open) => {
-					if (!open) setBookDeleteConfirmation(null);
+					if (!open) closeDialog();
 				}}
 			>
 				<DialogContent showCloseButton={false} className="sm:max-w-sm">
 					<DialogHeader>
-						<DialogTitle>Delete {dialog?.type === "book-delete" ? dialog.confirmation.name : ""}?</DialogTitle>
-						<DialogDescription>{dialog?.type === "book-delete" ? dialog.confirmation.detail : ""}</DialogDescription>
+						<DialogTitle>Delete {deletingBook ? deletingBook.name : entryDraft.title || "this entry"}?</DialogTitle>
+						<DialogDescription>
+							{deletingBook ? deletingBook.detail : "This permanently removes the current entry from this Lorebook."}
+						</DialogDescription>
 					</DialogHeader>
 					<div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
-						<Button type="button" variant="ghost" disabled={pending} onClick={() => setBookDeleteConfirmation(null)}>
-							Keep Lorebook
+						<Button type="button" variant="ghost" disabled={pending} onClick={closeDialog}>
+							Keep {deleteLabel}
 						</Button>
 						<Button
 							type="button"
 							variant="destructive"
 							disabled={pending}
 							onClick={() => {
-								const target = book;
-								setBookDeleteConfirmation(null);
-								if (target !== null) execute({ type: "delete", bookId: target.id, expectedRevision: target.revision });
-							}}
-						>
-							Delete Lorebook
-						</Button>
-					</div>
-				</DialogContent>
-			</Dialog>
-			<Dialog
-				open={dialog?.type === "entry-delete"}
-				onOpenChange={(open) => {
-					if (!open) setEntryDeleteConfirmation(false);
-				}}
-			>
-				<DialogContent showCloseButton={false} className="sm:max-w-sm">
-					<DialogHeader>
-						<DialogTitle>Delete {entryDraft.title || "this entry"}?</DialogTitle>
-						<DialogDescription>This permanently removes the current entry from this Lorebook.</DialogDescription>
-					</DialogHeader>
-					<div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
-						<Button type="button" variant="ghost" disabled={pending} onClick={() => setEntryDeleteConfirmation(false)}>
-							Keep entry
-						</Button>
-						<Button
-							type="button"
-							variant="destructive"
-							disabled={pending}
-							onClick={() => {
-								const target = book;
-								const targetEntryId = entryId;
-								setEntryDeleteConfirmation(false);
-								if (target !== null && targetEntryId !== null) {
-									execute(
-										{ type: "delete-entry", bookId: target.id, entryId: targetEntryId, expectedRevision: target.revision },
-										"Entry deleted.",
-									);
+								closeDialog();
+								if (!book) return;
+								if (deletingBook) execute({ type: "delete", bookId: book.id, expectedRevision: book.revision });
+								else if (dialog?.type === "entry-delete" && entryId !== null) {
+									execute({ type: "delete-entry", bookId: book.id, entryId, expectedRevision: book.revision }, "Entry deleted.");
 								}
 							}}
 						>
-							Delete entry
+							Delete {deleteLabel}
 						</Button>
 					</div>
 				</DialogContent>

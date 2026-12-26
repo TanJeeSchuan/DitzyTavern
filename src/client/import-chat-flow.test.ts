@@ -17,7 +17,6 @@ const suggestion = (name: string, characterId = 1) => ({
 	characterId,
 	name,
 	match: "exact" as const,
-	confirmed: false,
 });
 
 const preview = (overrides: Partial<ChatImportPreview> = {}): ChatImportPreview => ({
@@ -34,8 +33,6 @@ const preview = (overrides: Partial<ChatImportPreview> = {}): ChatImportPreview 
 			isBlank: false,
 			messagePositions: [1],
 			messageVariantCounts: [1],
-			messageCount: 1,
-			variantCount: 1,
 			participantNameDefault: "Writer",
 			suggestion: suggestion("Writer"),
 		},
@@ -44,8 +41,6 @@ const preview = (overrides: Partial<ChatImportPreview> = {}): ChatImportPreview 
 			isBlank: true,
 			messagePositions: [2],
 			messageVariantCounts: [1],
-			messageCount: 1,
-			variantCount: 1,
 			participantNameDefault: UNKNOWN_NAME,
 			suggestion: null,
 		},
@@ -226,8 +221,6 @@ describe("reduceChatImportFlow", () => {
 					isBlank: false,
 					messagePositions: [1],
 					messageVariantCounts: [1],
-					messageCount: 1,
-					variantCount: 1,
 					participantNameDefault: "Writer",
 					suggestion: suggestion("Writer"),
 				},
@@ -236,8 +229,6 @@ describe("reduceChatImportFlow", () => {
 					isBlank: false,
 					messagePositions: [3],
 					messageVariantCounts: [2],
-					messageCount: 1,
-					variantCount: 2,
 					participantNameDefault: " Writer ",
 					suggestion: null,
 				},
@@ -246,8 +237,6 @@ describe("reduceChatImportFlow", () => {
 					isBlank: true,
 					messagePositions: [2],
 					messageVariantCounts: [1],
-					messageCount: 1,
-					variantCount: 1,
 					participantNameDefault: UNKNOWN_NAME,
 					suggestion: null,
 				},
@@ -291,8 +280,6 @@ describe("reduceChatImportFlow", () => {
 					isBlank: false,
 					messagePositions: [1, 2],
 					messageVariantCounts: [2, 1],
-					messageCount: 2,
-					variantCount: 3,
 					participantNameDefault: "Writer",
 					suggestion: suggestion("Writer"),
 				},
@@ -346,8 +333,6 @@ describe("reduceChatImportFlow", () => {
 					isBlank: false,
 					messagePositions: [1, 3],
 					messageVariantCounts: [1, 1],
-					messageCount: 2,
-					variantCount: 2,
 					participantNameDefault: "Writer",
 					suggestion: suggestion("Writer"),
 				},
@@ -356,8 +341,6 @@ describe("reduceChatImportFlow", () => {
 					isBlank: false,
 					messagePositions: [2],
 					messageVariantCounts: [1],
-					messageCount: 1,
-					variantCount: 1,
 					participantNameDefault: "Rulership",
 					suggestion: null,
 				},
@@ -445,7 +428,7 @@ describe("reduceChatImportFlow", () => {
 		expect(canCommit(related)).toBe(true);
 	});
 
-	test("review, commit, recoverable failure, and success navigation keep the receipts", () => {
+	test("review keeps the plan after a failed commit and shows the receipt after retry", () => {
 		let state = resolveBlankSegment(toPreview());
 		expect(state.phase).toBe("preview");
 
@@ -499,9 +482,6 @@ describe("reduceChatImportFlow", () => {
 		});
 		expect(state.phase).toBe("success");
 		expect(state.receipt?.conversationId).toBe(9);
-		// Success navigation: the receipt step moves straight to closing.
-		state = reduceChatImportFlow(state, { type: "success-dismissed" });
-		expect(state.phase).toBe("closing");
 	});
 
 	test("duplicate Profile names stay allowed and produce visible warnings", () => {
@@ -520,12 +500,9 @@ describe("reduceChatImportFlow", () => {
 		expect(deriveDuplicateNameWarnings(withNewCharacter, [])).toEqual([]);
 	});
 
-	test("cancel warns only before discarding an open flow and ends in closing", () => {
-		const choosing = reduceChatImportFlow(createChatImportFlowState(), {
-			type: "cancel-requested",
-		});
-		expect(choosing.cancelPending).toBe(true);
-		expect(cancelNeedsWarning(choosing)).toBe(false);
+	test("cancel warns before discarding an upload and can be abandoned", () => {
+		expect(cancelNeedsWarning(createChatImportFlowState())).toBe(false);
+		expect(cancelNeedsWarning(toPreview())).toBe(true);
 
 		let state = reduceChatImportFlow(createChatImportFlowState(), {
 			type: "file-chosen",
@@ -537,13 +514,6 @@ describe("reduceChatImportFlow", () => {
 		state = reduceChatImportFlow(state, { type: "cancel-abandoned" });
 		expect(state.cancelPending).toBe(false);
 		expect(state.phase).toBe("staging");
-
-		state = reduceChatImportFlow(toPreview(), { type: "confirm-cancel" });
-		expect(state.phase).toBe("closing");
-		expect(state.cancelPending).toBe(false);
-		// The token remains available to the view so it can discard the
-		// staged handle before closing.
-		expect(state.handle?.token).toBe("tok-1");
 	});
 
 	test("back from the staged flow returns to choosing without any resolution work", () => {
@@ -626,8 +596,6 @@ describe("reduceChatImportFlow", () => {
 					isBlank: false,
 					messagePositions: [1],
 					messageVariantCounts: [1],
-					messageCount: 1,
-					variantCount: 1,
 					participantNameDefault: "Writer",
 					suggestion: suggestion("Writer"),
 				},
@@ -636,8 +604,6 @@ describe("reduceChatImportFlow", () => {
 					isBlank: true,
 					messagePositions: [2],
 					messageVariantCounts: [1],
-					messageCount: 1,
-					variantCount: 1,
 					participantNameDefault: UNKNOWN_NAME,
 					suggestion: null,
 				},
@@ -646,8 +612,6 @@ describe("reduceChatImportFlow", () => {
 					isBlank: false,
 					messagePositions: [3],
 					messageVariantCounts: [1],
-					messageCount: 1,
-					variantCount: 1,
 					participantNameDefault: " Writer ",
 					suggestion: null,
 				},

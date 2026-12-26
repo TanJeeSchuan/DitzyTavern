@@ -35,9 +35,6 @@ function parameterName(parameter: Parameter, sourceCode: SourceCode): string {
 export const noObjectParametersRule = defineRule({
 	meta: {
 		type: "problem",
-		docs: {
-			description: "Disallow object function parameters; inputs must use an owner-provided type and be parsed at their boundary.",
-		},
 		messages: {
 			objectParameter:
 				"Parameter `{{parameter}}` uses the broad `object` type. Accept a named owner type; parse external input at its boundary before calling this function.",
