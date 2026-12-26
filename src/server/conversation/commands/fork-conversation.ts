@@ -2,7 +2,8 @@ import { generationGate } from "../generation-gate";
 import type { ForkConversationBody } from "../../../shared/contract/conversation-schema";
 import type { Database } from "bun:sqlite";
 import type { TSchema } from "@sinclair/typebox";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, lte, sql } from "drizzle-orm";
+import { alias, type SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { boxIdOf } from "../../../shared/contract/box";
 import type { BoxMoves } from "../../../shared/contract/box-generation";
 import { isImportOwnedDataNamespace } from "../../../shared/import-data";
@@ -95,7 +96,6 @@ export function forkConversation(database: Database, input: ForkConversationBody
 					.returning({ id: participantTable.id })
 					.get().id,
 			);
-		const remap = (id: number | null) => (id === null ? null : participantMap.get(id)!);
 		for (const participant of participants) {
 			const id = participantMap.get(participant.id)!;
 			const prompt = db.select().from(participantPromptTable).where(eq(participantPromptTable.participant_id, participant.id)).get();
@@ -128,36 +128,66 @@ export function forkConversation(database: Database, input: ForkConversationBody
 			db.insert(conversationControlTable)
 				.values({ ...row, conversation_id: fork.id, participant_id: participantMap.get(row.participant_id)! })
 				.run();
-		for (const { id, ...row } of messages) {
-			const newId = db
-				.insert(messageTable)
-				.values({
-					...row,
-					conversation_id: fork.id,
-					author_participant_id: remap(row.author_participant_id),
-					context_human_participant_id: remap(row.context_human_participant_id),
-					context_model_participant_id: remap(row.context_model_participant_id),
-				})
-				.returning({ id: messageTable.id })
-				.get().id;
-			messageMap.set(id, newId);
-			const variants = db
-				.select()
-				.from(messageVariantTable)
-				.where(eq(messageVariantTable.message_id, id))
-				.orderBy(asc(messageVariantTable.position))
-				.all();
-			for (const { id: variantId, ...variant } of variants) {
-				const isSelected = id === point.id ? variantId === selected.id : variant.selected;
-				if (input.trimVariants && !isSelected) continue;
-				const copied = db
-					.insert(messageVariantTable)
-					.values({ ...variant, message_id: newId, selected: isSelected, position: input.trimVariants ? 1 : variant.position })
-					.returning({ id: messageVariantTable.id })
-					.get();
-				variantMap.set(variantId, copied.id);
-			}
-		}
+		const copies = JSON.stringify(Object.fromEntries(participantMap));
+		const copyOf = (column: SQLiteColumn) => sql<number | null>`${copies} ->> CAST(${column} AS TEXT)`.as(column.name);
+		db.insert(messageTable)
+			.select(
+				db
+					.select({
+						...getTableColumns(messageTable),
+						id: sql<number>`NULL`.as("id"),
+						conversation_id: sql<number>`${fork.id}`.as("conversation_id"),
+						author_participant_id: copyOf(messageTable.author_participant_id),
+						context_human_participant_id: copyOf(messageTable.context_human_participant_id),
+						context_model_participant_id: copyOf(messageTable.context_model_participant_id),
+					})
+					.from(messageTable)
+					.where(and(eq(messageTable.conversation_id, input.conversationId), lte(messageTable.position, messages.at(-1)?.position ?? -1)))
+					.orderBy(asc(messageTable.position)),
+			)
+			.run();
+		const copy = alias(messageTable, "copy");
+		const samePlace = and(eq(copy.conversation_id, fork.id), eq(copy.position, messageTable.position));
+		for (const { id, copyId } of db
+			.select({ id: messageTable.id, copyId: copy.id })
+			.from(messageTable)
+			.innerJoin(copy, samePlace)
+			.where(eq(messageTable.conversation_id, input.conversationId))
+			.orderBy(asc(messageTable.position))
+			.all())
+			messageMap.set(id, copyId);
+		const isSelected = sql<boolean>`CASE WHEN ${messageTable.id} = ${point.id} THEN ${messageVariantTable.id} = ${selected.id} ELSE ${messageVariantTable.selected} END`;
+		const position = sql<number>`${input.trimVariants ? 1 : messageVariantTable.position}`;
+		const kept = and(eq(messageTable.conversation_id, input.conversationId), input.trimVariants ? isSelected : undefined);
+		const inOrder = [asc(messageTable.position), asc(messageVariantTable.position)];
+		db.insert(messageVariantTable)
+			.select(
+				db
+					.select({
+						...getTableColumns(messageVariantTable),
+						id: sql<number>`NULL`.as("id"),
+						message_id: copy.id,
+						position: position.as("position"),
+						selected: isSelected.as("selected"),
+					})
+					.from(messageVariantTable)
+					.innerJoin(messageTable, eq(messageTable.id, messageVariantTable.message_id))
+					.innerJoin(copy, samePlace)
+					.where(kept)
+					.orderBy(...inOrder),
+			)
+			.run();
+		const variantCopy = alias(messageVariantTable, "variant_copy");
+		for (const { id, copyId } of db
+			.select({ id: messageVariantTable.id, copyId: variantCopy.id })
+			.from(messageVariantTable)
+			.innerJoin(messageTable, eq(messageTable.id, messageVariantTable.message_id))
+			.innerJoin(copy, samePlace)
+			.innerJoin(variantCopy, and(eq(variantCopy.message_id, copy.id), eq(variantCopy.position, position)))
+			.where(kept)
+			.orderBy(...inOrder)
+			.all())
+			variantMap.set(id, copyId);
 		const omitted = new Set<string>();
 		// @approved
 		//  Each Box value is rewritten with the schemas of the version the source
