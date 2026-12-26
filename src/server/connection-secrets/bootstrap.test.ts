@@ -1,6 +1,6 @@
+import { testDirectory } from "../test-fixtures/scratch";
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CONNECTION_SECRET_KEY_ENV, bootstrapConnectionSecretKey, ConnectionSecretBootstrapError } from ".";
 
@@ -17,7 +17,7 @@ describe("Connection Secret master-key bootstrap", () => {
 	});
 
 	const temporaryDirectory = () => {
-		const directory = mkdtempSync(join(tmpdir(), "ditzytavern-secret-bootstrap-"));
+		const directory = testDirectory("secret-bootstrap");
 		directories.push(directory);
 		return directory;
 	};

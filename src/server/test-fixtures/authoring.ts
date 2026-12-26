@@ -1,6 +1,7 @@
+import { testDirectory } from "./scratch";
 import { onTestFinished } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { rmSync } from "node:fs";
+import { join } from "node:path";
 import { Value } from "@sinclair/typebox/value";
 import { authoringStart, type AuthoringSteps } from "../../shared/contract/authoring";
 import { blankConnectionProfileDraft } from "../../shared/contract/connection-settings";
@@ -12,8 +13,7 @@ import { authoringTools } from "../authoring/tools";
 import { createCandidate } from "../authoring/candidate";
 
 export const scratch = () => {
-	mkdirSync(".scratch", { recursive: true });
-	const root = mkdtempSync(resolve(".scratch", "authoring-"));
+	const root = testDirectory("authoring");
 	onTestFinished(() => rmSync(root, { recursive: true, force: true }));
 	return root;
 };

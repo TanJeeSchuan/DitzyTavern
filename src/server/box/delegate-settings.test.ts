@@ -1,5 +1,6 @@
+import { testDirectory } from "../test-fixtures/scratch";
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { cpSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { cpSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { builtInBoxes, loadBoxes } from "./registry";
 import { createConnectionSettingsModule } from "../connection-settings";
@@ -94,9 +95,7 @@ test("the host default uses the settings route's apply and conflict flow without
 });
 
 test("only a delegating Box has delegate settings routes", async () => {
-	const scratch = join(import.meta.dir, "../../../.scratch");
-	mkdirSync(scratch, { recursive: true });
-	const plugins = mkdtempSync(join(scratch, "delegate-settings-"));
+	const plugins = testDirectory("delegate-settings");
 	cpSync(join(import.meta.dir, "../../../e2e/fixtures/boxes/scene"), join(plugins, "scene"), { recursive: true });
 	await loadBoxes([builtInBoxes, plugins]);
 	try {
