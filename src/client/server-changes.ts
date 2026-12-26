@@ -30,5 +30,4 @@ export const followServerChanges = (client: QueryClient) => {
 			else void client.invalidateQueries({ queryKey: query.queryKey, exact: true });
 		}
 	});
-	return () => source.close();
 };

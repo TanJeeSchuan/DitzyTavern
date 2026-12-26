@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
-import { openObservedDatabase } from "../../server/test-fixtures/conversation";
+import { insertPassage, openObservedDatabase } from "../../server/test-fixtures/conversation";
 import { initializeConnectionSecretKey } from "../../server/connection-secrets";
 import { createConnectionSettingsModule } from "../../server/connection-settings";
 import { configureDecisionModels } from "../../server/contract/decision-model-test-fixtures";
@@ -13,7 +13,7 @@ import { formatImageReference } from "../../shared/image-reference";
 import { memoryRecord } from "./contract";
 import { readConversationMemories, setMemoryIdentity, setMemoryNote } from "./server-memories";
 import { readMemoryChatSettings } from "./server-chat";
-import { createMemorySettingsModule, readMemoryEmbedding } from "./server-settings";
+import { applyMemorySettings, readMemoryEmbedding, readMemorySettings } from "./server-settings";
 
 type Calls = {
 	extraction: string[];
@@ -98,10 +98,10 @@ describe("Memory's digest", () => {
 			profile,
 			credential: "fake-secret",
 		}).profiles[0]!.id;
-		const settings = createMemorySettingsModule(database);
-		settings.apply({
-			...settings.get(),
-			expectedRevision: settings.get().revision,
+		const { revision: expectedRevision, ...settings } = readMemorySettings(database);
+		applyMemorySettings(database, {
+			...settings,
+			expectedRevision,
 			extractionProfileId: profileId,
 			extractionModel: "fake-extraction",
 		});
@@ -110,27 +110,16 @@ describe("Memory's digest", () => {
 	});
 	afterEach(() => database.close());
 
-	const passage = (position: number, content: string, author: { id: number; name: string } = chat.cast[1]!) => {
-		const message = database
-			.query<{ id: number }, [number, number, number, string]>(
-				"INSERT INTO messages (conversation_id, position, timestamp, author_participant_id, author_name) VALUES (?, ?, '2026-10-07T00:00:00Z', ?, ?) RETURNING id",
-			)
-			.get(chat.id, position, author.id, author.name)!;
-		const variant = database
-			.query<{ id: number }, [number, string]>(
-				"INSERT INTO message_variant (message_id, position, content, timestamp, selected) VALUES (?, 0, ?, '2026-10-07T00:00:00Z', 1) RETURNING id",
-			)
-			.get(message.id, content)!;
-		return { messageId: message.id, variantId: variant.id };
-	};
+	const passage = (position: number, content: string, author: { id: number; name: string } = chat.cast[1]!) =>
+		insertPassage(database, chat.id, { position, content, author, timestamp: "2026-10-07T00:00:00Z" });
 	const digest = (variantId: number, fetch: ModelFetch) => digestNow(database, chat.id, "memory", memoryRecord, variantId, fetch);
 
 	test.each([
 		{ minimum: 0.3, kept: 1 },
 		{ minimum: 0.9, kept: 0 },
 	])("keeps claims whose retain probability meets the $minimum minimum", async ({ minimum, kept }) => {
-		const settings = createMemorySettingsModule(database);
-		settings.apply({ ...settings.get(), expectedRevision: settings.get().revision, retainProbabilityMinimum: minimum });
+		const { revision: expectedRevision, ...settings } = readMemorySettings(database);
+		applyMemorySettings(database, { ...settings, expectedRevision, retainProbabilityMinimum: minimum });
 		const story = passage(1, "Maren promised Writer the brass key.");
 		const record = await digest(story.variantId, provider(calls, { retain: 0.8 }));
 		expect(record?.automatic?.claims).toMatchObject(
@@ -154,10 +143,10 @@ describe("Memory's digest", () => {
 	});
 
 	test("drops the oldest preceding Messages until the source fits the extraction context", async () => {
-		const settings = createMemorySettingsModule(database);
-		settings.apply({
-			...settings.get(),
-			expectedRevision: settings.get().revision,
+		const { revision: expectedRevision, ...settings } = readMemorySettings(database);
+		applyMemorySettings(database, {
+			...settings,
+			expectedRevision,
 			contextLimit: 1000,
 			outputReserve: 100,
 			safetyAllowance: 0,
@@ -249,10 +238,10 @@ describe("Memory's digest", () => {
 	});
 
 	test("embeds the claims it keeps once, at the chosen embedding connection", async () => {
-		const settings = createMemorySettingsModule(database);
-		settings.apply({
-			...settings.get(),
-			expectedRevision: settings.get().revision,
+		const { revision: expectedRevision, ...settings } = readMemorySettings(database);
+		applyMemorySettings(database, {
+			...settings,
+			expectedRevision,
 			embeddingProfileId: configureEmbeddings(database, "http://embedding.test/v1/embeddings"),
 			embeddingModel: "memory-v1",
 		});

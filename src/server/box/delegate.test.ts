@@ -1,13 +1,16 @@
+import { testDirectory } from "../test-fixtures/scratch";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { DEFAULT_BOX_DELEGATE, boxDescriptor, boxRecordSchema } from "../../shared/contract/box";
-import { createConnectionSettingsModule } from "../connection-settings";
+import { completionReply } from "../test-fixtures/completion-reply";
+import { settled } from "../test-fixtures/settled";
+import { chooseModel } from "../test-fixtures/delegate";
 import { initializeConnectionSecretKey } from "../connection-secrets";
-import { key, profile } from "../contract/prompt-preset-test-fixtures";
-import { insertBox, openObservedDatabase, setBoxState, pairChat } from "../test-fixtures/conversation";
+import { key } from "../contract/prompt-preset-test-fixtures";
+import { insertPassage, insertBox, openObservedDatabase, setBoxState, pairChat } from "../test-fixtures/conversation";
 import { DELEGATE_PROMPT_BYTES, DELEGATE_STEPS, runDelegateAgent } from "./delegate";
 import { applyBoxDelegateSettings, readBoxDelegateSettings, resolveBoxDelegate } from "./delegate-settings";
 import { prepareBoxDigests, queueBoxDigest, readBoxCatchUp, readDelegate, startBoxCatchUp, startBoxDigests } from "./digest";
@@ -28,61 +31,19 @@ type Reply =
 	| { readonly held: Promise<void>; readonly then: Reply };
 const replies: Reply[] = [];
 const bodies: { readonly messages: readonly { readonly role: string; readonly content: unknown }[] }[] = [];
-type Delta = {
-	readonly role?: "assistant";
-	readonly content?: string;
-	readonly tool_calls?: readonly {
-		readonly index: number;
-		readonly id: string;
-		readonly type: "function";
-		readonly function: { readonly name: string; readonly arguments: string };
-	}[];
-};
-const chunk = (delta: Delta, finish: string | null) =>
-	`data: ${JSON.stringify({ id: "fake", object: "chat.completion.chunk", created: 0, model: "stage-1", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
 const answer = async (reply: Reply | undefined): Promise<Response> => {
 	if (reply === undefined) return new Response("No reply scripted.", { status: 500 });
 	if ("held" in reply) {
 		await reply.held;
 		return await answer(reply.then);
 	}
-	const chunks =
-		"text" in reply
-			? [chunk({ role: "assistant", content: reply.text }, null), chunk({}, reply.finish ?? "stop")]
-			: "calls" in reply
-				? [
-						chunk(
-							{
-								role: "assistant",
-								tool_calls: reply.calls.map((name, index) => ({
-									index,
-									id: `call_${bodies.length}_${index}`,
-									type: "function" as const,
-									function: { name, arguments: "{}" },
-								})),
-							},
-							null,
-						),
-						chunk({}, "tool_calls"),
-					]
-				: [
-						chunk(
-							{
-								role: "assistant",
-								tool_calls: [
-									{
-										index: 0,
-										id: `call_${bodies.length}`,
-										type: "function",
-										function: { name: "apply", arguments: JSON.stringify(reply.apply) },
-									},
-								],
-							},
-							null,
-						),
-						chunk({}, "tool_calls"),
-					];
-	return new Response(`${chunks.join("")}data: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } });
+	if ("text" in reply) return completionReply(reply);
+	return completionReply({
+		calls:
+			"calls" in reply
+				? reply.calls.map((name) => ({ name, arguments: "{}" }))
+				: [{ name: "apply", arguments: JSON.stringify(reply.apply) }],
+	});
 };
 const server = Bun.serve({
 	hostname: "127.0.0.1",
@@ -99,11 +60,9 @@ const applies = (...operations: { readonly kind: string; readonly prop: string }
 ];
 const promptOf = (index: number) => JSON.stringify(bodies[index]?.messages.at(-1)?.content);
 
-const scratch = join(import.meta.dir, "../../../.scratch");
 let plugins: string;
 beforeAll(async () => {
-	mkdirSync(scratch, { recursive: true });
-	plugins = mkdtempSync(join(scratch, "delegate-job-"));
+	plugins = testDirectory("delegate-job");
 	cpSync(join(import.meta.dir, "../../../e2e/fixtures/boxes/scene"), join(plugins, "scene"), { recursive: true });
 	mkdirSync(join(plugins, "gate"));
 	const typebox = JSON.stringify(Bun.resolveSync("@sinclair/typebox", import.meta.dir));
@@ -153,20 +112,7 @@ const sceneChat = (requestUrl = `http://127.0.0.1:${server.port}/v1/`, box = "sc
 	const chat = pairChat(database, "Stage");
 	setBoxState(database, chat.id, "memory", "absent");
 	const instance = insertBox(database, chat.id, box);
-	const connections = createConnectionSettingsModule(database, { masterKey: key });
-	const profileId = connections
-		.createProfile({
-			expectedRevision: connections.get().revision,
-			profile: { ...profile, displayName: "Stage", requestUrl },
-			credential: "stage-secret",
-		})
-		.profiles.find(({ displayName }) => displayName === "Stage")!.id; // @approved The profile was just created.
-	applyBoxDelegateSettings(database, box, {
-		type: "apply",
-		expectedRevision: readBoxDelegateSettings(database, box).revision,
-		profileId,
-		model: "stage-1",
-	});
+	chooseModel(database, requestUrl, box);
 	stop = startBoxDigests(database, { applyMs });
 	const slot = (variantId: number) =>
 		readRecordSlots(drizzle(database), box, boxRecordSchema(boxDescriptor(box)), instance, [variantId]).get(variantId);
@@ -179,26 +125,12 @@ const resolveReady = () => {
 	return setting;
 };
 
-const addPassage = (conversationId: number, position: number, content: string): number => {
-	const message = database
-		.query<{ id: number }, [number, number]>(
-			"INSERT INTO messages (conversation_id, position, timestamp) VALUES (?, ?, '2026-01-01') RETURNING id",
-		)
-		.get(conversationId, position)!; // @approved RETURNING answers the inserted row.
-	return database
-		.query<{ id: number }, [number, string]>(
-			"INSERT INTO message_variant (message_id, position, content, timestamp, selected) VALUES (?, 0, ?, '2026-01-01', 1) RETURNING id",
-		)
-		.get(message.id, content)!.id; // @approved RETURNING answers the inserted row.
-};
+const addPassage = (conversationId: number, position: number, content: string) =>
+	insertPassage(database, conversationId, { position, content, timestamp: "2026-01-01" }).variantId;
 const edit = (variantId: number, content: string) =>
 	database.query("UPDATE message_variant SET content = ? WHERE id = ?").run(content, variantId);
 const touch = (conversationId: number, ...variantIds: number[]) =>
 	prepareBoxDigests(database, { conversationId, touchedVariantIds: variantIds, removedVariantIds: [] })();
-const settled = async (condition: () => boolean) => {
-	for (let attempt = 0; attempt < 2000 && !condition(); attempt += 1) await Bun.sleep(2);
-	if (!condition()) throw new Error("The condition never became true.");
-};
 
 test("a tagged passage runs its delegate once and lands its record; an untagged one gets no job", async () => {
 	const { chat, slot } = sceneChat();

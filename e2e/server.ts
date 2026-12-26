@@ -16,9 +16,8 @@ import { Value } from "@sinclair/typebox/value";
 import type { AuthoringReply, ChatModelCall, DecisionModelCall, ModelCall } from "./protocol";
 import {
 	authoringCallBody,
-	isImageRequest,
+	imageCallBody,
 	messageText,
-	readImageRequestBody,
 	type ImageReply,
 	type DescribeModelCall,
 	chatCompletionCallBody,
@@ -233,18 +232,16 @@ const embed = (text: string) => {
 const fakeFetch: ModelFetch = async (input, init) => {
 	const url = String(input);
 	let raw: unknown;
-	let imageBody;
 	try {
-		if (isImageRequest(url)) raw = imageBody = await readImageRequestBody(url, init);
-		else raw = init?.body ? JSON.parse(String(init.body)) : undefined;
+		raw = init?.body ? JSON.parse(String(init.body)) : undefined;
 	} catch {
 		raw = init?.body;
 	}
 	const headers = Object.fromEntries(new Headers(init?.headers));
 	const path = new URL(url).pathname;
 	let call: Exclude<ModelCall, { kind: "authoring" }>;
-	if (imageBody !== undefined) {
-		call = { kind: "image", url, headers, body: imageBody };
+	if (path.endsWith("/images") && Value.Check(imageCallBody, raw)) {
+		call = { kind: "image", url, headers, body: raw };
 	} else if (path.endsWith("/systemone") && Value.Check(decisionCallBody, raw)) {
 		call = { kind: "decision", url, headers, body: raw };
 	} else if (path.endsWith("/models")) {
@@ -269,7 +266,6 @@ const fakeFetch: ModelFetch = async (input, init) => {
 		case "image": {
 			const reply = imageReplies.shift();
 			if (reply === undefined) return refuse(call);
-			if (reply.hold) await held.promise;
 			return "status" in reply
 				? Response.json({ error: { message: reply.error } }, { status: reply.status })
 				: Response.json({ data: [{ b64_json: reply.base64 }] });

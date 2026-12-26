@@ -1,5 +1,6 @@
 import { emptyPromptChannels } from "../../shared/definition";
 import {
+	countRows,
 	readTestConversationSnapshot,
 	createConversationWithHistory,
 	participantSeed,
@@ -12,7 +13,6 @@ import { loadTestBoxes } from "../test-fixtures/boxes";
 import { writeBoxFiles } from "../test-fixtures/versioned-box";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
-import { drizzle } from "drizzle-orm/bun-sqlite";
 import {
 	conversationTable,
 	conversationControlTable,
@@ -23,8 +23,7 @@ import {
 } from "../database/schema";
 import { openInitializedDatabase } from "../database/database";
 import { createCharacterLibraryModule } from "../character-library";
-import { InvalidConversationCreationError } from ".";
-import type { ConversationCreationInput, ParticipantDefinition } from ".";
+import { InvalidConversationCreationError, type ConversationCreationInput, type ParticipantDefinition } from ".";
 
 const prompt = (overrides: Partial<ParticipantDefinition["prompt"]> = {}) => ({
 	...emptyPromptChannels(),
@@ -55,20 +54,9 @@ describe("Conversation creation", () => {
 		database.close();
 	});
 
-	const countRows = (
-		table:
-			| typeof conversationTable
-			| typeof messageTable
-			| typeof participantTable
-			| typeof participantPromptTable
-			| typeof participantOpeningTable
-			| typeof conversationControlTable,
-	) => drizzle(database).select().from(table).all().length;
-
 	test("creates a playable Conversation from two distinct ad-hoc Participants", () => {
-		const conversation = database;
 		const snapshot = createConversationWithHistory(
-			conversation,
+			database,
 			inputWith({
 				participants: [
 					{
@@ -102,13 +90,12 @@ describe("Conversation creation", () => {
 		// Human openings never become history; only the model seat's do.
 		expect(snapshot.messages).toEqual([]);
 
-		expect(readTestConversationSnapshot(conversation, snapshot.id)).toEqual(snapshot);
+		expect(readTestConversationSnapshot(database, snapshot.id)).toEqual(snapshot);
 	});
 
 	test("converts the initial model Participant's openings into one Message of ordered sibling Variants with the first selected", () => {
-		const conversation = database;
 		const snapshot = createConversationWithHistory(
-			conversation,
+			database,
 			inputWith({
 				participants: [
 					{ definition: adHoc("Writer", ["Should never appear"]) },
@@ -134,9 +121,8 @@ describe("Conversation creation", () => {
 	});
 
 	test("compiles greeting openings with owner-relative macros while storing them raw", () => {
-		const conversation = database;
 		const snapshot = createConversationWithHistory(
-			conversation,
+			database,
 			inputWith({
 				participants: [
 					{ definition: adHoc("Writer") },
@@ -172,19 +158,6 @@ describe("Conversation creation", () => {
 		]);
 	});
 
-	test("creates no greeting Message when the model Participant has no openings", () => {
-		const conversation = database;
-		const snapshot = createConversationWithHistory(
-			conversation,
-			inputWith({
-				participants: [{ definition: adHoc("Writer") }, { definition: adHoc("Maren Voss", []) }],
-			}),
-		);
-
-		expect(snapshot.messages).toEqual([]);
-		expect(snapshot.playable).toBe(true);
-	});
-
 	test("records a fork's source Character and seats it from any Cast position", () => {
 		const library = createCharacterLibraryModule(database);
 		const source = library.execute({
@@ -197,9 +170,8 @@ describe("Conversation creation", () => {
 			},
 		});
 
-		const conversation = database;
 		const snapshot = createConversationWithHistory(
-			conversation,
+			database,
 			inputWith({
 				participants: [
 					participantSeed(source.name, { prompt: source.prompt, openings: source.openings, sourceCharacterId: source.id }),
@@ -231,9 +203,8 @@ describe("Conversation creation", () => {
 			openings: source.openings,
 		});
 
-		const conversation = database;
 		const snapshot = createConversationWithHistory(
-			conversation,
+			database,
 			inputWith({
 				participants: [
 					{ definition: forkDefinition(), sourceCharacterId: source.id },
@@ -255,9 +226,8 @@ describe("Conversation creation", () => {
 	});
 
 	test("normalizes Participant names while preserving case and Unicode", () => {
-		const conversation = database;
 		const snapshot = createConversationWithHistory(
-			conversation,
+			database,
 			inputWith({
 				participants: [{ definition: adHoc("  JUNO Åshfeld-灯台  ") }, { definition: adHoc("Maren") }],
 			}),
@@ -266,10 +236,9 @@ describe("Conversation creation", () => {
 	});
 
 	test("rejects a blank Participant name or blank opening without partial writes", () => {
-		const conversation = database;
 		expect(() =>
 			createConversationWithHistory(
-				conversation,
+				database,
 				inputWith({
 					participants: [{ definition: adHoc("   ") }, { definition: adHoc("Maren") }],
 				}),
@@ -277,28 +246,26 @@ describe("Conversation creation", () => {
 		).toThrow(InvalidConversationCreationError);
 		expect(() =>
 			createConversationWithHistory(
-				conversation,
+				database,
 				inputWith({
 					participants: [{ definition: adHoc("Writer") }, { definition: adHoc("Maren", ["Fine", "  "]) }],
 				}),
 			),
 		).toThrow(InvalidConversationCreationError);
 
-		expect(countRows(conversationTable)).toBe(0);
-		expect(countRows(participantTable)).toBe(0);
-		expect(countRows(participantPromptTable)).toBe(0);
-		expect(countRows(participantOpeningTable)).toBe(0);
-		expect(countRows(conversationControlTable)).toBe(0);
-		expect(countRows(messageTable)).toBe(0);
+		expect(countRows(database, conversationTable)).toBe(0);
+		expect(countRows(database, participantTable)).toBe(0);
+		expect(countRows(database, participantPromptTable)).toBe(0);
+		expect(countRows(database, participantOpeningTable)).toBe(0);
+		expect(countRows(database, conversationControlTable)).toBe(0);
+		expect(countRows(database, messageTable)).toBe(0);
 	});
 
 	test("requires two distinct Participants for native Control before commit", () => {
-		const conversation = database;
-
 		// Same instance in both seats.
 		expect(() =>
 			createConversationWithHistory(
-				conversation,
+				database,
 				inputWith({
 					participants: [{ definition: adHoc("Solo") }, { definition: adHoc("Other") }],
 					control: { human: 1, model: 1 },
@@ -307,17 +274,16 @@ describe("Conversation creation", () => {
 		).toThrow(InvalidConversationCreationError);
 
 		// Seat referencing outside the Cast.
-		expect(() => createConversationWithHistory(conversation, inputWith({ control: { human: 0, model: 5 } }))).toThrow(
+		expect(() => createConversationWithHistory(database, inputWith({ control: { human: 0, model: 5 } }))).toThrow(
 			InvalidConversationCreationError,
 		);
 
-		expect(countRows(conversationTable)).toBe(0);
-		expect(countRows(participantTable)).toBe(0);
+		expect(countRows(database, conversationTable)).toBe(0);
+		expect(countRows(database, participantTable)).toBe(0);
 	});
 
 	test("preservation-style creation without Participants commits as incomplete", () => {
-		const conversation = database;
-		const snapshot = createConversationWithHistory(conversation, {
+		const snapshot = createConversationWithHistory(database, {
 			name: "Imported Conversation",
 			data: [{ namespace: "archive", key: "source", value: "chat-export.json" }],
 			messages: [
@@ -346,7 +312,7 @@ describe("Conversation creation", () => {
 		expect(first?.author).toEqual(null);
 		expect(first?.historicalContext).toEqual(null);
 
-		expect(readTestConversationSnapshot(conversation, snapshot.id)).toEqual(snapshot);
+		expect(readTestConversationSnapshot(database, snapshot.id)).toEqual(snapshot);
 	});
 	test("creates a Chat with no Box loaded, and one whose Boxes all start off", async () => {
 		const offFolder = resolve(".scratch", `create-${crypto.randomUUID()}`);

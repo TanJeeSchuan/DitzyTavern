@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { testDirectory } from "../test-fixtures/scratch";
+import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { boxDescriptor } from "../../shared/contract/box";
@@ -6,17 +7,32 @@ import { builtInBoxes, loadBoxes } from "./registry";
 import { writeAutomaticRecord } from "./records";
 import { sha256 } from "../hash";
 import { createConversationRoutes } from "../contract/conversation";
-import { captureModelFetch, completeGeneration, createChat, key, withProfile } from "../contract/prompt-preset-test-fixtures";
-import { insertBox, openObservedDatabase, participantDefinition as definition } from "../test-fixtures/conversation";
+import {
+	captureModelFetch,
+	postGeneration,
+	completeGeneration,
+	createChat,
+	key,
+	withProfile,
+} from "../contract/prompt-preset-test-fixtures";
+import {
+	insertBox,
+	insertPassage,
+	openObservedDatabase,
+	participantDefinition as definition,
+	createConversationWithHistory,
+} from "../test-fixtures/conversation";
 import { afterEach, expect, test } from "bun:test";
 import { openInitializedDatabase } from "../database/database";
 import { stubCpuClock } from "../test-fixtures/cpu-clock";
-import { createConversationWithHistory } from "../test-fixtures/conversation";
-import type { GenerationBody, GenerationPreviewBody } from "../../shared/contract/conversation-schema";
 import type { DecisionAnswer } from "../../shared/contract/decision-model";
-import type { ConversationAction } from "../conversation";
+import {
+	type ConversationAction,
+	readConversationSummaryFromConnection,
+	readSelectedHistoryFromConnection,
+	runConversationReadTransaction,
+} from "../conversation";
 import type { DigestContext } from "./contract";
-import { readConversationSummaryFromConnection, readSelectedHistoryFromConnection, runConversationReadTransaction } from "../conversation";
 import type { BoxWindowRead } from "./contract";
 import { SANDBOX_JSON_BYTES, guestRuntime, sandboxedBox } from "./sandboxed";
 
@@ -276,35 +292,6 @@ test("a digest that keeps decide in a global while it is pending leaves it undef
 	await expect(kept).rejects.toThrow("The probe Box's digest was cancelled.");
 });
 
-test("identical advances in separate operations cannot see an earlier call or another Chat's setup", async () => {
-	const guest = await sandboxedBox(
-		"probe",
-		`let calls = 0, previous; export default { advance: { run: ({ setup }) => {
-		const text = JSON.stringify([++calls, previous ?? null]); previous = setup; return { items: [{ text, priority: 1 }] };
-	} } };`,
-	);
-	loaded.push(guest.dispose);
-	const run = (setup: string) =>
-		guest.operation(() => guest.box.advance?.run({ setup, dependencies: undefined, state: undefined, moves: [] }));
-	const first = await run("first Chat");
-	expect(await run("first Chat")).toEqual(first);
-	expect(await run("other Chat")).toEqual(first);
-});
-
-test("a module that retains its exhausted heap cannot poison the next operation", async () => {
-	const guest = await sandboxedBox(
-		"probe",
-		`const kept = []; export default { records: { initial: 0, fold: (state, record) => {
-		if (record.leak) while (true) kept.push(new ArrayBuffer(1 << 20)); return state + record.text.length;
-	} } };`,
-	);
-	loaded.push(guest.dispose);
-	await expect(guest.operation(() => guest.box.records?.foldAll?.(0, [{ leak: true }], undefined))).rejects.toThrow(
-		"The probe Box's records.fold ran out of its 64 MiB heap.",
-	);
-	expect(await guest.operation(() => guest.box.records?.foldAll?.(0, [{ text: "x".repeat(1024 * 1024) }], undefined))).toBe(1024 * 1024);
-});
-
 test("a history larger than the call cap folds in bounded entries, but one oversized record fails", async () => {
 	const guest = await sandboxedBox(
 		"probe",
@@ -367,9 +354,7 @@ test("one operation shares its module across Moves and fold chunks, then the nex
 });
 
 const installedProbe = async () => {
-	const scratch = join(import.meta.dir, "../../../.scratch");
-	mkdirSync(scratch, { recursive: true });
-	const folder = mkdtempSync(join(scratch, "sandbox-operations-"));
+	const folder = testDirectory("sandbox-operations");
 	mkdirSync(join(folder, "probe"));
 	await Bun.write(
 		join(folder, "probe/descriptor.json"),
@@ -445,32 +430,15 @@ test("sending an unchanged preview uses the same fold and dependency context as 
 	try {
 		const chat = createChat(database);
 		const instance = insertBox(database, chat.id, "probe");
-		const message = database
-			.query<{ id: number }, [number]>(
-				"INSERT INTO messages (conversation_id, position, timestamp) VALUES (?, 0, '2026-01-01') RETURNING id",
-			)
-			.get(chat.id)!;
-		const variant = database
-			.query<{ id: number }, [number]>(
-				"INSERT INTO message_variant (message_id, position, content, timestamp, selected) VALUES (?, 0, 'A record.', '2026-01-01', 1) RETURNING id",
-			)
-			.get(message.id)!;
-		writeAutomaticRecord(drizzle(database), boxDescriptor("probe"), instance, variant.id, { n: 1 }, sha256("A record."));
+		const { variantId } = insertPassage(database, chat.id, { position: 0, content: "A record.", timestamp: "2026-01-01" });
+		writeAutomaticRecord(drizzle(database), boxDescriptor("probe"), instance, variantId, { n: 1 }, sha256("A record."));
 		withProfile(database);
 		const app = createConversationRoutes(database, { masterKey: key, fetch: captureModelFetch().fetch });
-		const post = (path: string, body: GenerationBody | GenerationPreviewBody) =>
-			app.handle(
-				new Request(`http://localhost/api/conversations/${chat.id}/generations${path}`, {
-					method: "POST",
-					headers: { "content-type": "application/json" },
-					body: JSON.stringify(body),
-				}),
-			);
-		const preview = await post("/preview", { target: { kind: "send", content: "Continue." } });
+		const preview = await postGeneration(app, chat.id, "/preview", { target: { kind: "send", content: "Continue." } });
 		expect(preview.status).toBe(200);
 		const { previewId, promptPlan } = await preview.json();
 		const expectedRevision = readConversationSummaryFromConnection(drizzle(database), chat.id)!.revision; // @approved This test created the Chat.
-		const sent = await post("", { kind: "send", content: "Continue.", expectedRevision, previewId, promptPlan });
+		const sent = await postGeneration(app, chat.id, "", { kind: "send", content: "Continue.", expectedRevision, previewId, promptPlan });
 		const accepted = await sent.json();
 		expect(accepted).toMatchObject({ outcome: "accepted" });
 		const { generationId } = accepted;

@@ -1,9 +1,6 @@
-import { describe, it } from "node:test";
-import { RuleTester } from "oxlint/plugins-dev";
+import { RuleTester } from "../../rule-tester.ts";
 import { noRawServerFetchRule } from "./no-raw-server-fetch.ts";
 
-RuleTester.describe = describe;
-RuleTester.it = it;
 const server = "src/server/workflows/request.ts";
 
 new RuleTester({ languageOptions: { parserOptions: { lang: "ts" } } }).run("no-raw-server-fetch", noRawServerFetchRule, {

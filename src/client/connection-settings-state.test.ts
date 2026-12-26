@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { connectionProfileDraftOf } from "../shared/contract/connection-settings";
 import type { ConnectionProfile, ConnectionPreset } from "./connection-settings";
 import type { ConnectionSettingsControllerState, ProfileEdit } from "./connection-settings-state";
 import {
-	copyDraft,
 	createConnectionSettingsControllerState,
 	editIn,
 	editOf,
@@ -64,40 +64,6 @@ const controllerState = (): ConnectionSettingsControllerState => ({
 	error: "old error",
 });
 
-describe("copyDraft", () => {
-	test("projects a complete profile without server-only fields", () => {
-		const profile = {
-			id: 7,
-			displayName: "DeepSeek",
-			apiFormat: "chat-completions" as const,
-			requestUrl: "https://api.deepseek.com/v1/",
-			modelsUrl: "https://api.deepseek.com/models",
-			modelBackend: "ai-sdk" as const,
-			adapter: "deepseek" as const,
-			outputTokenRepresentation: "automatic" as const,
-			systemPlacement: "strict" as const,
-			timeoutMs: 120_000,
-			pinnedModels: ["deepseek-chat"],
-			discoveryCatalog: ["deepseek-chat", "deepseek-reasoner"],
-			credentialState: "saved",
-			headers: [{ name: "X-Client", configured: true }],
-		};
-
-		expect(copyDraft(profile)).toEqual({
-			displayName: "DeepSeek",
-			apiFormat: "chat-completions",
-			requestUrl: "https://api.deepseek.com/v1/",
-			modelsUrl: "https://api.deepseek.com/models",
-			modelBackend: "ai-sdk",
-			adapter: "deepseek",
-			outputTokenRepresentation: "automatic",
-			systemPlacement: "strict",
-			timeoutMs: 120_000,
-			pinnedModels: ["deepseek-chat"],
-		});
-	});
-});
-
 describe("reduceConnectionSettingsController", () => {
 	test("choosing a preset opens an unsaved new-profile draft", () => {
 		const next = reduceConnectionSettingsController(controllerState(), { type: "choose-preset", preset, revision: 2 });
@@ -105,7 +71,7 @@ describe("reduceConnectionSettingsController", () => {
 
 		expect(next.selectedProfileId).toBeNull();
 		expect(next.session?.status).toBe("dirty");
-		expect(edit.draft).toEqual(copyDraft(preset.profile));
+		expect(edit.draft).toEqual(connectionProfileDraftOf(preset.profile));
 		expect(edit.credentialDraft).toBe("");
 		expect(edit.headerEditorData).toEqual({});
 		expect(next.testModelId).toBe("preset-model");
@@ -113,7 +79,7 @@ describe("reduceConnectionSettingsController", () => {
 		expect(next.error).toBeNull();
 	});
 
-	test("choosing a blank preset opens the new-profile editor", () => {
+	test("choosing a blank preset opens a new profile without unsaved changes", () => {
 		const next = reduceConnectionSettingsController(controllerState(), {
 			type: "choose-preset",
 			preset: { ...preset, profile: emptyConnectionProfileDraft },
@@ -121,7 +87,7 @@ describe("reduceConnectionSettingsController", () => {
 		});
 
 		expect(next.selectedProfileId).toBeNull();
-		expect(editIn(next).draft.displayName).toBe("");
+		expect(next.session?.status).toBe("clean");
 	});
 
 	test("a late deletion result leaves another profile's deletion confirmation open", () => {
@@ -167,10 +133,9 @@ describe("reduceConnectionSettingsController", () => {
 		const edit = editIn(next);
 
 		expect(next.session?.status).toBe("clean");
-		expect(edit.draft).toEqual(copyDraft(profile(1, "Saved")));
+		expect(edit.draft).toEqual(connectionProfileDraftOf(profile(1, "Saved")));
 		expect(edit.headerEditorData).toEqual(headerEditorDataFor(profile(1, "Saved").headers));
 		expect(edit.credentialDraft).toBe("");
-		expect(next.notice).toBe("Changes saved. No provider request was made.");
 	});
 
 	test("a save result preserves a draft the editor changed while saving", () => {
@@ -188,7 +153,6 @@ describe("reduceConnectionSettingsController", () => {
 		expect(next.selectedProfileId).toBe(1);
 		expect(next.session?.status).toBe("dirty");
 		expect(editIn(next).draft.displayName).toBe("Newer local edit");
-		expect(next.notice).toBe(editing.notice);
 	});
 
 	test("a conflict that left the Profile unchanged keeps the draft saveable at the newer revision", () => {

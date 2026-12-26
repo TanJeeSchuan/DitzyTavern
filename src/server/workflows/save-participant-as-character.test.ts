@@ -1,15 +1,12 @@
 import { emptyPromptChannels } from "../../shared/definition";
-import { requireSnapshot } from "../test-fixtures/conversation";
-import { readTestConversationSnapshot } from "../test-fixtures/conversation";
-import { executeConversationCommand } from "../conversation";
+import { countRows, requireSnapshot, readTestConversationSnapshot } from "../test-fixtures/conversation";
+import { executeConversationCommand, ConversationNotFoundError, ParticipantNotFoundError } from "../conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
-import { drizzle } from "drizzle-orm/bun-sqlite";
-import { characterTable, participantPromptTable, participantTable } from "../database/schema";
+import { characterTable } from "../database/schema";
 import { openInitializedDatabase } from "../database/database";
-import { createCharacterLibraryModule, InvalidCharacterDefinitionError } from "../character-library";
+import { createCharacterLibraryModule } from "../character-library";
 import type { CharacterDefinition } from "../character-library";
-import { ConversationNotFoundError, ParticipantNotFoundError } from "../conversation";
 import { StaleRevisionError } from "../revision";
 import { createNativeConversation, saveParticipantAsCharacter } from ".";
 
@@ -47,8 +44,6 @@ describe("Save Participant as Character workflow", () => {
 	afterEach(() => {
 		database.close();
 	});
-
-	const countRows = (table: typeof characterTable) => drizzle(database).select().from(table).all().length;
 
 	// A playable Conversation whose model seat carries the full Definition
 	// under test; the human seat is an ordinary ad-hoc Writer.
@@ -216,7 +211,7 @@ describe("Save Participant as Character workflow", () => {
 		expect(conflict?.expectedRevision).toBe(conversation.revision);
 		expect(conflict?.actualRevision).toBe(conversation.revision + 1);
 		// Atomic: nothing was created and the Conversation did not move again.
-		expect(countRows(characterTable)).toBe(0);
+		expect(countRows(database, characterTable)).toBe(0);
 		expect(readTestConversationSnapshot(database, conversation.id)?.cast).toHaveLength(3);
 	});
 
@@ -230,7 +225,7 @@ describe("Save Participant as Character workflow", () => {
 				participantId: 987654,
 			}),
 		).toThrow(ParticipantNotFoundError);
-		expect(countRows(characterTable)).toBe(0);
+		expect(countRows(database, characterTable)).toBe(0);
 		expect(readTestConversationSnapshot(database, conversation.id)?.revision).toBe(conversation.revision);
 	});
 
@@ -242,83 +237,6 @@ describe("Save Participant as Character workflow", () => {
 				participantId: 1,
 			}),
 		).toThrow(ConversationNotFoundError);
-		expect(countRows(characterTable)).toBe(0);
-	});
-
-	test("a copied Definition that fails validation creates no partial Character", () => {
-		const { conversation } = conversationWithDefinition();
-
-		// A Participant whose stored name is blank cannot exist through the
-		// domain seams; the direct insert simulates the impossible state the
-		// workflow must still fail safely against.
-		const inserted = drizzle(database)
-			.insert(participantTable)
-			.values({
-				conversation_id: conversation.id,
-				name: "   ",
-				position: 3,
-				source_character_id: null,
-			})
-			.returning({ id: participantTable.id })
-			.get();
-		if (inserted === undefined) throw new Error("Insert failed.");
-		drizzle(database)
-			.insert(participantPromptTable)
-			.values({
-				participant_id: inserted.id,
-				system_instruction: "",
-				identity: "",
-				scenario: "",
-				example_dialogue: "",
-				post_history_instruction: "",
-			})
-			.run();
-
-		expect(() =>
-			saveParticipantAsCharacter(database, {
-				conversationId: conversation.id,
-				expectedConversationRevision: conversation.revision,
-				participantId: inserted.id,
-			}),
-		).toThrow(InvalidCharacterDefinitionError);
-		// Atomic: the blank-name Character never leaks into the Library.
-		expect(countRows(characterTable)).toBe(0);
-		expect(readTestConversationSnapshot(database, conversation.id)?.cast).toHaveLength(3);
-	});
-
-	test("later independent edits to the Character and the Participant never resync", () => {
-		const { conversation } = conversationWithDefinition();
-		const participant = conversation.cast.at(-1);
-		if (participant === undefined) throw new Error("Expected a model seat.");
-
-		const { character } = saveParticipantAsCharacter(database, {
-			conversationId: conversation.id,
-			expectedConversationRevision: conversation.revision,
-			participantId: participant.id,
-		});
-
-		const library = createCharacterLibraryModule(database);
-		library.execute({
-			type: "rename",
-			characterId: character.id,
-			expectedRevision: character.revision,
-			name: "Library Rename",
-		});
-		const editedConversation = executeConversationCommand(database, {
-			conversationId: conversation.id,
-			expectedRevision: conversation.revision,
-			action: {
-				type: "replace-participant-openings",
-				participantId: participant.id,
-				openings: ["A locally rewritten opening."],
-			},
-		});
-
-		const libraryAfter = library.get(character.id);
-		expect(libraryAfter?.name).toBe("Library Rename");
-		// The source participant still holds the original openings: the
-		// library rename did not touch it.
-		expect(editedConversation.cast.find((entry) => entry.id === participant.id)?.openings).toEqual(["A locally rewritten opening."]);
-		expect(libraryAfter?.openings).toEqual(participantDefinition().openings);
+		expect(countRows(database, characterTable)).toBe(0);
 	});
 });

@@ -1,9 +1,7 @@
 import type { PromptWarning } from "./contract/conversation-schema";
-import { type MacroValue, type MacroVariableWrite } from "./contract/macro-variables";
+import type { MacroValue, MacroVariableWrite } from "./contract/macro-variable-write";
 import { dispatchMacro, type MacroDispatchContext } from "./prompt-macro-dispatch";
 import { parseMacroDocument, unescapeMacroText, type MacroDocumentNode } from "./prompt-macro-syntax";
-
-export type { MacroValue } from "./contract/macro-variables";
 
 // @approved
 //  Immutable inputs for one attempt. The evaluator never reads browser
@@ -71,10 +69,6 @@ export interface MacroExpansionResult {
 	readonly changing: readonly string[];
 }
 
-export interface MacroValidationResult {
-	readonly warnings: readonly PromptWarning[];
-}
-
 type MacroEvaluationContext = Omit<MacroDispatchContext, "evaluate">;
 
 const evaluateNodes = (nodes: readonly MacroDocumentNode[], context: MacroEvaluationContext): string => {
@@ -134,12 +128,11 @@ export const expandMacroText = (
 	};
 };
 
-export const validateMacroText = (source: string, blockLabel: string): MacroValidationResult => ({
-	warnings: expandMacroText(
+export const validateMacroText = (source: string, blockLabel: string): readonly PromptWarning[] =>
+	expandMacroText(
 		source,
 		{ self: "", other: "", now: new Date(0), random: () => 0 },
 		{ ...createMacroAttemptState(), macroPositionBase: "validation" },
 		blockLabel,
 		{ validationOnly: true },
-	).warnings,
-});
+	).warnings;

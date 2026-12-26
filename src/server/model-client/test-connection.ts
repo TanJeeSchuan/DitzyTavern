@@ -10,7 +10,7 @@ import { createModelAdapter, isModelAdapter } from "./adapter";
 import type { ModelFetch } from "./model-fetch";
 import { ModelFetchTimeoutError } from "./model-fetch";
 import { readProviderDiagnostic, redactProviderDiagnostic } from "./diagnostics";
-import { formatProviderError, providerErrorFields, providerErrorStatus, snapshotProviderError } from "./provider-errors";
+import { formatProviderError, providerErrorFields, snapshotProviderError } from "./provider-errors";
 import { providerDiagnosticError, type ProviderErrorLike } from "../../shared/contract/provider-response";
 
 const TEST_CONNECTION_MAX_OUTPUT_TOKENS = 8;
@@ -19,7 +19,7 @@ const TEST_CONNECTION_PROMPT = "Reply with exactly OK.";
 
 type TestConnectionFailureKind = "authentication" | "endpoint" | "timeout" | "redirect" | "malformed-response" | "adapter-unavailable";
 
-export type TestConnectionResult =
+type TestConnectionResult =
 	| { outcome: "success"; message: string }
 	| {
 			outcome: "failure";
@@ -36,8 +36,6 @@ export interface TestConnectionInput {
 
 export interface TestConnectionOptions {
 	readonly fetch?: ModelFetch;
-	readonly timeoutMs?: number;
-	readonly maxOutputTokens?: number;
 }
 
 export async function testConnection(input: TestConnectionInput, options: TestConnectionOptions = {}): Promise<TestConnectionResult> {
@@ -77,7 +75,7 @@ export async function testConnection(input: TestConnectionInput, options: TestCo
 	const headers = { ...input.secrets?.headers };
 	const profileTimeoutMs =
 		input.profile.timeoutMs !== null && input.profile.timeoutMs > 0 ? input.profile.timeoutMs : TEST_CONNECTION_TIMEOUT_MS;
-	const timeoutMs = Math.max(1, Math.min(profileTimeoutMs, options.timeoutMs ?? TEST_CONNECTION_TIMEOUT_MS));
+	const timeoutMs = Math.max(1, Math.min(profileTimeoutMs, TEST_CONNECTION_TIMEOUT_MS));
 	const controller = new AbortController();
 	let timedOut = false;
 	const timeout = setTimeout(() => {
@@ -111,7 +109,7 @@ export async function testConnection(input: TestConnectionInput, options: TestCo
 		const result = await generateText({
 			model: provider,
 			prompt: TEST_CONNECTION_PROMPT,
-			maxOutputTokens: options.maxOutputTokens ?? TEST_CONNECTION_MAX_OUTPUT_TOKENS,
+			maxOutputTokens: TEST_CONNECTION_MAX_OUTPUT_TOKENS,
 			maxRetries: 0,
 			abortSignal: controller.signal,
 		});
@@ -144,7 +142,7 @@ async function testEmbeddings(
 			endpoint: resolveRequestUrl(profile.requestUrl, "embeddings"),
 			model: modelId,
 			secrets,
-			timeoutMs: Math.min(profile.timeoutMs ?? TEST_CONNECTION_TIMEOUT_MS, options.timeoutMs ?? TEST_CONNECTION_TIMEOUT_MS),
+			timeoutMs: Math.min(profile.timeoutMs ?? TEST_CONNECTION_TIMEOUT_MS, TEST_CONNECTION_TIMEOUT_MS),
 			fetch: options.fetch,
 		});
 		return { outcome: "success", message: `Connection succeeded. The endpoint returned ${vectors[0]?.length ?? 0}-dimension vectors.` };
@@ -163,25 +161,23 @@ function normalizeTestConnectionError(error: ProviderErrorLike, context: ErrorCo
 	if (context.timedOut || isAbortError(error)) {
 		return failure("timeout", "The provider did not respond within the short Test Connection timeout.");
 	}
-	const status = providerErrorStatus(error);
+	const snapshot = snapshotProviderError(error);
+	const { status } = snapshot;
+	const message = formatProviderError(snapshot);
 	const responseBody = error.responseBody === undefined ? undefined : redactProviderDiagnostic(error.responseBody, context.secretValues);
 	if (status !== undefined && status >= 300 && status < 400) {
 		return failure("redirect", "The provider redirected the credentialed request, so it was not followed.");
 	}
 	if (status === 401 || status === 403) {
-		return failure("authentication", providerFailureMessage(error), responseBody);
+		return failure("authentication", message, responseBody);
 	}
 	if (isMalformedResponseError(error)) {
-		return failure("malformed-response", providerFailureMessage(error), responseBody);
+		return failure("malformed-response", message, responseBody);
 	}
 	if (isRedirectError(error)) {
 		return failure("redirect", "The provider redirected the credentialed request, so it was not followed.");
 	}
-	return failure("endpoint", providerFailureMessage(error), responseBody);
-}
-
-function providerFailureMessage(error: ProviderErrorLike): string {
-	return formatProviderError(snapshotProviderError(error));
+	return failure("endpoint", message, responseBody);
 }
 
 function isMalformedResponseError(error: ProviderErrorLike): boolean {

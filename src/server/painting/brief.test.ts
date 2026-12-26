@@ -1,14 +1,22 @@
 import { createPaintingRoutes } from "../contract/painting";
+import type { Database } from "bun:sqlite";
+import type { BriefRequest } from "../../shared/contract/painting";
 import { formatImageReference } from "../../shared/image-reference";
 import { pngFixture } from "../image/image-fixtures";
 import { uploadImage } from "../image";
 import { expect, test, setSystemTime } from "bun:test";
-import { openObservedDatabase, requireSnapshot, createConversationWithHistory, participantSeed } from "../test-fixtures/conversation";
+import {
+	openObservedDatabase,
+	requireSnapshot,
+	pairChat,
+	createConversationWithHistory,
+	participantSeed,
+} from "../test-fixtures/conversation";
+import { createConversationRoutes } from "../contract/conversation";
 import {
 	humanPrompt,
 	modelPrompt,
 	createChat,
-	conversationApp,
 	withProfile,
 	captureModelFetch,
 	key,
@@ -19,6 +27,25 @@ import { macroWritesToData } from "../prompt-macros";
 import { importNativePromptPreset } from "../prompt-preset";
 import { createPaintingModule } from ".";
 import { writeBrief } from "./brief";
+
+const collectBrief = (database: Database, chatId: number, request: BriefRequest, requests: CapturedRequest[]) => {
+	const { fetch } = captureModelFetch({ onCapture: (captured) => requests.push(captured) });
+	return Array.fromAsync(writeBrief(database, chatId, request, { masterKey: key, fetch }, new AbortController().signal));
+};
+
+const postBrief = (routes: ReturnType<typeof createPaintingRoutes>, chatId: number, body: BriefRequest) =>
+	routes.handle(
+		new Request(`http://localhost/api/conversations/${chatId}/brief`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify(body),
+		}),
+	);
+
+const sceneChat = (database: Database, openings: string[]) =>
+	pairChat(database, "Scene", {
+		participants: [participantSeed("Writer", { prompt: humanPrompt }), participantSeed("Maren", { prompt: modelPrompt, openings })],
+	});
 
 test("a Brief uses its Paint Preset, the last N selected Messages ending at the target, matching Lore and a literal final Ask without storing output", async () => {
 	const database = openObservedDatabase();
@@ -75,19 +102,16 @@ test("a Brief uses its Paint Preset, the last N selected Messages ending at the 
 		const rows = database.query("SELECT * FROM conversation_data").all();
 		const variantRows = database.query("SELECT * FROM message_variant_data").all();
 		const requests: CapturedRequest[] = [];
-		const events = await Array.fromAsync(
-			writeBrief(
-				database,
-				chat.id,
-				{
-					variantId: snapshot.messages[3]!.variants[0]!.id,
-					ask: "Focus on {{self}} at the bridge.",
-					locale: "fr-FR",
-					timeZone: "Pacific/Honolulu",
-				},
-				{ masterKey: key, fetch: captureModelFetch({ onCapture: (request) => requests.push(request) }).fetch },
-				new AbortController().signal,
-			),
+		const events = await collectBrief(
+			database,
+			chat.id,
+			{
+				variantId: snapshot.messages[3]!.variants[0]!.id,
+				ask: "Focus on {{self}} at the bridge.",
+				locale: "fr-FR",
+				timeZone: "Pacific/Honolulu",
+			},
+			requests,
 		);
 		expect(requests).toHaveLength(1);
 		const messages = requests[0]!.messages;
@@ -112,14 +136,7 @@ test("a Brief uses its Paint Preset, the last N selected Messages ending at the 
 test("an empty Ask names the scene, and Image References in an Ask reach the model without expanding macros", async () => {
 	const database = openObservedDatabase();
 	try {
-		const chat = createConversationWithHistory(database, {
-			name: "Scene",
-			participants: [
-				participantSeed("Writer", { prompt: humanPrompt }),
-				participantSeed("Maren", { prompt: modelPrompt, openings: ["First scene"] }),
-			],
-			control: { human: 0, model: 1 },
-		});
+		const chat = sceneChat(database, ["First scene"]);
 		withProfile(database);
 		const requests: CapturedRequest[] = [];
 		const routes = createPaintingRoutes(database, {
@@ -127,13 +144,7 @@ test("an empty Ask names the scene, and Image References in an Ask reach the mod
 			fetch: captureModelFetch({ onCapture: (request) => requests.push(request) }).fetch,
 		});
 		const write = async (ask: string) => {
-			const response = await routes.handle(
-				new Request(`http://localhost/api/conversations/${chat.id}/brief`, {
-					method: "POST",
-					headers: { "content-type": "application/json" },
-					body: JSON.stringify({ variantId: chat.messages[0]!.variants[0]!.id, ask }),
-				}),
-			);
+			const response = await postBrief(routes, chat.id, { variantId: chat.messages[0]!.variants[0]!.id, ask });
 			expect(response.status).toBe(200);
 			const stream = await response.text();
 			expect(stream).toContain('"type":"content"');
@@ -162,14 +173,7 @@ test("a Brief request rejects unavailable Chats and invalid targets before strea
 	try {
 		const chat = createChat(database);
 		const routes = createPaintingRoutes(database);
-		const write = (id: number) =>
-			routes.handle(
-				new Request(`http://localhost/api/conversations/${id}/brief`, {
-					method: "POST",
-					headers: { "content-type": "application/json" },
-					body: JSON.stringify({ variantId: -1, ask: "Describe this." }),
-				}),
-			);
+		const write = (id: number) => postBrief(routes, id, { variantId: -1, ask: "Describe this." });
 		expect((await write(-1)).status).toBe(404);
 		const invalid = await write(chat.id);
 		expect(invalid.status).toBe(422);
@@ -200,7 +204,7 @@ test("the ordinary preset editor reads a Paint Preset without changing the story
 				{ reference: "model-identity", enabled: true, role: "assistant" },
 			],
 		});
-		const app = conversationApp(database);
+		const app = createConversationRoutes(database);
 		const url = `http://localhost/api/conversations/${chat.id}/prompt-preset`;
 		const before = await (await app.handle(new Request(url))).json();
 		const response = await app.handle(new Request(`${url}?presetId=${preset.id}`));
@@ -218,26 +222,13 @@ test("the ordinary preset editor reads a Paint Preset without changing the story
 test("a provider rejection before streaming returns its Brief error", async () => {
 	const database = openObservedDatabase();
 	try {
-		const chat = createConversationWithHistory(database, {
-			name: "Scene",
-			participants: [
-				participantSeed("Writer", { prompt: humanPrompt }),
-				participantSeed("Maren", { prompt: modelPrompt, openings: ["A scene"] }),
-			],
-			control: { human: 0, model: 1 },
-		});
+		const chat = sceneChat(database, ["A scene"]);
 		withProfile(database);
 		const routes = createPaintingRoutes(database, {
 			masterKey: key,
 			fetch: async () => Response.json({ error: { message: "Brief quota exceeded" } }, { status: 429 }),
 		});
-		const response = await routes.handle(
-			new Request(`http://localhost/api/conversations/${chat.id}/brief`, {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ variantId: chat.messages[0]!.variants[0]!.id, ask: "Describe this." }),
-			}),
-		);
+		const response = await postBrief(routes, chat.id, { variantId: chat.messages[0]!.variants[0]!.id, ask: "Describe this." });
 		expect(response.status).toBe(422);
 		expect(await response.json()).toMatchObject({ outcome: "invalid", reason: "The provider request failed with HTTP 429." });
 	} finally {
@@ -248,14 +239,7 @@ test("a provider rejection before streaming returns its Brief error", async () =
 test("a Brief pins its target Variant after a swipe and reads only its own preset's Macro State without writing it", async () => {
 	const database = openObservedDatabase();
 	try {
-		const chat = createConversationWithHistory(database, {
-			name: "Scene",
-			participants: [
-				participantSeed("Writer", { prompt: humanPrompt }),
-				participantSeed("Maren", { prompt: modelPrompt, openings: ["Original lantern", "Swiped lake"] }),
-			],
-			control: { human: 0, model: 1 },
-		});
+		const chat = sceneChat(database, ["Original lantern", "Swiped lake"]);
 		withProfile(database);
 		const preset = importNativePromptPreset(database, {
 			name: "Both",
@@ -295,16 +279,7 @@ test("a Brief pins its target Variant after a swipe and reads only its own prese
 		const before = requireSnapshot(database, chat.id);
 		const rows = database.query("SELECT * FROM message_variant_data").all();
 		const requests: CapturedRequest[] = [];
-		const write = () =>
-			Array.fromAsync(
-				writeBrief(
-					database,
-					chat.id,
-					{ variantId: original.id, ask: "Paint this." },
-					{ masterKey: key, fetch: captureModelFetch({ onCapture: (request) => requests.push(request) }).fetch },
-					new AbortController().signal,
-				),
-			);
+		const write = () => collectBrief(database, chat.id, { variantId: original.id, ask: "Paint this." }, requests);
 		await write();
 		expect(requests[0]!.messages).toEqual([
 			{ role: "assistant", content: "Original lantern" },
@@ -341,14 +316,7 @@ test("a Brief pins its target Variant after a swipe and reads only its own prese
 test("a Brief preserves a provider failure after content has started streaming", async () => {
 	const database = openObservedDatabase();
 	try {
-		const chat = createConversationWithHistory(database, {
-			name: "Scene",
-			participants: [
-				participantSeed("Writer", { prompt: humanPrompt }),
-				participantSeed("Maren", { prompt: modelPrompt, openings: ["A scene"] }),
-			],
-			control: { human: 0, model: 1 },
-		});
+		const chat = sceneChat(database, ["A scene"]);
 		withProfile(database);
 		const chunks = [
 			{ id: "brief", choices: [{ index: 0, delta: { content: "A lantern" }, finish_reason: null }] },
@@ -361,13 +329,7 @@ test("a Brief preserves a provider failure after content has started streaming",
 					headers: { "content-type": "text/event-stream" },
 				}),
 		});
-		const response = await routes.handle(
-			new Request(`http://localhost/api/conversations/${chat.id}/brief`, {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ variantId: chat.messages[0]!.variants[0]!.id, ask: "Describe this." }),
-			}),
-		);
+		const response = await postBrief(routes, chat.id, { variantId: chat.messages[0]!.variants[0]!.id, ask: "Describe this." });
 		expect(response.status).toBe(200);
 		const frames = (await response.text())
 			.split("\n")
@@ -407,15 +369,7 @@ test("a Brief reads unseated Cast Appearance by name or authorship and sends onl
 		});
 		withProfile(database);
 		const requests: CapturedRequest[] = [];
-		await Array.fromAsync(
-			writeBrief(
-				database,
-				chat.id,
-				{ variantId: chat.messages[0]!.variants[0]!.id, ask: "Paint Nora beside her." },
-				{ masterKey: key, fetch: captureModelFetch({ onCapture: (request) => requests.push(request) }).fetch },
-				new AbortController().signal,
-			),
-		);
+		await collectBrief(database, chat.id, { variantId: chat.messages[0]!.variants[0]!.id, ask: "Paint Nora beside her." }, requests);
 		const sent = JSON.stringify(requests[0]!.messages);
 		expect(sent).toContain("Maren\\nA red cloak beside Writer.");
 		expect(sent).toContain("Iris\\nIris has silver hair. [Image: Silver hair]");
@@ -426,28 +380,12 @@ test("a Brief reads unseated Cast Appearance by name or authorship and sends onl
 		database
 			.query("UPDATE messages SET author_participant_id = ?, author_name = 'A witness' WHERE id = ?")
 			.run(nora.id, chat.messages[0]!.id);
-		await Array.fromAsync(
-			writeBrief(
-				database,
-				chat.id,
-				{ variantId: chat.messages[0]!.variants[0]!.id, ask: "Paint the bridge." },
-				{ masterKey: key, fetch: captureModelFetch({ onCapture: (request) => requests.push(request) }).fetch },
-				new AbortController().signal,
-			),
-		);
+		await collectBrief(database, chat.id, { variantId: chat.messages[0]!.variants[0]!.id, ask: "Paint the bridge." }, requests);
 		expect(JSON.stringify(requests[1]!.messages)).toContain("Nora\\nA blue scarf.");
 		database
 			.query("UPDATE participant_prompt SET send_appearance_images = 1 WHERE participant_id = ?")
 			.run(chat.cast.find((participant) => participant.name === "Iris")!.id);
-		await Array.fromAsync(
-			writeBrief(
-				database,
-				chat.id,
-				{ variantId: chat.messages[0]!.variants[0]!.id, ask: "Paint the bridge." },
-				{ masterKey: key, fetch: captureModelFetch({ onCapture: (request) => requests.push(request) }).fetch },
-				new AbortController().signal,
-			),
-		);
+		await collectBrief(database, chat.id, { variantId: chat.messages[0]!.variants[0]!.id, ask: "Paint the bridge." }, requests);
 		expect(JSON.stringify(requests[2]!.messages)).toContain(`data:image/png;base64,${pngFixture().toString("base64")}`);
 	} finally {
 		database.close();

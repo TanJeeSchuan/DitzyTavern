@@ -4,53 +4,36 @@ import type { Database } from "bun:sqlite";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { Value } from "@sinclair/typebox/value";
 import { openInitializedDatabase } from "../../server/database/database";
-import { insertBox, openObservedDatabase, setBoxState } from "../../server/test-fixtures/conversation";
-import { messageTable, messageVariantTable } from "../../server/database/schema";
+import { insertBox, insertPassage, openObservedDatabase, setBoxState } from "../../server/test-fixtures/conversation";
 import { createChat } from "../../server/contract/prompt-preset-test-fixtures";
-import { memoryRoutes } from "./server-routes";
+import { memoryClaim, postMemory } from "./server-test-fixtures";
 import { readConversationMemories, setMemoryAllowance } from "./server-memories";
 import { readMemoryChatSettings } from "./server-chat";
 import { sha256 } from "../../server/hash";
 import { writeAutomaticRecord } from "../../server/box/records";
 import { readBoxLifecycles } from "../../server/box/setup";
 import { applyMemoryPeople } from "./shared";
-import { memoryLabelsMerged, type ConversationMemories, type MemoryCandidateJudgment } from "./contract";
-
-const memory = (messageId: number, people: string[]): MemoryCandidateJudgment => ({
-	claim: "Alice promised Bob a key.",
-	attribution: "Alice said it.",
-	people,
-	evidence: [{ messageId, excerpt: "I promised Bob a key." }],
-	judgment: {
-		support: "supported",
-		attribution: "correct",
-		usefulness: "retain",
-		probabilities: {},
-		confidence: { support: 1, attribution: 1, usefulness: 1 },
-	},
-});
+import { memoryLabelsMerged, type ConversationMemories } from "./contract";
 
 const addSource = (database: Database, conversationId: number, position: number, people: string[], selected = true) => {
 	const db = drizzle(database);
-	const message = db
-		.insert(messageTable)
-		.values({ conversation_id: conversationId, position, timestamp: "2026-09-29T00:00:00Z", author_name: "Alice" })
-		.returning()
-		.get();
-	const variant = db
-		.insert(messageVariantTable)
-		.values({ message_id: message.id, position: 0, timestamp: message.timestamp, content: "I promised Bob a key.", selected })
-		.returning()
-		.get();
+	const content = "I promised Bob a key.";
+	const { messageId, variantId } = insertPassage(database, conversationId, {
+		position,
+		content,
+		author: { name: "Alice" },
+		selected,
+		timestamp: "2026-09-29T00:00:00Z",
+	});
 	writeAutomaticRecord(
 		db,
 		boxDescriptor("memory"),
 		readBoxLifecycles(db, conversationId).memory!.instance,
-		variant.id,
-		{ claims: [memory(message.id, people)] },
-		sha256(variant.content),
+		variantId,
+		{ claims: [memoryClaim(messageId, people)] },
+		sha256(content),
 	);
-	return { messageId: message.id, variantId: variant.id };
+	return { messageId, variantId };
 };
 
 const merge = (
@@ -59,14 +42,7 @@ const merge = (
 	labels: string[],
 	destination: string,
 	expectedRevision = readConversationMemories(database, conversationId).labelRevision,
-) =>
-	memoryRoutes(database).handle(
-		new Request(`http://localhost/conversations/${conversationId}/memories/merge-labels`, {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ labels, destination, expectedRevision }),
-		}),
-	);
+) => postMemory(database, conversationId, "memories/merge-labels", { labels, destination, expectedRevision });
 
 const shown = (memories: ConversationMemories) =>
 	memories.sources.map((source) =>

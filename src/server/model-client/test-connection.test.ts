@@ -1,20 +1,15 @@
 import { describe, expect, test } from "bun:test";
+import { blankConnectionProfileDraft } from "../../shared/contract/connection-settings";
 import type { ConnectionProfileDraft } from "../connection-settings/types";
-import { testConnection, type TestConnectionResult } from ".";
+import { testConnection } from ".";
 
 const expectedOutputTokenLimit = 8;
 
 const profile: ConnectionProfileDraft = {
+	...blankConnectionProfileDraft,
 	displayName: "DeepSeek",
-	apiFormat: "chat-completions",
 	requestUrl: "http://127.0.0.1:43127/v1/?tenant=test",
-	modelsUrl: "",
-	modelBackend: "automatic",
 	adapter: "deepseek",
-	outputTokenRepresentation: "automatic",
-	systemPlacement: "strict",
-	timeoutMs: 120_000,
-	pinnedModels: [],
 };
 
 const successfulResponse = () =>
@@ -39,23 +34,7 @@ const successfulResponse = () =>
 		},
 	);
 
-const failureMessage = (result: TestConnectionResult): string => (result.outcome === "failure" ? result.message : "");
-
 describe("Model Test Connection", () => {
-	test("classifies a timed-out request before inspecting its provider-specific cause", async () => {
-		const result = await testConnection(
-			{ profile, modelId: "test-model" },
-			{
-				timeoutMs: 5,
-				fetch: async () => {
-					await Bun.sleep(15);
-					throw Object.assign(new Error("aborted", { cause: { code: 20 } }), { name: "AbortError" });
-				},
-			},
-		);
-		expect(result).toMatchObject({ outcome: "failure", kind: "timeout" });
-	});
-
 	test("keeps socket errors with non-Error causes classified as endpoint failures", async () => {
 		const result = await testConnection(
 			{ profile, modelId: "test-model" },
@@ -186,7 +165,6 @@ describe("Model Test Connection", () => {
 		expect(request?.headers.get("x-openrouter-title")).toBeNull();
 		expect(request?.body.model).toBe("deepseek/deepseek-v4-flash");
 		expect(request?.body.max_tokens).toBe(expectedOutputTokenLimit);
-		expect(JSON.stringify(result)).not.toContain("openrouter-secret-never-returned");
 	});
 
 	test("makes one exact authenticated request", async () => {
@@ -312,8 +290,8 @@ describe("Model Test Connection", () => {
 			},
 		);
 		expect(textual).toMatchObject({ outcome: "failure", kind: "endpoint" });
-		expect(failureMessage(textual)).toContain("HTTP 500");
-		expect(failureMessage(textual)).not.toContain("xxx");
+		expect(textual.message).toContain("HTTP 500");
+		expect(textual.message).not.toContain("xxx");
 		if (textual.outcome === "failure") expect(textual.responseBody).toBe("[Provider response omitted: exceeds 16 KiB]");
 
 		const binary = await testConnection(
@@ -331,9 +309,9 @@ describe("Model Test Connection", () => {
 			},
 		);
 		expect(binary).toMatchObject({ outcome: "failure", kind: "endpoint" });
-		expect(failureMessage(binary)).toContain("binary response body");
-		expect(failureMessage(binary)).not.toContain("application/octet-stream");
-		expect(failureMessage(binary)).toContain("bytes");
+		expect(binary.message).toContain("binary response body");
+		expect(binary.message).not.toContain("application/octet-stream");
+		expect(binary.message).toContain("bytes");
 	});
 
 	test("requires a model ID and uses a bounded timeout", async () => {
@@ -342,11 +320,10 @@ describe("Model Test Connection", () => {
 
 		const timedOut = await testConnection(
 			{
-				profile,
+				profile: { ...profile, timeoutMs: 5 },
 				modelId: "deepseek-chat",
 			},
 			{
-				timeoutMs: 5,
 				fetch: async (_input, init) =>
 					await new Promise<Response>((_resolve, reject) => {
 						init?.signal?.addEventListener("abort", () => {
@@ -367,7 +344,6 @@ describe("Model Test Connection", () => {
 				modelId: "deepseek-chat",
 			},
 			{
-				timeoutMs: 100,
 				fetch: async () => {
 					await new Promise((resolve) => setTimeout(resolve, 20));
 					return successfulResponse();

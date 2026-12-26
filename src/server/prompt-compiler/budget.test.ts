@@ -1,11 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import type { PromptContextEntry, PromptPlan } from ".";
-import { budgetPromptPlan, measurePromptPlan, toEstimationTranscript } from "./budget";
+import { budgetPromptPlan, measurePromptPlan, type TokenEstimator } from "./budget";
 
 // Each entry carries its own role, so a compiled block is the entry itself
 // rather than an entry paired with a role from somewhere else.
 const entry = (speakerName: string | null, content: string, role: PromptContextEntry["role"]): PromptContextEntry => ({
-	kind: "message",
 	speakerName,
 	content,
 	role,
@@ -14,53 +13,34 @@ const entry = (speakerName: string | null, content: string, role: PromptContextE
 const planFor = (context: readonly PromptContextEntry[]): PromptPlan => ({
 	blocks: [
 		{ kind: "system-instruction", role: "system", content: "Fixed system prompt." },
-		...context.map(({ kind: _kind, ...rest }) => ({ kind: "history" as const, ...rest })),
+		...context.map((item) => ({ kind: "history" as const, ...item })),
 		{ kind: "post-history-instruction", role: "system", content: "Fixed post-history prompt." },
 	],
 	warnings: [],
 	images: [],
 });
 
-describe("Prompt Plan budget", () => {
-	test("counts one deterministic transcript for the complete candidate", () => {
-		const calls: string[] = [];
-		const estimator = (transcript: string) => {
-			calls.push(transcript);
-			return 3;
-		};
-		const history = [entry("Writer", "A human line.", "human"), entry("Maren", "A model line.", "model")];
-
-		const result = budgetPromptPlan({
-			plan: planFor(history),
-			context: history,
-			compile: (nextContext) => planFor(nextContext),
-			contextLimit: 32,
-			responseBudget: 8,
-			safetyAllowance: 2,
-			estimator,
-		});
-
-		expect(calls).toEqual([toEstimationTranscript(planFor(history))]);
-		expect(result.omittedContext).toEqual([]);
-		expect(result.budget).toMatchObject({
-			fits: true,
-			breakdown: { tokenEstimate: 3, responseBudget: 8, safetyAllowance: 2, totalRequiredTokens: 13 },
-		});
+const budget = (
+	history: readonly PromptContextEntry[],
+	estimator: TokenEstimator,
+	limits: { contextLimit: number; responseBudget?: number; safetyAllowance?: number },
+) =>
+	budgetPromptPlan({
+		plan: planFor(history),
+		context: history,
+		compile: planFor,
+		responseBudget: 1,
+		safetyAllowance: 0,
+		estimator,
+		...limits,
 	});
 
+describe("Prompt Plan budget", () => {
 	test("drops the oldest whole history entry and recompiles until it fits", () => {
 		const estimates = [200, 100];
 		const estimator = () => estimates.shift() ?? 100;
 		const history = [entry("Old", "old history", "model"), entry("Writer", "latest human input", "human")];
-		const result = budgetPromptPlan({
-			plan: planFor(history),
-			context: history,
-			compile: (nextContext) => planFor(nextContext),
-			contextLimit: 120,
-			responseBudget: 1,
-			safetyAllowance: 1,
-			estimator,
-		});
+		const result = budget(history, estimator, { contextLimit: 120, safetyAllowance: 1 });
 
 		expect(result.budget.fits).toBe(true);
 		expect(result.omittedContext).toEqual([history[0]!]);
@@ -69,21 +49,13 @@ describe("Prompt Plan budget", () => {
 		]);
 	});
 
-	test("protects the latest human entry and reports an inspectable failure", () => {
+	test("keeps the latest human entry even when it alone exceeds the budget", () => {
 		const estimator = () => 20;
 		const history = [entry("Writer", "protected input", "human")];
-		const result = budgetPromptPlan({
-			plan: planFor(history),
-			context: history,
-			compile: (nextContext) => planFor(nextContext),
-			contextLimit: 30,
-			responseBudget: 7,
-			safetyAllowance: 5,
-			estimator,
-		});
+		const result = budget(history, estimator, { contextLimit: 30, responseBudget: 7, safetyAllowance: 5 });
 
 		expect(result.budget.fits).toBe(false);
-		expect(result.budget.failure).toBe("protected-history-too-large");
+		expect(result.omittedContext).toEqual([]);
 		expect(result.budget.breakdown).toMatchObject({
 			tokenEstimate: 20,
 			responseBudget: 7,
@@ -104,15 +76,7 @@ describe("Prompt Plan budget", () => {
 			return historyBlocks * 10;
 		};
 
-		const result = budgetPromptPlan({
-			plan: planFor(history),
-			context: history,
-			compile: (nextContext) => planFor(nextContext),
-			contextLimit: 81,
-			responseBudget: 1,
-			safetyAllowance: 0,
-			estimator,
-		});
+		const result = budget(history, estimator, { contextLimit: 81 });
 
 		const historyBlocks = result.promptPlan.blocks.filter((block) => block.kind === "history");
 		expect(historyBlocks).toHaveLength(8);
@@ -129,15 +93,7 @@ describe("Prompt Plan budget", () => {
 		const estimator = (transcript: string) => transcript.split("x").length - 1;
 		const oldestRetained = (length: number) => {
 			const history = historyOf(length);
-			const result = budgetPromptPlan({
-				plan: planFor(history),
-				context: history,
-				compile: planFor,
-				contextLimit: 400,
-				responseBudget: 1,
-				safetyAllowance: 0,
-				estimator,
-			});
+			const result = budget(history, estimator, { contextLimit: 400 });
 			expect(result.budget.fits).toBe(true);
 			return result.promptPlan.blocks.find((block) => block.kind === "history")?.content;
 		};
@@ -155,15 +111,7 @@ describe("Prompt Plan budget", () => {
 			calls.push(transcript);
 			return transcript.split("x").length - 1;
 		};
-		budgetPromptPlan({
-			plan: planFor(history),
-			context: history,
-			compile: planFor,
-			contextLimit: 400,
-			responseBudget: 1,
-			safetyAllowance: 0,
-			estimator,
-		});
+		budget(history, estimator, { contextLimit: 400 });
 
 		const [wholePlans, entries] = [
 			calls.filter((call) => call.startsWith("ditzytavern")),
@@ -176,6 +124,7 @@ describe("Prompt Plan budget", () => {
 
 	test("uses the same measurement fields for an inspected intent", () => {
 		const instruction = "Continue this scene.";
+		const estimate = (text: string) => (text.includes(instruction) ? 4 : 0);
 		const plan = {
 			...planFor([]),
 			intent: { type: "continuation" as const, strategy: "instruction" as const, instruction },
@@ -185,12 +134,11 @@ describe("Prompt Plan budget", () => {
 			contextLimit: 20,
 			responseBudget: 2,
 			safetyAllowance: 1,
-			estimator: () => 4,
+			estimator: estimate,
 		});
 
 		expect(result.breakdown).toMatchObject({
 			tokenEstimate: 4,
-			fixedPromptCharacters: "Fixed system prompt.".length + "Fixed post-history prompt.".length + instruction.length,
 			totalRequiredTokens: 7,
 		});
 	});

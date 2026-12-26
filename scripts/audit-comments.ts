@@ -7,10 +7,7 @@ const RULE_CODE = "anti-slop(no-unapproved-comments)";
 
 interface Diagnostic {
 	readonly code: string;
-	readonly severity: "warning" | "error";
-	readonly message: string;
 	readonly filename: string;
-	readonly labels?: readonly { readonly span: { readonly line: number } }[];
 }
 
 interface OxlintReport {
@@ -18,7 +15,6 @@ interface OxlintReport {
 	readonly number_of_files: number;
 }
 
-/** Run the comment-approval audit: aggregate findings of `no-unapproved-comments`. */
 const result = spawnSync(process.execPath, [OXLINT_BIN, "--format", "json", "src"], {
 	encoding: "utf8",
 	maxBuffer: 64 * 1024 * 1024,
@@ -28,8 +24,7 @@ if (result.status !== 0) {
 	process.exit(1);
 }
 
-// SAFETY: `oxlint --format json` emits diagnostics carrying the rule code, severity,
-// filename, and label spans; the interface mirrors exactly that shape.
+// SAFETY: `oxlint --format json` reports the file count and each diagnostic's rule code and filename.
 const report = JSON.parse(result.stdout) as OxlintReport;
 const findings = report.diagnostics.filter((diagnostic) => diagnostic.code === RULE_CODE);
 

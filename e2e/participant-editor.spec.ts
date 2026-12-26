@@ -1,12 +1,11 @@
-import { test, expect } from "./fixtures";
+import { test, expect, activeChatUrl, command } from "./fixtures";
 
 test.use({ allowedBrowserErrors: /status of 409/ });
 
 // @approved A Participant draft saves against the revision it was opened at,
 // so a definition changed elsewhere meanwhile is never overwritten unseen.
 test("a Participant saved after it changed elsewhere conflicts instead of overwriting", async ({ page, request }) => {
-	const { activeChatId } = await (await request.get("/api/workspace")).json();
-	const url = `/api/conversations/${activeChatId}`;
+	const url = await activeChatUrl(request);
 	const conversation = await (await request.get(url)).json();
 	const participant = conversation.cast.find(({ name }: { name: string }) => name === "Theodora Kline");
 	await page.goto("/");
@@ -19,17 +18,16 @@ test("a Participant saved after it changed elsewhere conflicts instead of overwr
 	await page.getByRole("textbox", { name: "Name" }).fill("Theodora Mine");
 
 	const { prompt, openings } = participant;
-	const changed = await request.post(`${url}/commands`, {
-		data: {
-			expectedRevision: conversation.revision,
-			action: {
-				type: "update-participant-definition",
-				participantId: participant.id,
-				definition: { name: "Theodora Theirs", prompt, sendAppearanceImages: true, openings },
-			},
+	await command(
+		request,
+		url,
+		{
+			type: "update-participant-definition",
+			participantId: participant.id,
+			definition: { name: "Theodora Theirs", prompt, sendAppearanceImages: true, openings },
 		},
-	});
-	expect(changed.ok()).toBe(true);
+		conversation.revision,
+	);
 	const refreshed = page.waitForResponse((response) => new URL(response.url()).pathname === url);
 	await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
 	await refreshed;

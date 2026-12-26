@@ -1,7 +1,7 @@
+import { testDirectory } from "../test-fixtures/scratch";
 import { expect, test } from "bun:test";
 import { Elysia } from "elysia";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { openInitializedDatabase } from "../database/database";
 import { headerFixture, jsonl, writerFixture } from "../sillytavern/fixtures";
@@ -11,20 +11,15 @@ import { processStateFor } from "./process-state";
 import { shutdownApplication } from "./shutdown";
 
 test("the sweep reaps a container whose database has closed", () => {
-	const directory = mkdtempSync(join(tmpdir(), "process-state-reap-"));
-	try {
-		const database = openInitializedDatabase({ path: ":memory:" });
-		const state = processStateFor(database);
-		database.close();
-		// The closed database's tick: the container reaps itself, so a test
-		// that skips dispose() cannot keep a timer past one sweep.
-		state.sweep();
-		const replacement = processStateFor(database);
-		expect(replacement).not.toBe(state);
-		replacement.dispose();
-	} finally {
-		rmSync(directory, { recursive: true, force: true });
-	}
+	const database = openInitializedDatabase({ path: ":memory:" });
+	const state = processStateFor(database);
+	database.close();
+	// The closed database's tick: the container reaps itself, so a test
+	// that skips dispose() cannot keep a timer past one sweep.
+	state.sweep();
+	const replacement = processStateFor(database);
+	expect(replacement).not.toBe(state);
+	replacement.dispose();
 });
 
 test("shutdown starts worker cancellation while joining HTTP handlers and closes the database last", async () => {
@@ -113,7 +108,7 @@ test("one process deadline bounds unfinished HTTP, worker, and generation work w
 
 test("graceful shutdown drops the staged import session store, keeping the restart contract", async () => {
 	const database = openInitializedDatabase({ path: ":memory:" });
-	const directory = mkdtempSync(join(tmpdir(), "ditzytavern-shutdown-"));
+	const directory = testDirectory("shutdown");
 	try {
 		const staged = createChatImportModule(database, { artifactDirectory: join(directory, "managed-artifacts") });
 		const { token } = await staged.stageFile({

@@ -36,11 +36,9 @@ export interface LoreSettings {
 	readonly allowance: number;
 }
 
-const connect = (database: Database) => drizzle(database);
-type LoreDatabase = ReturnType<typeof connect>;
-
 /** @approved Resolve scope before deduplication: an ineligible use cannot veto an eligible use. */
-const readLorebookAttachmentEligibilityFrom = (db: LoreDatabase, conversationId: number): LoreAttachmentEligibility[] => {
+export const readLorebookAttachmentEligibility = (database: Database, conversationId: number): LoreAttachmentEligibility[] => {
+	const db = drizzle(database);
 	const control = readControlAssignment(db, conversationId);
 	const controlled = new Set(
 		[control.humanParticipantId, control.modelParticipantId].filter((participantId): participantId is number => participantId !== null),
@@ -86,25 +84,22 @@ const readLorebookAttachmentEligibilityFrom = (db: LoreDatabase, conversationId:
 	return rows;
 };
 
-export const readLorebookAttachmentEligibility = (database: Database, conversationId: number): LoreAttachmentEligibility[] =>
-	readLorebookAttachmentEligibilityFrom(connect(database), conversationId);
-
 export const readLorebookAttachmentState = (database: Database, conversationId: number) => {
-	const db = connect(database);
+	const db = drizzle(database);
 	const conversation = findConversation(db, conversationId);
 	if (conversation === undefined) return undefined;
-	const settings = readLoreSettingsFrom(db, conversationId);
+	const settings = readLoreSettings(database, conversationId);
 	return {
 		conversationId,
 		revision: conversation.revision,
 		scanDepth: settings.scanDepth,
 		allowance: settings.allowance,
-		attachments: readLorebookAttachmentEligibilityFrom(db, conversationId),
+		attachments: readLorebookAttachmentEligibility(database, conversationId),
 	};
 };
 
 export const readLorebookAttachmentImpact = (database: Database, bookId: number) => {
-	const db = connect(database);
+	const db = drizzle(database);
 	if (db.select({ id: lorebookTable.id }).from(lorebookTable).where(eq(lorebookTable.id, bookId)).get() === undefined) return undefined;
 	return {
 		bookId,
@@ -119,7 +114,7 @@ export const readLorebookAttachmentImpact = (database: Database, bookId: number)
 				})
 				.from(characterLorebookAttachmentTable)
 				.innerJoin(characterTable, eq(characterTable.id, characterLorebookAttachmentTable.character_id))
-				.where(and(eq(characterLorebookAttachmentTable.lorebook_id, bookId), isActive(characterTable)))
+				.where(eq(characterLorebookAttachmentTable.lorebook_id, bookId))
 				.all()
 				.map((row) => ({ ...row, owner: "character" as const })),
 			...db
@@ -132,7 +127,7 @@ export const readLorebookAttachmentImpact = (database: Database, bookId: number)
 				})
 				.from(participantLorebookAttachmentTable)
 				.innerJoin(participantTable, eq(participantTable.id, participantLorebookAttachmentTable.participant_id))
-				.where(and(eq(participantLorebookAttachmentTable.lorebook_id, bookId), isActive(participantTable)))
+				.where(eq(participantLorebookAttachmentTable.lorebook_id, bookId))
 				.all()
 				.map((row) => ({ ...row, owner: "participant" as const })),
 			...db
@@ -152,7 +147,7 @@ export const readLorebookAttachmentImpact = (database: Database, bookId: number)
 };
 
 export const readCharacterLorebookAttachments = (database: Database, characterId: number) => {
-	const db = connect(database);
+	const db = drizzle(database);
 	const character = db
 		.select({ id: characterTable.id, revision: characterTable.revision })
 		.from(characterTable)
@@ -172,7 +167,7 @@ export const readCharacterLorebookAttachments = (database: Database, characterId
 };
 
 export const readParticipantLorebookAttachments = (database: Database, participantId: number) => {
-	const db = connect(database);
+	const db = drizzle(database);
 	const participant = db
 		.select({ id: participantTable.id, conversationId: participantTable.conversation_id })
 		.from(participantTable)
@@ -193,11 +188,8 @@ export const readParticipantLorebookAttachments = (database: Database, participa
 	};
 };
 
-export const readLoreSettings = (database: Database, conversationId: number): LoreSettings =>
-	readLoreSettingsFrom(connect(database), conversationId);
-
-const readLoreSettingsFrom = (db: LoreDatabase, conversationId: number): LoreSettings => {
-	const row = db
+export const readLoreSettings = (database: Database, conversationId: number): LoreSettings => {
+	const row = drizzle(database)
 		.select()
 		.from(conversationLoreSettingsTable)
 		.where(eq(conversationLoreSettingsTable.conversation_id, conversationId))

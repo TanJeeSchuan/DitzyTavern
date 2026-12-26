@@ -61,7 +61,6 @@ export type MemorySourceView = Static<typeof memorySource>;
 // `embeddingReady` whether an embedding model is, without which no claim is
 // recalled.
 export const conversationMemories = Type.Object({
-	revision: Type.Integer(),
 	labelRevision: Type.String(),
 	identities: memoryIdentities,
 	cast: Type.Array(Type.Object({ id: Type.Integer(), names: Type.Array(Type.String(), { minItems: 1, uniqueItems: true }) })),

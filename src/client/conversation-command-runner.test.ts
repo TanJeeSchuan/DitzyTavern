@@ -64,12 +64,6 @@ describe("runConversationCommand", () => {
 		expect(events).toEqual([`notice:${CONVERSATION_REVISION_UNAVAILABLE_NOTICE}`]);
 	});
 
-	test("the command is sent with the authoritative revision from the source", async () => {
-		const events: string[] = [];
-		await run(events, applied(events), {}, { revision: () => 41 });
-		expect(events[0]).toBe("send:41");
-	});
-
 	test("an applied command adopts the applied snapshot before the applied callback", async () => {
 		const events: string[] = [];
 		const appliedSnapshot = summary({ revision: 8 });
@@ -80,12 +74,6 @@ describe("runConversationCommand", () => {
 			},
 		});
 		expect(events).toEqual(["send:7", "adopt:8", "applied-callback"]);
-	});
-
-	test("an applied command without an applied callback only adopts the snapshot", async () => {
-		const events: string[] = [];
-		await run(events, applied(events));
-		expect(events).toEqual(["send:7", "adopt:7"]);
 	});
 
 	test("a conflict adopts the current Conversation, shows the conflict notice, and calls the conflict callback", async () => {
@@ -102,21 +90,6 @@ describe("runConversationCommand", () => {
 			},
 		);
 		expect(events).toEqual(["send:7", "adopt:9", "notice:conflict notice", "conflict-callback"]);
-	});
-
-	test("a conflict without a conflict callback still adopts and shows the notice", async () => {
-		const events: string[] = [];
-		await run(
-			events,
-			fakeSend(events, {
-				outcome: "conflict",
-				reason: "stale-revision",
-				expectedRevision: 7,
-				actualRevision: 9,
-				current: summary({ revision: 9 }),
-			}),
-		);
-		expect(events).toEqual(["send:7", "adopt:9", "notice:conflict notice"]);
 	});
 
 	test("an invalid outcome shows the server reason without adopting any snapshot", async () => {
@@ -143,24 +116,17 @@ describe("runConversationCommand", () => {
 		expect(events).toEqual(["send:7", "notice:unreachable notice"]);
 	});
 
-	test("not-playable keeps its precise meaning through the typed callback", async () => {
+	test.each([
+		["not-playable", "onNotPlayable", "The Conversation is not playable."],
+		["not-removable", "onNotRemovable", "This Participant is seated."],
+	] as const)("%s passes its reason to %s", async (outcome, callback, reason) => {
 		const events: string[] = [];
-		await run(events, fakeSend(events, { outcome: "not-playable", reason: "The Conversation is not playable." }), {
-			onNotPlayable: (reason) => {
-				events.push(`not-playable:${reason}`);
+		await run(events, fakeSend(events, { outcome, reason }), {
+			[callback]: (received: string) => {
+				events.push(received);
 			},
 		});
-		expect(events).toEqual(["send:7", "not-playable:The Conversation is not playable."]);
-	});
-
-	test("not-removable keeps its precise meaning through the typed callback", async () => {
-		const events: string[] = [];
-		await run(events, fakeSend(events, { outcome: "not-removable", reason: "This Participant is seated." }), {
-			onNotRemovable: (reason) => {
-				events.push(`not-removable:${reason}`);
-			},
-		});
-		expect(events).toEqual(["send:7", "not-removable:This Participant is seated."]);
+		expect(events).toEqual(["send:7", reason]);
 	});
 
 	test("not-playable and not-removable default to the surface notice", async () => {

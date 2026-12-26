@@ -1,18 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { duplicateLabel, resolveControlChange } from "./cast";
-
-describe("duplicateLabel", () => {
-	test("keeps the first occurrence plain and appends ordinals to later duplicates", () => {
-		expect(duplicateLabel("Maren Voss", 1)).toBe("Maren Voss");
-		expect(duplicateLabel("Maren Voss", 2)).toBe("Maren Voss (2)");
-		expect(duplicateLabel("Maren Voss", 3)).toBe("Maren Voss (3)");
-	});
-
-	test("treats a zero or negative occurrence as the plain name", () => {
-		expect(duplicateLabel("Writer", 0)).toBe("Writer");
-		expect(duplicateLabel("Writer", -1)).toBe("Writer");
-	});
-});
+import { resolveControlChange } from "./cast";
 
 describe("resolveControlChange", () => {
 	const control = (human: number | null, model: number | null) => ({

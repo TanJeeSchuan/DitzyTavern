@@ -36,10 +36,10 @@ const CreateBox = lazy(() =>
 	import("./CreateBox").then(
 		({ CreateBox: panel }) => ({ default: panel }),
 		(cause) => ({
-			default: ({ onOpenChange }: ComponentProps<typeof Panel>) => (
+			default: ({ onClose }: ComponentProps<typeof Panel>) => (
 				<p className="composer-control-note is-error mx-3" role="alert">
 					Create a Box did not load: {errorMessage(cause)} Reload the page to try again.{" "}
-					<Button type="button" variant="ghost" size="xs" onClick={() => onOpenChange(false)}>
+					<Button type="button" variant="ghost" size="xs" onClick={onClose}>
 						Dismiss
 					</Button>
 				</p>
@@ -280,14 +280,7 @@ export function BoxManager({
 			</div>
 			{creating !== null && (
 				<Suspense fallback={null}>
-					<CreateBox
-						open
-						reopen={creating.reopen}
-						onOpenChange={(next) => {
-							if (!next) setCreating(null);
-						}}
-						onInstalled={addInstalled}
-					/>
+					<CreateBox reopen={creating.reopen} onClose={() => setCreating(null)} onInstalled={addInstalled} />
 				</Suspense>
 			)}
 			<Dialog

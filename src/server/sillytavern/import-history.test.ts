@@ -1,22 +1,19 @@
-import { requireSnapshot, participantSeed } from "../test-fixtures/conversation";
-import { createConversationWithHistory } from "../test-fixtures/conversation";
+import { createConversationWithHistory, participantSeed, requireSnapshot } from "../test-fixtures/conversation";
 import { readChatHistory, executeConversationCommand } from "../conversation";
-import { openObservedDatabase } from "../test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { artifactTable, conversationDataTable } from "../database/schema";
-import { processStateFor } from "../application/process-state";
-import { importChatFixture, stageImportBytes } from "../test-fixtures/chat-import";
+import { chatOnly, importChatFixture, stageImportBytes, openStagedImports } from "../test-fixtures/chat-import";
 import { createChatImportDetailsModule, type ChatImportDetails, type ChatImportDetailsModule } from "./import-details";
 import { IMPORT_KEYS, IMPORT_NAMESPACE } from "./adapter";
 import { findPriorImportsBySource } from "./prior-imports";
-import { createChatImportModule, type ChatImportCommitInput, type ChatImportModule } from "./staged";
+import type { ChatImportResolvedParticipant } from "../../shared/contract/chat-import";
+import type { ChatImportModule } from "./staged";
 import {
 	headerFixture as header,
 	jsonl,
@@ -43,43 +40,29 @@ const readableDetails = (details: ChatImportDetails | undefined) => {
 
 describe("graduated Chat history and Import Details", () => {
 	let database: Database;
-	let files: string[];
 	let artifactDirectory: string;
 	let module: ChatImportModule;
+	let dispose: () => void;
 	let details: ChatImportDetailsModule;
 
 	beforeEach(() => {
-		database = openObservedDatabase();
-		const directory = mkdtempSync(join(tmpdir(), "ditzytavern-history-"));
-		files = [directory];
-		artifactDirectory = join(directory, "managed-artifacts");
-		module = createChatImportModule(database, { artifactDirectory });
+		({ database, module, artifactDirectory, dispose } = openStagedImports());
 		details = createChatImportDetailsModule(database, artifactDirectory);
 	});
-	afterEach(() => {
-		processStateFor(database).dispose();
-		database.close();
-		for (const path of files) rmSync(path, { recursive: true, force: true });
-	});
+	afterEach(() => dispose());
 
 	const stageText = (records: unknown[], filename = "lantern-house.jsonl") => {
 		const bytes = Buffer.from(jsonl(records), "utf8");
 		return { bytes, staged: () => stageImportBytes(module, bytes, filename) };
 	};
 
-	const commitAll = (token: string, sha256: string, participants: ChatImportCommitInput["participants"], title = "Lantern House") =>
+	const commitAll = (token: string, sha256: string, participants: ChatImportResolvedParticipant[], title = "Lantern House") =>
 		module.commit(token, {
 			sha256,
 			title,
 			duplicateConfirmed: true,
 			participants,
 		});
-
-	const chatOnly = (name: string, messagePositions: number[]): ChatImportCommitInput["participants"][number] => ({
-		name,
-		outcome: { type: "chat-only" },
-		messagePositions,
-	});
 
 	const exactArtifactPath = (conversationId: number): string => {
 		const owned = drizzle(database).select().from(artifactTable).where(eq(artifactTable.conversation_id, conversationId)).all();
@@ -106,41 +89,38 @@ describe("graduated Chat history and Import Details", () => {
 		const artifactPath = exactArtifactPath(result.conversation.id);
 		const bytesBefore = readFileSync(artifactPath);
 
-		const conversations = database;
-		let snapshot = executeConversationCommand(conversations, {
+		const [first, swipedMessage] = requireSnapshot(database, result.conversation.id).messages;
+		let snapshot = executeConversationCommand(database, {
 			conversationId: result.conversation.id,
 			expectedRevision: result.conversation.revision,
 			action: {
 				type: "edit-variant",
-				messageId: requireSnapshot(database, result.conversation.id).messages[0]?.variants[0]?.id ?? 0,
-				variantId: requireSnapshot(database, result.conversation.id).messages[0]?.variants[0]?.id ?? 0,
+				messageId: first!.id,
+				variantId: first!.variants[0]!.id,
 				content: "Edited native text",
 			},
 		});
-		const swipedMessage = requireSnapshot(database, result.conversation.id).messages[1];
-		snapshot = executeConversationCommand(conversations, {
+		snapshot = executeConversationCommand(database, {
 			conversationId: result.conversation.id,
 			expectedRevision: snapshot.revision,
 			action: {
 				type: "select-variant",
-				messageId: swipedMessage?.id ?? 0,
-				variantId: swipedMessage?.variants.find((variant) => variant.content === "")?.id ?? 0,
+				messageId: swipedMessage!.id,
+				variantId: swipedMessage!.variants.find((variant) => variant.content === "")!.id,
 			},
 		});
-		snapshot = executeConversationCommand(conversations, {
+		executeConversationCommand(database, {
 			conversationId: result.conversation.id,
 			expectedRevision: snapshot.revision,
 			action: {
 				type: "rename-participant",
-				participantId: result.conversation.cast[0]?.id ?? 0,
+				participantId: result.conversation.cast[0]!.id,
 				name: "Renamed Writer",
 			},
 		});
 
 		// Native reads reflect the edits; both preserved sources stay frozen.
-		const history = readChatHistory(conversations, result.conversation.id, {
-			pageSize: 10,
-		});
+		const history = readChatHistory(database, result.conversation.id, { pageSize: 10 });
 		expect(history?.messages[0]?.variants[0]?.content).toBe("Edited native text");
 		expect(history?.messages[1]?.variants.map((variant) => variant.selected)).toEqual([false, false, false, true]);
 		expect(history?.cast[0]?.name).toBe("Renamed Writer");

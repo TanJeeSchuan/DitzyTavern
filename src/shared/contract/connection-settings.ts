@@ -176,8 +176,6 @@ const connectionDiscoveryResult = Type.Union([
 	connectionSettingsConflict,
 ]);
 
-// Route boundary schemas referenced by the Connection Settings adapter.
-
 export const connectionDiscoveryBody = Type.Object({ profileId: Type.Integer() });
 
 export const connectionTextOnlyBody = Type.Object({

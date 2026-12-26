@@ -1,18 +1,4 @@
-import type { Page } from "@playwright/test";
-import { test, expect, insertBox, story, openBoxes as manager } from "../../../e2e/fixtures";
-
-const generate = async (page: Page, text: string) => {
-	const composer = page.getByRole("textbox", { name: "Message draft" });
-	await expect(composer).toHaveAttribute("contenteditable", "true");
-	await composer.fill(text);
-	await page.getByRole("button", { name: "Generate Variant" }).click();
-	return page.getByRole("complementary", { name: "Prompt Plan preview" });
-};
-
-const sendPlan = async (page: Page, reply: string) => {
-	await page.getByRole("button", { name: "Send exact plan" }).click();
-	await expect(story(page).getByText(reply, { exact: true })).toBeVisible();
-};
+import { test, expect, insertBox, story, openBoxes as manager, generate, sendPlan } from "../../../e2e/fixtures";
 
 test("removing the Race after a Stretch keeps the story and its Moves, which reach the model as their labels", async ({ page, llm }) => {
 	await llm.chat({ chunks: ["Race passage 1."] }, { chunks: ["The crowd disperses."] });

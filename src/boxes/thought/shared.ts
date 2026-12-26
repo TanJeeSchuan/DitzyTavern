@@ -9,8 +9,6 @@ export const thoughtInstructions =
 //  oldest first. `key` is the Variant and the thought's place in it; `author`
 //  is who wrote the passage.
 export const thoughtRead = Type.Object({
-	conversationId: Type.Integer(),
-	revision: Type.Integer(),
 	thoughts: Type.Array(Type.Object({ key: Type.String(), author: Type.Union([Type.Null(), Type.String()]), text: Type.String() })),
 });
 export type ThoughtRead = Static<typeof thoughtRead>;

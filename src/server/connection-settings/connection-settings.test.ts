@@ -1,3 +1,4 @@
+import { blankConnectionProfileDraft } from "../../shared/contract/connection-settings";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { drizzle } from "drizzle-orm/bun-sqlite";
@@ -13,23 +14,21 @@ import { pairChat } from "../test-fixtures/conversation";
 const key = new Uint8Array(32).fill(7);
 
 const deepSeekDraft = (): ConnectionProfileDraft => ({
+	...blankConnectionProfileDraft,
 	displayName: "  Deep   Seek  ",
-	apiFormat: "chat-completions",
 	requestUrl: "https://api.deepseek.com/",
 	modelsUrl: "https://api.deepseek.com/models",
-	modelBackend: "automatic",
 	adapter: "deepseek",
-	outputTokenRepresentation: "automatic",
-	systemPlacement: "strict",
-	timeoutMs: 120000,
 	pinnedModels: ["deepseek-flash", "deepseek-v4-pro"],
 });
 
 describe("Connection Settings", () => {
 	let database: Database;
+	let settings: ReturnType<typeof createConnectionSettingsModule>;
 
 	beforeEach(() => {
 		database = openInitializedDatabase({ path: ":memory:" });
+		settings = createConnectionSettingsModule(database, { masterKey: key });
 	});
 
 	afterEach(() => {
@@ -37,7 +36,6 @@ describe("Connection Settings", () => {
 	});
 
 	test("rejects corrupt persisted Profile vocabularies when reading settings", () => {
-		const settings = createConnectionSettingsModule(database, { masterKey: key });
 		settings.createProfile({ expectedRevision: 0, profile: deepSeekDraft() });
 		const columns: [string, string][] = [
 			["model_backend", "automatic"],
@@ -53,7 +51,6 @@ describe("Connection Settings", () => {
 	});
 
 	test("only a chat Profile fills a Chat that has no writing connection", () => {
-		const settings = createConnectionSettingsModule(database, { masterKey: key });
 		const chat = pairChat(database, "Unconnected");
 		const selected = () => readConversationGenerationSettings(database, chat.id)?.connectionProfileId;
 		let revision = 0;
@@ -69,14 +66,12 @@ describe("Connection Settings", () => {
 	});
 
 	test("rejects a fractional persisted timeout instead of rounding it", () => {
-		const settings = createConnectionSettingsModule(database, { masterKey: key });
 		settings.createProfile({ expectedRevision: 0, profile: deepSeekDraft() });
 		database.query("UPDATE connection_profile SET timeout_ms = 1.5").run();
 		expect(() => settings.get()).toThrow("Connection Profile 1 is corrupt.");
 	});
 
 	test("saves Profile edits and a replacement credential in one revision", () => {
-		const settings = createConnectionSettingsModule(database, { masterKey: key });
 		const created = settings.createProfile({ expectedRevision: 0, profile: deepSeekDraft(), credential: "first-secret" });
 		const profileId = created.profiles[0]?.id ?? 0;
 		const saved = settings.applyProfile({
@@ -91,7 +86,6 @@ describe("Connection Settings", () => {
 	});
 
 	test("constructs one safe snapshot for runtime and persisted generation identity", () => {
-		const settings = createConnectionSettingsModule(database, { masterKey: key });
 		const created = settings.createProfile({ expectedRevision: 0, profile: deepSeekDraft() });
 		const profile = created.profiles[0];
 		if (profile === undefined) throw new Error("Connection Profile was not created.");
@@ -111,7 +105,6 @@ describe("Connection Settings", () => {
 	});
 
 	test("allows the stream inactivity timeout to be disabled", () => {
-		const settings = createConnectionSettingsModule(database, { masterKey: key });
 		const created = settings.createProfile({
 			expectedRevision: 0,
 			profile: { ...deepSeekDraft(), timeoutMs: null },
@@ -121,7 +114,6 @@ describe("Connection Settings", () => {
 	});
 
 	test("creates the first Profile and credential atomically, redacting the credential", () => {
-		const settings = createConnectionSettingsModule(database, { masterKey: key });
 		const created = settings.createProfile({
 			expectedRevision: 0,
 			profile: deepSeekDraft(),
@@ -142,7 +134,6 @@ describe("Connection Settings", () => {
 	});
 
 	test("applies ordinary edits without touching the dedicated credential", () => {
-		const settings = createConnectionSettingsModule(database, { masterKey: key });
 		const created = settings.createProfile({
 			expectedRevision: 0,
 			profile: deepSeekDraft(),
@@ -166,7 +157,6 @@ describe("Connection Settings", () => {
 	});
 
 	test("applies redacted custom-header keep, replace, and remove operations atomically", () => {
-		const settings = createConnectionSettingsModule(database, { masterKey: key });
 		const created = settings.createProfile({
 			expectedRevision: 0,
 			profile: { ...deepSeekDraft(), adapter: "openai-compatible" },
@@ -205,7 +195,6 @@ describe("Connection Settings", () => {
 	});
 
 	test("rejects duplicate, malformed, and transport-owned custom header names", () => {
-		const settings = createConnectionSettingsModule(database, { masterKey: key });
 		for (const name of ["X One", "Host", "content-length", "Transfer-Encoding"]) {
 			expect(() =>
 				settings.createProfile({
@@ -228,7 +217,6 @@ describe("Connection Settings", () => {
 	});
 
 	test("uses distinct credential update and confirmed reset actions", () => {
-		const settings = createConnectionSettingsModule(database, { masterKey: key });
 		const created = settings.createProfile({
 			expectedRevision: 0,
 			profile: deepSeekDraft(),
@@ -268,13 +256,13 @@ describe("Connection Settings", () => {
 			credential: "old-secret",
 			headers: [{ operation: "replace", name: "X-Team", value: "old-team" }],
 		});
-		const settings = createConnectionSettingsModule(database, { masterKey: key });
 		const created = settings.createProfile({
 			expectedRevision: 1,
 			profile: { ...deepSeekDraft(), displayName: "Healthy" },
 			credential: "new-secret",
 		});
 		const [unreadable, healthy] = created.profiles;
+		expect(created.revision).toBe(2);
 		expect([unreadable?.credentialState, unreadable?.headers, healthy?.credentialState]).toEqual(["unreadable", [], "saved"]);
 		expect(() => settings.getProfileSecrets(1)).toThrow(ConnectionSecretDecryptionError);
 
@@ -294,7 +282,6 @@ describe("Connection Settings", () => {
 	});
 
 	test("rejects malformed structural drafts before changing state", () => {
-		const settings = createConnectionSettingsModule(database, { masterKey: key });
 		expect(() =>
 			settings.createProfile({
 				expectedRevision: 0,
@@ -311,7 +298,6 @@ describe("Connection Settings", () => {
 	});
 
 	test("revisioned writes bump one revision, return the post-write read, and attach conflict snapshots to stale throws", () => {
-		const settings = createConnectionSettingsModule(database, { masterKey: key });
 		const created = settings.createProfile({ expectedRevision: 0, profile: deepSeekDraft() });
 		const profileId = created.profiles[0]!.id;
 
@@ -340,23 +326,7 @@ describe("Connection Settings", () => {
 		}
 	});
 
-	test("keeps every saved Profile available", () => {
-		const settings = createConnectionSettingsModule(database, { masterKey: key });
-		const first = settings.createProfile({
-			expectedRevision: 0,
-			profile: deepSeekDraft(),
-		});
-		const second = settings.createProfile({
-			expectedRevision: first.revision,
-			profile: { ...deepSeekDraft(), displayName: "Local", requestUrl: "http://127.0.0.1:8080/v1/" },
-		});
-
-		expect(second.revision).toBe(2);
-		expect(second.profiles.map((profile) => profile.displayName)).toEqual(["Deep Seek", "Local"]);
-	});
-
 	test("deleting the final Profile returns to the unconfigured state", () => {
-		const settings = createConnectionSettingsModule(database, { masterKey: key });
 		const created = settings.createProfile({ expectedRevision: 0, profile: deepSeekDraft() });
 
 		const deleted = settings.deleteProfile({
@@ -368,7 +338,6 @@ describe("Connection Settings", () => {
 	});
 
 	test("rejects case-insensitive duplicate names without changing the aggregate", () => {
-		const settings = createConnectionSettingsModule(database, { masterKey: key });
 		const created = settings.createProfile({ expectedRevision: 0, profile: deepSeekDraft() });
 
 		expect(() =>
@@ -382,7 +351,6 @@ describe("Connection Settings", () => {
 	});
 
 	test("clears the persisted discovery catalog when Request URL or Models URL changes", () => {
-		const settings = createConnectionSettingsModule(database, { masterKey: key });
 		const created = settings.createProfile({ expectedRevision: 0, profile: deepSeekDraft() });
 		const profileId = created.profiles[0]!.id;
 		settings.replaceDiscoveryCatalog(profileId, ["cached-model"], created.revision, deepSeekDraft().modelsUrl);
@@ -402,5 +370,6 @@ describe("Connection Settings", () => {
 			profile: { ...deepSeekDraft(), requestUrl: "https://gateway.example/v1/", modelsUrl: "https://gateway.example/v1/models" },
 		});
 		expect(afterModelsUrl.profiles[0]?.discoveryCatalog).toEqual([]);
+		expect(afterModelsUrl.profiles[0]?.pinnedModels).toEqual(deepSeekDraft().pinnedModels);
 	});
 });

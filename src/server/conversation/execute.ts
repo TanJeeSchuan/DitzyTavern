@@ -74,9 +74,7 @@ const handlers = {
 	"update-generation-settings": (db, input) => {
 		updateConversationGenerationSettings(db, input.conversationId, input.settings);
 	},
-	"set-generation-model": (db, input) => {
-		setGenerationModel(db, input);
-	},
+	"set-generation-model": setGenerationModel,
 	"select-prompt-preset": selectPromptPreset,
 	"select-paint-preset": selectPaintPreset,
 	"set-brief-message-count": setBriefMessageCount,
@@ -100,13 +98,11 @@ const handlers = {
 	"save-lore-settings": saveConversationLoreSettings,
 } satisfies { [K in ConversationAction["type"]]: CommandHandler<K> };
 
-const playOnly = new Set<ConversationAction["type"]>(["create-message"]);
-
 export function executeConversationCommand(database: Database, command: ConversationCommand): ConversationSummary {
 	return runConversationTransaction(database, (db, reportChange) => {
 		requireConversationRevision(db, command.conversationId, command.expectedRevision, "conversation");
 		generationGate(db, command.conversationId, command.action);
-		if (playOnly.has(command.action.type) && !isPlayable(readControlAssignment(db, command.conversationId))) {
+		if (command.action.type === "create-message" && !isPlayable(readControlAssignment(db, command.conversationId))) {
 			throw new ConversationNotPlayableError(command.conversationId);
 		}
 

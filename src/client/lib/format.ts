@@ -12,11 +12,7 @@ export const formatTimestamp = (value: string): string => {
 	return Number.isNaN(date.getTime()) ? value : timestampFormat.format(date);
 };
 
-// @approved
-//  Human byte size. `nullLabel` covers the per-context absence wording
-// ("n/a" in Chat information, empty in import presentation).
-export const formatSize = (byteLength: number | null, nullLabel: string): string => {
-	if (byteLength === null) return nullLabel;
+export const formatSize = (byteLength: number): string => {
 	if (byteLength < 1024) return `${byteLength} B`;
 	const kilobytes = byteLength / 1024;
 	if (kilobytes < 1024) return `${kilobytes.toFixed(1)} KB`;

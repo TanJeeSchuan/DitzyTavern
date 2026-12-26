@@ -1,6 +1,7 @@
+import { testDirectory } from "../test-fixtures/scratch";
 import { emptyPromptChannels } from "../../shared/definition";
 import { afterEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { formatImageReference } from "../../shared/image-reference";
@@ -37,9 +38,8 @@ const fixture = async (
 	const database = openObservedDatabase();
 	cleanup.push(() => database.close());
 	const portrait = await uploadImage(database, pngFixture({ width: 10 }));
-	const scratch = join(import.meta.dir, "../../../.scratch");
-	mkdirSync(scratch, { recursive: true });
-	const folder = mkdtempSync(join(scratch, "box-prompt-images-"));
+
+	const folder = testDirectory("box-prompt-images");
 	mkdirSync(join(folder, "probe"));
 	await Bun.write(
 		join(folder, "probe/descriptor.json"),
@@ -117,14 +117,6 @@ const fixture = async (
 	return { database, chat, owned, portrait, setup, capture, options, token };
 };
 
-test.each([false, true])("a sandboxed advance's Image Reference sends pixels and charges tokens, literal=%s", async (literal) => {
-	const { owned, setup, capture } = await fixture(literal);
-	setup(formatImageReference("scene", owned.hash));
-	const { plan } = await capture();
-	expect(plan.promptPlan.images).toMatchObject([{ hash: owned.hash, name: "scene", disposition: "send", tokens: 1500 }]);
-	expect(plan.budget.breakdown.tokenEstimate).toBe(1500);
-});
-
 test("the trusted Author Note sends the writer's Image References without a Box grant", async () => {
 	const { database, chat, portrait, capture } = await fixture();
 	const text = formatImageReference("portrait", portrait.hash);
@@ -159,9 +151,9 @@ test.each([false, true])("sandboxed items and rendered Moves send only granted i
 	].join(" ");
 	setup(text);
 	const { plan } = await capture(text);
-	expect(plan.promptPlan.images.map(({ hash, disposition }) => ({ hash, disposition }))).toEqual([
-		{ hash: owned.hash, disposition: "send" },
-		{ hash: owned.hash, disposition: "anchor" },
+	expect(plan.promptPlan.images).toEqual([
+		expect.objectContaining({ hash: owned.hash, name: "scene", disposition: "send", tokens: 1500 }),
+		expect.objectContaining({ hash: owned.hash, disposition: "anchor" }),
 	]);
 	for (const kind of ["box:probe", "history"]) {
 		expect(plan.promptPlan.blocks.findLast((block) => block.kind === kind)?.content).toContain(

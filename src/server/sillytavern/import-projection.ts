@@ -21,13 +21,6 @@ import {
 import type { ChatImportDuplicateEvidence } from "../../shared/contract/chat-import";
 
 // @approved
-//  The blank captured author's proposed Participant-name default lives in
-// shared so the server projection and the client flow label cannot drift.
-import { UNKNOWN_IMPORTED_AUTHOR_NAME } from "../../shared/imported-author";
-
-export { UNKNOWN_IMPORTED_AUTHOR_NAME };
-
-// @approved
 //  Imported Participants start with an empty typed Prompt and no openings:
 // the history itself is the preserved record.
 export const emptyImportedDefinition = (name: string): ParticipantDefinition => ({

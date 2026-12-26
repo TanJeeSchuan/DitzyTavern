@@ -1,15 +1,18 @@
 import { test as base, expect, type APIRequestContext, type Page } from "@playwright/test";
 import { watchDoherty } from "./doherty";
 import { startE2eServer, type E2eServer } from "./harness";
+import { withDeadline } from "../src/shared/test-fixtures/deadline";
+import { emptyPromptChannels } from "../src/shared/definition";
+import type { ConversationAction } from "../src/shared/contract/conversation-schema";
+import type { DecisionRule } from "./protocol";
 
 export { expect };
 
 // @approved
 // `doherty` (on with DOHERTY=1) delays API calls past 400 ms and fails the test
-// when a clicked control shows no response in time; `dohertyExempt` matches the
-// violation names a test accepts.
+// when a clicked control shows no response in time.
 export const test = base.extend<
-	{ llm: E2eServer; allowedBrowserErrors: RegExp | null; doherty: boolean; dohertyExempt: RegExp | null; dohertyWatch: void },
+	{ llm: E2eServer; allowedBrowserErrors: RegExp | null; doherty: boolean; dohertyWatch: void },
 	{ server: E2eServer }
 >({
 	allowedBrowserErrors: [null, { option: true }],
@@ -57,18 +60,14 @@ export const test = base.extend<
 		{ auto: true },
 	],
 	doherty: [process.env.DOHERTY === "1", { option: true }],
-	dohertyExempt: [null, { option: true }],
 	dohertyWatch: [
-		async ({ context, doherty, dohertyExempt }, use, testInfo) => {
+		async ({ context, doherty }, use, testInfo) => {
 			if (!doherty) return use();
 			const settled = await watchDoherty(context);
 			await use();
 			const violations = await settled();
 			await testInfo.attach("doherty.json", { body: JSON.stringify(violations, null, 2), contentType: "application/json" });
-			expect(
-				violations.filter(({ name }) => !dohertyExempt?.test(name)),
-				"actions left unanswered past the Doherty Threshold",
-			).toEqual([]);
+			expect(violations, "actions left unanswered past the Doherty Threshold").toEqual([]);
 		},
 		{ auto: true },
 	],
@@ -76,24 +75,64 @@ export const test = base.extend<
 
 export const story = (page: Page) => page.getByRole("main", { name: "Active Chat" });
 
+export const holdRoute = async (page: Page, pattern: Parameters<Page["route"]>[0], options?: { times: number }) => {
+	const reached = Promise.withResolvers<void>();
+	const release = Promise.withResolvers<void>();
+	await page.route(
+		pattern,
+		async (route) => {
+			reached.resolve();
+			await withDeadline(release.promise, `release of ${pattern}`);
+			await route.continue();
+		},
+		options,
+	);
+	return { reached: () => withDeadline(reached.promise, `request to ${pattern}`), release: release.resolve };
+};
+
+export const activeChatUrl = async (request: APIRequestContext) => {
+	const { activeChatId } = await (await request.get("/api/workspace")).json();
+	return `/api/conversations/${activeChatId}`;
+};
+
+export const command = async (request: APIRequestContext, url: string, action: ConversationAction, expectedRevision?: number) => {
+	expectedRevision ??= (await (await request.get(url)).json()).revision;
+	const response = await request.post(`${url}/commands`, { data: { expectedRevision, action } });
+	await expect(response).toBeOK();
+	return (await response.json()).conversation;
+};
+
+export const createChat = async (request: APIRequestContext, name: string) => {
+	const emptyPrompt = emptyPromptChannels();
+	const created = await (
+		await request.post("/api/conversations/native", {
+			data: {
+				name,
+				humanSeat: { type: "adhoc", definition: { name: "Writer", prompt: emptyPrompt, sendAppearanceImages: true, openings: [] } },
+				modelSeat: { type: "adhoc", definition: { name: "Maren", prompt: emptyPrompt, sendAppearanceImages: true, openings: [] } },
+			},
+		})
+	).json();
+	expect(created.outcome).toBe("created");
+};
+
 export const fillHistory = async (request: APIRequestContext, url: string, through: number) => {
 	let conversation = await (await request.get(url)).json();
 	const initial = await (await request.get(`${url}/history`)).json();
 	for (let position = initial.page.totalMessages + 1; position <= through; position++) {
-		const response = await request.post(`${url}/commands`, {
-			data: {
-				expectedRevision: conversation.revision,
-				action: {
-					type: "create-message",
-					timestamp: new Date(Date.UTC(2026, 0, 1, 0, position)).toISOString(),
-					authorParticipantId: conversation.control.humanParticipantId,
-					variantContents: [`Passage ${position}.`],
-				},
+		conversation = await command(
+			request,
+			url,
+			{
+				type: "create-message",
+				timestamp: new Date(Date.UTC(2026, 0, 1, 0, position)).toISOString(),
+				authorParticipantId: conversation.control.humanParticipantId,
+				variantContents: [`Passage ${position}.`],
 			},
-		});
-		expect(response.ok()).toBe(true);
-		({ conversation } = await response.json());
+			conversation.revision,
+		);
 	}
+	return conversation;
 };
 
 export const openMemoryCoverageAtStart = async (page: Page) => {
@@ -135,7 +174,7 @@ export const insertBox = async (page: Page, title: string) => {
 	await closeBoxes(page);
 };
 
-export const send = async (page: Page, text: string) => {
+export const generate = async (page: Page, text: string) => {
 	const composer = page.getByRole("textbox", { name: "Message draft" });
 	await expect(composer).toHaveAttribute("contenteditable", "true");
 	await expect(async () => {
@@ -143,8 +182,85 @@ export const send = async (page: Page, text: string) => {
 		await expect(composer).toHaveText(text, { timeout: 1_000 });
 	}).toPass({ timeout: 10_000 });
 	await page.getByRole("button", { name: "Generate Variant" }).click();
+	return page.getByRole("complementary", { name: "Prompt Plan preview" });
+};
+
+export const sendPlan = async (page: Page, reply: string) => {
+	await page.getByRole("button", { name: "Send exact plan" }).click();
+	await expect(story(page).getByText(reply, { exact: true })).toBeVisible();
+};
+
+export const send = async (page: Page, text: string) => {
+	await generate(page, text);
 	await page.getByRole("button", { name: "Send exact plan" }).click();
 };
+
+export const raceItem = async (page: Page) => {
+	const preview = page.getByRole("complementary", { name: "Prompt Plan preview" });
+	await preview.getByText(/^Race ·/).click();
+	return preview.getByRole("textbox", { name: /^box:race block/ }).innerText();
+};
+
+/** @approved A Chat Completions profile whose requests reach the scripted coding agent. */
+export const createAuthoringProfile = async (
+	request: APIRequestContext,
+	url: string,
+	displayName: string,
+	model: string,
+): Promise<number> => {
+	const { revision } = await (await request.get("/api/connection-settings")).json();
+	const created = await (
+		await request.post("/api/connection-settings/commands", {
+			data: {
+				type: "create-profile",
+				expectedRevision: revision,
+				profile: {
+					displayName,
+					apiFormat: "chat-completions",
+					requestUrl: `${url}/__e2e/authoring/`,
+					modelsUrl: `${url}/__e2e/authoring/models`,
+					modelBackend: "automatic",
+					adapter: "openai-compatible",
+					outputTokenRepresentation: "automatic",
+					systemPlacement: "strict",
+					timeoutMs: 60_000,
+					pinnedModels: [model],
+				},
+			},
+		})
+	).json();
+	return created.settings.profiles.find((profile: { displayName: string }) => profile.displayName === displayName).id;
+};
+
+/** @approved Opens Creator Mode on the scripted coding agent and sends its first message. */
+export const startCreating = async (page: Page, text: string) => {
+	const boxes = await openBoxes(page);
+	await boxes.getByRole("button", { name: "Create a Box" }).click();
+	const panel = page.getByRole("dialog", { name: "Create a Box" });
+	await panel.getByRole("button", { name: "Coding model: Choose a model" }).click();
+	await page.getByRole("option", { name: "e2e-coder", exact: true }).click();
+	await panel.getByRole("button", { name: "Start" }).click();
+	const message = panel.getByRole("textbox", { name: "Message to the coding agent" });
+	await message.fill(text);
+	await message.press("Enter");
+	return { boxes, panel, message, log: panel.getByRole("list", { name: "Authoring conversation" }) };
+};
+
+export const choice = (selected: string, labels: string[]) => ({
+	type: "choice" as const,
+	choice: selected,
+	confidence: 0.9,
+	probabilities: Object.fromEntries(labels.map((label) => [label, label === selected ? 0.9 : 0.1 / (labels.length - 1)])),
+});
+
+export const judge = (claim: string, verdict: { support: string; attribution: string; usefulness: string }): DecisionRule[] => [
+	{
+		match: [claim, "How does `source` relate to `memory.claim`?"],
+		answer: choice(verdict.support, ["supported", "contradicted", "not_established"]),
+	},
+	{ match: [claim, "is `memory.attribution` the one who"], answer: choice(verdict.attribution, ["correct", "misattributed", "unclear"]) },
+	{ match: [claim, "still matter to the story"], answer: choice(verdict.usefulness, ["retain", "omit"]) },
+];
 
 const createDecisionProfile = async (request: APIRequestContext) => {
 	const { revision: connectionRevision } = await (await request.get("/api/connection-settings")).json();

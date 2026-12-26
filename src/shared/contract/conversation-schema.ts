@@ -159,10 +159,6 @@ const conversationCapabilities = Type.Object({
 	swipe: capabilityAvailability,
 });
 
-// Derived capability types share the same canonical declaration with the
-// Conversation domain seam (ADR-0032): the domain re-exports these Statics
-// instead of restating the shapes, so a new capability or block reason
-// cannot drift between transport and domain.
 export type CapabilityAvailability = Static<typeof capabilityAvailability>;
 export type ConversationCapabilities = Static<typeof conversationCapabilities>;
 
@@ -300,9 +296,6 @@ const variantDetails = Type.Object({
 export type { GenerationProvenance } from "./generation-provenance";
 export type VariantDetails = Static<typeof variantDetails>;
 
-// The captured historical Control pair is inline in the Variant details;
-// derive it so the paginated history client can type it without a duplicate
-// declaration.
 export type HistoricalControlSnapshot = NonNullable<VariantDetails["historicalContext"]>;
 
 // Lightweight paginated history read contract: stable chronological pages
@@ -407,9 +400,6 @@ export const chatHistoryPage = Type.Object({
 
 export type ChatHistoryPage = Static<typeof chatHistoryPage>;
 
-// The author stamp is inline in the message schema; derive it so the
-// paginated history client can type Participant stamps without a duplicate
-// declaration.
 export type ChatHistoryAuthorStamp = NonNullable<ChatHistoryMessage["author"]>;
 
 const participantDefinition = Type.Object({
@@ -640,8 +630,6 @@ const conversationCommandAction = Type.Union([
 
 export type ConversationAction = Static<typeof conversationCommandAction>;
 
-// The revision is part of the Conversation command; the conversation id
-// lives in the route path.
 export const forkConversationBody = Type.Object({
 	expectedRevision: Type.Integer(),
 	at: Type.Union([
@@ -756,10 +744,6 @@ const generationsStopped = Type.Object({
 	generationIds: Type.Array(Type.Integer()),
 	conversation: conversationSummary,
 });
-
-// Route boundary schemas referenced by the Conversation adapter: path and
-// query params arrive as wire strings, and the response maps reuse these
-// named contracts instead of re-declaring shapes at the boundary.
 
 export const conversationIdParams = Type.Object({ id: numericWire });
 

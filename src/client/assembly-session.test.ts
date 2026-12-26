@@ -21,9 +21,7 @@ import {
 import { RequestedSendView } from "./story/RequestedSendView";
 
 const { useAssemblyController } = await import("./workspace/useAssemblyController");
-const originalFetch = globalThis.fetch;
 afterEach(() => {
-	globalThis.fetch = originalFetch;
 	onlineManager.setOnline(true);
 });
 const plan = (content: string): PromptPlan => ({ blocks: [{ kind: "instruction", role: "system", content }], warnings: [], images: [] });

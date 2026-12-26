@@ -1,6 +1,5 @@
 import type {
 	ConnectionHeaderOperationPayload,
-	ConnectionPresetPayload,
 	ConnectionProfileDraftPayload,
 	ConnectionProfilePayload,
 	ConnectionSettingsPayload,
@@ -29,8 +28,6 @@ export interface ConnectionProfileSecretSnapshot {
 }
 
 export type ConnectionSettingsSnapshot = ConnectionSettingsPayload;
-
-export type ConnectionPreset = ConnectionPresetPayload;
 
 export interface CreateConnectionProfileInput {
 	readonly expectedRevision: number;
@@ -79,7 +76,6 @@ export interface SetTextOnlyModelInput {
 export interface ConnectionSettingsModule {
 	get(): ConnectionSettingsSnapshot;
 	getProfileSecrets(profileId: number): ConnectionProfileSecretSnapshot | null;
-	listPresets(): readonly ConnectionPreset[];
 	createProfile(input: CreateConnectionProfileInput): ConnectionSettingsSnapshot;
 	applyProfile(input: ApplyConnectionProfileInput): ConnectionSettingsSnapshot;
 	deleteProfile(input: DeleteConnectionProfileInput): ConnectionSettingsSnapshot;

@@ -7,7 +7,6 @@ const tables = new Set(["messageTable", "messageVariantTable", "activeGeneration
 export const noConversationInternalImportsRule = defineRule({
 	meta: {
 		type: "problem",
-		docs: { description: "Use the Conversation public barrel and read seams." },
 		messages: {
 			internalImport: "Import Conversation through its public barrel.",
 			tableImport: "Read Conversation tables through Conversation's public seams.",

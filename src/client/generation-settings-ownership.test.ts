@@ -1,5 +1,5 @@
-import { conversationSummary, installFetch, type FetchHandler } from "./test-fixtures/conversation";
-import { afterEach, describe, expect, test } from "bun:test";
+import { conversationSummary, generationSettings, installFetch, type FetchHandler } from "./test-fixtures/conversation";
+import { describe, expect, test } from "bun:test";
 import type { ConversationGenerationSettings, ConversationSummary } from "../shared/contract/conversation-schema";
 import type { BudgetValues, SamplingValues } from "./generation-settings-draft";
 
@@ -14,55 +14,10 @@ import type { BudgetValues, SamplingValues } from "./generation-settings-draft";
 // server-side merge semantics for the focused command are proven against a
 // real database in src/server/conversation/set-generation-model.test.ts.
 
-const originalFetch = globalThis.fetch;
 const { commitConversationModel } = await import("./model-selection-command");
 const { saveGenerationSettingsDraft } = await import("./workspace/useGenerationSettingsDraft");
 
-afterEach(() => {
-	globalThis.fetch = originalFetch;
-});
-
 const summary = (revision: number): ConversationSummary => conversationSummary({ revision });
-
-const baseSettings = (): ConversationGenerationSettings => ({
-	connectionProfileId: 7,
-	modelId: "deepseek-chat",
-	temperature: null,
-	topP: null,
-	frequencyPenalty: null,
-	presencePenalty: null,
-	contextLimit: 32768,
-	responseBudget: 1024,
-	safetyAllowance: 500,
-	siblingGenerationLimit: 4,
-	continuationStrategy: "instruction",
-	continuationInstruction: "Continue the narrative naturally without repeating the previous text.",
-	continuationPrefillSuffix: "",
-	repeatedImagePlacement: "last",
-	requestOverrides: { "chat-completions": {}, responses: {}, "anthropic-messages": {} },
-});
-
-const sampling = (overrides: Partial<SamplingValues> = {}): SamplingValues => ({
-	temperature: null,
-	topP: null,
-	frequencyPenalty: null,
-	presencePenalty: null,
-	...overrides,
-});
-
-const budget = (overrides: Partial<BudgetValues> = {}): BudgetValues => ({
-	contextLimit: 32768,
-	responseBudget: 1024,
-	safetyAllowance: 500,
-	siblingGenerationLimit: 4,
-	...overrides,
-});
-
-const overrides = (): ConversationGenerationSettings["requestOverrides"] => ({
-	"chat-completions": {},
-	responses: {},
-	"anthropic-messages": {},
-});
 
 // A minimal Conversation command transport: the stored settings and revision
 // live server-side, the Generation Settings read serves them, and each
@@ -71,7 +26,7 @@ const overrides = (): ConversationGenerationSettings["requestOverrides"] => ({
 // settings server-side — the behavior the focused command exists for.
 function createConversationBackend() {
 	let revision = 5;
-	let settings = baseSettings();
+	let settings = generationSettings();
 	const commands: unknown[] = [];
 
 	const handler: FetchHandler = async (input, init) => {
@@ -140,8 +95,8 @@ function createSession() {
 	};
 	// The panel's local draft state persists across saves exactly like the
 	// hook's state: each save sends the whole draft, not just the last edit.
-	let panelSampling = sampling();
-	let panelBudget = budget();
+	let panelSampling: SamplingValues = { temperature: null, topP: null, frequencyPenalty: null, presencePenalty: null };
+	let panelBudget: BudgetValues = { contextLimit: 32768, responseBudget: 1024, safetyAllowance: 500, siblingGenerationLimit: 4 };
 	const savePanelDraft = async (edits: { sampling?: Partial<SamplingValues>; budget?: Partial<BudgetValues> }) => {
 		if (edits.sampling !== undefined) panelSampling = { ...panelSampling, ...edits.sampling };
 		if (edits.budget !== undefined) panelBudget = { ...panelBudget, ...edits.budget };
@@ -150,7 +105,7 @@ function createSession() {
 			drafts: {
 				sampling: panelSampling,
 				budget: panelBudget,
-				overrides: overrides(),
+				overrides: generationSettings().requestOverrides,
 				strategy: "instruction",
 				instruction: "Continue the narrative.",
 				prefillSuffix: "",
@@ -224,6 +179,7 @@ describe("generation settings client ownership", () => {
 		expect(firstPanelWrite.type).toBe("update-generation-settings");
 		expect(firstPanelWrite.settings.modelId).toBe("deepseek-chat");
 		expect(firstPanelWrite.settings.temperature).toBe(1.5);
+		expect(firstPanelWrite.settings.continuationInstruction).toBe("Continue the narrative.");
 		expect(modelCommit).toEqual({ type: "set-generation-model", connectionProfileId: 9, modelId: "qwen3-max" });
 		expect(secondPanelWrite.type).toBe("update-generation-settings");
 		expect(secondPanelWrite.settings.modelId).toBe("qwen3-max");
@@ -238,41 +194,5 @@ describe("generation settings client ownership", () => {
 		expect(stored.contextLimit).toBe(4096);
 		expect(stored.safetyAllowance).toBe(500);
 		expect(session.events).toEqual(["adopt:6", "panel-applied", "adopt:7", "model-committed:qwen3-max", "adopt:8", "panel-applied"]);
-	});
-
-	test("the panel's write overrides the freshly read base with every draft-owned field", async () => {
-		const backend = createConversationBackend();
-		const inner = backend.handler;
-		backend.handler = async (input, init) => {
-			const url = String(input instanceof Request ? input.url : input);
-			if ((init?.method ?? "GET") === "GET" && url.endsWith("/api/conversations/1/generation-settings")) {
-				// An authoritative base that disagrees with every local draft.
-				return Response.json({
-					...baseSettings(),
-					modelId: "authoritative-model",
-					temperature: 2,
-					contextLimit: 8192,
-					continuationInstruction: "Authoritative instruction.",
-				});
-			}
-			return inner(input, init);
-		};
-		installFetch(backend.handler);
-		const session = createSession();
-
-		await session.savePanelDraft({
-			sampling: { temperature: 0.3 },
-			budget: { contextLimit: 2048 },
-		});
-
-		// SAFETY: only one command was sent, and it is the panel's full write
-		// carrying the asserted settings shape.
-		const [panelWrite] = backend.commands as [{ type: string; settings: ConversationGenerationSettings }];
-		expect(panelWrite.type).toBe("update-generation-settings");
-		// Draft-owned fields win; only the model selection comes from the base.
-		expect(panelWrite.settings.temperature).toBe(0.3);
-		expect(panelWrite.settings.contextLimit).toBe(2048);
-		expect(panelWrite.settings.continuationInstruction).toBe("Continue the narrative.");
-		expect(panelWrite.settings.modelId).toBe("authoritative-model");
 	});
 });

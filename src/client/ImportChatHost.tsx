@@ -2,7 +2,6 @@ import { useReducer, useState } from "react";
 import { ChatsPanel } from "./ChatsPanel";
 import type { ConversationSummary } from "./conversation";
 import { ImportChatPanel } from "./ImportChatPanel";
-import { discardStagedImport } from "./import-chat";
 import { createChatImportFlowState, reduceChatImportFlow } from "./import-chat-flow";
 import { useVisitSignal } from "./lib/visit";
 import { PanelHeader } from "./PanelHeader";
@@ -58,23 +57,11 @@ export function ImportChatHost({
 						onImportLaunched(conversationId);
 						closeImport();
 					}}
-					onBackToList={() => {
-						discardStagedImport(importFlow.handle?.token ?? null);
-						closeImport();
-					}}
-					onClose={() => {
-						discardStagedImport(importFlow.handle?.token ?? null);
-						closeImport();
-					}}
+					onClose={closeImport}
 				/>
 			</div>
 		);
 	}
-
-	const openImport = () => {
-		dispatchImportFlow({ type: "begin" });
-		setChatsNested("import");
-	};
 
 	return (
 		<>
@@ -84,7 +71,7 @@ export function ImportChatHost({
 				mutationsDisabled={mutationsDisabled}
 				onSelect={onSelect}
 				onNewChat={onNewChat}
-				onImportChat={openImport}
+				onImportChat={() => setChatsNested("import")}
 				onConversationChange={onConversationChange}
 				onActiveChatDeleted={onActiveChatDeleted}
 			/>

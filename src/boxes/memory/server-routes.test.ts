@@ -4,10 +4,11 @@ import type { Database } from "bun:sqlite";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { Value } from "@sinclair/typebox/value";
 import { openInitializedDatabase } from "../../server/database/database";
-import { messageTable, messageVariantTable } from "../../server/database/schema";
+import { insertPassage } from "../../server/test-fixtures/conversation";
 import { createChat } from "../../server/contract/prompt-preset-test-fixtures";
 import { memoryRoutes } from "./server-routes";
 import { memorySources, type MemoryRecord } from "./contract";
+import { memoryClaim } from "./server-test-fixtures";
 
 import { readBoxLifecycles } from "../../server/box/setup";
 import { resetWriterRecord, writeAutomaticRecord, writeWriterRecord } from "../../server/box/records";
@@ -18,20 +19,8 @@ beforeEach(() => {
 });
 afterEach(() => database.close());
 
-const passage = (conversationId: number, position: number) => {
-	const db = drizzle(database);
-	const message = db
-		.insert(messageTable)
-		.values({ conversation_id: conversationId, position, timestamp: "2026-10-13T00:00:00Z" })
-		.returning()
-		.get();
-	const variant = db
-		.insert(messageVariantTable)
-		.values({ message_id: message.id, position: 0, timestamp: message.timestamp, content: "Maren kept the key.", selected: true })
-		.returning()
-		.get();
-	return { messageId: message.id, variantId: variant.id };
-};
+const passage = (conversationId: number, position: number) =>
+	insertPassage(database, conversationId, { position, content: "Maren kept the key.", timestamp: "2026-10-13T00:00:00Z" });
 
 test("a trace's view links only to the Messages and Variants still in its Chat", async () => {
 	const chat = createChat(database);
@@ -65,13 +54,12 @@ test("trace sources resolve effective records, detect corrections and reset, and
 	const instance = readBoxLifecycles(db, chat.id).memory!.instance;
 	const automatic: MemoryRecord = {
 		claims: [
-			{
+			memoryClaim(evidence.messageId, ["Maren"], {
 				claim: "Maren kept the key.",
 				attribution: "Narrated event",
-				people: ["Maren"],
-				evidence: [{ messageId: evidence.messageId, excerpt: "The key was in Maren's pocket." }],
-				judgment: { support: "supported", attribution: "correct", usefulness: "retain", probabilities: {}, confidence: {} },
-			},
+				excerpt: "The key was in Maren's pocket.",
+				confidence: {},
+			}),
 		],
 	};
 	writeAutomaticRecord(db, boxDescriptor("memory"), instance, source.variantId, automatic, "source");

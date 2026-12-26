@@ -5,16 +5,17 @@ import { createConversationRoutes } from "./conversation";
 import type { ConversationAction } from "../../shared/contract/conversation-schema";
 import type { PromptOutgoingRole } from "../../shared/contract/prompt-preset";
 import {
+	addInstruction,
+	captureMessages,
 	captureModelFetch,
+	readConversation,
 	completeGeneration,
-	conversationApp,
 	createChat,
 	key,
 	readInspection,
 	readOperation,
 	readPreset,
 	readStoredRecipe,
-	recipeRoutes,
 	saveInstructionContent,
 	startGeneration,
 	withProfile,
@@ -28,15 +29,8 @@ describe("Prompt Preset authored instruction macros", () => {
 	});
 	afterEach(() => database.close());
 
-	const addInstruction = (presetId: number) =>
-		recipeRoutes(database).handle(
-			new Request(`http://localhost/api/prompt-presets/${presetId}/instructions`, {
-				method: "POST",
-			}),
-		);
-
 	const runConversationCommand = async (conversationId: number, expectedRevision: number, action: ConversationAction) => {
-		const response = await conversationApp(database).handle(
+		const response = await createConversationRoutes(database).handle(
 			new Request(`http://localhost/api/conversations/${conversationId}/commands`, {
 				method: "POST",
 				headers: { "content-type": "application/json" },
@@ -48,43 +42,22 @@ describe("Prompt Preset authored instruction macros", () => {
 		return (await response.json()) as { conversation: { revision: number } };
 	};
 
-	const captureMessages = async (conversationId: number, revision: number) => {
-		const provider = captureModelFetch();
-		const generating = createConversationRoutes(database, {
-			masterKey: key,
-			fetch: provider.fetch,
-		});
-		const generationId = await startGeneration(generating, conversationId, revision);
-		await completeGeneration(generating, conversationId, generationId);
-		const captured = await provider.captured;
-		return captured.messages;
-	};
-
-	const conversationRevision = async (conversationId: number): Promise<number> => {
-		const response = await conversationApp(database).handle(new Request(`http://localhost/api/conversations/${conversationId}`));
-		expect(response.status).toBe(200);
-		// SAFETY: the route's response schema is the Conversation summary.
-		const summary = (await response.json()) as { revision: number };
-		return summary.revision;
-	};
-
-	const addAndSaveInstruction = async (presetId: number, name: string, content: string, role: PromptOutgoingRole): Promise<number> => {
-		await readOperation(addInstruction(presetId));
+	const addAndSaveInstruction = async (presetId: number, name: string, content: string, role: PromptOutgoingRole) => {
+		await readOperation(addInstruction(database, presetId));
 		const added = readStoredRecipe(database, presetId);
 		const instruction = added.slots.at(-1);
 		if (instruction === undefined) throw new Error("The instruction was not added.");
 		await readOperation(saveInstructionContent(database, presetId, instruction.id, { name, content, role }));
-		return instruction.id;
 	};
 
-	test("preset-authored names follow each Chat's Control pair and Control reassignment, independent of role", async () => {
+	test("preset-authored names follow each Chat's Control pair and Control reassignment", async () => {
 		const first = createChat(database, { human: "Rowan", model: "Sable" });
 		const second = createChat(database, { human: "Iris", model: "Quill" });
 		withProfile(database);
-		const preset = await readPreset(conversationApp(database), first.id);
-		const instructionId = await addAndSaveInstruction(preset.id, "Perspective", "You are {{self}}; answer {{other}}.", "system");
+		const preset = await readPreset(createConversationRoutes(database), first.id);
+		await addAndSaveInstruction(preset.id, "Perspective", "You are {{self}}; answer {{other}}.", "system");
 
-		const firstMessages = await captureMessages(first.id, first.revision);
+		const firstMessages = await captureMessages(database, first.id, first.revision);
 		// Authored text: self is the human-controlled Participant. Participant
 		// fields keep owner-relative meaning beside it.
 		expect(firstMessages).toContainEqual({
@@ -97,7 +70,7 @@ describe("Prompt Preset authored instruction macros", () => {
 		});
 		expect(firstMessages).toContainEqual({ role: "assistant", content: "I am Sable." });
 
-		const secondMessages = await captureMessages(second.id, second.revision);
+		const secondMessages = await captureMessages(database, second.id, second.revision);
 		expect(secondMessages).toContainEqual({
 			role: "system",
 			content: "You are Iris; answer Quill.",
@@ -110,12 +83,7 @@ describe("Prompt Preset authored instruction macros", () => {
 		// Control reassignment swaps the seats: the human seat now holds Sable
 		// and the model seat holds Rowan. Participant ids are the cast order
 		// (1 = the human seed, 2 = the model seed).
-		const searchResponse = await conversationApp(database).handle(new Request(`http://localhost/api/conversations/${first.id}`));
-		// SAFETY: the route's response schema is the Conversation summary.
-		const summary = (await searchResponse.json()) as {
-			revision: number;
-			cast: { id: number; name: string }[];
-		};
+		const summary = await readConversation(createConversationRoutes(database), first.id);
 		const rowan = summary.cast.find((participant) => participant.name === "Rowan");
 		if (rowan === undefined) throw new Error("Rowan is not in the Cast.");
 		const afterControl = await runConversationCommand(first.id, summary.revision, {
@@ -126,7 +94,7 @@ describe("Prompt Preset authored instruction macros", () => {
 
 		// The instruction now resolves to the new Control pair; the model
 		// Definition text follows its new owner's name.
-		const switchedMessages = await captureMessages(first.id, afterControl.conversation.revision);
+		const switchedMessages = await captureMessages(database, first.id, afterControl.conversation.revision);
 		expect(switchedMessages).toContainEqual({
 			role: "system",
 			content: "You are Sable; answer Rowan.",
@@ -140,27 +108,12 @@ describe("Prompt Preset authored instruction macros", () => {
 			role: "assistant",
 			content: "I write as Rowan opposite Sable.",
 		});
-
-		// Changing the outgoing role to user changes only the presentation:
-		// the same perspective, now sent as a user message.
-		await readOperation(
-			saveInstructionContent(database, preset.id, instructionId, {
-				name: "Perspective",
-				content: "You are {{self}}; answer {{other}}.",
-				role: "user",
-			}),
-		);
-		const userRoleMessages = await captureMessages(first.id, await conversationRevision(first.id));
-		expect(userRoleMessages).toContainEqual({
-			role: "user",
-			content: "You are Sable; answer Rowan.",
-		});
 	});
 
 	test("unknown macros stay literal, warn in the compiled plan, and never block Generation", async () => {
 		const conversation = createChat(database);
 		withProfile(database);
-		const preset = await readPreset(conversationApp(database), conversation.id);
+		const preset = await readPreset(createConversationRoutes(database), conversation.id);
 		const content = "{{user}} and {{time}} stay raw; {{self}} works.";
 		await addAndSaveInstruction(preset.id, "Imported", content, "system");
 

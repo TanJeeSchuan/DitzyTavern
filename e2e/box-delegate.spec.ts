@@ -1,35 +1,8 @@
-import type { APIRequestContext } from "@playwright/test";
-import { test, expect, insertBox, send, story } from "./fixtures";
+import { test, expect, insertBox, send, story, createAuthoringProfile } from "./fixtures";
 import { isAuthoringModelCall, isChatModelCall } from "./protocol";
 
 // A restart cuts the open change stream mid-response.
 test.use({ allowedBrowserErrors: /ERR_INCOMPLETE_CHUNKED_ENCODING/ });
-
-const createStagehand = async (request: APIRequestContext, url: string): Promise<number> => {
-	const { revision } = await (await request.get("/api/connection-settings")).json();
-	const created = await (
-		await request.post("/api/connection-settings/commands", {
-			data: {
-				type: "create-profile",
-				expectedRevision: revision,
-				profile: {
-					displayName: "Stagehand",
-					apiFormat: "chat-completions",
-					requestUrl: `${url}/__e2e/authoring/`,
-					modelsUrl: `${url}/__e2e/authoring/models`,
-					modelBackend: "automatic",
-					adapter: "openai-compatible",
-					outputTokenRepresentation: "automatic",
-					systemPlacement: "strict",
-					timeoutMs: 60_000,
-					pinnedModels: ["e2e-stagehand"],
-				},
-			},
-		})
-	).json();
-	const profileId: number = created.settings.profiles.find(({ displayName }: { displayName: string }) => displayName === "Stagehand").id;
-	return profileId;
-};
 
 test("a request the story model writes in the Scene's tag runs its delegate; a failure shows in the window, and Retry lands the record there and in the next Prompt Plan", async ({
 	page,
@@ -38,7 +11,7 @@ test("a request the story model writes in the Scene's tag runs its delegate; a f
 }) => {
 	await llm.installBox("scene");
 	await llm.restart("graceful");
-	const profileId = await createStagehand(request, llm.url);
+	const profileId = await createAuthoringProfile(request, llm.url, "Stagehand", "e2e-stagehand");
 	const applied = await request.post("/api/boxes/scene/delegate-settings/commands", {
 		data: { type: "apply", expectedRevision: 0, profileId, model: "e2e-stagehand" },
 	});
@@ -89,7 +62,7 @@ test("an off delegate explains how to configure it, and the default offers misse
 }) => {
 	await llm.installBox("scene");
 	await llm.restart("graceful");
-	await createStagehand(request, llm.url);
+	await createAuthoringProfile(request, llm.url, "Stagehand", "e2e-stagehand");
 	await llm.chat({ chunks: ["Maren waits. <scene>put the lantern on the table</scene>"] });
 	await llm.authoring({ tools: [{ name: "apply", arguments: { operations: [{ kind: "place", prop: "lantern" }] } }] }, { text: "Done." });
 	await page.goto("/");

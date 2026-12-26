@@ -60,11 +60,6 @@ export function ComposerControlSelectors({
 		return open === undefined ? [] : [{ box, label: boxMetadata(box).label, icon, open }];
 	});
 
-	const options = conversation.cast.map((participant) => ({
-		value: participant.id,
-		label: participant.duplicateLabel,
-	}));
-
 	const assign = async (seat: "human" | "model", participantId: number) => {
 		if (disabled || pending) return;
 		const description = controlChangeDescription(conversation, seat, participantId);
@@ -125,10 +120,10 @@ export function ComposerControlSelectors({
 						sideOffset={-1}
 						className="control-select-menu shadow-none ring-0 data-[side=top]:translate-y-0"
 					>
-						{options.map((option) => (
-							<SelectItem key={option.value} value={String(option.value)}>
-								{option.label}
-								{option.value === opposite && (
+						{conversation.cast.map(({ id, duplicateLabel }) => (
+							<SelectItem key={id} value={String(id)}>
+								{duplicateLabel}
+								{id === opposite && (
 									<span className="control-select-swap" title="Swap seats">
 										<span aria-hidden="true">⇄</span>
 										<span className="sr-only">swap seats</span>

@@ -1,12 +1,8 @@
 import { installFetch } from "./test-fixtures/conversation";
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { NetworkError } from "./lib/request-outcome";
 
-const originalFetch = globalThis.fetch;
 const { loadConversation } = await import("./conversation");
-afterEach(() => {
-	globalThis.fetch = originalFetch;
-});
 
 describe("Conversation refresh transport", () => {
 	test("marks a refused connection for recovery", async () => {

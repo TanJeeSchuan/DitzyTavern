@@ -21,7 +21,8 @@ import {
 	saveParticipantAsCharacterResponse,
 	variantDetailsResponse,
 } from "../shared/contract/conversation-schema";
-import { macroVariablesEditResponse, macroVariablesReadResponse, type MacroValue } from "../shared/contract/macro-variables";
+import { macroVariablesEditResponse, macroVariablesReadResponse } from "../shared/contract/macro-variables";
+import type { MacroValue } from "../shared/contract/macro-variable-write";
 import { conversationPromptPresetResponse, type ConversationPromptPreset } from "../shared/contract/prompt-preset";
 import { foundOrNull, requestData } from "./lib/request-outcome";
 import { requestOutcome } from "./lib/request-route-outcome";

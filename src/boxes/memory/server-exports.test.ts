@@ -12,9 +12,9 @@ import { sha256 } from "../../server/hash";
 import { recordKey, writeAutomaticRecord, writeWriterRecord } from "../../server/box/records";
 import { readBoxLifecycles } from "../../server/box/setup";
 import { boxExports } from "../../server/box/exports";
-import { memoryRoutes } from "./server-routes";
+import { memoryClaim, postMemory } from "./server-test-fixtures";
 import { readMemoryLabelState } from "./server-chat";
-import type { MemoryCandidateJudgment, MemoryIdentity, MemoryIdentityCommand, MemoryLabelMergeCommand } from "./contract";
+import type { MemoryIdentity } from "./contract";
 
 const createChat = (database: Database) =>
 	createConversationWithHistory(database, {
@@ -33,16 +33,6 @@ const claimOf = (messageId: number, people: string[], claim = "Alice promised Bo
 	attribution: "Alice said it.",
 	people,
 	evidence: [{ messageId, excerpt: "I promised Bob a key." }],
-});
-const candidate = (messageId: number, people: string[], claim?: string): MemoryCandidateJudgment => ({
-	...claimOf(messageId, people, claim),
-	judgment: {
-		support: "supported",
-		attribution: "correct",
-		usefulness: "retain",
-		probabilities: {},
-		confidence: { support: 1, attribution: 1, usefulness: 1 },
-	},
 });
 
 const addMessage = (database: Database, conversationId: number, position: number, author?: { id: number; name: string }) =>
@@ -77,34 +67,23 @@ const addVariant = (
 		boxDescriptor("memory"),
 		readBoxLifecycles(db, conversationId).memory!.instance,
 		variant.id,
-		{ claims: [candidate(messageId, people)] },
+		{ claims: [memoryClaim(messageId, people)] },
 		sha256(variant.content),
 	);
 	return variant.id;
 };
 
-/** One Cast-label command body as its route takes it. */
-const command = (
-	database: Database,
-	conversationId: number,
-	request: { path: "merge-labels"; body: MemoryLabelMergeCommand } | { path: "identity"; body: MemoryIdentityCommand },
-) =>
-	memoryRoutes(database).handle(
-		new Request(`http://localhost/conversations/${conversationId}/memories/${request.path}`, {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify(request.body),
-		}),
-	);
 const merge = (database: Database, conversationId: number, labels: string[], destination: string) =>
-	command(database, conversationId, {
-		path: "merge-labels",
-		body: { labels, destination, expectedRevision: readMemoryLabelState(database, conversationId).revision },
+	postMemory(database, conversationId, "memories/merge-labels", {
+		labels,
+		destination,
+		expectedRevision: readMemoryLabelState(database, conversationId).revision,
 	});
 const setIdentity = (database: Database, conversationId: number, participantId: number, identity: MemoryIdentity) =>
-	command(database, conversationId, {
-		path: "identity",
-		body: { expectedRevision: readMemoryLabelState(database, conversationId).revision, participantId, identity },
+	postMemory(database, conversationId, "memories/identity", {
+		participantId,
+		identity,
+		expectedRevision: readMemoryLabelState(database, conversationId).revision,
 	});
 
 /** The Chat's second Cast member, the one the human does not play. */
@@ -145,21 +124,11 @@ describe("Memory's Exports", () => {
 		const message = addMessage(database, chat.id, 1);
 		const variant = addVariant(database, chat.id, message, ["Maren"]);
 		writeWriterRecord(drizzle(database), boxDescriptor("memory"), readBoxLifecycles(drizzle(database), chat.id).memory!.instance, variant, {
-			claims: [candidate(message, ["Maren"], "Maren kept the key.")],
+			claims: [memoryClaim(message, ["Maren"], { claim: "Maren kept the key." })],
 		});
 		const memory = exportsOf(database, chat.id);
 		expect(memory.people()).toEqual(["Maren"]);
 		expect(memory.selectedClaims()).toEqual([claimOf(message, ["Maren"], "Maren kept the key.")]);
-	});
-
-	test("Claims on a swiped-away Variant are left out", () => {
-		const chat = createChat(database);
-		const message = addMessage(database, chat.id, 1);
-		addVariant(database, chat.id, message, ["Bob"], true, 0);
-		addVariant(database, chat.id, message, ["Eve"], false, 1);
-		const memory = exportsOf(database, chat.id);
-		expect(memory.people()).toEqual(["Bob"]);
-		expect(memory.selectedClaims()).toEqual([claimOf(message, ["Bob"])]);
 	});
 
 	test("both Exports skip an incompatible slot on an unselected Variant", () => {

@@ -1,14 +1,9 @@
 import { installFetch } from "../test-fixtures/conversation";
-import { afterEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
 import { flushHook, renderHook } from "../test-fixtures/render-hook";
 import { useVariantsText } from "./variant-text";
 import type { StoryVariant } from "../story";
-
-const originalFetch = globalThis.fetch;
-afterEach(() => {
-	globalThis.fetch = originalFetch;
-});
 
 test("a closed Swipe browser releases its query observers and reopens with loaded text", async () => {
 	let requests = 0;
@@ -17,8 +12,8 @@ test("a closed Swipe browser releases its query observers and reopens with loade
 		return Response.json({ content: "The other take.", reasoning: "" });
 	});
 	const variants: StoryVariant[] = [
-		{ id: 1, position: 1, content: "The first take.", empty: false, hasReasoning: false },
-		{ id: 2, position: 2, content: null, empty: false, hasReasoning: false },
+		{ id: 1, content: "The first take.", empty: false, hasReasoning: false },
+		{ id: 2, content: null, empty: false, hasReasoning: false },
 	];
 	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 	let open = false;

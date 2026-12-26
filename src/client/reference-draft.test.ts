@@ -1,27 +1,22 @@
-import { afterEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
+import { installFetch } from "./test-fixtures/conversation";
 import { QueryClient, useQuery } from "@tanstack/react-query";
 import { renderHook } from "./test-fixtures/render-hook";
 import type { IllustrationsRead, ReferenceSet } from "../shared/contract/painting";
 
 const { useAdoptReferences, useReferenceDraft, illustrationsKey } = await import("./painting");
-const originalFetch = globalThis.fetch;
-afterEach(() => {
-	globalThis.fetch = originalFetch;
-});
 
 /** Answers every painting command, refusing the next `refusals` saves, and records the commands in order. */
-const serve = (refusals: number) => {
+const serve = (refusals: number, held?: Promise<void>) => {
 	const sent: string[] = [];
-	globalThis.fetch = Object.assign(
-		async (_input: RequestInfo | URL, init?: RequestInit) => {
-			const command = JSON.parse(String(init?.body));
-			sent.push(command.type === "save-reference-set" ? `save:${command.references}` : `${command.type}:${command.references}`);
-			if (command.type === "save-reference-set" && refusals-- > 0)
-				return Response.json({ outcome: "invalid", reason: "Disk full." }, { status: 422 });
-			return Response.json({ outcome: "accepted" });
-		},
-		{ preconnect: () => {} },
-	);
+	installFetch(async (_input, init) => {
+		const command = JSON.parse(String(init?.body));
+		sent.push(`${command.type}:${command.references}`);
+		if (held) await held;
+		if (command.type === "save-reference-set" && refusals-- > 0)
+			return Response.json({ outcome: "invalid", reason: "Disk full." }, { status: 422 });
+		return Response.json({ outcome: "accepted" });
+	});
 	return sent;
 };
 
@@ -69,7 +64,7 @@ test("a failed save keeps the edit, and adopting an Illustration's References wa
 		adopted = await hook.current.adoption.adopt("Bridge", "Iris: silks");
 	});
 	expect(adopted).toBe(true);
-	expect(sent).toEqual(["save:Iris: kimono", "save:Iris: kimono", "adopt-reference-set:Iris: silks"]);
+	expect(sent).toEqual(["save-reference-set:Iris: kimono", "save-reference-set:Iris: kimono", "adopt-reference-set:Iris: silks"]);
 });
 
 test("once an edit is saved, the set shows text saved later from elsewhere", async () => {
@@ -87,17 +82,8 @@ test("once an edit is saved, the set shows text saved later from elsewhere", asy
 
 test("an edit made while a save is in flight is saved before adopting an Illustration's References", async () => {
 	const { hook } = await render(3, { id: "default", name: "References", references: "Iris: silks" }, bridge("Iris: silks"));
-	const sent: string[] = [];
 	const held = Promise.withResolvers<void>();
-	globalThis.fetch = Object.assign(
-		async (_input: RequestInfo | URL, init?: RequestInit) => {
-			const command = JSON.parse(String(init?.body));
-			sent.push(`${command.type}:${command.references}`);
-			if (sent.length === 1) await held.promise;
-			return Response.json({ outcome: "accepted" });
-		},
-		{ preconnect: () => {} },
-	);
+	const sent = serve(0, held.promise);
 	await hook.act(async () => {
 		hook.current.draft.edit("Iris: kimono");
 	});
@@ -124,15 +110,7 @@ test("an edit made while a save is in flight is saved before adopting an Illustr
 
 test("a save shows the saved References before any read-back lands", async () => {
 	const client = new QueryClient();
-	client.setQueryData(illustrationsKey(5), {
-		paintPresetId: 1,
-		briefMessageCount: 5,
-		paintPresets: [],
-		aspectRatio: "1:1",
-		paintings: [],
-		referenceSets: [{ id: "default", name: "References", references: "Iris: silks" }],
-		referenceSetId: "default",
-	});
+	client.setQueryData(illustrationsKey(5), readOf({ id: "default", name: "References", references: "Iris: silks" }));
 	serve(0);
 	const hook = await renderHook(() => {
 		const read = useQuery<IllustrationsRead>({ queryKey: illustrationsKey(5), enabled: false });
@@ -163,13 +141,7 @@ test("an accepted adoption whose read-back fails reports failure, so Use Brief k
 test("References are locked while an adoption is in flight, so the adopted set is what the editor shows", async () => {
 	const { hook } = await render(7, { id: "b", name: "Bridge", references: "Iris: kimono" }, bridge("Iris: kimono"));
 	const held = Promise.withResolvers<void>();
-	globalThis.fetch = Object.assign(
-		async () => {
-			await held.promise;
-			return Response.json({ outcome: "accepted" });
-		},
-		{ preconnect: () => {} },
-	);
+	serve(0, held.promise);
 	let adoption: Promise<boolean> = Promise.resolve(false);
 	await hook.act(async () => {
 		adoption = hook.current.adoption.adopt("Bridge", "Iris: kimono");
@@ -189,15 +161,7 @@ test("References are locked while an adoption is in flight, so the adopted set i
 test("a second adoption is refused while one is in flight, so the lock lasts until the first finishes", async () => {
 	const { hook } = await render(8, { id: "b", name: "Bridge", references: "Iris: kimono" }, bridge("Iris: kimono"));
 	const held = Promise.withResolvers<void>();
-	const sent: string[] = [];
-	globalThis.fetch = Object.assign(
-		async (_input: RequestInfo | URL, init?: RequestInit) => {
-			sent.push(JSON.parse(String(init?.body)).references);
-			await held.promise;
-			return Response.json({ outcome: "accepted" });
-		},
-		{ preconnect: () => {} },
-	);
+	const sent = serve(0, held.promise);
 	let first: Promise<boolean> = Promise.resolve(false);
 	let second = true;
 	await hook.act(async () => {
@@ -216,7 +180,7 @@ test("a second adoption is refused while one is in flight, so the lock lasts unt
 	await hook.act(async () => {
 		expect(await first).toBe(true);
 	});
-	expect(sent).toEqual(["Iris: kimono"]);
+	expect(sent).toEqual(["adopt-reference-set:Iris: kimono"]);
 });
 
 test("a set switch in flight refuses an adoption, so the switch cannot land after Use Brief succeeds", async () => {

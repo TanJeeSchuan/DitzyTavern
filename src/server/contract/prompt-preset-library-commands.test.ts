@@ -3,11 +3,11 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import type { ConversationSummary } from "../../shared/contract/conversation-schema";
 import type { PromptPresetConflict, PromptPresetSummary } from "../../shared/contract/prompt-preset";
+import { createPromptPresetRoutes } from "./prompt-preset-routes";
 import {
 	chatBoxBlocks,
 	createChat,
 	createRoutes,
-	libraryRoutes,
 	listPresets,
 	readConversation,
 	readSelectedPreset,
@@ -17,7 +17,7 @@ import {
 
 // @approved
 // SAFETY: the applied create outcome carries the new preset's summary.
-const createPreset = async (app: ReturnType<typeof libraryRoutes>, name: string) =>
+const createPreset = async (app: ReturnType<typeof createPromptPresetRoutes>, name: string) =>
 	((await runPresetCommand(app, { type: "create", name })).body as { preset: PromptPresetSummary }).preset.id;
 
 const cacheSaving = { id: 2, name: "Default (cache-saving)", revision: 0, isBuiltIn: false, conversationCount: 0 };
@@ -31,7 +31,7 @@ describe("Prompt Preset library transport", () => {
 	afterEach(() => database.close());
 
 	test("lists the library with the Default preset first and its Conversation count", async () => {
-		const app = libraryRoutes(database);
+		const app = createPromptPresetRoutes(database);
 		createChat(database);
 		createChat(database, { name: "Second Chat" });
 
@@ -75,7 +75,7 @@ describe("Prompt Preset library transport", () => {
 	});
 
 	test("rejects a blank preset name as invalid", async () => {
-		const app = libraryRoutes(database);
+		const app = createPromptPresetRoutes(database);
 		const applied = await runPresetCommand(app, { type: "create", name: "   " });
 		expect(applied.status).toBe(422);
 		// SAFETY: the invalid outcome carries a reason string.
@@ -83,7 +83,7 @@ describe("Prompt Preset library transport", () => {
 	});
 
 	test("renames through the durable command and rereads the new name", async () => {
-		const app = libraryRoutes(database);
+		const app = createPromptPresetRoutes(database);
 		const presetId = await createPreset(app, "Working Title");
 
 		const applied = await runPresetCommand(app, {
@@ -103,7 +103,7 @@ describe("Prompt Preset library transport", () => {
 	});
 
 	test("conflicts a stale rename with the authoritative preset", async () => {
-		const app = libraryRoutes(database);
+		const app = createPromptPresetRoutes(database);
 		const presetId = await createPreset(app, "Original");
 
 		const applied = await runPresetCommand(app, {
@@ -166,7 +166,7 @@ describe("Prompt Preset library transport", () => {
 	});
 
 	test("source renaming and deletion leave the duplicate untouched", async () => {
-		const app = libraryRoutes(database);
+		const app = createPromptPresetRoutes(database);
 		const sourceId = await createPreset(app, "Source");
 		const duplicated = await runPresetCommand(app, {
 			type: "duplicate",
@@ -200,7 +200,7 @@ describe("Prompt Preset library transport", () => {
 	});
 
 	test("refuses to delete the Default preset", async () => {
-		const app = libraryRoutes(database);
+		const app = createPromptPresetRoutes(database);
 		const deleted = await runPresetCommand(app, {
 			type: "delete",
 			presetId: 1,

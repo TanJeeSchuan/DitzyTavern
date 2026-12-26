@@ -1,11 +1,17 @@
-import { createConversationWithHistory, shortReplyPrompt, participantSeed, checkpointFromStart } from "../test-fixtures/conversation";
-import { openObservedDatabase } from "../test-fixtures/conversation";
+import {
+	acceptOpeningSibling,
+	pairChat,
+	shortReplyPrompt,
+	participantSeed,
+	checkpointFromStart,
+	openObservedDatabase,
+} from "../test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { activeGenerationTable } from "../database/schema";
-import { acceptGeneration, readVariantDetails } from "../conversation";
+import { readVariantDetails } from "../conversation";
 import { recoverActiveGenerations } from "./generation-recovery";
 
 const prompt = shortReplyPrompt();
@@ -20,42 +26,10 @@ describe("generation recovery diagnostics", () => {
 	afterEach(() => database.close());
 
 	test("continues recovering healthy rows and reports a corrupt row with its identity", () => {
-		const conversation = database;
-		const created = createConversationWithHistory(conversation, {
-			name: "Recovery Diagnostics Chat",
+		const created = pairChat(database, "Recovery Diagnostics Chat", {
 			participants: [participantSeed("Writer", { prompt }), participantSeed("Maren", { prompt, openings: ["Original answer."] })],
-			control: { human: 0, model: 1 },
 		});
-		const human = created.cast[0];
-		const model = created.cast[1];
-		const target = created.messages[0];
-		if (human === undefined || model === undefined || target === undefined) {
-			throw new Error("Recovery fixture is incomplete.");
-		}
-		const accepted = (timestamp: string) =>
-			acceptGeneration(
-				database,
-				{
-					seed: "test-generation-seed",
-					conversationId: created.id,
-					timestamp,
-					humanParticipantId: human.id,
-					modelParticipantId: model.id,
-					capturedHumanName: human.name,
-					capturedModelName: model.name,
-					promptPlan: { blocks: [], warnings: [], images: [] },
-					modelId: "fixture-model",
-					promptInspection: {
-						tokenEstimate: 0,
-						responseBudget: 64,
-						safetyAllowance: 0,
-						contextLimit: 128,
-						totalRequiredTokens: 64,
-						omittedContext: [],
-					},
-				},
-				{ kind: "sibling", messageId: target.id },
-			);
+		const accepted = (timestamp: string) => acceptOpeningSibling(database, created, timestamp);
 		const corrupt = accepted("2026-08-27T00:00:00.000Z");
 		accepted("2026-08-27T00:00:01.000Z");
 		const checkpointed = accepted("2026-08-27T00:00:02.000Z");
@@ -94,7 +68,7 @@ describe("generation recovery diagnostics", () => {
 		expect(errors[0]).toContain(`generation ${corrupt.generationId}`);
 		expect(errors[0]).toContain(`conversation ${created.id}`);
 		expect(errors[0]).toContain("invalid persisted Generation intent");
-		const details = readVariantDetails(database, created.id, target.id, checkpointed.provisionalVariantId);
+		const details = readVariantDetails(database, created.id, created.messages[0]!.id, checkpointed.provisionalVariantId);
 		expect(details).toMatchObject({
 			content: "Recovered checkpoint.",
 			provenance: { status: "interrupted", interruptionCause: "server-restart" },

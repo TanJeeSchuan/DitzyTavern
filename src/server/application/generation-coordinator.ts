@@ -52,12 +52,6 @@ export type GenerationStopOutcome =
 			readonly outcome: "stopped";
 			readonly generationId: number;
 			readonly conversation: ConversationSummary;
-			/** @approved
-			 * Why the process runtime could not be settled, or null when it
-			 * settled cleanly. Either way the durable transition committed and
-			 * the Conversation snapshot is the authoritative result.
-			 */
-			readonly unsettledReason: string | null;
 	  }
 	| {
 			readonly outcome: "not-stoppable";
@@ -70,9 +64,6 @@ export type GenerationStopAllOutcome =
 			readonly outcome: "stopped";
 			readonly generationIds: readonly number[];
 			readonly conversation: ConversationSummary;
-			/** @approved Generations whose durable transition committed but whose runtime lingers. */
-			readonly unsettled: readonly number[];
-			readonly unsettledReason: string | null;
 	  }
 	| {
 			/** @approved The Conversation is unknown or has no Active Generations to stop. */
@@ -186,9 +177,9 @@ export class GenerationCoordinator {
 		// @approved
 		//  A failed checkpoint must prevent a Stop from using stale output.
 		runtime?.dispatch({ type: "request-stop" });
+		let conversation: ConversationSummary;
 		try {
-			const snapshot = stopConversationGeneration(database, { cause: "user-stop", conversationId, generationId });
-			return this.settleStoppedGeneration(generationId, runtime, snapshot);
+			conversation = stopConversationGeneration(database, { cause: "user-stop", conversationId, generationId });
 		} catch (error) {
 			runtime?.dispatch({ type: "release-stop" });
 			if (error instanceof InvalidConversationCommandError || error instanceof ConversationNotFoundError) {
@@ -202,6 +193,13 @@ export class GenerationCoordinator {
 			}
 			throw error;
 		}
+		// Stop has already committed. A runtime cleanup failure cannot undo it.
+		try {
+			runtime?.dispatch({ type: "commit-stop" });
+		} catch (error) {
+			console.error(`[generation] Failed to settle stopped Generation ${generationId}.`, error);
+		}
+		return { outcome: "stopped", generationId, conversation };
 	}
 
 	/** @approved
@@ -221,8 +219,6 @@ export class GenerationCoordinator {
 		runtimes.flushAll(conversationId);
 		try {
 			const stopped = stopConversationGenerations(database, { conversationId });
-			const unsettled: number[] = [];
-			let unsettledReason: string | null = null;
 			for (const generationId of stopped.generationIds) {
 				const runtime = runtimes.get(generationId);
 				if (runtime?.state.conversationId !== conversationId) continue;
@@ -230,17 +226,10 @@ export class GenerationCoordinator {
 					runtime.dispatch({ type: "request-stop" });
 					runtime.dispatch({ type: "commit-stop" });
 				} catch (error) {
-					unsettled.push(generationId);
-					unsettledReason ??= error instanceof Error ? error.message : "The Generation runtime could not be settled.";
+					console.error(`[generation] Failed to settle stopped Generation ${generationId}.`, error);
 				}
 			}
-			return {
-				outcome: "stopped",
-				generationIds: stopped.generationIds,
-				conversation: stopped.conversation,
-				unsettled,
-				unsettledReason,
-			} as const;
+			return { outcome: "stopped", ...stopped };
 		} catch (error) {
 			if (error instanceof ConversationNotFoundError || error instanceof InvalidConversationCommandError) {
 				return { outcome: "not-stoppable" } as const;
@@ -249,29 +238,13 @@ export class GenerationCoordinator {
 		}
 	}
 
-	private settleStoppedGeneration(
-		generationId: number,
-		runtime: GenerationRuntime | undefined,
-		snapshot: ConversationSummary,
-	): GenerationStopOutcome {
-		let unsettledReason: string | null = null;
-		if (runtime !== undefined) {
-			try {
-				runtime.dispatch({ type: "commit-stop" });
-			} catch (error) {
-				unsettledReason = error instanceof Error ? error.message : "The Generation runtime could not be settled.";
-			}
-		}
-		return { outcome: "stopped", generationId, conversation: snapshot, unsettledReason };
-	}
-
 	private async coordinate(input: ManagedGenerationInput): Promise<CoordinatedGeneration> {
 		const database = this.database;
 		const runtimeRegistry = generationRuntimeFor(database);
 		runtimeRegistry.assertAccepting();
 		const generationSettings = readConversationGenerationSettings(database, input.conversationId);
 		if (generationSettings === undefined) throw new ConversationNotFoundError(input.conversationId);
-		const transport = this.resolveTransport(database, generationSettings.connectionProfileId);
+		const transport = this.resolveTransport(generationSettings.connectionProfileId);
 		let runtime: GenerationRuntime | undefined;
 		let capturedRequest: ModelClientGenerationInput | undefined;
 		const started = input.start({
@@ -297,7 +270,7 @@ export class GenerationCoordinator {
 						startedAt: new Date().toISOString(),
 						checkpoint: this.options.checkpoint,
 						onStop: control.stop,
-						onRetentionExpired: retainedInspectionCleanup(this.database, accepted.generationId),
+						onRetentionExpired: () => removeRetainedGenerationInspection(database, accepted.generationId),
 						onCheckpoint: (output) =>
 							checkpointConversationGeneration(database, {
 								conversationId: input.conversationId,
@@ -348,14 +321,13 @@ export class GenerationCoordinator {
 		return { accepted, runtime, result };
 	}
 
-	resolveTransport(database: Database, profileId: number | null, preview: true): Pick<ResolvedGenerationTransport, "connection"> | null;
-	resolveTransport(database: Database, profileId: number | null, preview?: false): ResolvedGenerationTransport;
+	resolveTransport(profileId: number | null, preview: true): Pick<ResolvedGenerationTransport, "connection"> | null;
+	resolveTransport(profileId: number | null, preview?: false): ResolvedGenerationTransport;
 	resolveTransport(
-		database: Database,
 		profileId: number | null,
 		preview = false,
 	): Pick<ResolvedGenerationTransport, "connection"> | ResolvedGenerationTransport | null {
-		const settingsModule = createConnectionSettingsModule(database, this.options);
+		const settingsModule = createConnectionSettingsModule(this.database, this.options);
 		const settings = settingsModule.get();
 		if (profileId === null) {
 			if (preview) return null;
@@ -373,16 +345,9 @@ export class GenerationCoordinator {
 				profile,
 				secrets: settingsModule.getProfileSecrets(profile.id),
 				fetch: this.options.fetch,
-				loadImage: imageLoader(database),
+				loadImage: imageLoader(this.database),
 			}),
 			connection,
 		};
 	}
 }
-
-export function createGenerationCoordinator(database: Database, options: GenerationCoordinatorOptions = {}): GenerationCoordinator {
-	return new GenerationCoordinator(database, options);
-}
-
-const retainedInspectionCleanup = (database: Database, generationId: number) => () =>
-	removeRetainedGenerationInspection(database, generationId);

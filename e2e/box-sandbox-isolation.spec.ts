@@ -1,6 +1,6 @@
 import type { Request } from "@playwright/test";
-import type { ConversationAction } from "../src/shared/contract/conversation-schema";
-import { test, expect, insertBox } from "./fixtures";
+import { emptyPromptChannels } from "../src/shared/definition";
+import { test, expect, insertBox, command, activeChatUrl } from "./fixtures";
 
 // The frame's policy refuses every escape the probe tries, and the browser logs each refusal; a restart cuts the open change stream.
 test.use({ allowedBrowserErrors: /Content Security Policy|ERR_BLOCKED_BY_CSP|ERR_INCOMPLETE_CHUNKED_ENCODING|WebSocket connection/ });
@@ -17,16 +17,7 @@ test("a sandboxed Box's UI reaches no network, navigates nothing, and ignores a 
 	await insertBox(page, "Escape Probe");
 	const app = new URL(baseURL!).origin; // @approved The fixture's server always sets a baseURL.
 	const other = app.replace("127.0.0.1", "localhost");
-	const { activeChatId } = await (await request.get("/api/workspace")).json();
-	const { revision } = await (await request.get(`/api/conversations/${activeChatId}`)).json();
-	const setup = { app, other, round: 1 };
-	expect(
-		(
-			await request.post(`/api/conversations/${activeChatId}/commands`, {
-				data: { expectedRevision: revision, action: { type: "set-box-setup", box: "escape-probe", setup } },
-			})
-		).ok(),
-	).toBe(true);
+	await command(request, await activeChatUrl(request), { type: "set-box-setup", box: "escape-probe", setup: { app, other, round: 1 } });
 	await page.getByRole("button", { name: "Escape Probe", exact: true }).click();
 	const frame = page.getByRole("dialog", { name: "Escape Probe" }).frameLocator("iframe");
 	const escapes = frame.getByRole("status", { name: "Escapes" });
@@ -84,18 +75,13 @@ test.describe("a sandboxed Box's images", () => {
 		await page.goto("/");
 		await insertBox(page, "Escape Probe");
 		const { hash: forged } = await (await request.post("/api/images", { data: { data: otherImage.buffer.toString("base64") } })).json();
-		const { activeChatId } = await (await request.get("/api/workspace")).json();
-		const { revision } = await (await request.get(`/api/conversations/${activeChatId}`)).json();
 		const library = { type: "library" } as const;
-		const commit = {
+		await command(request, await activeChatUrl(request), {
 			type: "commit-box",
 			box: "escape-probe",
 			writes: [{ owner: library, key: "image:forged", value: forged }],
 			expected: [{ owner: library, key: "image:forged", revision: 0 }],
-		};
-		expect(
-			(await request.post(`/api/conversations/${activeChatId}/commands`, { data: { expectedRevision: revision, action: commit } })).ok(),
-		).toBe(true);
+		});
 		const answers: { path: string; outcome: number | string }[] = [];
 		const record = (request: Request, outcome: number | string) => {
 			const url = new URL(request.url());
@@ -142,19 +128,12 @@ test.describe("a sandboxed Box's images", () => {
 		await page.goto("/");
 		await insertBox(page, "Escape Probe");
 		const { hash } = await (await request.post("/api/images", { data: { data: ownImage.buffer.toString("base64") } })).json();
-		const { activeChatId } = await (await request.get("/api/workspace")).json();
-		const command = async (action: ConversationAction) => {
-			const { revision } = await (await request.get(`/api/conversations/${activeChatId}`)).json();
-			return (
-				await (await request.post(`/api/conversations/${activeChatId}/commands`, { data: { expectedRevision: revision, action } })).json()
-			).conversation;
-		};
-		const prompt = { systemInstruction: "", identity: "", appearance: "", scenario: "", exampleDialogue: "", postHistoryInstruction: "" };
-		const added = await command({
+		const url = await activeChatUrl(request);
+		const added = await command(request, url, {
 			type: "add-participant",
 			definition: {
 				name: "Lantern Keeper",
-				prompt,
+				prompt: emptyPromptChannels(),
 				sendAppearanceImages: true,
 				openings: [],
 				portrait: { hash, focalX: 0.5, focalY: 0.5 },
@@ -169,7 +148,7 @@ test.describe("a sandboxed Box's images", () => {
 		await expect.poll(width).toBeGreaterThan(0);
 		const src = await shown.getAttribute("src");
 
-		await command({ type: "remove-participant", participantId: keeper.id });
+		await command(request, url, { type: "remove-participant", participantId: keeper.id });
 		await frame.locator("body").evaluate(() => location.reload());
 		await expect(shown).toHaveAttribute("src", src!);
 		await expect.poll(width).toBe(0);

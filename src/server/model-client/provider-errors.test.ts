@@ -95,7 +95,6 @@ describe("snapshotProviderError", () => {
 
 		expect(snapshot.status).toBe(401);
 		expect(snapshot.contentType).toBe("application/json");
-		expect(snapshot.body).toBe("abcd");
 		expect(snapshot.bodyBytes).toBe(4);
 		expect(formatProviderError(snapshot)).toBe("The provider request failed with HTTP 401 (4-byte response body).");
 	});

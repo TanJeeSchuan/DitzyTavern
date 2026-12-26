@@ -12,10 +12,10 @@ import { conversationIdParams } from "../../shared/contract/conversation-schema"
 import { ModelClientGenerationError, ModelClientTransportError } from "../model-client";
 import { writeBrief } from "../painting/brief";
 import { createPaintingModule } from "../painting";
-import type { ConversationRouteOptions } from "./conversation";
+import type { GenerationCoordinatorOptions } from "../application/generation-coordinator";
 import { presentDomainError } from "./domain-error";
 
-export const createPaintingRoutes = (database: Database, options: ConversationRouteOptions = {}) => {
+export const createPaintingRoutes = (database: Database, options: GenerationCoordinatorOptions = {}) => {
 	const paintings = createPaintingModule(database, options);
 	return new Elysia({ tags: ["Painting"] })
 		.post(

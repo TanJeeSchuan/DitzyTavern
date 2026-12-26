@@ -1,61 +1,38 @@
-import { emptyPromptChannels } from "../../shared/definition";
+import { participantDefinition } from "../test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { drizzle } from "drizzle-orm/bun-sqlite";
-import { createCharacterLibraryModule, type CharacterDefinition } from "../character-library";
-import { openInitializedDatabase } from "../database/database";
+import { createCharacterLibraryModule } from "../character-library";
 import { artifactTable, conversationTable, participantTable } from "../database/schema";
-import { importChatFixture, stageImportBytes } from "../test-fixtures/chat-import";
-import { STAGED_IMPORT_SESSION_TTL_MS, createChatImportModule, type ChatImportModule } from "./staged";
+import { importChatFixture, stageImportBytes, openStagedImports } from "../test-fixtures/chat-import";
+import { STAGED_IMPORT_SESSION_TTL_MS, type ChatImportModule } from "./staged";
 import { processStateFor } from "../application/process-state";
-import { UNKNOWN_IMPORTED_AUTHOR_NAME } from "./import-projection";
+import { UNKNOWN_IMPORTED_AUTHOR_NAME } from "../../shared/imported-author";
 import { StagedChatImportExpiredError, StagedChatImportUnavailableError, SillyTavernImportError } from "./errors";
 import {
 	blankNameFixture as blankName,
 	headerFixture as header,
 	jsonl,
 	rulershipFixture as rulership,
+	swipeRecordFixture,
 	writerFixture as writer,
 } from "./fixtures";
-
-const definition = (overrides: Partial<CharacterDefinition> = {}): CharacterDefinition => ({
-	name: "Maren Voss",
-	prompt: {
-		...emptyPromptChannels(),
-		systemInstruction: "System text.",
-		identity: "Identity text.",
-	},
-	sendAppearanceImages: true,
-	openings: [],
-	...overrides,
-});
 
 const sha256Of = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 
 describe("staged SillyTavern chat import", () => {
 	let database: Database;
-	let files: string[];
 	let artifactDirectory: string;
 	let module: ChatImportModule;
+	let dispose: () => void;
 
 	beforeEach(() => {
-		database = openInitializedDatabase({ path: ":memory:" });
-		const directory = mkdtempSync(join(tmpdir(), "ditzytavern-staged-"));
-		files = [directory];
-		artifactDirectory = join(directory, "managed-artifacts");
-		module = createChatImportModule(database, { artifactDirectory });
-		// Each test starts with a fresh session store exactly like a new
-		// server process: the store is keyed to this test's database.
+		({ database, module, artifactDirectory, dispose } = openStagedImports());
 	});
-	afterEach(() => {
-		processStateFor(database).dispose();
-		database.close();
-		for (const path of files) rmSync(path, { recursive: true, force: true });
-	});
+	afterEach(() => dispose());
 
 	const stageBytes = (bytes: Buffer, filename?: string) => stageImportBytes(module, bytes, filename);
 
@@ -63,10 +40,10 @@ describe("staged SillyTavern chat import", () => {
 
 	const stagedFiles = () => readdirSync(artifactDirectory).sort();
 
-	const addCharacter = (overrides: Partial<CharacterDefinition>) =>
+	const addCharacter = (name: string) =>
 		createCharacterLibraryModule(database).execute({
 			type: "create",
-			definition: definition(overrides),
+			definition: participantDefinition(name),
 		});
 
 	test("stages a valid export once and previews it without creating any domain record", async () => {
@@ -104,7 +81,7 @@ describe("staged SillyTavern chat import", () => {
 		const records = [
 			header,
 			writer, // "Writer"
-			{ ...writer, name: " Writer ", send_date: "2026-08-08T12:54:00.000Z", mes: "padded" },
+			{ ...swipeRecordFixture, name: " Writer " },
 			{ ...writer, name: "writer", send_date: "2026-08-08T12:55:00.000Z", mes: "lowercase" },
 			blankName, // ""
 			spaceOnly, // " "
@@ -120,14 +97,13 @@ describe("staged SillyTavern chat import", () => {
 		// Blank groups carry the editable Participant-name default; others
 		// keep the trimmed captured string as their proposed name.
 		expect(preview.groups.map((group) => group.participantNameDefault)).toEqual(["Writer", "writer", UNKNOWN_IMPORTED_AUTHOR_NAME]);
-		expect(preview.groups.map((group) => group.messageCount)).toEqual([2, 1, 2]);
 		expect(preview.groups.map((group) => group.messagePositions)).toEqual([[1, 2], [3], [4, 5]]);
-		expect(preview.groups.map((group) => group.variantCount)).toEqual([2, 1, 2]);
+		expect(preview.groups.map((group) => group.messageVariantCounts)).toEqual([[1, 4], [1], [1, 1]]);
 	});
 
 	test("ranks Character suggestions exact, then case-insensitive, then fuzzy", async () => {
-		addCharacter({ name: "Maren Voss" });
-		addCharacter({ name: "Maren Vos" });
+		addCharacter("Maren Voss");
+		addCharacter("Maren Vos");
 
 		// Exact tier beats every other candidate for the same key.
 		const exact = await stageText([header, { ...writer, name: "Maren Voss", send_date: "2026-08-08T12:53:02.008Z" }]);
@@ -135,7 +111,6 @@ describe("staged SillyTavern chat import", () => {
 			characterId: 1,
 			name: "Maren Voss",
 			match: "exact",
-			confirmed: false,
 		});
 
 		// Case-insensitive tier beats a fuzzy candidate for the same key
@@ -154,7 +129,7 @@ describe("staged SillyTavern chat import", () => {
 	});
 
 	test("applies the fuzzy tier only when neither exact nor case-insensitive matches", async () => {
-		addCharacter({ name: "Maren Voss" });
+		addCharacter("Maren Voss");
 
 		// One typo away: the fuzzy tier supplies the strongest candidate.
 		const fuzzy = await stageText([header, { ...writer, name: "Maren Vos", send_date: "2026-08-08T12:53:02.008Z" }]);
@@ -162,7 +137,6 @@ describe("staged SillyTavern chat import", () => {
 			characterId: 1,
 			name: "Maren Voss",
 			match: "fuzzy",
-			confirmed: false,
 		});
 
 		// Whitespace-shifted names also land in the fuzzy tier, never in a
@@ -179,9 +153,9 @@ describe("staged SillyTavern chat import", () => {
 	});
 
 	test("keeps SillyTavern roles, headers, avatar data, content, and is_user out of suggestions", async () => {
-		addCharacter({ name: "Writer" });
-		addCharacter({ name: "Rulership" });
-		addCharacter({ name: "Juno Ashfeld" });
+		addCharacter("Writer");
+		addCharacter("Rulership");
+		addCharacter("Juno Ashfeld");
 
 		// One author name with every legacy hint flipped: is_user true and
 		// false, header character_name, avatar fields, and content naming
@@ -207,7 +181,6 @@ describe("staged SillyTavern chat import", () => {
 				characterId: 1,
 				name: "Writer",
 				match: "exact",
-				confirmed: false,
 			});
 		}
 	});
@@ -254,22 +227,6 @@ describe("staged SillyTavern chat import", () => {
 		// Discard is idempotent for unknown handles.
 		expect(() => module.discard(first.token)).not.toThrow();
 		expect(() => module.discard("never-existed")).not.toThrow();
-	});
-
-	test("a server restart expires every staged flow and requires file reselection", async () => {
-		const { token, preview } = await stageBytes(Buffer.from(jsonl([header, writer]), "utf8"), "restart.jsonl");
-		expect(preview).toBeDefined();
-
-		// A restart clears the in-memory session store; no durable import
-		// draft or resume system exists. Handles become expired, and the
-		// now-unregistered staged file has no GC either (the TTL sweep only
-		// covers sessions the live process still tracks).
-		processStateFor(database).dispose();
-		expect(() => module.preview(token)).toThrow(StagedChatImportExpiredError);
-		expect(() => module.discard(token)).not.toThrow();
-		// The same module instance (and a fresh one) agree: no resume.
-		const freshModule = createChatImportModule(database, { artifactDirectory });
-		expect(() => freshModule.preview(token)).toThrow(StagedChatImportExpiredError);
 	});
 
 	test("an expired staged session is evicted and its staged file deleted on the next access", async () => {

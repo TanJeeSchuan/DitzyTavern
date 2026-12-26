@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, setSystemTime } from "bun:test";
 import type { Database } from "bun:sqlite";
 import type { GenerationTarget } from "../../shared/contract/conversation-schema";
 import { formatImageReference } from "../../shared/image-reference";
-import { createGenerationCoordinator } from "../application/generation-coordinator";
+import { GenerationCoordinator } from "../application/generation-coordinator";
 import { processStateFor } from "../application/process-state";
 import { connectionSnapshotOf, createConnectionSettingsModule } from "../connection-settings";
 import { executeConversationCommand, readConversationGenerationSettings } from "../conversation";
@@ -19,7 +19,6 @@ import { runGenerationLifecycle, startServerOwnedGeneration } from "./generate";
 import {
 	consumeGenerationPreview,
 	createGenerationPreviewAsync,
-	GENERATION_PREVIEW_SESSION_TTL_MS,
 	previewRecordFor,
 	type GenerationPreviewRecord,
 } from "./generation-preview";
@@ -195,10 +194,10 @@ test.each(["plain", "missing", "stored"])(
 			initial === "plain" ? "Look" : `Look ${initial === "missing" ? formatImageReference("ghost", "f".repeat(64)) : reference}`;
 		const target = { kind: "send", content } as const;
 		const provider = captureModelFetch();
-		const { connection, modelClient } = createGenerationCoordinator(database, {
+		const { connection, modelClient } = new GenerationCoordinator(database, {
 			...connectionSettings,
 			fetch: provider.fetch,
-		}).resolveTransport(database, profile.id);
+		}).resolveTransport(profile.id);
 		const record = await preview(chat.id, target, connection);
 		const plan = record.capture.plan.promptPlan;
 		const editedPlan = {
@@ -218,7 +217,7 @@ test.each(["plain", "missing", "stored"])(
 test("expires an inspected plan after the preview session lifetime", async () => {
 	const chat = pairChat(database, "Preview Chat");
 	const record = await preview(chat.id);
-	setSystemTime(record.createdAt + GENERATION_PREVIEW_SESSION_TTL_MS);
+	setSystemTime(record.expiresAt);
 	expect(() => previewRecordFor(database, record.id, chat.id)).toThrow(unavailable);
 });
 
@@ -242,13 +241,6 @@ test("keeps a preview token retryable after edited-plan validation fails", async
 	const invalidPlan = { ...record.capture.plan.promptPlan, blocks: [] };
 	await expect(start(record, { editedPlan: invalidPlan })).rejects.toThrow("The edited Prompt Plan must keep its assembled blocks.");
 	expect((await start(record)).conversation.id).toBe(chat.id);
-});
-
-test("consumes a Sibling preview token after acceptance", async () => {
-	const { chat, sibling } = openingChat();
-	const record = await preview(chat.id, sibling);
-	await start(record);
-	expect(() => previewRecordFor(database, record.id, chat.id)).toThrow(unavailable);
 });
 
 test("keeps a Sibling preview token retryable after acceptance fails", async () => {

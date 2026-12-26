@@ -1,13 +1,14 @@
+import { testDirectory } from "../test-fixtures/scratch";
+import { completionReply } from "../test-fixtures/completion-reply";
 import { afterAll, expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { createFxAgent, memory } from "libfx/node";
 import { builtInBoxes } from "../box/registry";
 import { createCandidate } from "./candidate";
 import { authoringTools, fitted, TOOL_RESULT_BYTES } from "./tools";
 
-const root = mkdtempSync(join(tmpdir(), "ditzy-tools-"));
+const root = testDirectory("tools");
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 /** @approved The tools, bound to a fresh candidate no call here writes or checks. */
 const tools = async () =>
@@ -40,20 +41,9 @@ test("every built-in example's listing and files reach the agent through libfx",
 			const { messages }: { messages: readonly { role: string; content?: string }[] } = await incoming.json();
 			received.push(messages.findLast(({ role }) => role === "tool")?.content);
 			const call = calls[request++];
-			const delta =
-				call === undefined
-					? { role: "assistant", content: "Read." }
-					: {
-							role: "assistant",
-							tool_calls: [
-								{ index: 0, id: `call_${request}`, type: "function", function: { name: "read_contract", arguments: JSON.stringify(call) } },
-							],
-						};
-			const chunk = (body: typeof delta | Record<string, never>, finish: string | null) =>
-				`data: ${JSON.stringify({ id: "fake", object: "chat.completion.chunk", created: 1, model: "coder-1", choices: [{ index: 0, delta: body, finish_reason: finish }] })}\n\n`;
-			return new Response(`${chunk(delta, null)}${chunk({}, call === undefined ? "stop" : "tool_calls")}data: [DONE]\n\n`, {
-				headers: { "content-type": "text/event-stream" },
-			});
+			return completionReply(
+				call === undefined ? { text: "Read." } : { calls: [{ name: "read_contract", arguments: JSON.stringify(call) }] },
+			);
 		},
 	});
 	const agent = createFxAgent({

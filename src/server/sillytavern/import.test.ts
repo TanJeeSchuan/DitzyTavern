@@ -1,16 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { UNKNOWN_IMPORTED_AUTHOR_NAME } from "../../shared/imported-author";
-import { processStateFor } from "../application/process-state";
 import { readConversationSummary } from "../conversation";
 import { conversationControlTable, conversationTable, participantTable } from "../database/schema";
-import { importChatFixture } from "../test-fixtures/chat-import";
-import { openObservedDatabase, requireSnapshot } from "../test-fixtures/conversation";
+import { importChatFixture, openStagedImports } from "../test-fixtures/chat-import";
+import { requireSnapshot } from "../test-fixtures/conversation";
 import { IMPORT_KEYS, IMPORT_NAMESPACE, VARIANT_KEYS } from "./adapter";
 import {
 	blankNameFixture as blankName,
@@ -21,23 +17,17 @@ import {
 	swipeRecordFixture as swiped,
 	writerFixture as first,
 } from "./fixtures";
-import { createChatImportModule, type ChatImportModule } from "./staged";
+import type { ChatImportModule } from "./staged";
 
 describe("SillyTavern chat import", () => {
 	let database: Database;
-	let directory: string;
 	let module: ChatImportModule;
+	let dispose: () => void;
 
 	beforeEach(() => {
-		database = openObservedDatabase();
-		directory = mkdtempSync(join(tmpdir(), "ditzytavern-import-"));
-		module = createChatImportModule(database, { artifactDirectory: directory });
+		({ database, module, dispose } = openStagedImports());
 	});
-	afterEach(() => {
-		processStateFor(database).dispose();
-		database.close();
-		rmSync(directory, { recursive: true, force: true });
-	});
+	afterEach(() => dispose());
 
 	const importChat = (records: unknown[]) => importChatFixture(module, jsonl(records));
 	const chatRow = (id: number) => drizzle(database).select().from(conversationTable).where(eq(conversationTable.id, id)).get();
@@ -135,32 +125,14 @@ describe("SillyTavern chat import", () => {
 		expect(beta?.removal.eligible).toBe(false);
 	});
 
-	test("persists one author for whitespace variants and keeps case distinct", async () => {
-		const { conversation } = await importChat([header, first, { ...first, name: " Writer " }, { ...first, name: "writer" }]);
-		const [writer, lowercaseWriter] = conversation.cast;
-		expect(conversation.cast.map((participant) => participant.name)).toEqual(["Writer", "writer"]);
+	test("keeps a blank author separate when another author has the default name", async () => {
+		const name = UNKNOWN_IMPORTED_AUTHOR_NAME;
+		const { conversation } = await importChat([header, blankName, { ...second, name }]);
+		const [blank, literal] = conversation.cast;
+		expect(conversation.cast.map((participant) => participant.duplicateLabel)).toEqual([name, `${name} (2)`]);
 		const { messages } = requireSnapshot(database, conversation.id);
-		expect(messages.map((message) => message.author?.participantId)).toEqual([writer?.id, writer?.id, lowercaseWriter?.id]);
-		expect(messages.map((message) => message.data[0]?.value)).toEqual(["Writer", " Writer ", "writer"]);
-	});
-
-	test("persists one shared Participant for blank authors and keeps the raw values", async () => {
-		const { conversation } = await importChat([header, blankName, { ...blankName, mes: "Another blank author." }]);
-		const [participant] = conversation.cast;
-		expect(conversation.cast.map((entry) => entry.name)).toEqual([UNKNOWN_IMPORTED_AUTHOR_NAME]);
-		const { messages } = requireSnapshot(database, conversation.id);
-		expect(messages.map((message) => message.author?.participantId)).toEqual([participant?.id, participant?.id]);
-		expect(messages.map((message) => message.data[0]?.value)).toEqual(["", ""]);
-	});
-
-	test("keeps a blank group and a literal Blank Author group as distinct Participants", async () => {
-		const { conversation } = await importChat([header, blankName, { ...second, name: "Blank Author" }]);
-		const [blankGroup, literalGroup] = conversation.cast;
-		expect(conversation.cast.map((participant) => participant.duplicateLabel)).toEqual([UNKNOWN_IMPORTED_AUTHOR_NAME, "Blank Author"]);
-		expect(blankGroup?.id).not.toBe(literalGroup?.id);
-		const { messages } = requireSnapshot(database, conversation.id);
-		expect(messages.map((message) => message.author?.participantId)).toEqual([blankGroup?.id, literalGroup?.id]);
-		expect(messages.map((message) => message.data[0]?.value)).toEqual(["", "Blank Author"]);
+		expect(messages.map((message) => message.author?.participantId)).toEqual([blank?.id, literal?.id]);
+		expect(messages.map((message) => message.data[0]?.value)).toEqual(["", name]);
 	});
 
 	test("commits a confirmed exact duplicate as an independent Chat with a warning", async () => {

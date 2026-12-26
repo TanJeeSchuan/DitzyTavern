@@ -10,8 +10,6 @@ const existingRenames = new Map<string, readonly string[]>([
 	["src/boxes/memory/client-api.ts", ["MemorySettings = MemorySettingsPayload"]],
 	// Memory views use the existing claim type name.
 	["src/boxes/memory/client-view.ts", ["MemoryClaim = MemoryCandidateJudgment"]],
-	// The timeline already names its record values locally.
-	["src/client/box-windows/PassageTimeline.tsx", ["RecordValue = BoxRecord"]],
 	// Connection Settings UI callers use the client transport facade.
 	[
 		"src/client/connection-settings.ts",
@@ -25,14 +23,8 @@ const existingRenames = new Map<string, readonly string[]>([
 			"ConnectionSettingsCommand = ConnectionSettingsCommandPayload",
 		],
 	],
-	// SSE consumers already use the client stream vocabulary.
-	["src/client/conversation-stream.ts", ["GenerationStreamDelta = GenerationEvent", "GenerationStreamState = GenerationStatePayload"]],
 	// Lorebook views and tests consume the client library facade.
 	["src/client/lorebook-library.ts", ["LorebookValue as Lorebook", "LoreMatchTest = LoreMatchTestResponse"]],
-	// Settings UI callers use the existing client type name.
-	["src/client/semantic-trigger-settings.ts", ["SemanticTriggerSettings = SemanticTriggerSettingsPayload"]],
-	// Artifact inspection uses these local names for the import contracts.
-	["src/server/artifact/types.ts", ["ArtifactUnavailableReason = ImportCleanupReason", "ArtifactInspection = ImportDetailsArtifact"]],
 	// Connection Settings consumers import domain names from the server facade.
 	[
 		"src/server/connection-settings/types.ts",
@@ -41,53 +33,22 @@ const existingRenames = new Map<string, readonly string[]>([
 			"ConnectionProfileDraft = ConnectionProfileDraftPayload",
 			"ConnectionProfile = ConnectionProfilePayload",
 			"ConnectionSettingsSnapshot = ConnectionSettingsPayload",
-			"ConnectionPreset = ConnectionPresetPayload",
 		],
 	],
 	// Conversation exposes its types through the existing public facade.
 	[
 		"src/server/conversation/types.ts",
 		[
-			"ConversationJsonValue = GenerationJsonValue",
-			"ConversationGenerationSettings = SharedConversationGenerationSettings",
 			"GenerationJsonObject as GenerationRequestOverrides",
-			"ConversationGenerationSettingsInput = CanonicalGenerationSettings",
-			"ParticipantDefinition = SharedParticipantDefinition",
-			"CastParticipantSnapshot = SharedCastParticipant",
-			"ConversationControlSnapshot = SharedConversationControl",
-			"ConversationControlValidity = SharedConversationControlValidity",
-			"CapabilityAvailability = SharedCapabilityAvailability",
-			"ConversationCapabilities = SharedConversationCapabilities",
-			"MessageSwipeEligibility = SharedMessageSwipeEligibility",
-			"AuthorStampSnapshot = SharedChatHistoryAuthorStamp",
-			"HistoricalControlSnapshot = SharedHistoricalControlSnapshot",
-			"ConversationSummary = SharedConversationSummary",
-			"ChatHistoryVariant = SharedChatHistoryVariant",
-			"VariantText = SharedVariantText",
-			"ChatHistoryMessage = SharedChatHistoryMessage",
-			"ChatHistoryPage = SharedChatHistoryPage",
-			"ConversationDataScope = SharedConversationDataScope",
-			"ActiveGenerationDetails = SharedActiveGenerationDetails",
-			"VariantDetails = SharedVariantDetails",
+			"CastParticipant as CastParticipantSnapshot",
+			"ConversationControl as ConversationControlSnapshot",
+			"ChatHistoryAuthorStamp as AuthorStampSnapshot",
 		],
 	],
-	// The seed and its teardown share the seed-specific fixture name.
-	["src/server/database/seed.ts", ["AdHocPersona = ParticipantDefinition"]],
 	// Model Client consumers use these names for shared Generation events.
 	[
 		"src/server/model-client/types.ts",
 		["ModelClientEvent = GenerationEvent", "ModelClientUsage = GenerationUsage", "ModelClientFailureKind = GenerationFailureKind"],
-	],
-	// Staged-import callers use these local names for their wire contracts.
-	[
-		"src/server/sillytavern/staged/types.ts",
-		[
-			"ChatImportReceipt = ChatImportReceiptContract",
-			"ChatImportGroup = ChatImportGroupContract",
-			"ChatImportPreview = ChatImportPreviewContract",
-			"ChatImportResolvedParticipantPlan = ChatImportResolvedParticipant",
-			"ChatImportCommitInput = ChatImportCommitBody",
-		],
 	],
 	// Generation Settings callers name the overrides shape explicitly.
 	["src/shared/contract/conversation-schema.ts", ["GenerationRequestOverrides = GenerationJsonObject"]],

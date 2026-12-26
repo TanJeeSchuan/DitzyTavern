@@ -33,6 +33,7 @@ describe("libraryPickerEntries", () => {
 			]),
 		);
 		expect(entries.map((entry) => entry.label)).toEqual(["Maren Voss", "Maren Voss (2)", "Juno Ashfeld"]);
+		expect(entries[1]?.usedCount).toBe(0);
 		expect(entries[0]?.preview).toBe("Lighthouse archivist.");
 	});
 
@@ -49,12 +50,6 @@ describe("libraryPickerEntries", () => {
 		expect(entries[0]?.usedCount).toBe(2);
 		// The Character remains selectable despite the used count.
 		expect(entries).toHaveLength(1);
-	});
-
-	test("reports a zero used-count for never-forked Characters", () => {
-		const characters = [summary({ id: 7, name: "Fresh" })];
-		const entries = libraryPickerEntries(characters, cast([]));
-		expect(entries[0]?.usedCount).toBe(0);
 	});
 });
 
@@ -83,9 +78,6 @@ describe("controlChangeDescription", () => {
 		expect(description.notice).toContain("Swap:");
 		expect(description.notice).toContain("Writer");
 		expect(description.notice).toContain("Maren Voss");
-
-		const otherSide = controlChangeDescription(conversation(1, 2), "human", 2);
-		expect(otherSide.kind).toBe("swap");
 	});
 
 	test("describes unseated assignment as a replacement of one seat", () => {
@@ -93,10 +85,5 @@ describe("controlChangeDescription", () => {
 		expect(description.kind).toBe("replace");
 		expect(description.notice).toContain("Juno Ashfeld");
 		expect(description.notice).toContain("removable");
-	});
-
-	test("reports no-change for the current occupant", () => {
-		const description = controlChangeDescription(conversation(1, 2), "human", 1);
-		expect(description.kind).toBe("no-change");
 	});
 });

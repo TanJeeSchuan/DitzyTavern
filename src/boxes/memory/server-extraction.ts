@@ -13,7 +13,7 @@ import { projectImageAnchors } from "@/box-sdk/shared";
 import { memoryChatSettings, memoryExtractionResponse, memoryLabels } from "./contract";
 import type { CapturedMemoryMessage, MemoryCandidate, MemoryCandidateJudgment, MemoryExtractionResponse, MemoryRecord } from "./contract";
 import { renderMemoryClaim } from "./shared";
-import { createMemorySettingsModule, readMemoryEmbedding } from "./server-settings";
+import { readMemoryEmbedding, readMemorySettings } from "./server-settings";
 
 const MAX_EVIDENCE = 3;
 const MAX_EXCERPT = 1024;
@@ -108,10 +108,7 @@ export function validateMemoryCandidates(
 		}
 	}
 	if (valid.length === 0 && dropped.length > 0) throw new Error(`Every Memory candidate was invalid. ${dropped.join(" ")}`);
-	const unique = valid.filter(
-		(candidate, index) => valid.findIndex((other) => JSON.stringify(other) === JSON.stringify(candidate)) === index,
-	);
-	return { candidates: unique, dropped };
+	return valid.filter((candidate, index) => valid.findIndex((other) => JSON.stringify(other) === JSON.stringify(candidate)) === index);
 }
 
 const extractionInstructions = (sourceMessageId: number) =>
@@ -129,7 +126,7 @@ const extractCandidates = async (
 	context: readonly CapturedMemoryMessage[],
 	fitsDecision: (retained: readonly CapturedMemoryMessage[]) => boolean,
 ) => {
-	const memory = createMemorySettingsModule(ctx.database).get();
+	const memory = readMemorySettings(ctx.database);
 	if (tokenxEstimator(source.content) > 12_000)
 		throw new Error("This complete source exceeds the 12,000-token Memory extraction limit. It was not truncated.");
 	if (memory.extractionProfileId === null || memory.extractionModel.length === 0)
@@ -197,19 +194,18 @@ const extractCandidates = async (
 		});
 	}
 	return {
-		candidates: validateMemoryCandidates(parsed, [source, ...budgetedContext], source.messageId).candidates,
+		candidates: validateMemoryCandidates(parsed, [source, ...budgetedContext], source.messageId),
 		context: budgetedContext,
 		settings: memory,
 	};
 };
 
-const isChoiceLabel = <const Labels extends readonly string[]>(labels: Labels, value: string): value is Labels[number] =>
-	labels.some((label) => label === value);
-
-const parseChoice = <const Labels extends readonly string[]>(answer: DecisionAnswer | undefined, labels: Labels) => {
-	if (answer?.type !== "choice" || !isChoiceLabel(labels, answer.choice))
-		throw new Error("Decision Model returned a missing or malformed Memory judgment.");
-	return { label: answer.choice, probabilities: answer.probabilities, confidence: answer.confidence };
+const parseChoice = <const Label extends string>(answer: DecisionAnswer | undefined, labels: readonly Label[]) => {
+	if (answer?.type === "choice") {
+		const label = labels.find((item) => item === answer.choice);
+		if (label !== undefined) return { label, probabilities: answer.probabilities, confidence: answer.confidence };
+	}
+	throw new Error("Decision Model returned a missing or malformed Memory judgment.");
 };
 
 const supportCriteria = {
@@ -299,9 +295,9 @@ export async function judgeMemoryCandidates({
 	for (const { questions, items } of batches) {
 		const answers = await decide(state, questions);
 		for (const { candidate, id } of items) {
-			const support = parseChoice(answers.get(`candidate_${id}_support`), ["supported", "contradicted", "not_established"] as const);
-			const attribution = parseChoice(answers.get(`candidate_${id}_attribution`), ["correct", "misattributed", "unclear"] as const);
-			const usefulness = parseChoice(answers.get(`candidate_${id}_usefulness`), ["retain", "omit"] as const);
+			const support = parseChoice(answers.get(`candidate_${id}_support`), ["supported", "contradicted", "not_established"]);
+			const attribution = parseChoice(answers.get(`candidate_${id}_attribution`), ["correct", "misattributed", "unclear"]);
+			const usefulness = parseChoice(answers.get(`candidate_${id}_usefulness`), ["retain", "omit"]);
 			const prefixed = (name: string, probabilities: Record<string, number>) =>
 				Object.fromEntries(Object.entries(probabilities).map(([key, value]) => [`${name}:${key}`, value]));
 			const confidence: MemoryCandidateJudgment["judgment"]["confidence"] = {};

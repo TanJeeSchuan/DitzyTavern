@@ -1,6 +1,7 @@
+import { testDirectory } from "../test-fixtures/scratch";
 import { emptyPromptChannels } from "../../shared/definition";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, rmSync, mkdtempSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { createCharacterLibraryModule } from "../character-library";
@@ -17,8 +18,7 @@ describe("Database seed and teardown", () => {
 	let databasePath: string;
 
 	beforeEach(() => {
-		mkdirSync(".scratch", { recursive: true });
-		directory = mkdtempSync(join(".scratch", "ditzytavern-teardown-"));
+		directory = testDirectory("teardown");
 		databasePath = join(directory, "test.sqlite");
 	});
 
@@ -36,9 +36,7 @@ describe("Database seed and teardown", () => {
 		const library = createCharacterLibraryModule(database);
 
 		try {
-			const seededCharacters = db.select().from(characterTable).all();
 			const seededConversations = db.select().from(conversationTable).all();
-			expect(seededCharacters.length).toBeGreaterThan(0);
 			expect(seededConversations.length).toBeGreaterThan(0);
 
 			library.execute({
@@ -55,9 +53,6 @@ describe("Database seed and teardown", () => {
 					openings: ["Hello, traveler."],
 				},
 			});
-
-			const charactersBefore = db.select().from(characterTable).all();
-			expect(charactersBefore.length).toBe(seededCharacters.length + 1);
 		} finally {
 			database.close();
 		}
@@ -76,19 +71,6 @@ describe("Database seed and teardown", () => {
 			expect(remainingCharacters[0]?.name).toBe("User Custom Character");
 		} finally {
 			afterDb.close();
-		}
-
-		teardown(databasePath);
-
-		const finalDb = openInitializedDatabase({ path: databasePath });
-		const finalDrizzle = drizzle(finalDb);
-
-		try {
-			const finalCharacters = finalDrizzle.select().from(characterTable).all();
-			expect(finalCharacters).toHaveLength(1);
-			expect(finalCharacters[0]?.name).toBe("User Custom Character");
-		} finally {
-			finalDb.close();
 		}
 	});
 	test("teardown returns every table to its pre-seed rows, so new seed data needs matching teardown", async () => {

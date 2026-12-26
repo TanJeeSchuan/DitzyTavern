@@ -3,12 +3,11 @@ import { boxReference, type PromptBoxReference } from "../../shared/contract/box
 import type { GenerationDetailsTarget } from "../GenerationDetailsPanel";
 import type { PrimaryPanel, PrimaryPanelName } from "./types";
 
-export type SplitInspector = "generation";
 type DetailsSurface = "paint" | "chat-info" | "generation-details" | "macro-variables" | PromptBoxReference;
 
 export interface PanelCoordinationState {
 	primaryPanel: PrimaryPanel;
-	inspector: SplitInspector | null;
+	inspector: "generation" | null;
 	detailsSurface: DetailsSurface | null;
 	generationDetailsTarget: GenerationDetailsTarget | null;
 	paintTarget: PaintTarget | null;
@@ -19,7 +18,7 @@ export type PanelCoordinationAction =
 	| { type: "primary-toggled"; panel: PrimaryPanelName }
 	| { type: "primary-opened"; panel: PrimaryPanelName }
 	| { type: "primary-closed" }
-	| { type: "inspector-opened"; inspector: SplitInspector }
+	| { type: "inspector-opened" }
 	| { type: "inspector-closed" }
 	| { type: "chat-info-opened" }
 	| { type: "paint-opened"; target: PaintTarget }
@@ -87,9 +86,9 @@ export function reducePanelCoordination(
 		case "primary-closed":
 			return { ...dropFocusData(state), primaryPanel: null, inspector: null, detailsSurface: null };
 		case "inspector-opened":
-			return preview || state.primaryPanel !== action.inspector
+			return preview || state.primaryPanel !== "generation"
 				? state
-				: { ...dropFocusData(state), inspector: action.inspector, detailsSurface: null };
+				: { ...dropFocusData(state), inspector: "generation", detailsSurface: null };
 		case "inspector-closed":
 			return { ...state, inspector: null };
 		case "paint-opened":

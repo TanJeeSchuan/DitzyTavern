@@ -1,14 +1,11 @@
 import { blankConnectionProfileDraft } from "../../shared/contract/connection-settings";
 import { pairChat } from "../test-fixtures/conversation";
-import { executeConversationCommand, readConversationGenerationSettings } from ".";
+import { executeConversationCommand, readConversationGenerationSettings, InvalidConversationCommandError } from ".";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { openInitializedDatabase } from "../database/database";
-import { InvalidConversationCommandError } from ".";
 import type { CanonicalGenerationSettings } from "../../shared/contract/generation-settings";
 import { createConnectionSettingsModule } from "../connection-settings";
-
-const createTestConversation = (database: Database, name: string) => pairChat(database, name);
 
 // One editor's complete Generation Settings write: distinctive values in
 // every canonical field so a stale-field restore anywhere in the aggregate
@@ -45,16 +42,9 @@ describe("set-generation-model", () => {
 		const created = createConnectionSettingsModule(database, { masterKey: new Uint8Array(32).fill(3) }).createProfile({
 			expectedRevision: 0,
 			profile: {
+				...blankConnectionProfileDraft,
 				displayName: "Test connection",
-				apiFormat: "chat-completions",
 				requestUrl: "https://example.invalid/v1/",
-				modelsUrl: "",
-				modelBackend: "automatic",
-				adapter: "openai-compatible",
-				outputTokenRepresentation: "automatic",
-				systemPlacement: "strict",
-				timeoutMs: 120_000,
-				pinnedModels: [],
 			},
 		});
 		return created.profiles[0]!.id;
@@ -66,22 +56,21 @@ describe("set-generation-model", () => {
 
 	test("changes only the model selection between full writes", () => {
 		const connectionProfileId = createConnection(database);
-		const conversation = createTestConversation(database, "Focused model command");
-		const module = database;
-		executeConversationCommand(module, {
+		const conversation = pairChat(database, "Focused model command");
+		executeConversationCommand(database, {
 			conversationId: conversation.id,
 			expectedRevision: conversation.revision,
 			action: { type: "update-generation-settings", settings: configuredSettings() },
 		});
-		const before = readConversationGenerationSettings(module, conversation.id);
+		const before = readConversationGenerationSettings(database, conversation.id);
 		if (before === undefined) throw new Error("Stored settings missing.");
 
-		const updated = executeConversationCommand(module, {
+		const updated = executeConversationCommand(database, {
 			conversationId: conversation.id,
 			expectedRevision: conversation.revision + 1,
 			action: { type: "set-generation-model", connectionProfileId, modelId: "  qwen3-max  " },
 		});
-		const stored = readConversationGenerationSettings(module, conversation.id);
+		const stored = readConversationGenerationSettings(database, conversation.id);
 		// The owning domain adapter owns trimming, so the submitted model ID
 		// survives normalized while every other canonical field keeps the
 		// other editor's committed values.
@@ -89,27 +78,9 @@ describe("set-generation-model", () => {
 		expect(updated.revision).toBe(conversation.revision + 2);
 	});
 
-	test("changes the model and keeps the settings a new Conversation starts with", () => {
-		const connectionProfileId = createConnection(database);
-		const conversation = createTestConversation(database, "Unconfigured model command");
-		const module = database;
-		const before = readConversationGenerationSettings(module, conversation.id);
-		if (before === undefined) throw new Error("Stored settings missing.");
-		expect(before.responseBudget).toBe(1024);
-
-		executeConversationCommand(module, {
-			conversationId: conversation.id,
-			expectedRevision: conversation.revision,
-			action: { type: "set-generation-model", connectionProfileId, modelId: "qwen3-max" },
-		});
-
-		const stored = readConversationGenerationSettings(module, conversation.id);
-		expect(stored).toEqual({ ...before, connectionProfileId, modelId: "qwen3-max" });
-	});
-
 	test("clears the Conversation selection when its Connection Profile is deleted", () => {
 		const connectionProfileId = createConnection(database);
-		const conversation = createTestConversation(database, "Deleted connection");
+		const conversation = pairChat(database, "Deleted connection");
 		const connections = createConnectionSettingsModule(database, { masterKey: new Uint8Array(32).fill(3) });
 
 		expect(readConversationGenerationSettings(database, conversation.id)?.connectionProfileId).toBe(connectionProfileId);
@@ -119,25 +90,24 @@ describe("set-generation-model", () => {
 
 	test("rejects a blank model ID and keeps the stored settings", () => {
 		const connectionProfileId = createConnection(database);
-		const conversation = createTestConversation(database, "Blank model command");
-		const module = database;
-		executeConversationCommand(module, {
+		const conversation = pairChat(database, "Blank model command");
+		executeConversationCommand(database, {
 			conversationId: conversation.id,
 			expectedRevision: conversation.revision,
 			action: { type: "update-generation-settings", settings: configuredSettings() },
 		});
 
 		expect(() =>
-			executeConversationCommand(module, {
+			executeConversationCommand(database, {
 				conversationId: conversation.id,
 				expectedRevision: conversation.revision + 1,
 				action: { type: "set-generation-model", connectionProfileId, modelId: "   " },
 			}),
 		).toThrow(InvalidConversationCommandError);
-		expect(readConversationGenerationSettings(module, conversation.id)?.modelId).toBe("deepseek-chat");
+		expect(readConversationGenerationSettings(database, conversation.id)?.modelId).toBe("deepseek-chat");
 	});
 	test("rejects an Image Model as the Chat's story model without changing settings", () => {
-		const conversation = createTestConversation(database, "Image Model rejected");
+		const conversation = pairChat(database, "Image Model rejected");
 		const connections = createConnectionSettingsModule(database, { masterKey: new Uint8Array(32).fill(3) });
 		const profileId = connections.createProfile({
 			expectedRevision: 0,

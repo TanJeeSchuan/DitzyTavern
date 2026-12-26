@@ -19,7 +19,7 @@ import type { MemoryActivationRecord, MemoryRecallCandidateRecord, MemoryRecord 
 import { renderMemoryClaim } from "./shared";
 import { isExcludedAuthor, readMemoryChatSettings, readMemoryLabelState } from "./server-chat";
 import { memoryRecordFingerprint } from "./server-sources";
-import { createMemorySettingsModule, readMemoryEmbedding } from "./server-settings";
+import { readMemoryEmbedding, readMemorySettings } from "./server-settings";
 
 export type RecallCandidate = MemoryRecallCandidateRecord & { claim: string; attribution: string };
 export type RecallActivation = Omit<MemoryActivationRecord, "candidates"> & { candidates: RecallCandidate[] };
@@ -221,7 +221,7 @@ const scanMemorySources = (read: CaptureRead<MemoryRecord>) => {
 
 export const captureMemoryRecallSnapshot = (read: CaptureRead<MemoryRecord>): MemoryRecallSnapshot => {
 	const { allowance, revision: allowanceRevision } = readMemoryChatSettings(read.database, read.conversationId);
-	const { recallRelevanceMinimum } = createMemorySettingsModule(read.database).get();
+	const { recallRelevanceMinimum } = readMemorySettings(read.database);
 	const { status, ...decision } = readBoxDecision(read.database, "memory");
 	const embedding = readMemoryEmbedding(read.database);
 	const scene = sceneTextFor(read, Math.min(SCENE_TOKEN_LIMIT, decision.decisionStateTokenLimit));

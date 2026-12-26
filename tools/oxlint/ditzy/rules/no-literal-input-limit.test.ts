@@ -1,9 +1,5 @@
-import { describe, it } from "node:test";
-import { RuleTester } from "oxlint/plugins-dev";
+import { RuleTester } from "../../rule-tester.ts";
 import { noLiteralInputLimitRule } from "./no-literal-input-limit.ts";
-
-RuleTester.describe = describe;
-RuleTester.it = it;
 
 new RuleTester({ languageOptions: { parserOptions: { lang: "tsx" } } }).run("no-literal-input-limit", noLiteralInputLimitRule, {
 	valid: [

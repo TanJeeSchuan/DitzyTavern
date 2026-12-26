@@ -8,12 +8,13 @@ import { blankConnectionProfileDraft } from "../../shared/contract/connection-se
 import { configureDecisionModels } from "../../server/contract/decision-model-test-fixtures";
 import { createChat } from "../../server/contract/prompt-preset-test-fixtures";
 import { digestNow } from "../../server/test-fixtures/digest";
+import { insertPassage } from "../../server/test-fixtures/conversation";
 import type { ModelFetch } from "../../server/model-client";
 import { boxServices } from "../../server/box/services";
 import { resolveBoxDecision } from "../../server/box/decision-settings";
 import { tokenxEstimator } from "../../server/prompt-compiler";
 import { applyBoxDecisionSettings, readBoxDecisionSettings } from "../../server/box/decision-settings";
-import { createMemorySettingsModule } from "./server-settings";
+import { applyMemorySettings, readMemorySettings } from "./server-settings";
 import { captureMemoryRecallSnapshot, judgeMemoryRecallCandidates } from "./server-recall";
 import { memoryExtractionResponse, memoryRecord } from "./contract";
 
@@ -66,24 +67,16 @@ const prepareExtraction = () => {
 			profile: { ...blankConnectionProfileDraft, displayName: "Extractor", requestUrl: "http://extract.test/v1/" },
 		})
 		.profiles.find((profile) => profile.displayName === "Extractor")!;
-	const memory = createMemorySettingsModule(database);
-	const { revision, ...settings } = memory.get();
-	memory.apply({ ...settings, expectedRevision: revision, extractionProfileId: profile.id, extractionModel: "writer" });
+	const { revision: expectedRevision, ...settings } = readMemorySettings(database);
+	applyMemorySettings(database, { ...settings, expectedRevision, extractionProfileId: profile.id, extractionModel: "writer" });
 };
 
 // @approved
 //  Digests one passage in a new Chat and returns its Memory record slot.
 const digestPassage = async (passage: string, fetch: (messageId: number) => ModelFetch) => {
 	const conversation = createChat(database);
-	const message = database
-		.query<{ id: number }, [number]>("INSERT INTO messages (conversation_id, position, timestamp) VALUES (?, 1, '2026-10-06') RETURNING id")
-		.get(conversation.id)!;
-	const variant = database
-		.query<{ id: number }, [number, string]>(
-			"INSERT INTO message_variant (message_id, position, content, timestamp, selected) VALUES (?, 0, ?, '2026-10-06', 1) RETURNING id",
-		)
-		.get(message.id, passage)!;
-	return digestNow(database, conversation.id, "memory", memoryRecord, variant.id, fetch(message.id));
+	const { messageId, variantId } = insertPassage(database, conversation.id, { position: 1, content: passage, timestamp: "2026-10-06" });
+	return digestNow(database, conversation.id, "memory", memoryRecord, variantId, fetch(messageId));
 };
 
 const choices = (retain = 0.8, confidence?: number) => ({
@@ -160,7 +153,7 @@ test("a schema-constrained completion hands onContent each chunk as it arrives, 
 		new AbortController().signal,
 	)("memory", { kind: "off" });
 	const chunks: string[] = [];
-	await llm(createMemorySettingsModule(database).get().extractionProfileId!)!.complete({
+	await llm(readMemorySettings(database).extractionProfileId!)!.complete({
 		model: "writer",
 		prompt: "Extract.",
 		contextLimit: 4096,

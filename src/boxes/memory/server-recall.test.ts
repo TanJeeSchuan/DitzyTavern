@@ -1,14 +1,16 @@
 import { boxDescriptor } from "../../shared/contract/box";
-import { readTestConversationSnapshot } from "../../server/test-fixtures/conversation";
-import { openObservedDatabase, setBoxState } from "../../server/test-fixtures/conversation";
+import { insertPassage, openObservedDatabase, readTestConversationSnapshot, setBoxState } from "../../server/test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { Value } from "@sinclair/typebox/value";
 import { memoryActivationRecord, type MemoryActivationRecord, type MemoryCandidateJudgment } from "./contract";
 import { initializeConnectionSecretKey } from "../../server/connection-secrets";
+import { memoryClaim as judgedClaim } from "./server-test-fixtures";
 import { createConversationRoutes } from "../../server/contract/conversation";
 import {
+	completeGeneration,
+	postGeneration,
 	captureModelFetch,
 	configureEmbeddings,
 	createChat,
@@ -25,7 +27,7 @@ import type { GenerationJsonValue } from "../../shared/contract/json-value";
 import type { BoxTraces } from "../../shared/contract/box-generation";
 import { generationPreview, type PromptPlan } from "../../shared/contract/conversation-schema";
 import { configureDecisionModels } from "../../server/contract/decision-model-test-fixtures";
-import { createMemorySettingsModule, readMemoryEmbedding } from "./server-settings";
+import { applyMemorySettings, readMemoryEmbedding, readMemorySettings } from "./server-settings";
 import { mergeMemoryLabels, readConversationMemories, setMemoryAllowance } from "./server-memories";
 import { readMemoryChatSettings } from "./server-chat";
 import { embedTexts } from "../../server/box/embedding";
@@ -36,11 +38,10 @@ import { resetWriterRecord, writeAutomaticRecord, writeDigestError, writeWriterR
 import { readBoxLifecycles } from "../../server/box/setup";
 
 const configureMemoryEmbeddings = (database: Database, endpoint: string, model: string) => {
-	const memory = createMemorySettingsModule(database);
-	const { revision, ...settings } = memory.get();
-	return memory.apply({
+	const { revision: expectedRevision, ...settings } = readMemorySettings(database);
+	return applyMemorySettings(database, {
 		...settings,
-		expectedRevision: revision,
+		expectedRevision,
 		embeddingProfileId: configureEmbeddings(database, endpoint),
 		embeddingModel: model,
 	});
@@ -50,35 +51,16 @@ const configureMemoryEmbeddings = (database: Database, endpoint: string, model: 
 const memoryTrace = (read: { boxTraces: BoxTraces }) => read.boxTraces["box:memory"];
 const memoryOf = (read: { boxTraces: BoxTraces }) => memoryTrace(read)?.trace;
 
-const insertSelectedSource = (database: Database, conversationId: number, content = "Maren returned Writer's key.", position = 1) => {
-	const message = database
-		.query<{ id: number }, [number, number]>(
-			"INSERT INTO messages (conversation_id, position, timestamp) VALUES (?, ?, '2026-09-23T00:00:00.000Z') RETURNING id",
-		)
-		.get(conversationId, position);
-	if (!message) throw new Error("Memory recall fixture Message insert failed.");
-	const variant = database
-		.query<{ id: number }, [number, string]>(
-			"INSERT INTO message_variant (message_id, position, content, timestamp, selected) VALUES (?, 0, ?, '2026-09-23T00:00:00.000Z', 1) RETURNING id",
-		)
-		.get(message.id, content);
-	if (!variant) throw new Error("Memory recall fixture Variant insert failed.");
-	return { messageId: message.id, variantId: variant.id };
-};
+const insertSelectedSource = (database: Database, conversationId: number, content = "Maren returned Writer's key.", position = 1) =>
+	insertPassage(database, conversationId, { position, content, timestamp: "2026-09-23T00:00:00.000Z" });
 
-const memoryClaim = (messageId: number, claim: string, excerpt: string, attribution = "Narrated event"): MemoryCandidateJudgment => ({
-	claim,
-	attribution,
-	people: ["Maren", "Writer"],
-	evidence: [{ messageId, excerpt }],
-	judgment: {
-		support: "supported",
-		attribution: "correct",
-		usefulness: "retain",
+const memoryClaim = (messageId: number, claim: string, excerpt: string, attribution = "Narrated event") =>
+	judgedClaim(messageId, ["Maren", "Writer"], {
+		claim,
+		excerpt,
+		attribution,
 		probabilities: { "support:supported": 1, "usefulness:retain": 1 },
-		confidence: { support: 1, attribution: 1, usefulness: 1 },
-	},
-});
+	});
 
 const instanceOf = (database: Database, conversationId: number) => readBoxLifecycles(drizzle(database), conversationId).memory!.instance;
 const contentOf = (database: Database, variantId: number) =>
@@ -151,6 +133,34 @@ const recallFetch =
 const post = (path: string, body: GenerationJsonValue) =>
 	new Request(`http://localhost${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
+const nextScene = "The next scene begins.";
+const previewSend = async (app: ReturnType<typeof createConversationRoutes>, conversationId: number, content = nextScene) => {
+	const response = await postGeneration(app, conversationId, "/preview", { target: { kind: "send", content } });
+	expect(response.status).toBe(200);
+	return Value.Parse(generationPreview, await response.json());
+};
+
+const acceptSend = (
+	app: ReturnType<typeof createConversationRoutes>,
+	conversationId: number,
+	expectedRevision: number,
+	preview: Awaited<ReturnType<typeof previewSend>>,
+	promptPlan = preview.promptPlan,
+) =>
+	postGeneration(app, conversationId, "", { kind: "send", expectedRevision, content: nextScene, previewId: preview.previewId, promptPlan });
+
+const rememberedChat = async (database: Database) => {
+	const conversation = createChat(database);
+	const source = insertSelectedSource(database, conversation.id);
+	configureDecisionModels(database, key);
+	configureMemoryEmbeddings(database, "http://embedding.test/v1/embeddings", "test-embedding");
+	withProfile(database);
+	await remember(database, conversation.id, source.variantId, [
+		memoryClaim(source.messageId, "Maren returned Writer's key.", "Maren returned Writer's key."),
+	]);
+	return { conversation, source };
+};
+
 describe("Memory recall in Generation preparation", () => {
 	let database: Database;
 
@@ -173,11 +183,7 @@ describe("Memory recall in Generation preparation", () => {
 			masterKey: key,
 			fetch: captureModelFetch({ onCapture: (request) => requests.push(request.messages) }).fetch,
 		});
-		const inspected = await app.handle(
-			post(`/api/conversations/${conversation.id}/generations/preview`, { target: { kind: "send", content: "The next scene begins." } }),
-		);
-		expect(inspected.status).toBe(200);
-		const preview = Value.Parse(generationPreview, await inspected.json());
+		const preview = await previewSend(app, conversation.id);
 		expect(memoryOf(preview)).toMatchObject({ state: "rebuilding", candidates: [], pendingSourceCount: 1 });
 		await remember(database, conversation.id, source.variantId, [
 			memoryClaim(source.messageId, "Maren returned Writer's key.", "Maren returned Writer's key."),
@@ -187,20 +193,10 @@ describe("Memory recall in Generation preparation", () => {
 			...preview.promptPlan,
 			blocks: preview.promptPlan.blocks.map((block) => (block.kind === "system-instruction" ? { ...block, content: editedText } : block)),
 		};
-		const accepted = await app.handle(
-			post(`/api/conversations/${conversation.id}/generations`, {
-				kind: "send",
-				expectedRevision: conversation.revision,
-				content: "The next scene begins.",
-				previewId: preview.previewId,
-				promptPlan: editedPlan,
-			}),
-		);
+		const accepted = await acceptSend(app, conversation.id, conversation.revision, preview, editedPlan);
 		expect(accepted.status).toBe(200);
 		const { generationId } = await accepted.json();
-		await (
-			await app.handle(new Request(`http://localhost/api/conversations/${conversation.id}/generations/${generationId}/events`))
-		).text();
+		await completeGeneration(app, conversation.id, generationId);
 		expect(requests).toHaveLength(1);
 		expect(requests[0]).toContainEqual({ role: "system", content: editedText });
 		expect(requests[0]).not.toContainEqual({
@@ -271,11 +267,8 @@ describe("Memory recall in Generation preparation", () => {
 		withProfile(database);
 		const vectorOf = (text: string) => vectors.get(text.split(" (attribution:")[0] ?? "") ?? pad(scene);
 		const app = createConversationRoutes(database, { masterKey: key, fetch: recallFetch(recallCounts(), undefined, vectorOf) });
-		const inspected = await app.handle(
-			post(`/api/conversations/${conversation.id}/generations/preview`, { target: { kind: "send", content: "Where is the brass key?" } }),
-		);
-		expect(inspected.status).toBe(200);
-		const { candidates } = Value.Parse(memoryActivationRecord, memoryOf(Value.Parse(generationPreview, await inspected.json())));
+		const preview = await previewSend(app, conversation.id, "Where is the brass key?");
+		const { candidates } = Value.Parse(memoryActivationRecord, memoryOf(preview));
 		const shortlisted = candidates.map(({ messageId }) => messageId);
 		expect(shortlisted).toEqual(expect.arrayContaining([cellar.messageId, retelling.messageId]));
 		for (const absent of [lodge, barn, next, distant]) expect(shortlisted).not.toContain(absent.messageId);
@@ -299,15 +292,10 @@ describe("Memory recall in Generation preparation", () => {
 					},
 				}).fetch,
 			});
-			const inspected = await app.handle(
-				post(`/api/conversations/${conversation.id}/generations/preview`, { target: { kind: "send", content: "The next scene begins." } }),
-			);
-			expect(inspected.status).toBe(200);
-			const preview = Value.Parse(generationPreview, await inspected.json());
+			const preview = await previewSend(app, conversation.id);
 			if (change === "settings") {
-				const memory = createMemorySettingsModule(database);
-				const { revision, ...settings } = memory.get();
-				memory.apply({ ...settings, expectedRevision: revision, recallRelevanceMinimum: 2 });
+				const { revision: expectedRevision, ...settings } = readMemorySettings(database);
+				applyMemorySettings(database, { ...settings, expectedRevision, recallRelevanceMinimum: 2 });
 			} else if (change === "decision-model" || change === "decision-limit") {
 				const { revision, ...selection } = readBoxDecisionSettings(database, "memory");
 				applyBoxDecisionSettings(database, "memory", {
@@ -329,15 +317,7 @@ describe("Memory recall in Generation preparation", () => {
 				});
 			else if (change === "correction") correct(database, conversation.id, source.variantId, claims);
 			else resetWriterRecord(drizzle(database), boxDescriptor("memory"), instanceOf(database, conversation.id), source.variantId);
-			const accepted = await app.handle(
-				post(`/api/conversations/${conversation.id}/generations`, {
-					kind: "send",
-					expectedRevision: conversation.revision,
-					content: "The next scene begins.",
-					previewId: preview.previewId,
-					promptPlan: preview.promptPlan,
-				}),
-			);
+			const accepted = await acceptSend(app, conversation.id, conversation.revision, preview);
 			expect(accepted.status).toBe(422);
 			expect(await accepted.json()).toMatchObject({ reason: "The Prompt Plan is stale. Refresh it before sending." });
 			expect(writingCalls).toBe(0);
@@ -345,51 +325,22 @@ describe("Memory recall in Generation preparation", () => {
 	);
 
 	test("changing extraction admission keeps inspected Memory without paying for recall again", async () => {
-		const conversation = createChat(database);
-		const source = insertSelectedSource(database, conversation.id);
-		configureDecisionModels(database, key);
-		configureMemoryEmbeddings(database, "http://embedding.test/v1/embeddings", "test-embedding");
-		withProfile(database);
-		await remember(database, conversation.id, source.variantId, [
-			memoryClaim(source.messageId, "Maren returned Writer's key.", "Maren returned Writer's key."),
-		]);
+		const { conversation } = await rememberedChat(database);
 		const counts = recallCounts();
 		const app = createConversationRoutes(database, { masterKey: key, fetch: recallFetch(counts) });
-		const inspected = await app.handle(
-			post(`/api/conversations/${conversation.id}/generations/preview`, { target: { kind: "send", content: "The next scene begins." } }),
-		);
-		expect(inspected.status).toBe(200);
-		const preview = Value.Parse(generationPreview, await inspected.json());
+		const preview = await previewSend(app, conversation.id);
 		expect(memoryOf(preview)).toMatchObject({ candidates: [{ relevance: "useful", admission: "admitted" }] });
-		const memory = createMemorySettingsModule(database);
-		const { revision, ...settings } = memory.get();
-		memory.apply({ ...settings, expectedRevision: revision, retainProbabilityMinimum: 0.95 });
-		const accepted = await app.handle(
-			post(`/api/conversations/${conversation.id}/generations`, {
-				kind: "send",
-				expectedRevision: conversation.revision,
-				content: "The next scene begins.",
-				previewId: preview.previewId,
-				promptPlan: preview.promptPlan,
-			}),
-		);
+		const { revision: expectedRevision, ...settings } = readMemorySettings(database);
+		applyMemorySettings(database, { ...settings, expectedRevision, retainProbabilityMinimum: 0.95 });
+		const accepted = await acceptSend(app, conversation.id, conversation.revision, preview);
 		expect(accepted.status).toBe(200);
 		const { generationId } = await accepted.json();
-		await (
-			await app.handle(new Request(`http://localhost/api/conversations/${conversation.id}/generations/${generationId}/events`))
-		).text();
+		await completeGeneration(app, conversation.id, generationId);
 		expect(counts.decisions).toBe(1);
 	});
 
 	test("recall asks the Decision Model captured with it, even when the selection changes while it embeds", async () => {
-		const conversation = createChat(database);
-		const source = insertSelectedSource(database, conversation.id);
-		configureDecisionModels(database, key);
-		configureMemoryEmbeddings(database, "http://embedding.test/v1/embeddings", "test-embedding");
-		withProfile(database);
-		await remember(database, conversation.id, source.variantId, [
-			memoryClaim(source.messageId, "Maren returned Writer's key.", "Maren returned Writer's key."),
-		]);
+		const { conversation } = await rememberedChat(database);
 		const models: string[] = [];
 		const counts = recallCounts();
 		const answer = recallFetch(counts);
@@ -409,38 +360,20 @@ describe("Memory recall in Generation preparation", () => {
 				return answer(input, init);
 			},
 		});
-		const preview = Value.Parse(
-			generationPreview,
-			await (
-				await app.handle(
-					post(`/api/conversations/${conversation.id}/generations/preview`, {
-						target: { kind: "send", content: "The next scene begins." },
-					}),
-				)
-			).json(),
-		);
+		const preview = await previewSend(app, conversation.id);
 		expect(models).toEqual(["jev-1.13.0"]);
 		expect(memoryOf(preview)).toMatchObject({ decisionModel: "jev-1.13.0", candidates: [{ admission: "admitted" }] });
 	});
 
 	test("recall embeds a corrected claim the cache lacks, once", async () => {
-		const conversation = createChat(database);
-		const source = insertSelectedSource(database, conversation.id);
-		configureDecisionModels(database, key);
-		configureMemoryEmbeddings(database, "http://embedding.test/v1/embeddings", "test-embedding");
-		withProfile(database);
-		await remember(database, conversation.id, source.variantId, [
-			memoryClaim(source.messageId, "Maren returned Writer's key.", "Maren returned Writer's key."),
-		]);
+		const { conversation, source } = await rememberedChat(database);
 		const corrected = memoryClaim(source.messageId, "Maren still holds the key.", "Maren returned Writer's key.", "Writer correction");
 		correct(database, conversation.id, source.variantId, [corrected]);
 		const counts = recallCounts();
 		const app = createConversationRoutes(database, { masterKey: key, fetch: recallFetch(counts) });
 		for (let attempt = 0; attempt < 2; attempt += 1) {
-			const inspected = await app.handle(
-				post(`/api/conversations/${conversation.id}/generations/preview`, { target: { kind: "send", content: "The next scene begins." } }),
-			);
-			expect(Value.Parse(generationPreview, await inspected.json()).promptPlan.blocks).toContainEqual({
+			const preview = await previewSend(app, conversation.id);
+			expect(preview.promptPlan.blocks).toContainEqual({
 				kind: "box:memory",
 				role: "system",
 				content: `[Message 1] ${renderMemoryClaim(corrected)}`,
@@ -451,14 +384,7 @@ describe("Memory recall in Generation preparation", () => {
 	});
 
 	test("recall cancels the scene embedding when the claim embedding fails", async () => {
-		const conversation = createChat(database);
-		const source = insertSelectedSource(database, conversation.id);
-		configureDecisionModels(database, key);
-		configureMemoryEmbeddings(database, "http://embedding.test/v1/embeddings", "test-embedding");
-		withProfile(database);
-		await remember(database, conversation.id, source.variantId, [
-			memoryClaim(source.messageId, "Maren returned Writer's key.", "Maren returned Writer's key."),
-		]);
+		const { conversation, source } = await rememberedChat(database);
 		const corrected = memoryClaim(source.messageId, "Maren still holds the key.", "Maren returned Writer's key.", "Writer correction");
 		correct(database, conversation.id, source.variantId, [corrected]);
 		const answer = recallFetch(recallCounts());
@@ -483,27 +409,13 @@ describe("Memory recall in Generation preparation", () => {
 				);
 			},
 		});
-		expect(
-			(
-				await app.handle(
-					post(`/api/conversations/${conversation.id}/generations/preview`, {
-						target: { kind: "send", content: "The next scene begins." },
-					}),
-				)
-			).status,
-		).toBe(422);
+		const response = await postGeneration(app, conversation.id, "/preview", { target: { kind: "send", content: nextScene } });
+		expect(response.status).toBe(422);
 		expect(sceneCancelled).toBe(true);
 	});
 
 	test("recall embeds the scene while it embeds claims the cache lacks", async () => {
-		const conversation = createChat(database);
-		const source = insertSelectedSource(database, conversation.id);
-		configureDecisionModels(database, key);
-		configureMemoryEmbeddings(database, "http://embedding.test/v1/embeddings", "test-embedding");
-		withProfile(database);
-		await remember(database, conversation.id, source.variantId, [
-			memoryClaim(source.messageId, "Maren returned Writer's key.", "Maren returned Writer's key."),
-		]);
+		const { conversation, source } = await rememberedChat(database);
 		const corrected = memoryClaim(source.messageId, "Maren still holds the key.", "Maren returned Writer's key.", "Writer correction");
 		correct(database, conversation.id, source.variantId, [corrected]);
 		const answer = recallFetch(recallCounts());
@@ -522,15 +434,7 @@ describe("Memory recall in Generation preparation", () => {
 				return answer(input, init);
 			},
 		});
-		expect(
-			(
-				await app.handle(
-					post(`/api/conversations/${conversation.id}/generations/preview`, {
-						target: { kind: "send", content: "The next scene begins." },
-					}),
-				)
-			).status,
-		).toBe(200);
+		await previewSend(app, conversation.id);
 		expect(sceneStartedDuringClaims).toBe(true);
 	});
 
@@ -593,11 +497,7 @@ describe("Memory recall in Generation preparation", () => {
 		};
 		withProfile(database);
 		const app = createConversationRoutes(database, { masterKey: key, fetch: recallFetch(counts, writing) });
-		const inspected = await app.handle(
-			post(`/api/conversations/${conversation.id}/generations/preview`, { target: { kind: "send", content: "The next scene begins." } }),
-		);
-		expect(inspected.status).toBe(200);
-		const preview = Value.Parse(generationPreview, await inspected.json());
+		const preview = await previewSend(app, conversation.id);
 		const memoryText = `[Message 1] ${renderMemoryClaim(extraction)}`;
 		expect(preview.promptPlan.blocks).toContainEqual({ kind: "box:memory", role: "system", content: memoryText });
 		expect(memoryTrace(preview)).toMatchObject({
@@ -628,21 +528,11 @@ describe("Memory recall in Generation preparation", () => {
 			...preview.promptPlan,
 			blocks: preview.promptPlan.blocks.map((block) => (block.kind === "box:memory" ? { ...block, content: editedMemoryText } : block)),
 		};
-		const accepted = await app.handle(
-			post(`/api/conversations/${conversation.id}/generations`, {
-				kind: "send",
-				expectedRevision: currentRevision,
-				content: "The next scene begins.",
-				previewId: preview.previewId,
-				promptPlan: editedPlan,
-			}),
-		);
+		const accepted = await acceptSend(app, conversation.id, currentRevision, preview, editedPlan);
 		expect(accepted.status).toBe(200);
 		// SAFETY: the accepted-generation route returns a validated generation ID on success.
 		const { generationId } = (await accepted.json()) as { generationId: number };
-		const generationEvents = app
-			.handle(new Request(`http://localhost/api/conversations/${conversation.id}/generations/${generationId}/events`))
-			.then((response) => response.text());
+		const generationEvents = completeGeneration(app, conversation.id, generationId);
 		await firstGenerationStarted.promise;
 		correct(database, conversation.id, source.variantId, [{ ...extraction, claim: "Maren hid Writer's spare key." }]);
 		const activeInspection = await app.handle(
@@ -680,7 +570,7 @@ describe("Memory recall in Generation preparation", () => {
 			memoryClaim(latest.id, "Maren and Writer kept their promise.", "The key stays between them."),
 		]);
 		const previewOperation = async (body: { kind: "continuation" } | { kind: "sibling"; messageId: number }) => {
-			const response = await app.handle(post(`/api/conversations/${conversation.id}/generations/preview`, { target: body }));
+			const response = await postGeneration(app, conversation.id, "/preview", { target: body });
 			expect(response.status).toBe(200);
 			const preview = Value.Parse(generationPreview, await response.json());
 			// SAFETY: Memory's advance checked its trace against the activation record schema.
@@ -691,21 +581,15 @@ describe("Memory recall in Generation preparation", () => {
 			expect.arrayContaining([source.messageId, latest.id]),
 		);
 		expect(continuation.memoryActivation.candidates.map((candidate) => candidate.variantId)).not.toContain(alternativeVariantId);
-		const acceptedContinuation = await app.handle(
-			post(`/api/conversations/${conversation.id}/generations`, {
-				kind: "continuation",
-				expectedRevision: readTestConversationSnapshot(database, conversation.id)!.revision,
-				previewId: continuation.previewId,
-			}),
-		);
+		const acceptedContinuation = await postGeneration(app, conversation.id, "", {
+			kind: "continuation",
+			expectedRevision: readTestConversationSnapshot(database, conversation.id)!.revision,
+			previewId: continuation.previewId,
+		});
 		expect(acceptedContinuation.status).toBe(200);
 		// SAFETY: the successful acceptance route response schema guarantees a generation ID.
 		const continuationGeneration = (await acceptedContinuation.json()) as { generationId: number };
-		await (
-			await app.handle(
-				new Request(`http://localhost/api/conversations/${conversation.id}/generations/${continuationGeneration.generationId}/events`),
-			)
-		).text();
+		await completeGeneration(app, conversation.id, continuationGeneration.generationId);
 		const continued = readTestConversationSnapshot(database, conversation.id)!.messages.at(-1)!;
 		await remember(database, conversation.id, continued.variants.at(-1)!.id, [
 			memoryClaim(continued.id, "Maren told Ilya the key was safe.", continued.variants.at(-1)!.content),
@@ -722,21 +606,17 @@ describe("Memory recall in Generation preparation", () => {
 			masterKey: key,
 			fetch: async () => new Response("provider unavailable", { status: 503 }),
 		});
-		const failedRecall = await failedApp.handle(
-			post(`/api/conversations/${conversation.id}/generations/preview`, { target: { kind: "continuation" } }),
-		);
+		const failedRecall = await postGeneration(failedApp, conversation.id, "/preview", { target: { kind: "continuation" } });
 		expect(failedRecall.status).toBe(422);
 		expect(await failedRecall.json()).toMatchObject({ reason: "Memory recall failed: The embedding endpoint rejected the request." });
 
 		const stalePreview = await previewOperation({ kind: "continuation" });
 		correct(database, conversation.id, source.variantId, [{ ...extraction, claim: "Maren kept the key." }]);
-		const staleAcceptance = await app.handle(
-			post(`/api/conversations/${conversation.id}/generations`, {
-				kind: "continuation",
-				expectedRevision: readTestConversationSnapshot(database, conversation.id)!.revision,
-				previewId: stalePreview.previewId,
-			}),
-		);
+		const staleAcceptance = await postGeneration(app, conversation.id, "", {
+			kind: "continuation",
+			expectedRevision: readTestConversationSnapshot(database, conversation.id)!.revision,
+			previewId: stalePreview.previewId,
+		});
 		expect(staleAcceptance.status).toBe(422);
 		expect(await staleAcceptance.json()).toMatchObject({ outcome: "invalid" });
 	});
@@ -754,17 +634,7 @@ describe("Memory recall in Generation preparation", () => {
 				throw new Error("Unexpected Memory provider call.");
 			},
 		});
-		const preview = async () =>
-			memoryOf(
-				Value.Parse(
-					generationPreview,
-					await (
-						await app.handle(
-							post(`/api/conversations/${conversation.id}/generations/preview`, { target: { kind: "send", content: "A new scene." } }),
-						)
-					).json(),
-				),
-			);
+		const preview = async () => memoryOf(await previewSend(app, conversation.id, "A new scene."));
 		expect(await preview()).toMatchObject({ state: "empty", candidates: [] });
 		const source = insertSelectedSource(database, conversation.id);
 		expect(await preview()).toMatchObject({ state: "rebuilding", readyRecordCount: 0, pendingSourceCount: 1, candidates: [] });
@@ -801,10 +671,8 @@ describe("Memory recall in Generation preparation", () => {
 		]);
 		withProfile(database);
 		setBoxState(database, conversation.id, "memory", "disabled");
-		const preview = await createConversationRoutes(database, { masterKey: key }).handle(
-			post(`/api/conversations/${conversation.id}/generations/preview`, { target: { kind: "send", content: "A new scene." } }),
-		);
-		expect(memoryTrace(Value.Parse(generationPreview, await preview.json()))).toBeUndefined();
+		const app = createConversationRoutes(database, { masterKey: key });
+		expect(memoryTrace(await previewSend(app, conversation.id, "A new scene."))).toBeUndefined();
 	});
 
 	test("recall reads Images only as Image Anchors, never their hash", () => {

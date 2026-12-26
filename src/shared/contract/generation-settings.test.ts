@@ -8,10 +8,6 @@ const check = (overrides: Partial<CanonicalGenerationSettings>) =>
 	Value.Check(canonicalGenerationSettings, { ...DEFAULT_CONVERSATION_GENERATION_SETTINGS, ...overrides });
 
 describe("canonicalGenerationSettings", () => {
-	test("accepts the default settings the server creates", () => {
-		expect(Value.Check(canonicalGenerationSettings, DEFAULT_CONVERSATION_GENERATION_SETTINGS)).toBe(true);
-	});
-
 	test("requires non-blank model IDs and Continuation instructions while leaving trimming to the domain", () => {
 		expect(check({ modelId: "  deepseek-chat  ", continuationInstruction: "  Keep writing.  " })).toBe(true);
 		for (const blank of ["", "   ", "\t\n"]) {

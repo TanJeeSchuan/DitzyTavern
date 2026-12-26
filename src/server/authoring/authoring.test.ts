@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { call, scratch, testCandidate } from "../test-fixtures/authoring";
 import { dirname, join } from "node:path";
 import { installedBoxes, isDigestBox } from "../../shared/contract/box";
 import type { ScenarioInput, ScenarioResult } from "../../shared/contract/authoring";
@@ -12,15 +12,10 @@ import { installCandidate } from "./install";
 import { runScenario } from "./scenario";
 import { authoringTools } from "./tools";
 
-const roots: string[] = [];
-afterEach(() => {
-	for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+/** @approved Restores the registry the preload built, freeing whatever a test installed. */
+afterEach(async () => {
+	await loadBoxes([builtInBoxes]);
 });
-const scratch = () => {
-	const root = mkdtempSync(join(tmpdir(), "ditzy-authoring-"));
-	roots.push(root);
-	return root;
-};
 
 const tipJar = {
 	descriptor: {
@@ -49,22 +44,12 @@ const tipJar = {
 	};`,
 };
 
-type Tools = ReturnType<typeof authoringTools>;
-const call = (tools: Tools, name: string, input: Parameters<Tools[number]["execute"]>[0], signal = new AbortController().signal) => {
-	const tool = tools.find((entry) => entry.name === name);
-	if (tool === undefined) throw new Error(`There is no ${name} tool.`);
-	return tool.execute(input, { executionId: "call", signal });
-};
 const unbudgeted = { spend: async () => {}, onScenario: () => {} };
 /** @approved A candidate written through its tools, as the agent writes one. */
 const authored = async (files: { descriptor: object; logic: string; ui?: string }) => {
-	const candidate = await createCandidate(scratch());
-	const plugins = scratch();
 	const scenarios: ScenarioResult[] = [];
-	const tools = authoringTools(candidate, plugins, { spend: async () => {}, onScenario: (_, __, result) => scenarios.push(result) });
-	await call(tools, "write_descriptor", { content: JSON.stringify(files.descriptor) });
-	await call(tools, "write_logic", { content: files.logic });
-	await call(tools, "write_ui", { content: files.ui ?? "host.render('');" });
+	const { candidate, plugins, tools, write } = await testCandidate({ onScenario: (_, __, result) => scenarios.push(result) });
+	await write({ ...files, ui: files.ui ?? "host.render('');" });
 	const scenario = async (input: ScenarioInput) => {
 		await call(tools, "run_scenario", input);
 		const result = scenarios.at(-1);
@@ -262,15 +247,6 @@ test("a scenario digest reads raw prose as production's does: never the rendered
 	expect(result.records).toHaveLength(1);
 });
 
-/** @approved Restores the registry the preload built, freeing whatever a test installed. */
-const restored = async (run: () => Promise<void>) => {
-	try {
-		await run();
-	} finally {
-		await loadBoxes([builtInBoxes]);
-	}
-};
-
 const turn = {
 	cast: ["Ann"],
 	seed: "s",
@@ -281,106 +257,102 @@ const turn = {
 // @approved
 //  Chats pinned to the digesting version still need its Decision Model
 // settings, which the catalog lists only while latest digests.
-test("Install answers a version that drops decision while latest digests as incompatible, so the panel offers a new Box, and latest stays", () =>
-	restored(async () => {
-		const { candidate, plugins, tools, scenario } = await authored(packing);
-		expect(
-			(
-				await scenario({
-					cast: ["Ann", "Bard"],
-					seed: "s",
-					turns: [{ moves: [{ item: "rope" }], prose: "Rain.", decisions: choice("calm") }],
-				})
-			).ok,
-		).toBe(true);
-		expect((await installCandidate(candidate, plugins, [])).outcome).toBe("installed");
-		const digesting = await readLatest(join(plugins, candidate.id));
-		await call(tools, "write_descriptor", { content: JSON.stringify(tipJar.descriptor) });
-		await call(tools, "write_logic", { content: tipJar.logic });
-		expect((await scenario(turn)).ok).toBe(true);
-		expect(await installCandidate(candidate, plugins, [])).toMatchObject({
-			outcome: "incompatible",
-			reason: expect.stringContaining("must keep its Decision Model setting"),
-		});
-		expect([await readLatest(join(plugins, candidate.id)), isDigestBox(candidate.id)]).toEqual([digesting, true]);
-	}));
+test("Install answers a version that drops decision while latest digests as incompatible, so the panel offers a new Box, and latest stays", async () => {
+	const { candidate, plugins, tools, scenario } = await authored(packing);
+	expect(
+		(
+			await scenario({
+				cast: ["Ann", "Bard"],
+				seed: "s",
+				turns: [{ moves: [{ item: "rope" }], prose: "Rain.", decisions: choice("calm") }],
+			})
+		).ok,
+	).toBe(true);
+	expect((await installCandidate(candidate, plugins, [])).outcome).toBe("installed");
+	const digesting = await readLatest(join(plugins, candidate.id));
+	await call(tools, "write_descriptor", { content: JSON.stringify(tipJar.descriptor) });
+	await call(tools, "write_logic", { content: tipJar.logic });
+	expect((await scenario(turn)).ok).toBe(true);
+	expect(await installCandidate(candidate, plugins, [])).toMatchObject({
+		outcome: "incompatible",
+		reason: expect.stringContaining("must keep its Decision Model setting"),
+	});
+	expect([await readLatest(join(plugins, candidate.id)), isDigestBox(candidate.id)]).toEqual([digesting, true]);
+});
 
-test("a folder made by hand under the candidate's id stays unmanaged through a passing scenario, and Install refuses it", () =>
-	restored(async () => {
-		const { candidate, plugins, scenario } = await authored(tipJar);
-		mkdirSync(join(plugins, candidate.id));
-		expect((await scenario(turn)).ok).toBe(true);
-		expect(await installCandidate(candidate, plugins, [])).toEqual({
-			outcome: "refused",
-			reason: `A Box folder already uses the id ${candidate.id}.`,
-			diagnostics: [],
-		});
-		expect([readdirSync(join(plugins, candidate.id)), installedBoxes().has(candidate.id)]).toEqual([[], false]);
-	}));
+test("a folder made by hand under the candidate's id stays unmanaged through a passing scenario, and Install refuses it", async () => {
+	const { candidate, plugins, scenario } = await authored(tipJar);
+	mkdirSync(join(plugins, candidate.id));
+	expect((await scenario(turn)).ok).toBe(true);
+	expect(await installCandidate(candidate, plugins, [])).toEqual({
+		outcome: "refused",
+		reason: `A Box folder already uses the id ${candidate.id}.`,
+		diagnostics: [],
+	});
+	expect([readdirSync(join(plugins, candidate.id)), installedBoxes().has(candidate.id)]).toEqual([[], false]);
+});
 
-test("Install refuses a version no scenario passed on, even after an earlier version passed", () =>
-	restored(async () => {
-		const { candidate, plugins, tools, scenario } = await authored(tipJar);
-		expect(await installCandidate(candidate, plugins, [])).toMatchObject({
-			outcome: "refused",
-			reason: "Run a scenario that passes on the Box as it is now, then install it.",
-		});
-		expect((await scenario(turn)).ok).toBe(true);
-		await call(tools, "write_logic", { content: tipJar.logic.replace("The jar holds", "The jar has") });
-		expect(await installCandidate(candidate, plugins, [])).toMatchObject({ outcome: "refused" });
-		expect([await readLatest(join(plugins, candidate.id)), installedBoxes().has(candidate.id)]).toEqual([undefined, false]);
-	}));
+test("Install refuses a version no scenario passed on, even after an earlier version passed", async () => {
+	const { candidate, plugins, tools, scenario } = await authored(tipJar);
+	expect(await installCandidate(candidate, plugins, [])).toMatchObject({
+		outcome: "refused",
+		reason: "Run a scenario that passes on the Box as it is now, then install it.",
+	});
+	expect((await scenario(turn)).ok).toBe(true);
+	await call(tools, "write_logic", { content: tipJar.logic.replace("The jar holds", "The jar has") });
+	expect(await installCandidate(candidate, plugins, [])).toMatchObject({ outcome: "refused" });
+	expect([await readLatest(join(plugins, candidate.id)), installedBoxes().has(candidate.id)]).toEqual([undefined, false]);
+});
 
-test("Install creates a version with its packages, lock and bundle, moves latest, and keeps every loaded Box and version", () =>
-	restored(async () => {
-		const { candidate, plugins, tools, scenario } = await authored({
-			descriptor: { ...tipJar.descriptor, dependencies: { tally: "1.0.0" } },
-			logic: `import tally from "tally";\n${tipJar.logic.replace("total + coins", "tally(total, coins)")}`,
-		});
-		const tally = "var tally = (a, b) => a + b; export { tally as default };";
-		mkdirSync(join(candidate.folder, "deps"));
-		writeFileSync(join(candidate.folder, "deps", "tally@1.0.0.js"), tally);
-		writeFileSync(
-			join(candidate.folder, "deps.lock.json"),
-			JSON.stringify({ "tally@1.0.0": new Bun.CryptoHasher("sha256").update(tally).digest("hex") }),
-		);
-		const mood = serverBoxes().get("mood");
-		expect((await scenario(turn)).ok).toBe(true);
-		expect(await installCandidate(candidate, plugins, [])).toEqual({ outcome: "installed", id: candidate.id, label: "Tip Jar" });
-		const home = join(plugins, candidate.id);
-		const first = await readLatest(home);
-		expect(first).toBe(versionHash(await sandboxedFolder(candidate.folder, candidate.id)));
-		expect(readdirSync(join(home, "versions", first!)).sort()).toEqual([
-			"deps",
-			"deps.lock.json",
-			"descriptor.json",
-			"logic.bundle.js",
-			"logic.js",
-			"ui.js",
-		]); // @approved Read just above.
-		expect(readdirSync(join(home, "versions")).filter((name) => name.startsWith("."))).toEqual([]);
-		expect(serverBoxes().get("mood")).toBe(mood);
-		expect(
-			serverBoxes()
-				.get(candidate.id)
-				?.box.records?.foldAll?.(0, [{ coins: 2 }, { coins: 3 }], undefined),
-		).toBe(5);
-		expect([...installedBoxes().keys()].at(-1)).toBe(candidate.id);
-		await call(tools, "write_logic", {
-			content: `import tally from "tally";\n${tipJar.logic.replace("total + coins", "tally(total, coins) * 10")}`,
-		});
-		expect((await scenario(turn)).ok).toBe(true);
-		expect((await installCandidate(candidate, plugins, [])).outcome).toBe("installed");
-		const second = await readLatest(home);
-		expect([
-			second === first,
-			readdirSync(join(home, "versions")).length,
-			[...installedBoxes().keys()].filter((id) => id === candidate.id).length,
-		]).toEqual([false, 2, 1]);
-		expect(
-			serverBoxes()
-				.get(candidate.id)
-				?.box.records?.foldAll?.(0, [{ coins: 2 }], undefined),
-		).toBe(20);
-		expect(boxAt(candidate.id, first)?.box.records?.foldAll?.(0, [{ coins: 2 }], undefined)).toBe(2);
-	}));
+test("Install creates a version with its packages, lock and bundle, moves latest, and keeps every loaded Box and version", async () => {
+	const { candidate, plugins, tools, scenario } = await authored({
+		descriptor: { ...tipJar.descriptor, dependencies: { tally: "1.0.0" } },
+		logic: `import tally from "tally";\n${tipJar.logic.replace("total + coins", "tally(total, coins)")}`,
+	});
+	const tally = "var tally = (a, b) => a + b; export { tally as default };";
+	mkdirSync(join(candidate.folder, "deps"));
+	writeFileSync(join(candidate.folder, "deps", "tally@1.0.0.js"), tally);
+	writeFileSync(
+		join(candidate.folder, "deps.lock.json"),
+		JSON.stringify({ "tally@1.0.0": new Bun.CryptoHasher("sha256").update(tally).digest("hex") }),
+	);
+	const mood = serverBoxes().get("mood");
+	expect((await scenario(turn)).ok).toBe(true);
+	expect(await installCandidate(candidate, plugins, [])).toEqual({ outcome: "installed", id: candidate.id, label: "Tip Jar" });
+	const home = join(plugins, candidate.id);
+	const first = await readLatest(home);
+	expect(first).toBe(versionHash(await sandboxedFolder(candidate.folder, candidate.id)));
+	expect(readdirSync(join(home, "versions", first!)).sort()).toEqual([
+		"deps",
+		"deps.lock.json",
+		"descriptor.json",
+		"logic.bundle.js",
+		"logic.js",
+		"ui.js",
+	]); // @approved Read just above.
+	expect(readdirSync(join(home, "versions")).filter((name) => name.startsWith("."))).toEqual([]);
+	expect(serverBoxes().get("mood")).toBe(mood);
+	expect(
+		serverBoxes()
+			.get(candidate.id)
+			?.box.records?.foldAll?.(0, [{ coins: 2 }, { coins: 3 }], undefined),
+	).toBe(5);
+	expect([...installedBoxes().keys()].at(-1)).toBe(candidate.id);
+	await call(tools, "write_logic", {
+		content: `import tally from "tally";\n${tipJar.logic.replace("total + coins", "tally(total, coins) * 10")}`,
+	});
+	expect((await scenario(turn)).ok).toBe(true);
+	expect((await installCandidate(candidate, plugins, [])).outcome).toBe("installed");
+	const second = await readLatest(home);
+	expect([
+		second === first,
+		readdirSync(join(home, "versions")).length,
+		[...installedBoxes().keys()].filter((id) => id === candidate.id).length,
+	]).toEqual([false, 2, 1]);
+	expect(
+		serverBoxes()
+			.get(candidate.id)
+			?.box.records?.foldAll?.(0, [{ coins: 2 }], undefined),
+	).toBe(20);
+	expect(boxAt(candidate.id, first)?.box.records?.foldAll?.(0, [{ coins: 2 }], undefined)).toBe(2);
+});

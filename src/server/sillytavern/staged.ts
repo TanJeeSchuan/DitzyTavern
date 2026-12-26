@@ -43,8 +43,7 @@ import {
 	EXACT_SOURCE_ARTIFACT_NAMESPACE,
 	decodeSillyTavernImportSource,
 	decodeSillyTavernSourceBytes,
-	inspectSillyTavernChatJsonl,
-	type SillyTavernChatInspection,
+	type SillyTavernDecodedImportSource,
 } from "./adapter";
 import { emptyImportedDefinition, projectImport, type ImportProjectionResolution } from "./import-projection";
 import {
@@ -59,14 +58,12 @@ import { processStateFor } from "../application/process-state";
 
 import { buildPreviewDetails } from "./staged/preview";
 import type {
-	ChatImportCommitInput,
-	ChatImportModule,
-	ChatImportModuleOptions,
+	ChatImportCommitBody,
 	ChatImportPreview,
 	ChatImportReceipt,
-	ChatImportResolvedParticipantPlan,
-	StagedRecord,
-} from "./staged/types";
+	ChatImportResolvedParticipant,
+} from "../../shared/contract/chat-import";
+import type { ChatImportModule, ChatImportModuleOptions, StagedRecord } from "./staged/types";
 
 export * from "./staged/types";
 
@@ -165,7 +162,7 @@ const readVerifiedStagedBytes = (record: StagedRecord): Buffer => {
 };
 
 interface ResolvedPlanParticipant {
-	plan: ChatImportResolvedParticipantPlan;
+	plan: ChatImportResolvedParticipant;
 	definition: ParticipantDefinition;
 	sourceCharacterId: number | null;
 	// @approved
@@ -186,7 +183,7 @@ interface ResolvedPlanParticipant {
 // explicitly approved). The authoritative server invariant is that every
 // resulting Participant name is nonblank; the confirmation flags themselves
 // live in the client resolver and are not part of the wire contract.
-const validateResolutionPlan = (record: StagedRecord, messageCount: number, input: ChatImportCommitInput): void => {
+const validateResolutionPlan = (record: StagedRecord, messageCount: number, input: ChatImportCommitBody): void => {
 	if (input.title.trim() === "") {
 		throw new StagedChatImportPlanError("A nonblank Chat title is required.");
 	}
@@ -243,7 +240,7 @@ const validateResolutionPlan = (record: StagedRecord, messageCount: number, inpu
 // Participants keep the user-confirmed nonblank name with the empty imported
 // Prompt. A fork whose Profile vanished since the preview is a recoverable
 // plan failure, not a database operation.
-const resolvePlanParticipants = (database: Database, input: ChatImportCommitInput): ResolvedPlanParticipant[] => {
+const resolvePlanParticipants = (database: Database, input: ChatImportCommitBody): ResolvedPlanParticipant[] => {
 	const library = createCharacterLibraryModule(database);
 	return input.participants.map((plan) => {
 		const displayName = plan.name.trim();
@@ -274,7 +271,7 @@ const resolvePlanParticipants = (database: Database, input: ChatImportCommitInpu
 //  Maps each 1-based record position to the seed index of the Participant
 // that owns it. Plan validation guarantees a complete, non-overlapping
 // assignment, so every retained position resolves.
-const assignMessageOwners = (participants: readonly ChatImportResolvedParticipantPlan[]): Map<number, number> => {
+const assignMessageOwners = (participants: readonly ChatImportResolvedParticipant[]): Map<number, number> => {
 	const owners = new Map<number, number>();
 	participants.forEach((participant, index) => {
 		for (const position of participant.messagePositions) {
@@ -315,10 +312,10 @@ export function createChatImportModule(database: Database, options: ChatImportMo
 				throw new SillyTavernImportError(`Could not store the staged upload: ${detail}`);
 			}
 
-			let inspection: SillyTavernChatInspection;
+			let decoded: SillyTavernDecodedImportSource;
 			try {
 				const sourceText = decodeSillyTavernSourceBytes(readFileSync(stagedPath));
-				inspection = inspectSillyTavernChatJsonl(sourceText, {
+				decoded = decodeSillyTavernImportSource(sourceText, {
 					filename,
 					sha256: staged.sha256,
 				});
@@ -334,7 +331,7 @@ export function createChatImportModule(database: Database, options: ChatImportMo
 				title: chatNameFromFilename(filename),
 				originalFilename: filename,
 				...staged,
-				...buildPreviewDetails(database, inspection),
+				...buildPreviewDetails(database, decoded),
 			};
 			const token = randomUUID();
 			stagedImportStore(database).sessions.set(token, {

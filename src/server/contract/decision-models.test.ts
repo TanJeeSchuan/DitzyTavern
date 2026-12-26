@@ -15,6 +15,7 @@ import { applyBoxDecisionSettings, readBoxDecisionSettings } from "../box/decisi
 import { testConnection } from "../model-client/test-connection";
 import { prepareGenerationInputsSnapshot } from "../workflows/generate-capture";
 import { generationPreparationFingerprint } from "../workflows/generation-preparation-fingerprint";
+import type { ModelFetch } from "../model-client";
 
 let database: Database;
 const key = new Uint8Array(32).fill(7);
@@ -48,7 +49,7 @@ test("Memory's Decision Model and Semantic Trigger settings reject state token l
 });
 
 test("decision presets save independently and require a positive timeout", async () => {
-	const app = createConnectionSettingsRoutes(database, { masterKey: new Uint8Array(32).fill(7) });
+	const app = createConnectionSettingsRoutes(database, { masterKey: key });
 	const { presets } = await (await app.handle(new Request("http://localhost/api/connection-settings/presets"))).json();
 	const decisions = presets.filter((preset: { profile: { apiFormat: string } }) => preset.profile.apiFormat === "system-one");
 	expect(decisions.length).toBeGreaterThan(0);
@@ -113,21 +114,26 @@ test("a keyless System One profile saves and tests a real decision at its resolv
 	expect(await tested.json()).toMatchObject({ outcome: "success" });
 });
 
-test("Test Connection reports the profile deadline when a Decision Model hangs", async () => {
-	const app = createConnectionSettingsRoutes(database, { fetch: async () => new Promise<Response>(() => {}) });
+const testDecision = async (fetch: ModelFetch, timeoutMs = 15_000) => {
+	const app = createConnectionSettingsRoutes(database, { fetch });
 	const tested = await app.handle(
 		post("test-connection", {
 			profile: {
 				...blankConnectionProfileDraft,
-				displayName: "Slow local",
+				displayName: "Local",
 				apiFormat: "system-one",
-				requestUrl: "http://localhost:8000/decision",
-				timeoutMs: 5,
+				requestUrl: "http://localhost:8000/custom-decision",
+				timeoutMs,
 			},
 			modelId: "clef",
 		}),
 	);
-	expect(await tested.json()).toMatchObject({ outcome: "failure", kind: "timeout", message: expect.stringContaining("timed out") });
+	return tested.json();
+};
+
+test("Test Connection reports the profile deadline when a Decision Model hangs", async () => {
+	const tested = await testDecision(async () => new Promise<Response>(() => {}), 5);
+	expect(tested).toMatchObject({ outcome: "failure", kind: "timeout", message: expect.stringContaining("timed out") });
 });
 
 test.each([null, 0, -1])("Test Connection rejects a System One timeout of %s before calling the endpoint", async (timeoutMs) => {
@@ -156,62 +162,24 @@ test.each([
 	{ answers: { ping: { type: "noul", noul: 0.9 }, unasked: { type: "noul", noul: 0.2 } }, reason: "omitted or added" },
 	{ answers: { ping: { type: "noul", noul: 1.1 } }, reason: "ping/noul" },
 ])("Test Connection rejects unreadable answers with a reason: $reason", async ({ answers, reason }) => {
-	const app = createConnectionSettingsRoutes(database, {
-		fetch: async (url) => {
-			expect(String(url)).toBe("http://localhost:8000/custom-decision");
-			return Response.json({ answers });
-		},
+	const tested = await testDecision(async (url) => {
+		expect(String(url)).toBe("http://localhost:8000/custom-decision");
+		return Response.json({ answers });
 	});
-	const tested = await app.handle(
-		post("test-connection", {
-			profile: {
-				...blankConnectionProfileDraft,
-				displayName: "Local",
-				apiFormat: "system-one",
-				requestUrl: "http://localhost:8000/custom-decision",
-				timeoutMs: 15000,
-			},
-			modelId: "clef",
-		}),
-	);
-	expect(await tested.json()).toMatchObject({ outcome: "failure", message: expect.stringContaining(reason) });
+	expect(tested).toMatchObject({ outcome: "failure", message: expect.stringContaining(reason) });
 });
 
 test.each([true, "0.9"])("Test Connection rejects a non-numeric noul probability %s", async (noul) => {
-	const app = createConnectionSettingsRoutes(database, { fetch: async () => Response.json({ answers: { ping: { type: "noul", noul } } }) });
-	const tested = await app.handle(
-		post("test-connection", {
-			profile: {
-				...blankConnectionProfileDraft,
-				displayName: "Local",
-				apiFormat: "system-one",
-				requestUrl: "http://localhost:8000/decision",
-				timeoutMs: 15000,
-			},
-			modelId: "clef",
-		}),
-	);
-	expect(await tested.json()).toMatchObject({ outcome: "failure", kind: "malformed-response" });
+	const tested = await testDecision(async () => Response.json({ answers: { ping: { type: "noul", noul } } }));
+	expect(tested).toMatchObject({ outcome: "failure", kind: "malformed-response" });
 });
 
 test.each([
 	{ body: "not JSON", reason: "invalid JSON" },
 	{ body: JSON.stringify({ answers: { ping: { type: "noul", probability: 0.9 } } }), reason: "ping/noul" },
 ])("Test Connection identifies an unreadable response: $reason", async ({ body, reason }) => {
-	const app = createConnectionSettingsRoutes(database, { fetch: async () => new Response(body) });
-	const tested = await app.handle(
-		post("test-connection", {
-			profile: {
-				...blankConnectionProfileDraft,
-				displayName: "Local",
-				apiFormat: "system-one",
-				requestUrl: "http://localhost:8000/decision",
-				timeoutMs: 15000,
-			},
-			modelId: "clef",
-		}),
-	);
-	expect(await tested.json()).toMatchObject({ outcome: "failure", kind: "malformed-response", message: expect.stringContaining(reason) });
+	const tested = await testDecision(async () => new Response(body));
+	expect(tested).toMatchObject({ outcome: "failure", kind: "malformed-response", message: expect.stringContaining(reason) });
 });
 
 const decisionOptions = (stateTokenLimit = 16000) => ({
@@ -351,25 +319,11 @@ test.each([
 	{ status: 503, kind: "endpoint" },
 	{ status: 0, kind: "endpoint" },
 ])("Test Connection categorizes a Decision Model failure with status $status", async ({ status, kind }) => {
-	const app = createConnectionSettingsRoutes(database, {
-		fetch: async () => {
-			if (status === 0) throw new TypeError("Connection refused");
-			return Response.json({ error: "Unavailable" }, { status });
-		},
+	const tested = await testDecision(async () => {
+		if (status === 0) throw new TypeError("Connection refused");
+		return Response.json({ error: "Unavailable" }, { status });
 	});
-	const tested = await app.handle(
-		post("test-connection", {
-			profile: {
-				...blankConnectionProfileDraft,
-				displayName: "Local",
-				apiFormat: "system-one",
-				requestUrl: "http://localhost:8000/decision",
-				timeoutMs: 15000,
-			},
-			modelId: "clef",
-		}),
-	);
-	expect(await tested.json()).toMatchObject({
+	expect(tested).toMatchObject({
 		outcome: "failure",
 		kind,
 		message: expect.stringContaining(status === 0 ? "Connection refused" : '"error":"Unavailable"'),

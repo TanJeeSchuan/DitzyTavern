@@ -6,7 +6,6 @@ import { sameMoves, type BoxMoves } from "../shared/contract/box-generation";
 // presentation should show the exact-empty placeholder instead.
 export interface StoryVariant {
 	id: number;
-	position: number;
 	// @approved
 	//  Null until the story needs a Variant the page did not carry: another
 	// Variant than the selected one loads through the Variant text read.
@@ -139,7 +138,6 @@ const toStoryVariant = (variant: ChatHistoryVariant): StoryVariant => {
 	const reasoning = live?.reasoning ?? "";
 	return {
 		id: variant.id,
-		position: variant.position,
 		content: live?.content ?? variant.content ?? null,
 		reasoning,
 		hasReasoning: variant.hasReasoning || reasoning !== "",
@@ -404,7 +402,7 @@ export const shownMessage = (state: StoryState, message: StoryMessage): StoryMes
 	const moves = overlay?.pending?.value ?? overlay?.accepted?.value;
 	const shown = moves === undefined ? message : { ...message, moves };
 	if (!hasRequestedSwipe(state, message.id)) return shown;
-	const requested = { id: requestedSwipeId, position: message.swipes.length + 1, content: "", hasReasoning: false, empty: true };
+	const requested = { id: requestedSwipeId, content: "", hasReasoning: false, empty: true };
 	return { ...shown, activeSwipe: message.swipes.length, swipes: [...message.swipes, requested] };
 };
 

@@ -1,4 +1,30 @@
-import type { ChatImportModule } from "../sillytavern/staged";
+import { testDirectory } from "./scratch";
+import { rmSync } from "node:fs";
+import type { ChatImportResolvedParticipant } from "../../shared/contract/chat-import";
+import { processStateFor } from "../application/process-state";
+import { createChatImportModule, type ChatImportModule } from "../sillytavern/staged";
+import { openObservedDatabase } from "./conversation";
+
+export function openStagedImports() {
+	const database = openObservedDatabase();
+	const artifactDirectory = testDirectory("import");
+	return {
+		database,
+		artifactDirectory,
+		module: createChatImportModule(database, { artifactDirectory }),
+		dispose() {
+			processStateFor(database).dispose();
+			database.close();
+			rmSync(artifactDirectory, { recursive: true, force: true });
+		},
+	};
+}
+
+export const chatOnly = (name: string, messagePositions: number[]): ChatImportResolvedParticipant => ({
+	name,
+	outcome: { type: "chat-only" },
+	messagePositions,
+});
 
 export const stageImportBytes = (module: ChatImportModule, bytes: Uint8Array, originalFilename = "lantern-house.jsonl") =>
 	module.stageFile({ bytes: new Blob([new Uint8Array(bytes)]).stream(), originalFilename });
@@ -9,10 +35,6 @@ export async function importChatFixture(module: ChatImportModule, source: string
 		sha256: preview.sha256,
 		title: preview.title,
 		duplicateConfirmed: true,
-		participants: preview.groups.map((group) => ({
-			name: group.participantNameDefault,
-			outcome: { type: "chat-only" },
-			messagePositions: group.messagePositions,
-		})),
+		participants: preview.groups.map((group) => chatOnly(group.participantNameDefault, group.messagePositions)),
 	});
 }

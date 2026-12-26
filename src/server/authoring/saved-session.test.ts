@@ -1,16 +1,12 @@
 import { expect, spyOn, test } from "bun:test";
 import * as fs from "node:fs/promises";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { completionReply } from "../test-fixtures/completion-reply";
 import { basename, join } from "node:path";
 import { Value } from "@sinclair/typebox/value";
-import { authoringSessions, authoringStart, type AuthoringMeta } from "../../shared/contract/authoring";
-import { blankConnectionProfileDraft } from "../../shared/contract/connection-settings";
-import { initializeConnectionSecretKey } from "../connection-secrets";
-import { createConnectionSettingsModule } from "../connection-settings";
+import { authoringSessions, type AuthoringMeta } from "../../shared/contract/authoring";
 import { builtInBoxes, loadBoxes } from "../box/registry";
-import { openInitializedDatabase } from "../database/database";
-import { createAuthoring } from "./index";
+import { authoringServer, type Body } from "../test-fixtures/authoring";
 
 type Message = { readonly role: string; readonly content: unknown };
 /** @approved A scenario whose input passes the 64 KiB the panel is sent of a tool call's input: five turns of 15,000 characters of prose. */
@@ -19,18 +15,6 @@ const longScenario = {
 	seed: "long",
 	turns: Array.from({ length: 5 }, (_, index) => ({ prose: String(index).repeat(15_000) })),
 };
-type Body = Readonly<Record<string, string | number | null>>;
-type Delta = {
-	readonly role?: string;
-	readonly content?: string;
-	readonly tool_calls?: readonly {
-		readonly index: number;
-		readonly id: string;
-		readonly type: string;
-		readonly function: { readonly name: string; readonly arguments: string };
-	}[];
-};
-
 // @approved
 //  Runs `act` against an authoring server whose fake model answers each
 // request with "Answer <n>.", except "Write CSS.", which it answers by
@@ -52,88 +36,27 @@ const withAuthoring = async (
 ) => {
 	const sent: (readonly Message[])[] = [];
 	const hold = Promise.withResolvers<void>();
-	const model = Bun.serve({
-		hostname: "127.0.0.1",
-		port: 0,
-		async fetch(request) {
-			const body: { readonly messages: readonly Message[] } = await request.json();
-			sent.push(body.messages);
-			const asked = body.messages.at(-1)?.content;
-			if (asked === "Hold.") await hold.promise;
-			const css = asked === "Write CSS.";
-			const scenario = asked === "Run a long scenario.";
-			const chunk = (delta: Delta, finish: string | null) =>
-				`data: ${JSON.stringify({ id: "fake", object: "chat.completion.chunk", created: 1, model: "coder-1", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
-			const call = {
-				index: 0,
-				id: `call_${sent.length}`,
-				type: "function",
-				function: { name: "write_css", arguments: JSON.stringify({ content: "p { margin: 0; }" }) },
-			};
-			const long = {
-				index: 0,
-				id: `call_${sent.length}`,
-				type: "function",
-				function: { name: "run_scenario", arguments: JSON.stringify(longScenario) },
-			};
-			const answer =
-				css || scenario
-					? chunk({ role: "assistant", tool_calls: [css ? call : long] }, null) + chunk({}, "tool_calls")
-					: chunk({ role: "assistant", content: `Answer ${sent.length}.` }, null) + chunk({}, "stop");
-			return new Response(`${answer}data: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } });
-		},
+	const server = authoringServer(async (request) => {
+		const body: { readonly messages: readonly Message[] } = await request.json();
+		sent.push(body.messages);
+		const asked = body.messages.at(-1)?.content;
+		if (asked === "Hold.") await hold.promise;
+		if (asked === "Write CSS.")
+			return completionReply({ calls: [{ name: "write_css", arguments: JSON.stringify({ content: "p { margin: 0; }" }) }] });
+		if (asked === "Run a long scenario.")
+			return completionReply({ calls: [{ name: "run_scenario", arguments: JSON.stringify(longScenario) }] });
+		return completionReply({ text: `Answer ${sent.length}.` });
 	});
-	initializeConnectionSecretKey({ environment: { CONNECTION_SECRET_KEY: Buffer.alloc(32, 7).toString("base64") } });
-	const database = openInitializedDatabase({ path: ":memory:" });
-	const root = mkdtempSync(join(tmpdir(), "ditzy-saved-session-"));
-	const folders = { root: join(root, "authoring"), plugins: join(root, "boxes") };
-	let authoring = createAuthoring(database, folders);
 	try {
-		const connections = createConnectionSettingsModule(database);
-		connections.createProfile({
-			expectedRevision: connections.get().revision,
-			profile: {
-				...blankConnectionProfileDraft,
-				displayName: "Coder",
-				requestUrl: `http://127.0.0.1:${model.port}/v1/`,
-				pinnedModels: ["coder-1"],
-			},
-		});
-		const profileId = connections.get().profiles[0]?.id ?? 0;
-		const choice = { profileId, model: "coder-1", steps: 40 };
-		const request = (method: string, path: string, body?: Body) =>
-			authoring.routes.handle(
-				new Request(`http://localhost${path}`, {
-					method,
-					headers: { "content-type": "application/json" },
-					...(body !== undefined && { body: JSON.stringify(body) }),
-				}),
-			);
-		const started = async (response: Response) => {
-			const answer: unknown = await response.json();
-			if (!Value.Check(authoringStart, answer) || answer.outcome !== "started")
-				throw new Error(`The session did not start: ${JSON.stringify(answer)}`);
-			return answer.session;
-		};
 		await act({
-			root: folders.root,
+			...server,
 			sent,
-			request,
-			profileId,
 			release: () => hold.resolve(),
-			start: async () => await started(await request("POST", "/api/authoring/sessions", choice)),
-			prompt: async (session, text) => await (await request("POST", `/api/authoring/sessions/${session}/prompts`, { text })).text(),
-			restart: async () => {
-				await authoring.close();
-				authoring = createAuthoring(database, folders);
-				await authoring.sweep();
-			},
+			prompt: async (session, text) => await (await server.request("POST", `/api/authoring/sessions/${session}/prompts`, { text })).text(),
 		});
 	} finally {
-		await authoring.close();
-		await model.stop(true);
-		database.close();
-		rmSync(root, { recursive: true, force: true });
+		hold.resolve();
+		await server.close();
 	}
 };
 const open = (request: (method: string, path: string, body?: Body) => Promise<Response>, session: string, profileId: number) =>
@@ -284,38 +207,14 @@ test("a message sent while Install as a new Box runs is refused", () =>
 //  Closing the panel releases the session; if that didn't wait for an
 // Install as a new Box still renewing the id, a reopen would start from the
 // old id while the folder moved to the new one.
-test("reopening a session waits for its Install as a new Box, and reopens on the id it gave the candidate", () =>
-	withAuthoring(async ({ root, request, start, prompt, profileId }) => {
-		const session = await start();
-		await prompt(session, "First.");
-		const gate = Promise.withResolvers<void>();
-		const move = fs.rename;
-		// Only the candidate folder's own move waits; the atomic writes' renames of their temporary files go through.
-		const spy = spyOn(fs, "rename").mockImplementation(async (from, to) => {
-			if (basename(String(to)).startsWith("authored-")) await gate.promise;
-			return await move(from, to);
-		});
-		let reopened: { readonly candidate: string };
-		try {
-			const renewing = request("POST", `/api/authoring/sessions/${session}/new-box`);
-			await Bun.sleep(20);
-			const reopening = request("POST", `/api/authoring/sessions/${session}/open`, { profileId, model: "coder-1", steps: 40 });
-			await Bun.sleep(20);
-			gate.resolve();
-			const [, answer] = await Promise.all([renewing, reopening]);
-			reopened = await answer.json();
-		} finally {
-			spy.mockRestore();
-		}
-		const meta: { readonly box: string } = await Bun.file(join(root, session, "meta.json")).json();
-		expect([reopened.candidate, existsSync(join(root, session, reopened.candidate))]).toEqual([meta.box, true]);
-	}));
-
 // @approved
 //  Closing removes the session from the open ones before its release ends,
 // so a reopen after a close must find and wait for that release, not start
 // from the old Box id while Install as a new Box is still moving the folder.
-test("closing then reopening a session waits for its Install as a new Box, and reopens on the id it gave the candidate", () =>
+test.each([
+	["reopening", false],
+	["closing then reopening", true],
+] as const)("%s a session waits for its Install as a new Box, and reopens on the id it gave the candidate", (_, closeFirst) =>
 	withAuthoring(async ({ root, request, start, prompt, profileId }) => {
 		const session = await start();
 		await prompt(session, "First.");
@@ -330,16 +229,18 @@ test("closing then reopening a session waits for its Install as a new Box, and r
 		try {
 			const renewing = request("POST", `/api/authoring/sessions/${session}/new-box`);
 			await Bun.sleep(20);
-			const closing = request("POST", `/api/authoring/sessions/${session}/close`);
-			await Bun.sleep(20);
-			const reopening = request("POST", `/api/authoring/sessions/${session}/open`, { profileId, model: "coder-1", steps: 40 });
+			const closing = closeFirst ? request("POST", `/api/authoring/sessions/${session}/close`) : undefined;
+			if (closeFirst) await Bun.sleep(20);
+			const reopening = open(request, session, profileId);
 			await Bun.sleep(20);
 			gate.resolve();
 			const [, , answer] = await Promise.all([renewing, closing, reopening]);
 			reopened = await answer.json();
 		} finally {
+			gate.resolve();
 			spy.mockRestore();
 		}
 		const meta: { readonly box: string } = await Bun.file(join(root, session, "meta.json")).json();
 		expect([reopened.candidate, existsSync(join(root, session, reopened.candidate))]).toEqual([meta.box, true]);
-	}));
+	}),
+);

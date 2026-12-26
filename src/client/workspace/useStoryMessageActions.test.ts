@@ -8,20 +8,14 @@ import {
 	installFetch,
 	type FetchHandler,
 } from "../test-fixtures/conversation";
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import type { ChatHistoryPage } from "../chat-history";
 import type { StoryAction } from "../story";
 import type { ConversationSummary } from "../../shared/contract/conversation-schema";
 
-const originalFetch = globalThis.fetch;
 const { useStoryMessageActions } = await import("./useStoryMessageActions");
-const { usePreviewController } = await import("./usePreviewController");
 const { createStoryOverlays, displayedVariantId, readStory, reduceStoryOverlays, retireStoryOverlays, toStoryMessage } =
 	await import("../story");
-
-afterEach(() => {
-	globalThis.fetch = originalFetch;
-});
 
 const summary = (revision: number): ConversationSummary =>
 	conversationSummary({
@@ -179,20 +173,17 @@ function createHarness(mode: CommandMode, withLaterMessage = false, withMoves = 
 	};
 
 	const visit = new AbortController();
-	const surface = () => ({
-		signal: visit.signal,
-		story: story(),
-		dispatchStory,
-		setConversation,
-		waitForHistory: async () => {
-			await beforeHistory();
-			publishHistory(appliedVariant);
-			return story();
-		},
-	});
 	const actions = () =>
 		useStoryMessageActions({
-			...surface(),
+			signal: visit.signal,
+			story: story(),
+			dispatchStory,
+			setConversation,
+			waitForHistory: async () => {
+				await beforeHistory();
+				publishHistory(appliedVariant);
+				return story();
+			},
 			queueSwipeScroll() {},
 			canEnterPreview: true,
 			onEnterPreview: (enter) => {
@@ -205,8 +196,6 @@ function createHarness(mode: CommandMode, withLaterMessage = false, withMoves = 
 
 	const activeVariantId = (): number | null => {
 		const message = window.messages.find((entry) => entry.id === 10);
-		// SAFETY: the fixture above gave the Message exactly the four Variants
-		// every assertion in this file reads between.
 		return message?.swipes[message.activeSwipe]?.id ?? null;
 	};
 	const shownVariantId = (): number | null => {
@@ -227,7 +216,7 @@ function createHarness(mode: CommandMode, withLaterMessage = false, withMoves = 
 		edit,
 		removeMoves: () => actions().setMessageMoves(9, {}, window.revision),
 		select: (messageId: number, variantId: number) => actions().selectSwipe(messageId, variantId),
-		confirm: () => usePreviewController(surface()).confirmPreview(),
+		confirm: () => actions().confirmPreview(),
 		activeVariantId,
 		shownVariantId,
 		hold,

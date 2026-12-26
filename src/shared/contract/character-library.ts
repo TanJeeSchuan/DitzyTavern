@@ -5,10 +5,6 @@ import { numericWire } from "./wire";
 import { invalidOutcome, notFoundOutcome, revisionConflict } from "./outcomes";
 import { scopedLorebookAttachment } from "./lorebook";
 
-// Typed transport schemas mirror the Character Library seam's public types.
-// Routes stay thin adapters: persistence and validation rules live behind
-// the deep module, never here.
-
 const characterLibrarySummary = Type.Object({
 	id: Type.Integer(),
 	name: Type.String(),
@@ -138,11 +134,6 @@ export const commandBodySchema = Type.Union([
 	deleteCommand,
 ]);
 
-// Route boundary schemas referenced by the Character Library adapter.
-// Canonical transport types. The server domain seam and the client both
-// import these Static types instead of restating the shapes, so the three
-// layers can never drift apart. The reusable Definition is the create
-// command's payload: creation is the only path that introduces one.
 export type CharacterLibrarySummary = Static<typeof characterLibrarySummary>;
 export type CharacterDeletionMode = Static<typeof characterDeletionMode>;
 export type CharacterDeletionImpact = Static<typeof characterDeletionImpact>;

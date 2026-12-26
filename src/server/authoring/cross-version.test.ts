@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { scratch, testCandidate } from "../test-fixtures/authoring";
 import { join } from "node:path";
 import { installedBoxes } from "../../shared/contract/box";
 import { sandboxedDescriptorFile } from "../../shared/contract/box-sandboxed";
@@ -13,19 +13,11 @@ import { refusedUpgrade } from "../conversation";
 import { createCandidate } from "./candidate";
 import { installCandidate } from "./install";
 import { stateChanges } from "./scenario";
-import { authoringTools, checkScenario } from "./tools";
+import { checkScenario } from "./tools";
 
-const roots: string[] = [];
 afterEach(async () => {
-	for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 	await loadBoxes([builtInBoxes]);
 });
-const scratch = () => {
-	mkdirSync(".scratch", { recursive: true });
-	const root = mkdtempSync(join(".scratch", "cross-version-"));
-	roots.push(root);
-	return root;
-};
 
 /** @approved A schema as descriptor.json holds it. */
 type Schema = Readonly<Record<string, BoxValue>>;
@@ -66,17 +58,8 @@ const tips = (...amounts: number[]): ScenarioInput => ({
 
 /** @approved A candidate written and checked through its tools, then installed, as a session's agent and writer do; `revise` rewrites it for the next version. */
 const installed = async (files: Files, scenario: ScenarioInput) => {
-	const candidate = await createCandidate(scratch());
-	const plugins = scratch();
-	const tools = authoringTools(candidate, plugins, { spend: async () => {}, onScenario: () => {} });
-	const write = async (name: string, content: string) =>
-		await tools.find((tool) => tool.name === name)!.execute({ content }, { executionId: "call", signal: new AbortController().signal }); // @approved The tools always include every write.
-	const revise = async (next: Files) => {
-		await write("write_descriptor", JSON.stringify(next.descriptor));
-		await write("write_logic", next.logic);
-	};
-	await revise(files);
-	await write("write_ui", "host.render('');");
+	const { candidate, plugins, write: revise } = await testCandidate();
+	await revise({ ...files, ui: "host.render('');" });
 	const run = (input: ScenarioInput): Promise<ScenarioResult> =>
 		candidate.check(() => checkScenario(candidate, plugins, input, new AbortController().signal));
 	expect((await run(scenario)).ok).toBe(true);

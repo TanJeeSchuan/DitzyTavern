@@ -1,5 +1,4 @@
-import { test, expect, insertBox, openBoxes as manager, send, story, closeBoxes } from "./fixtures";
-import { emptyPromptChannels } from "../src/shared/definition";
+import { test, expect, insertBox, openBoxes as manager, send, story, closeBoxes, createChat, activeChatUrl, command } from "./fixtures";
 
 test.describe("a Box lifecycle change from a stale read", () => {
 	// The deliberate 409 conflict response logs one browser console error.
@@ -12,37 +11,21 @@ test.describe("a Box lifecycle change from a stale read", () => {
 		await boxes.getByRole("button", { name: "World Clock actions" }).click();
 		await page.getByRole("menuitem", { name: "Remove from Chat…" }).click();
 
-		const { activeChatId } = await (await request.get("/api/workspace")).json();
-		const { revision, boxSetups } = await (await request.get(`/api/conversations/${activeChatId}`)).json();
-		const saved = await request.post(`/api/conversations/${activeChatId}/commands`, {
-			data: {
-				expectedRevision: revision,
-				action: { type: "set-box-setup", box: "world-clock", setup: { ...boxSetups["world-clock"], era: "BE" } },
-			},
-		});
-		expect(saved.ok()).toBe(true);
+		const url = await activeChatUrl(request);
+		const { revision, boxSetups } = await (await request.get(url)).json();
+		await command(request, url, { type: "set-box-setup", box: "world-clock", setup: { ...boxSetups["world-clock"], era: "BE" } }, revision);
 
 		await page.getByRole("dialog", { name: "Remove World Clock?" }).getByRole("button", { name: "Remove" }).click();
 		await expect(page.getByRole("alert")).toHaveText("The Chat changed elsewhere; its Boxes were reloaded.");
 		await expect(boxes.getByRole("switch", { name: "World Clock in this Chat" })).toBeChecked();
-		const after = await (await request.get(`/api/conversations/${activeChatId}`)).json();
+		const after = await (await request.get(url)).json();
 		expect(after.boxes["world-clock"]).toBe("enabled");
 		expect(after.boxSetups["world-clock"].era).toBe("BE");
 	});
 });
 
 test("a new Chat starts with only the Author Note, Memory and the Character Drafter enabled", async ({ page, request }) => {
-	const emptyPrompt = emptyPromptChannels();
-	const created = await (
-		await request.post("/api/conversations/native", {
-			data: {
-				name: "Fresh Chat",
-				humanSeat: { type: "adhoc", definition: { name: "Writer", prompt: emptyPrompt, sendAppearanceImages: true, openings: [] } },
-				modelSeat: { type: "adhoc", definition: { name: "Maren", prompt: emptyPrompt, sendAppearanceImages: true, openings: [] } },
-			},
-		})
-	).json();
-	expect(created.outcome).toBe("created");
+	await createChat(request, "Fresh Chat");
 	await page.goto("/");
 	const boxes = await manager(page);
 	for (const title of ["Author Note", "Memory", "Character Drafter"])

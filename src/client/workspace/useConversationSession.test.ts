@@ -1,17 +1,12 @@
 import { historyMessage, historyPage, conversationSummary, installFetch } from "../test-fixtures/conversation";
-import { afterEach, describe, expect, mock, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
 import { flushHook, renderHook } from "../test-fixtures/render-hook";
 import { NetworkError } from "../lib/request-outcome";
 import type { ChatHistoryPage } from "../chat-history";
 import type { ConversationSummary } from "../conversation";
 
-const originalFetch = globalThis.fetch;
 const { useConversationSession } = await import("./useConversationSession");
-
-afterEach(() => {
-	globalThis.fetch = originalFetch;
-});
 
 interface HistoryRefreshResult {
 	conversation: ConversationSummary | null;

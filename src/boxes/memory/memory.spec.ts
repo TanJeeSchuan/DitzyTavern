@@ -1,6 +1,5 @@
 import type { APIRequestContext } from "@playwright/test";
-import { test, expect, enableDecisionModels, insertBox, send, story, openBoxes, closeBoxes } from "../../../e2e/fixtures";
-import type { DecisionRule } from "../../../e2e/protocol";
+import { test, expect, enableDecisionModels, insertBox, send, story, openBoxes, closeBoxes, judge } from "../../../e2e/fixtures";
 import { isChatModelCall } from "../../../e2e/protocol";
 
 const enableMemory = async (request: APIRequestContext) => {
@@ -18,22 +17,6 @@ const enableMemory = async (request: APIRequestContext) => {
 		},
 	});
 };
-
-const choice = (selected: string, labels: string[]) => ({
-	type: "choice" as const,
-	choice: selected,
-	confidence: 0.9,
-	probabilities: Object.fromEntries(labels.map((label) => [label, label === selected ? 0.9 : 0.1 / (labels.length - 1)])),
-});
-
-const judge = (claim: string, verdict: { support: string; attribution: string; usefulness: string }): DecisionRule[] => [
-	{
-		match: [claim, "How does `source` relate to `memory.claim`?"],
-		answer: choice(verdict.support, ["supported", "contradicted", "not_established"]),
-	},
-	{ match: [claim, "is `memory.attribution` the one who"], answer: choice(verdict.attribution, ["correct", "misattributed", "unclear"]) },
-	{ match: [claim, "still matter to the story"], answer: choice(verdict.usefulness, ["retain", "omit"]) },
-];
 
 test("a reply becomes an attributed Memory that the next Generation recalls", async ({ page, context, request, llm }) => {
 	await enableDecisionModels(request);

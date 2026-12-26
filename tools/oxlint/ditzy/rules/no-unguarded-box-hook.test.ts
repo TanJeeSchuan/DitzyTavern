@@ -1,9 +1,6 @@
-import { describe, it } from "node:test";
-import { RuleTester } from "oxlint/plugins-dev";
+import { RuleTester } from "../../rule-tester.ts";
 import { noUnguardedBoxHookRule } from "./no-unguarded-box-hook.ts";
 
-RuleTester.describe = describe;
-RuleTester.it = it;
 const scenario = "src/server/authoring/scenario.ts";
 
 new RuleTester({ languageOptions: { parserOptions: { lang: "ts" } } }).run("no-unguarded-box-hook", noUnguardedBoxHookRule, {

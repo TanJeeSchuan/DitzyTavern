@@ -19,12 +19,11 @@ import type { Database } from "bun:sqlite";
 import { Elysia, t } from "elysia";
 
 import { ConversationNotFoundError, InvalidConversationCommandError, deleteConversation, type ConversationAction } from "../conversation";
-import { createGenerationCoordinator, type GenerationCoordinatorOptions } from "../application/generation-coordinator";
+import { GenerationCoordinator, type GenerationCoordinatorOptions } from "../application/generation-coordinator";
 
 import { conversationPromptPresetQuery, conversationPromptPresetResponse } from "../../shared/contract/prompt-preset";
 import { addCharacterToCast, generationRuntimeFor, saveParticipantAsCharacter } from "../workflows";
 import { notFoundResponse } from "./responses";
-import { toCharacterPayload, toConversationSummary } from "./projections";
 import {
 	addCharacterToCastResponse,
 	chatHistoryResponse,
@@ -83,15 +82,8 @@ const previewUseFor = (
 	};
 };
 
-// @approved
-//  Route options extend the Coordinator composition options, so the
-// transport layer and the application share one options shape (transport
-// fetch, checkpoint cadence, master key); the Coordinator resolves the deep
-// Conversation module and the process runtime registry itself.
-export interface ConversationRouteOptions extends GenerationCoordinatorOptions {}
-
-export const createConversationRoutes = (database: Database, options: ConversationRouteOptions = {}) => {
-	const generationCoordinator = createGenerationCoordinator(database, options);
+export const createConversationRoutes = (database: Database, options: GenerationCoordinatorOptions = {}) => {
+	const generationCoordinator = new GenerationCoordinator(database, options);
 
 	return (
 		new Elysia({ tags: ["Conversations"] })
@@ -121,11 +113,7 @@ export const createConversationRoutes = (database: Database, options: Conversati
 					// nothing is not-found: the addressed Conversation has no
 					// stoppable Generation at that id.
 					if (outcome.outcome !== "stopped") return notFoundResponse();
-					return {
-						outcome: "stopped" as const,
-						generationId: outcome.generationId,
-						conversation: toConversationSummary(outcome.conversation),
-					};
+					return outcome;
 				},
 				{
 					params: generationIdParams,
@@ -137,11 +125,7 @@ export const createConversationRoutes = (database: Database, options: Conversati
 				async ({ params }) => {
 					const outcome = await generationCoordinator.stopAllGenerations(params.id);
 					if (outcome.outcome !== "stopped") return notFoundResponse();
-					return {
-						outcome: "stopped" as const,
-						generationIds: [...outcome.generationIds],
-						conversation: toConversationSummary(outcome.conversation),
-					};
+					return { ...outcome, generationIds: [...outcome.generationIds] };
 				},
 				{
 					params: conversationIdParams,
@@ -155,7 +139,7 @@ export const createConversationRoutes = (database: Database, options: Conversati
 						const settings = readConversationGenerationSettings(database, params.id);
 						if (settings === undefined) throw new ConversationNotFoundError(params.id);
 						const preview = await createGenerationPreviewAsync(database, {
-							connection: generationCoordinator.resolveTransport(database, settings.connectionProfileId, true)?.connection ?? null,
+							connection: generationCoordinator.resolveTransport(settings.connectionProfileId, true)?.connection ?? null,
 							conversationId: params.id,
 							formatting: { timeZone: body.timeZone, locale: body.locale },
 							connectionSettings: options,
@@ -180,11 +164,7 @@ export const createConversationRoutes = (database: Database, options: Conversati
 							loreActivation: capture.plan.loreActivation,
 							boxTraces: capture.plan.boxTraces,
 							budget: {
-								tokenEstimate: breakdown.tokenEstimate,
-								responseBudget: breakdown.responseBudget,
-								safetyAllowance: breakdown.safetyAllowance,
-								contextLimit: breakdown.contextLimit,
-								totalRequiredTokens: breakdown.totalRequiredTokens,
+								...breakdown,
 								budgetFits: fits,
 							},
 						};
@@ -400,10 +380,7 @@ export const createConversationRoutes = (database: Database, options: Conversati
 								action,
 							}),
 						);
-						return {
-							outcome: "applied" as const,
-							conversation: toConversationSummary(conversation),
-						};
+						return { outcome: "applied" as const, conversation };
 					} catch (error) {
 						return presentDomainError(error, conversationCommandResponse);
 					}
@@ -419,7 +396,7 @@ export const createConversationRoutes = (database: Database, options: Conversati
 				({ params, body }) => {
 					try {
 						const result = forkConversation(database, { conversationId: params.id, ...body });
-						return { outcome: "applied" as const, ...result, conversation: toConversationSummary(result.conversation) };
+						return { outcome: "applied" as const, ...result };
 					} catch (error) {
 						return presentDomainError(error, conversationForkResponse);
 					}
@@ -436,10 +413,7 @@ export const createConversationRoutes = (database: Database, options: Conversati
 							characterId: body.characterId,
 							expectedCharacterRevision: body.expectedCharacterRevision,
 						});
-						return {
-							outcome: "applied" as const,
-							conversation: toConversationSummary(conversation),
-						};
+						return { outcome: "applied" as const, conversation };
 					} catch (error) {
 						return presentDomainError(error, addCharacterToCastResponse);
 					}
@@ -459,10 +433,7 @@ export const createConversationRoutes = (database: Database, options: Conversati
 							expectedConversationRevision: body.expectedConversationRevision,
 							participantId: params.participantId,
 						});
-						return {
-							outcome: "applied" as const,
-							character: toCharacterPayload(character),
-						};
+						return { outcome: "applied" as const, character };
 					} catch (error) {
 						return presentDomainError(error, saveParticipantAsCharacterResponse);
 					}

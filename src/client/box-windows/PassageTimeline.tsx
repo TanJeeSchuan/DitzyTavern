@@ -9,7 +9,6 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { boxMetadata, boxRecordSchema, type BoxDescriptor, type BoxId, type BoxRecord } from "../../shared/contract/box";
-import type { BoxValue } from "../../shared/contract/box-value";
 import { automaticStatus } from "../../shared/contract/box-digest";
 import type { ConversationAction, ConversationSummary } from "../conversation";
 import { CONVERSATION_UNREACHABLE_NOTICE, runConversationCommand } from "../conversation-command-runner";
@@ -115,7 +114,7 @@ export function digestWindow<Rec>(
 	const fields = recordFields(descriptor);
 	// @approved
 	// SAFETY: the timeline holds this Box's records, which its `describe` takes.
-	const summarize = (describe ?? ((record) => summaryOf(fields, record))) as (record: RecordValue) => string;
+	const summarize = (describe ?? ((record) => summaryOf(fields, record))) as (record: BoxRecord) => string;
 	const Status = ({ conversation }: { conversation: ConversationSummary }) => useBoxStatus(conversation.id, box);
 	return {
 		icon,
@@ -140,17 +139,15 @@ export function digestWindow<Rec>(
 	};
 }
 
-type RecordValue = BoxRecord;
-const fieldValues = (record: RecordValue | null): ReadonlyMap<string, BoxValue> => new Map(record === null ? [] : Object.entries(record));
 /** @approved The record the editor's fields hold; the record schema checks it before it is saved. */
 type RecordCandidate = Readonly<Record<string, FieldValue | undefined>>;
 /** @approved A choice holds its option's index, because Radix Select values must be non-empty strings. */
 type Draft = Readonly<Record<string, string>>;
 
-const draftOf = (fields: readonly RecordField[], record: RecordValue | null): Draft =>
+const draftOf = (fields: readonly RecordField[], record: BoxRecord | null): Draft =>
 	Object.fromEntries(
 		fields.map((field) => {
-			const value = fieldValues(record).get(field.key) ?? null;
+			const value = record?.[field.key] ?? null;
 			if (field.kind === "choice") {
 				const index = field.options.findIndex((option) => option.value === value);
 				return [field.key, index === -1 ? "" : String(index)];
@@ -170,10 +167,10 @@ const recordOf = (fields: readonly RecordField[], draft: Draft): RecordCandidate
 	);
 
 /** @approved The record's one-line summary: each field's value, a choice as its option's label; a null field says nothing. */
-const summaryOf = (fields: readonly RecordField[], record: RecordValue): string =>
+const summaryOf = (fields: readonly RecordField[], record: BoxRecord): string =>
 	fields
 		.flatMap((field) => {
-			const value = fieldValues(record).get(field.key) ?? null;
+			const value = record?.[field.key] ?? null;
 			if (value === null) return [];
 			return [field.kind === "choice" ? (field.options.find((option) => option.value === value)?.label ?? String(value)) : String(value)];
 		})
@@ -194,12 +191,12 @@ function RecordEditor({
 }: {
 	descriptor: BoxDescriptor;
 	passage: BoxDigestPassage;
-	expected: RecordValue | null;
+	expected: BoxRecord | null;
 	fields: readonly RecordField[];
-	summarize: (record: RecordValue) => string;
+	summarize: (record: BoxRecord) => string;
 	busy: boolean;
 	onCancel: () => void;
-	onSave: (record: RecordValue) => Promise<boolean>;
+	onSave: (record: BoxRecord) => Promise<boolean>;
 }): ReactNode {
 	const [baseline] = useState(() => draftOf(fields, expected));
 	const [draft, setDraft] = useState(baseline);
@@ -287,7 +284,7 @@ function PassageTimeline({
 	descriptor: BoxDescriptor;
 	version: string | undefined;
 	fields: readonly RecordField[];
-	summarize: (record: RecordValue) => string;
+	summarize: (record: BoxRecord) => string;
 	conversation: ConversationSummary;
 	disabled: boolean;
 	onConversationChange: (conversation: ConversationSummary) => void;
@@ -295,7 +292,7 @@ function PassageTimeline({
 	const client = useQueryClient();
 	const { id: box } = descriptor;
 	const read = useBoxDigest(conversation.id, descriptor);
-	const [editing, setEditing] = useState<{ readonly variantId: number; readonly expected: RecordValue | null } | null>(null);
+	const [editing, setEditing] = useState<{ readonly variantId: number; readonly expected: BoxRecord | null } | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [notice, setNotice] = useState<string | null>(null);
 	const locked = disabled || busy;
@@ -329,7 +326,7 @@ function PassageTimeline({
 	// @approved
 	//  A refused save keeps the draft and moves `expected` to the record now
 	// there, which the editor shows, so saving again overrides it knowingly.
-	const save = async (passage: BoxDigestPassage, expected: RecordValue | null, record: RecordValue): Promise<boolean> => {
+	const save = async (passage: BoxDigestPassage, expected: BoxRecord | null, record: BoxRecord): Promise<boolean> => {
 		if (locked) return false;
 		if (
 			await apply({

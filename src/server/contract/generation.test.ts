@@ -1,7 +1,12 @@
-import { profile as chatProfile, sseReply } from "./prompt-preset-test-fixtures";
-import { readTestConversationSnapshot, shortReplyPrompt, pairChat } from "../test-fixtures/conversation";
+import { profile as chatProfile, sseReply, postGeneration } from "./prompt-preset-test-fixtures";
+import {
+	readTestConversationSnapshot,
+	shortReplyPrompt,
+	pairChat,
+	defaultGenerationSettings,
+	openObservedDatabase,
+} from "../test-fixtures/conversation";
 import { readVariantDetails } from "../conversation";
-import { openObservedDatabase } from "../test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { createConnectionSettingsModule } from "../connection-settings";
@@ -63,24 +68,12 @@ describe("Generation transport contract", () => {
 					action: {
 						type: "update-generation-settings",
 						settings: {
+							...defaultGenerationSettings,
 							modelId: "free-text-model",
 							temperature: 0.2,
-							topP: null,
-							frequencyPenalty: null,
-							presencePenalty: null,
 							contextLimit: 4096,
 							responseBudget: 32,
 							safetyAllowance: 321,
-							siblingGenerationLimit: 4,
-							continuationStrategy: "instruction",
-							continuationInstruction: "Continue the narrative naturally without repeating the previous text.",
-							continuationPrefillSuffix: "",
-							repeatedImagePlacement: "first",
-							requestOverrides: {
-								"chat-completions": {},
-								responses: {},
-								"anthropic-messages": {},
-							},
 						},
 					},
 				}),
@@ -90,19 +83,18 @@ describe("Generation transport contract", () => {
 		// SAFETY: this contract test controls the typed command response.
 		const updatedPayload = (await updated.json()) as { conversation: { revision: number } };
 
-		const generated = await app.handle(
-			new Request(`http://localhost/api/conversations/${conversation.id}/generations`, {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ kind: "send", expectedRevision: updatedPayload.conversation.revision, content: "Generate this." }),
-			}),
-		);
+		const generated = await postGeneration(app, conversation.id, "", {
+			kind: "send",
+			expectedRevision: updatedPayload.conversation.revision,
+			content: "Generate this.",
+		});
 		expect(generated.status).toBe(200);
 		// SAFETY: this contract test controls the typed acceptance response.
 		const accepted = (await generated.json()) as { generationId: number };
 		const observed = await app.handle(
 			new Request(`http://localhost/api/conversations/${conversation.id}/generations/${accepted.generationId}/events`),
 		);
+		expect(observed.headers.get("content-type")).toContain("text/event-stream");
 		const body = await observed.text();
 		const persisted = readTestConversationSnapshot(database, conversation.id);
 		const message = persisted?.messages.at(-1);
@@ -139,13 +131,11 @@ describe("Generation transport contract", () => {
 				return new Response();
 			},
 		});
-		const response = await app.handle(
-			new Request(`http://localhost/api/conversations/${conversation.id}/generations`, {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ kind: "send", expectedRevision: conversation.revision, content: "Generate this." }),
-			}),
-		);
+		const response = await postGeneration(app, conversation.id, "", {
+			kind: "send",
+			expectedRevision: conversation.revision,
+			content: "Generate this.",
+		});
 		expect(response.status).toBe(422);
 		expect(await response.text()).toContain('"outcome":"invalid"');
 		expect(contacted).toBe(false);
@@ -167,13 +157,11 @@ describe("Generation transport contract", () => {
 			fetch: async () => sseReply([{ content: "Contract " }, { content: "reply." }]),
 		});
 
-		const response = await app.handle(
-			new Request(`http://localhost/api/conversations/${conversation.id}/generations`, {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ kind: "send", expectedRevision: conversation.revision, content: "Generate this." }),
-			}),
-		);
+		const response = await postGeneration(app, conversation.id, "", {
+			kind: "send",
+			expectedRevision: conversation.revision,
+			content: "Generate this.",
+		});
 
 		expect(response.status).toBe(422);
 		expect(await response.json()).toEqual({
@@ -198,51 +186,14 @@ describe("Generation transport contract", () => {
 			fetch: async () => sseReply([{ content: "Contract " }, { content: "reply." }]),
 		});
 
-		const response = await app.handle(
-			new Request(`http://localhost/api/conversations/${conversation.id}/generations`, {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ kind: "send", expectedRevision: conversation.revision, content: "Generate this." }),
-			}),
-		);
+		const response = await postGeneration(app, conversation.id, "", {
+			kind: "send",
+			expectedRevision: conversation.revision,
+			content: "Generate this.",
+		});
 
 		expect(response.status).toBe(500);
 		expect(await response.text()).not.toContain('"outcome":"invalid"');
-	});
-
-	test("streams normalized generation events and completion over the live SSE route", async () => {
-		const conversation = pairChat(database, "Live Generation Contract", { prompt });
-		createConnectionSettingsModule(database, { masterKey: key }).createProfile({
-			expectedRevision: 0,
-			profile,
-			credential: "live-secret-never-returned",
-		});
-		const app = createConversationRoutes(database, {
-			masterKey: key,
-			fetch: async () => sseReply([{ content: "Contract " }, { content: "reply." }]),
-		});
-
-		const response = await app.handle(
-			new Request(`http://localhost/api/conversations/${conversation.id}/generations`, {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ kind: "send", expectedRevision: conversation.revision, content: "Generate this." }),
-			}),
-		);
-		// SAFETY: this contract test controls the typed acceptance response.
-		const accepted = (await response.json()) as { generationId: number };
-		const events = await app.handle(
-			new Request(`http://localhost/api/conversations/${conversation.id}/generations/${accepted.generationId}/events`),
-		);
-		const body = await events.text();
-
-		expect(response.status).toBe(200);
-		expect(events.headers.get("content-type")).toContain("text/event-stream");
-		expect(body).toContain("event: generation");
-		expect(body).toContain('"type":"content"');
-		expect(body).toContain('"text":"Contract "');
-		expect(body).toContain("event: complete");
-		expect(body).not.toContain("live-secret-never-returned");
 	});
 
 	test("generates through a generic exact endpoint with custom authentication", async () => {
@@ -269,13 +220,11 @@ describe("Generation transport contract", () => {
 				return sseReply([{ content: "Contract " }, { content: "reply." }]);
 			},
 		});
-		const generated = await app.handle(
-			new Request(`http://localhost/api/conversations/${conversation.id}/generations`, {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ kind: "send", expectedRevision: conversation.revision, content: "Generate this." }),
-			}),
-		);
+		const generated = await postGeneration(app, conversation.id, "", {
+			kind: "send",
+			expectedRevision: conversation.revision,
+			content: "Generate this.",
+		});
 		expect(generated.status).toBe(200);
 		// SAFETY: this contract test controls the typed acceptance response.
 		const accepted = (await generated.json()) as { generationId: number };

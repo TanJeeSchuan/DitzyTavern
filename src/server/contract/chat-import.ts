@@ -4,7 +4,6 @@ import { Elysia } from "elysia";
 
 import { createChatImportModule, createChatImportDetailsModule } from "../sillytavern";
 
-import { toConversationSummary } from "./projections";
 import {
 	chatImportCommitBody,
 	chatImportCommitResponse,
@@ -90,7 +89,7 @@ export const createChatImportRoutes = (database: Database, artifactDirectory: st
 					});
 					return {
 						outcome: "committed" as const,
-						conversation: toConversationSummary(result.conversation),
+						conversation: result.conversation,
 						receipt: result.receipt,
 					};
 				} catch (error) {
