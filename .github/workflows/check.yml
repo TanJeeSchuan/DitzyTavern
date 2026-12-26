@@ -16,17 +16,38 @@ jobs:
       group: check-${{ github.ref }}
       cancel-in-progress: true
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - &checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version-file: package.json
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - &bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: package.json
-      - run: bun install --frozen-lockfile
-      - run: bun run build
-      - run: bun run check
+      - &install
+        run: bun install --frozen-lockfile
+      - &build
+        run: bun run --bun build
+      - run: bun scripts/run-check.ts static
       - run: bun run test:publication
+
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    concurrency:
+      group: unit-${{ matrix.shard }}-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - *checkout
+      - *bun
+      - *install
+      - *build
+      - run: bun run test --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
   e2e:
     runs-on: ubuntu-latest
@@ -39,11 +60,9 @@ jobs:
       group: e2e-${{ matrix.shard }}-${{ github.ref }}
       cancel-in-progress: true
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version-file: package.json
-      - run: bun install --frozen-lockfile
+      - *checkout
+      - *bun
+      - *install
       - run: bun x --bun --no-install playwright install --only-shell chromium
       - run: bun run test:e2e --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       - if: failure()
@@ -54,7 +73,7 @@ jobs:
 
   container:
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-    needs: [check, e2e]
+    needs: [check, unit, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     concurrency:
@@ -64,10 +83,8 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version-file: package.json
+      - *checkout
+      - *bun
       - run: bun install --frozen-lockfile --production
       - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
