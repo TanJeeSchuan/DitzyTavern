@@ -1,23 +1,24 @@
 import { engines, packageManager } from "../package.json";
 
 const [task, ...args] = process.argv.slice(2);
-if (task !== "check" && task !== "e2e") throw new Error("Expected check or e2e.");
+if (task !== "check" && task !== "static" && task !== "e2e") throw new Error("Expected check, static or e2e.");
 
+const checks = [
+	"bun fmt --check",
+	"bun run lint",
+	"bun run lint:rules",
+	"bun x --no-install knip --production",
+	"bun x --no-install knip",
+	"bun scripts/check-clones.ts",
+	"bun scripts/check-stylesheets.ts",
+	"bun test scripts/check-clones.test.ts scripts/check-stylesheets.test.ts scripts/dev-server.test.ts",
+	"bun run typecheck",
+	"bun run typecheck:tools",
+	"bun run test:e2e:harness",
+].join(" && ");
 const commands = {
-	check: [
-		"bun fmt --check",
-		"bun run lint",
-		"bun run lint:rules",
-		"bun x --no-install knip --production",
-		"bun x --no-install knip",
-		"bun scripts/check-clones.ts",
-		"bun scripts/check-stylesheets.ts",
-		"bun test scripts/check-clones.test.ts scripts/check-stylesheets.test.ts scripts/dev-server.test.ts",
-		"bun run typecheck",
-		"bun run typecheck:tools",
-		"bun run test",
-		"bun run test:e2e:harness",
-	].join(" && "),
+	check: `${checks} && bun run test`,
+	static: checks,
 	e2e: "bun run --bun playwright test",
 };
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
@@ -37,7 +38,7 @@ if [[ ! -x "$HOME/.bun/bin/bun" ]] || [[ "$(bun --version)" != "${bunVersion}" ]
 fi
 bun install --frozen-lockfile
 ${
-	task === "check"
+	task !== "e2e"
 		? "bun run build\n"
 		: `bunx --no-install playwright install --with-deps chromium
 trap 'if [[ -d .scratch/e2e-report ]]; then tar -czf "$BUILDBUDDY_ARTIFACTS_DIRECTORY/playwright-report.tar.gz" -C .scratch e2e-report; fi' EXIT
