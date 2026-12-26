@@ -338,6 +338,22 @@ describe("SillyTavern JSONL adapter", () => {
 		expect(() => decodeSillyTavernImportSource(jsonl([header, broken]), meta)).toThrow(/Message at position 1 has an invalid send_date/);
 	});
 
+	test("stores readable dates that are not ISO as ISO", () => {
+		const plain = { name: "Writer", send_date: "June 19, 2023 2:20 PM UTC", mes: "hi" };
+		const swipes = {
+			name: "TANJS",
+			send_date: "June 19, 2023 2:25 PM UTC",
+			swipe_id: 0,
+			swipes: ["one", "two"],
+			swipe_info: [{ send_date: "June 19, 2023 2:30 PM UTC" }, {}],
+		};
+		const { input } = project(jsonl([header, plain, swipes]), "TANJS");
+		expect(input.messages?.map(({ timestamp, variants }) => [timestamp, variants.map((variant) => variant.timestamp)])).toEqual([
+			["2023-06-19T14:20:00.000Z", ["2023-06-19T14:20:00.000Z"]],
+			["2023-06-19T14:25:00.000Z", ["2023-06-19T14:30:00.000Z", "2023-06-19T14:25:00.000Z"]],
+		]);
+	});
+
 	test("aborts when the captured author name is missing or not a string", () => {
 		const missingName = { send_date: "2026-08-08T12:53:02.008Z", mes: "hi" };
 		expect(() => decodeSillyTavernImportSource(jsonl([header, missingName]), meta)).toThrow(

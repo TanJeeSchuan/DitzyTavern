@@ -15,6 +15,23 @@ describe("Send generation transport", () => {
 	});
 	afterEach(() => database.close());
 
+	test("Send says to enter a key again when the saved one cannot be read", async () => {
+		const conversation = pairChat(database, "Unreadable key", { prompt });
+		withProfile(database);
+		const app = createConversationRoutes(database, { masterKey: new Uint8Array(32).fill(18) });
+		const response = await postGeneration(app, conversation.id, "", {
+			kind: "send",
+			expectedRevision: conversation.revision,
+			content: "Hello.",
+		});
+		expect(response.status).toBe(422);
+		expect(await response.json()).toEqual({
+			outcome: "invalid",
+			reason: `${profile.displayName}'s saved API key cannot be read. In Connections, enter it and any custom headers again, then save.`,
+		});
+		expect(readTestConversationSnapshot(database, conversation.id)?.revision).toBe(conversation.revision);
+	});
+
 	test("provider response bodies and request details never enter Generation HTTP or SSE errors", async () => {
 		const conversation = pairChat(database, "Safe provider failure contract", { prompt });
 		createConnectionSettingsModule(database, { masterKey: key }).createProfile({

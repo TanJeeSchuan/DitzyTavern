@@ -31,15 +31,11 @@ export function ConnectionProfileEditor({ controller }: { controller: Connection
 		setDraft,
 		setCredentialDraft,
 		setHeaderEditorData,
-		setTestModelId,
 	} = controller;
 	useSaveGuard({ dirty: controller.dirty, saving: controller.saving, save: controller.applyDraft, discard: controller.discardDraft });
 	const updateDraft = (patch: Partial<ConnectionProfileDraft>) => setDraft({ ...draft, ...patch });
 	const modelOptions = Array.from(new Set([...discoveryCatalog, ...draft.pinnedModels]));
-	const updateModel = (value: string) => {
-		setTestModelId(value);
-		updateDraft({ pinnedModels: value.length > 0 ? [value, ...draft.pinnedModels.slice(1)] : [] });
-	};
+	const updateModel = (value: string) => updateDraft({ pinnedModels: value.length > 0 ? [value, ...draft.pinnedModels.slice(1)] : [] });
 	const decisions = draft.apiFormat === "system-one";
 	const requiresTimeout = draft.apiFormat !== "chat-completions";
 	const customEndpoint = requiresTimeout || draft.adapter === "openai-compatible";

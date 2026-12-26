@@ -57,7 +57,6 @@ const controllerState = (): ConnectionSettingsControllerState => ({
 	...createConnectionSettingsControllerState(),
 	selectedProfileId: 1,
 	session: { status: "dirty", base: { value: editOf(profile(1, "Saved")), revision: 2 }, mine: localEdit },
-	testModelId: "local-model",
 	testResult: { outcome: "available", value: { outcome: "success", message: "Connected." } },
 	pendingDeletionProfileId: 1,
 	notice: "old notice",
@@ -74,7 +73,6 @@ describe("reduceConnectionSettingsController", () => {
 		expect(edit.draft).toEqual(connectionProfileDraftOf(preset.profile));
 		expect(edit.credentialDraft).toBe("");
 		expect(edit.headerEditorData).toEqual({});
-		expect(next.testModelId).toBe("preset-model");
 		expect(next.pendingDeletionProfileId).toBeNull();
 		expect(next.error).toBeNull();
 	});

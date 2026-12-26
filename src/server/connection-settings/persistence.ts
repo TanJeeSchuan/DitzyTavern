@@ -139,7 +139,7 @@ function writeEncryptedSecret(payload: ConnectionProfileSecretSnapshot, id: numb
 	};
 }
 
-export function readSecret(db: ConnectionSettingsDb, profileId: number, masterKey: Uint8Array): ConnectionProfileSecretSnapshot | null {
+function readSecret(db: ConnectionSettingsDb, profileId: number, masterKey: Uint8Array): ConnectionProfileSecretSnapshot | null {
 	return readEncryptedSecret(
 		db.select().from(connectionSecretTable).where(eq(connectionSecretTable.profile_id, profileId)).get(),
 		profileId,
