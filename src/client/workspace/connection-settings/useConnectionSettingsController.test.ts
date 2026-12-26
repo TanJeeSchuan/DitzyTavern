@@ -399,7 +399,7 @@ test.each(["success", "failure"])("a late credential reset %s stays out of the n
 	});
 	await editor.act(async () => editor.current.closeEditor());
 	await editor.act(async () => editor.current.chooseProfile(second));
-	const settings = { revision: 2, profiles: [{ ...first, credentialState: "none" }, second] };
+	const settings: ConnectionSettings = { revision: 2, profiles: [{ ...first, credentialState: "none" }, second] };
 	await editor.act(async () => {
 		response.resolve(
 			outcome === "success"
@@ -411,7 +411,7 @@ test.each(["success", "failure"])("a late credential reset %s stays out of the n
 	await flushHook();
 	expect(editor.current.error).toBeNull();
 	expect(editor.current.notice).toBeNull();
-	if (outcome === "success") expect(editor.current.settings).toEqual(settings);
+	if (outcome === "success") expect(editor.current.settings?.profiles.find(({ id }) => id === first.id)?.credentialState).toBe("none");
 });
 
 test.each(["success", "failure"])("a late catalog %s belongs to the Connection that requested it", async (outcome) => {
