@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import {
 	conversationLoreSettingsTable,
 	conversationLorebookAttachmentTable,
+	lorebookTable,
 	participantLorebookAttachmentTable,
 } from "../../database/schema";
 import { InvalidConversationCommandError, ParticipantNotFoundError } from "../errors";
@@ -19,10 +20,16 @@ const requireConversationLoreParticipant = (db: ConversationDatabase, conversati
 	}
 };
 
+const requireLorebook = (db: ConversationDatabase, bookId: number) => {
+	if (!db.select({ id: lorebookTable.id }).from(lorebookTable).where(eq(lorebookTable.id, bookId)).get())
+		throw new InvalidConversationCommandError(`Lorebook ${bookId} does not exist.`);
+};
+
 export const attachConversationLorebook = (
 	db: ConversationDatabase,
 	input: { conversationId: number; bookId: number; enabled?: boolean | undefined },
 ): void => {
+	requireLorebook(db, input.bookId);
 	db.insert(conversationLorebookAttachmentTable)
 		.values({
 			conversation_id: input.conversationId,
@@ -58,6 +65,7 @@ export const attachParticipantLorebook = (
 	},
 ): void => {
 	requireConversationLoreParticipant(db, input.conversationId, input.participantId);
+	requireLorebook(db, input.bookId);
 	db.insert(participantLorebookAttachmentTable)
 		.values({
 			participant_id: input.participantId,

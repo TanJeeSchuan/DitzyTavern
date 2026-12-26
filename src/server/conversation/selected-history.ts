@@ -1,5 +1,6 @@
 import { MACRO_DATA_NAMESPACE } from "../../shared/variant-data-codecs";
 import { isActive } from "../database/is-active";
+import { liveVariantContent } from "./generation-checkpoint";
 import { loadMessageRows, toDataEntry } from "./message-rows";
 // @approved
 //  Focused selected-history read model. Generation and Macro Variable
@@ -174,7 +175,7 @@ export const readHistoryThroughVariant = (db: ConversationDatabase, conversation
 			messagePosition: messageTable.position,
 			id: messageVariantTable.id,
 			position: messageVariantTable.position,
-			content: messageVariantTable.content,
+			content: liveVariantContent,
 		})
 		.from(messageTable)
 		.innerJoin(messageVariantTable, eq(messageVariantTable.message_id, messageTable.id))

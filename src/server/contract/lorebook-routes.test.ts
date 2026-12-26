@@ -388,6 +388,18 @@ describe("Lorebook library transport", () => {
 		expect(await chatState.json()).toMatchObject({ conversationId: conversation.id, attachments: [] });
 	});
 
+	test.each(["attach-chat", "attach-participant"] as const)("%s reports a deleted Lorebook as an invalid command", async (type) => {
+		const { conversation, participantId } = await attachmentOwners();
+		await postCommand(app, { type: "delete", bookId: 1, expectedRevision: 0 });
+		const response = await chatCommand(
+			conversation.id,
+			conversation.revision,
+			type === "attach-chat" ? { type, bookId: 1 } : { type, bookId: 1, participantId, scope: "cast" },
+		);
+		expect(response.status).toBe(422);
+		expect(await response.json()).toEqual({ outcome: "invalid", reason: "Lorebook 1 does not exist." });
+	});
+
 	test("detaches only the requested Character and Participant attachment scope", async () => {
 		const { character, conversation, participantId } = await attachmentOwners();
 
