@@ -2,7 +2,8 @@ import { generationGate } from "../generation-gate";
 import type { ForkConversationBody } from "../../../shared/contract/conversation-schema";
 import type { Database } from "bun:sqlite";
 import type { TSchema } from "@sinclair/typebox";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, lte, sql } from "drizzle-orm";
+import { alias, type SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { boxIdOf } from "../../../shared/contract/box";
 import type { BoxMoves } from "../../../shared/contract/box-generation";
 import { isImportOwnedDataNamespace } from "../../../shared/import-data";
@@ -128,29 +129,64 @@ export function forkConversation(database: Database, input: ForkConversationBody
 				.values({ ...row, conversation_id: fork.id, participant_id: participantMap.get(row.participant_id)! })
 				.run();
 		const copies = JSON.stringify(Object.fromEntries(participantMap));
-		const copyOf = (column: string) => sql`${copies} ->> CAST(${sql.identifier(column)} AS TEXT)`;
-		const copiedAt = new Map(
-			db
-				.all<{ id: number; position: number }>(
-					sql`
-						INSERT INTO messages (conversation_id, position, timestamp, author_participant_id, author_name, context_human_participant_id, context_model_participant_id)
-						SELECT ${fork.id}, position, timestamp, ${copyOf("author_participant_id")}, author_name, ${copyOf("context_human_participant_id")}, ${copyOf("context_model_participant_id")}
-						FROM messages WHERE conversation_id = ${input.conversationId} AND position <= ${messages.at(-1)?.position ?? -1}
-						ORDER BY position
-						RETURNING id, position`,
-				)
-				.map(({ id, position }) => [position, id]),
-		);
-		for (const { id, position } of messages) messageMap.set(id, copiedAt.get(position)!);
-		const isSelected = sql`CASE WHEN m.id = ${point.id} THEN v.id = ${selected.id} ELSE v.selected END`;
-		const position = input.trimVariants ? sql`1` : sql`v.position`;
-		const pairs = sql`messages m JOIN messages copy ON copy.conversation_id = ${fork.id} AND copy.position = m.position JOIN message_variant v ON v.message_id = m.id`;
-		const copied = sql`m.conversation_id = ${input.conversationId} AND ${input.trimVariants ? isSelected : sql`TRUE`} ORDER BY m.position, v.position`;
-		db.run(sql`
-			INSERT INTO message_variant (message_id, position, content, timestamp, selected)
-			SELECT copy.id, ${position}, v.content, v.timestamp, ${isSelected} FROM ${pairs} WHERE ${copied}`);
-		for (const { id, copyId } of db.all<{ id: number; copyId: number }>(sql`
-			SELECT v.id, c.id AS copyId FROM ${pairs} JOIN message_variant c ON c.message_id = copy.id AND c.position = ${position} WHERE ${copied}`))
+		const copyOf = (column: SQLiteColumn) => sql<number | null>`${copies} ->> CAST(${column} AS TEXT)`.as(column.name);
+		db.insert(messageTable)
+			.select(
+				db
+					.select({
+						...getTableColumns(messageTable),
+						id: sql<number>`NULL`.as("id"),
+						conversation_id: sql<number>`${fork.id}`.as("conversation_id"),
+						author_participant_id: copyOf(messageTable.author_participant_id),
+						context_human_participant_id: copyOf(messageTable.context_human_participant_id),
+						context_model_participant_id: copyOf(messageTable.context_model_participant_id),
+					})
+					.from(messageTable)
+					.where(and(eq(messageTable.conversation_id, input.conversationId), lte(messageTable.position, messages.at(-1)?.position ?? -1)))
+					.orderBy(asc(messageTable.position)),
+			)
+			.run();
+		const copy = alias(messageTable, "copy");
+		const samePlace = and(eq(copy.conversation_id, fork.id), eq(copy.position, messageTable.position));
+		for (const { id, copyId } of db
+			.select({ id: messageTable.id, copyId: copy.id })
+			.from(messageTable)
+			.innerJoin(copy, samePlace)
+			.where(eq(messageTable.conversation_id, input.conversationId))
+			.orderBy(asc(messageTable.position))
+			.all())
+			messageMap.set(id, copyId);
+		const isSelected = sql<boolean>`CASE WHEN ${messageTable.id} = ${point.id} THEN ${messageVariantTable.id} = ${selected.id} ELSE ${messageVariantTable.selected} END`;
+		const position = sql<number>`${input.trimVariants ? 1 : messageVariantTable.position}`;
+		const kept = and(eq(messageTable.conversation_id, input.conversationId), input.trimVariants ? isSelected : undefined);
+		const inOrder = [asc(messageTable.position), asc(messageVariantTable.position)];
+		db.insert(messageVariantTable)
+			.select(
+				db
+					.select({
+						...getTableColumns(messageVariantTable),
+						id: sql<number>`NULL`.as("id"),
+						message_id: copy.id,
+						position: position.as("position"),
+						selected: isSelected.as("selected"),
+					})
+					.from(messageVariantTable)
+					.innerJoin(messageTable, eq(messageTable.id, messageVariantTable.message_id))
+					.innerJoin(copy, samePlace)
+					.where(kept)
+					.orderBy(...inOrder),
+			)
+			.run();
+		const variantCopy = alias(messageVariantTable, "variant_copy");
+		for (const { id, copyId } of db
+			.select({ id: messageVariantTable.id, copyId: variantCopy.id })
+			.from(messageVariantTable)
+			.innerJoin(messageTable, eq(messageTable.id, messageVariantTable.message_id))
+			.innerJoin(copy, samePlace)
+			.innerJoin(variantCopy, and(eq(variantCopy.message_id, copy.id), eq(variantCopy.position, position)))
+			.where(kept)
+			.orderBy(...inOrder)
+			.all())
 			variantMap.set(id, copyId);
 		const omitted = new Set<string>();
 		// @approved
