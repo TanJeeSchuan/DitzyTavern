@@ -1,2 +1,4 @@
+# Tests and Box builds match on \n, so every checkout gets LF.
+* text=auto eol=lf
 # Drizzle migrations and snapshots: collapsed in PR diffs and left out of language stats.
 src/server/database/migrations/** linguist-generated=true

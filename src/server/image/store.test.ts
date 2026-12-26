@@ -15,6 +15,7 @@ import { imageLookup, sweepOrphanedImages, uploadImage } from ".";
 
 describe("Image store and orphan sweep", () => {
 	let database: Database;
+	const directories: string[] = [];
 
 	beforeEach(() => {
 		database = openInitializedDatabase({ path: ":memory:" });
@@ -24,6 +25,8 @@ describe("Image store and orphan sweep", () => {
 		try {
 			database.close();
 		} catch {}
+		Bun.gc(true);
+		for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true });
 	});
 
 	const plan = (query: string) =>
@@ -71,23 +74,20 @@ describe("Image store and orphan sweep", () => {
 
 	test("createApp defers the startup orphan sweep past return and close cancels it before it fires", async () => {
 		const directory = mkdtempSync(join(tmpdir(), "ditzy-image-sweep-"));
+		directories.push(directory);
 		const path = join(directory, "test.sqlite");
+		const fileDb = openInitializedDatabase({ path });
+		const { hash } = await uploadImage(fileDb, pngFixture({ width: 6 }));
+		fileDb.query("UPDATE image SET orphaned_at = 0 WHERE hash = ?").run(hash);
+		const { close } = await createApp({ database: fileDb, imageSweepDelayMs: 25 });
+		expect(fileDb.query("SELECT hash FROM image").all()).toEqual([{ hash }]);
+		await close();
+		await Bun.sleep(60);
+		const reopened = openInitializedDatabase({ path });
 		try {
-			const fileDb = openInitializedDatabase({ path });
-			const { hash } = await uploadImage(fileDb, pngFixture({ width: 6 }));
-			fileDb.query("UPDATE image SET orphaned_at = 0 WHERE hash = ?").run(hash);
-			const { close } = await createApp({ database: fileDb, imageSweepDelayMs: 25 });
-			expect(fileDb.query("SELECT hash FROM image").all()).toEqual([{ hash }]);
-			await close();
-			await Bun.sleep(60);
-			const reopened = openInitializedDatabase({ path });
-			try {
-				expect(reopened.query("SELECT hash FROM image").all()).toEqual([{ hash }]);
-			} finally {
-				reopened.close();
-			}
+			expect(reopened.query("SELECT hash FROM image").all()).toEqual([{ hash }]);
 		} finally {
-			rmSync(directory, { recursive: true, force: true });
+			reopened.close();
 		}
 	});
 
