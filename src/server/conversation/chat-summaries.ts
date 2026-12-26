@@ -11,7 +11,7 @@ import { liveContentOf } from "./generation-checkpoint";
 //  order with its Cast and the selected Variant of its last Message, so the
 //  workspace route never reaches into Conversation tables itself.
 
-const recency = "ORDER BY c.last_message_time DESC";
+const recency = "ORDER BY julianday(c.last_message_time) DESC";
 
 /** @approved The Chat the workspace opens: the first in the list's order. */
 export const activeChatId = (database: Database): number | null =>
