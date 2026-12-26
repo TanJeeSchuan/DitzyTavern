@@ -4,17 +4,16 @@ import type { Database } from "bun:sqlite";
 import { createConversationRoutes } from "./conversation";
 import type { ConversationAction } from "../../shared/contract/conversation-schema";
 import type { PromptOutgoingRole } from "../../shared/contract/prompt-preset";
+import { createPromptPresetRoutes } from "./prompt-preset-routes";
 import {
 	captureModelFetch,
 	completeGeneration,
-	conversationApp,
 	createChat,
 	key,
 	readInspection,
 	readOperation,
 	readPreset,
 	readStoredRecipe,
-	recipeRoutes,
 	saveInstructionContent,
 	startGeneration,
 	withProfile,
@@ -29,14 +28,14 @@ describe("Prompt Preset authored instruction macros", () => {
 	afterEach(() => database.close());
 
 	const addInstruction = (presetId: number) =>
-		recipeRoutes(database).handle(
+		createPromptPresetRoutes(database).handle(
 			new Request(`http://localhost/api/prompt-presets/${presetId}/instructions`, {
 				method: "POST",
 			}),
 		);
 
 	const runConversationCommand = async (conversationId: number, expectedRevision: number, action: ConversationAction) => {
-		const response = await conversationApp(database).handle(
+		const response = await createConversationRoutes(database).handle(
 			new Request(`http://localhost/api/conversations/${conversationId}/commands`, {
 				method: "POST",
 				headers: { "content-type": "application/json" },
@@ -72,7 +71,7 @@ describe("Prompt Preset authored instruction macros", () => {
 		const first = createChat(database, { human: "Rowan", model: "Sable" });
 		const second = createChat(database, { human: "Iris", model: "Quill" });
 		withProfile(database);
-		const preset = await readPreset(conversationApp(database), first.id);
+		const preset = await readPreset(createConversationRoutes(database), first.id);
 		await addAndSaveInstruction(preset.id, "Perspective", "You are {{self}}; answer {{other}}.", "system");
 
 		const firstMessages = await captureMessages(first.id, first.revision);
@@ -101,7 +100,7 @@ describe("Prompt Preset authored instruction macros", () => {
 		// Control reassignment swaps the seats: the human seat now holds Sable
 		// and the model seat holds Rowan. Participant ids are the cast order
 		// (1 = the human seed, 2 = the model seed).
-		const searchResponse = await conversationApp(database).handle(new Request(`http://localhost/api/conversations/${first.id}`));
+		const searchResponse = await createConversationRoutes(database).handle(new Request(`http://localhost/api/conversations/${first.id}`));
 		// SAFETY: the route's response schema is the Conversation summary.
 		const summary = (await searchResponse.json()) as {
 			revision: number;
@@ -136,7 +135,7 @@ describe("Prompt Preset authored instruction macros", () => {
 	test("unknown macros stay literal, warn in the compiled plan, and never block Generation", async () => {
 		const conversation = createChat(database);
 		withProfile(database);
-		const preset = await readPreset(conversationApp(database), conversation.id);
+		const preset = await readPreset(createConversationRoutes(database), conversation.id);
 		const content = "{{user}} and {{time}} stay raw; {{self}} works.";
 		await addAndSaveInstruction(preset.id, "Imported", content, "system");
 

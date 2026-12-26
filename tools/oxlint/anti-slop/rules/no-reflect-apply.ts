@@ -6,9 +6,6 @@ import { isGlobalReflectMethodCall } from "../shared/reflect-method.ts";
 export const noReflectApplyRule = defineRule({
 	meta: {
 		type: "problem",
-		docs: {
-			description: "Disallow Reflect.apply; call typed functions directly or model dynamic dispatch behind an interface.",
-		},
 		messages: {
 			reflectApply: "Replace `Reflect.apply` with a typed function call. Model dynamic dispatch behind a named interface.",
 		},

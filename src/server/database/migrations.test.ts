@@ -18,7 +18,7 @@ import { readRecordSlots } from "../box/records";
 import { readBoxLifecycles } from "../box/setup";
 import { sha256 } from "../hash";
 import { memoryRecord, type MemoryRecord } from "../../boxes/memory/contract";
-import { createMemorySettingsModule } from "../../boxes/memory/server-settings";
+import { readMemorySettings } from "../../boxes/memory/server-settings";
 import { readMemoryChatSettings, readMemoryLabelState } from "../../boxes/memory/server-chat";
 
 test("0041 adds Appearance after each Default Identity with its role when upgrading an existing database", async () => {
@@ -120,7 +120,7 @@ test.each([true, false])("preserves pre-Box chats and Memory when globally enabl
 			boxSetups: { "author-note": 'Keep "quoted" guidance. 日本語' },
 		});
 		expect(readConversationSummary(database, 2)?.boxes["author-note"]).toBe("enabled");
-		expect(createMemorySettingsModule(database).get()).toMatchObject({ extractionProfileId: 1, extractionModel: "extractor" });
+		expect(readMemorySettings(database)).toMatchObject({ extractionProfileId: 1, extractionModel: "extractor" });
 		expect(readBoxDecisionSettings(database, "memory")).toMatchObject({
 			decisionProfileId: 1,
 			decisionModel: "judge",

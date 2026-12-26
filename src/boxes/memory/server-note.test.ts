@@ -28,8 +28,6 @@ const saveAllowance = (database: Database, conversationId: number, expectedRevis
 		}),
 	);
 
-const settingsOf = (database: Database, conversationId: number) => readMemoryChatSettings(database, conversationId);
-
 describe("Conversation Memory note", () => {
 	let database: Database;
 	beforeEach(() => {
@@ -40,7 +38,7 @@ describe("Conversation Memory note", () => {
 	test("rejects a note for a Chat without Memory and keeps no value for it", async () => {
 		const observed = openObservedDatabase();
 		const chat = createChat(observed);
-		const stale = settingsOf(observed, chat.id).revision;
+		const stale = readMemoryChatSettings(observed, chat.id).revision;
 		setBoxState(observed, chat.id, "memory", "absent");
 		const rejected = await saveNote(observed, chat.id, stale, guidance);
 		expect(rejected.status).toBe(422);
@@ -93,25 +91,25 @@ describe("Conversation Memory note", () => {
 		const observed = openObservedDatabase();
 		try {
 			const chat = createChat(observed);
-			const first = settingsOf(observed, chat.id).revision;
+			const first = readMemoryChatSettings(observed, chat.id).revision;
 			expect((await saveNote(observed, chat.id, first, guidance)).status).toBe(200);
-			const staleDraft = settingsOf(observed, chat.id).revision;
+			const staleDraft = readMemoryChatSettings(observed, chat.id).revision;
 
 			setBoxState(observed, chat.id, "memory", "disabled");
 			expect((await saveNote(observed, chat.id, staleDraft, `${guidance} Kept while off.`)).status).toBe(200);
-			const disabledDraft = settingsOf(observed, chat.id).revision;
+			const disabledDraft = readMemoryChatSettings(observed, chat.id).revision;
 			setBoxState(observed, chat.id, "memory", "enabled");
 			expect((await saveNote(observed, chat.id, disabledDraft, guidance)).status).toBe(200);
 
 			setBoxState(observed, chat.id, "memory", "absent");
 			insertBox(observed, chat.id, "memory");
-			const reinserted = settingsOf(observed, chat.id).revision;
+			const reinserted = readMemoryChatSettings(observed, chat.id).revision;
 			expect((await saveNote(observed, chat.id, reinserted, "The reinserted note.")).status).toBe(200);
-			expect(settingsOf(observed, chat.id).note).toBe("The reinserted note.");
+			expect(readMemoryChatSettings(observed, chat.id).note).toBe("The reinserted note.");
 
 			const replayed = await saveNote(observed, chat.id, staleDraft, "The stale note.");
 			expect(replayed.status).toBe(409);
-			expect(settingsOf(observed, chat.id).note).toBe("The reinserted note.");
+			expect(readMemoryChatSettings(observed, chat.id).note).toBe("The reinserted note.");
 		} finally {
 			observed.close();
 		}

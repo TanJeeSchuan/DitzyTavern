@@ -2,9 +2,9 @@ import type { Database } from "bun:sqlite";
 import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { artifactTable } from "../database/schema";
-import type { ArtifactRow } from "./rows";
+import type { ImportDetailsArtifact } from "../../shared/contract/chat-import";
 import { attachmentDisposition, readStoredArtifact, verifyStoredArtifact } from "./store";
-import type { ArtifactInspection, ArtifactMetadata, ArtifactModule, ArtifactReadResult } from "./types";
+import type { ArtifactMetadata, ArtifactModule, ArtifactReadResult } from "./types";
 
 export interface ArtifactModuleOptions {
 	// @approved
@@ -12,6 +12,10 @@ export interface ArtifactModuleOptions {
 	// under it by their committed relative paths.
 	directory: string;
 }
+
+// @approved
+// The persisted artifact row shape, derived from the Drizzle table so the module cannot drift from the schema.
+type ArtifactRow = typeof artifactTable.$inferSelect;
 
 const toMetadata = (row: ArtifactRow): ArtifactMetadata => ({
 	chatId: row.conversation_id,
@@ -32,7 +36,7 @@ export function createArtifactModule(database: Database, options: ArtifactModule
 			.where(and(eq(artifactTable.conversation_id, conversationId), eq(artifactTable.namespace, namespace), eq(artifactTable.key, key)))
 			.get();
 
-	const inspectRow = (row: ArtifactRow): ArtifactInspection => ({
+	const inspectRow = (row: ArtifactRow): ImportDetailsArtifact => ({
 		...toMetadata(row),
 		availability: verifyStoredArtifact(options.directory, row.relative_path, row.byte_length, row.sha256),
 	});

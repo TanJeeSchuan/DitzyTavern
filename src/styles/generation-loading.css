@@ -39,6 +39,3 @@
 .prose-skeleton.wide {
 	width: 94%;
 }
-
-/* Preview mode leaves causally downstream Messages readable but dimmed and
-   non-interactive until the Preview is confirmed or cancelled. */

@@ -22,7 +22,6 @@ import {
 	initialEditorState,
 	reduceLorebookEditor,
 	unsaved,
-	type BookDeleteConfirmation,
 	type BookFields,
 	type EditorAction,
 	type LeaveIntent,
@@ -72,8 +71,7 @@ export function useLorebookEditor(bookId: number) {
 	const dispatch = (action: EditorAction) => {
 		if (!signal.aborted) flushSync(() => reduce(action));
 	};
-	if (state.book !== null && state.book.id !== bookId) reduce({ type: "reset" });
-	else if (state.book === null && !detail.isFetching && detail.data) reduce({ type: "loaded", book: detail.data });
+	if (state.book === null && !detail.isFetching && detail.data) reduce({ type: "loaded", book: detail.data });
 	useEffect(() => {
 		if (detail.data) reduce({ type: "refreshed", book: detail.data });
 	}, [detail.data]);
@@ -272,17 +270,12 @@ export function useLorebookEditor(bookId: number) {
 				type: "entry-draft",
 				event: { type: "edited", mine: { ...draftValue(current().entryDraft, entryFields), [key]: splitList(value) } },
 			}),
-		setLeaveIntent: (intent: LeaveIntent | null) =>
-			dispatch(intent === null ? { type: "dialog-closed" } : { type: "dialog-opened", dialog: { type: "leave", intent } }),
+		openLeaveDialog: (intent: LeaveIntent) => dispatch({ type: "dialog-opened", dialog: { type: "leave", intent } }),
+		openEntryDelete: () => dispatch({ type: "dialog-opened", dialog: { type: "entry-delete" } }),
+		closeDialog: () => dispatch({ type: "dialog-closed" }),
 		selectEntry: (id: number | null) => dispatch({ type: "entry-selected", id }),
 		discard: () => dispatch({ type: "discard" }),
 		keepMine: () => dispatch({ type: "keep-mine" }),
-		setBookDeleteConfirmation: (confirmation: BookDeleteConfirmation | null) =>
-			dispatch(
-				confirmation === null ? { type: "dialog-closed" } : { type: "dialog-opened", dialog: { type: "book-delete", confirmation } },
-			),
-		setEntryDeleteConfirmation: (open: boolean) =>
-			dispatch(open ? { type: "dialog-opened", dialog: { type: "entry-delete" } } : { type: "dialog-closed" }),
 		saveDirty: () => save.mutateAsync({ signal }),
 		executeLorebookCommand,
 		confirmDeleteBook,

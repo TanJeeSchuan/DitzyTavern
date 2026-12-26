@@ -20,9 +20,6 @@ const schemaConstructor = (node: ESTree.CallExpression): boolean => {
 export const noContractDefinitionOutsideContractRule = defineRule({
 	meta: {
 		type: "problem",
-		docs: {
-			description: "Keep TypeBox wire-schema definitions in src/shared/contract.",
-		},
 		messages: {
 			outsideOwner:
 				"Wire schemas are owned by src/shared/contract. Import or derive the canonical schema instead of defining a second representation here.",

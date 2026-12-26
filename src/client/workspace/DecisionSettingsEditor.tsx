@@ -3,7 +3,7 @@ import { ChevronLeft } from "lucide-react";
 import { useCallback, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
-import { DecisionModelPicker } from "../DecisionModelPicker";
+import { ProfileModelPicker } from "../ProfileModelPicker";
 import { useConnectionSettingsQuery } from "../connection-settings-query";
 import { useAsyncEffect } from "../lib/use-async";
 import { useRevisionedDraft } from "../lib/revisioned-draft";
@@ -167,7 +167,18 @@ export function DecisionSettingsEditor<S extends Settings>({
 								</div>
 							) : (
 								<Field label="Decision Model" helper={pickerHelper}>
-									<DecisionModelPicker selection={draft} onChange={update} label={pickerLabel} />
+									<ProfileModelPicker
+										apiFormat="system-one"
+										selected={{ connectionProfileId: draft.decisionProfileId, modelId: draft.decisionModel }}
+										onSelect={(profile, decisionModel) => update({ decisionProfileId: profile.id, decisionModel })}
+										emptyLabel="Add a System One connection in Connections."
+										label={pickerLabel}
+									/>
+									{draft.decisionProfileId !== null && (
+										<Button type="button" size="sm" variant="ghost" onClick={() => update({ decisionProfileId: null, decisionModel: "" })}>
+											Clear selection
+										</Button>
+									)}
 								</Field>
 							)}
 							<NumberGroup title="Decision Model state" description={stateDescription}>

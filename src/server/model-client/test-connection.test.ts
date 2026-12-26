@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { ConnectionProfileDraft } from "../connection-settings/types";
-import { testConnection, type TestConnectionResult } from ".";
+import { testConnection } from ".";
 
 const expectedOutputTokenLimit = 8;
 
@@ -38,8 +38,6 @@ const successfulResponse = () =>
 			headers: { "content-type": "application/json" },
 		},
 	);
-
-const failureMessage = (result: TestConnectionResult): string => (result.outcome === "failure" ? result.message : "");
 
 describe("Model Test Connection", () => {
 	test("keeps socket errors with non-Error causes classified as endpoint failures", async () => {
@@ -297,8 +295,8 @@ describe("Model Test Connection", () => {
 			},
 		);
 		expect(textual).toMatchObject({ outcome: "failure", kind: "endpoint" });
-		expect(failureMessage(textual)).toContain("HTTP 500");
-		expect(failureMessage(textual)).not.toContain("xxx");
+		expect(textual.message).toContain("HTTP 500");
+		expect(textual.message).not.toContain("xxx");
 		if (textual.outcome === "failure") expect(textual.responseBody).toBe("[Provider response omitted: exceeds 16 KiB]");
 
 		const binary = await testConnection(
@@ -316,9 +314,9 @@ describe("Model Test Connection", () => {
 			},
 		);
 		expect(binary).toMatchObject({ outcome: "failure", kind: "endpoint" });
-		expect(failureMessage(binary)).toContain("binary response body");
-		expect(failureMessage(binary)).not.toContain("application/octet-stream");
-		expect(failureMessage(binary)).toContain("bytes");
+		expect(binary.message).toContain("binary response body");
+		expect(binary.message).not.toContain("application/octet-stream");
+		expect(binary.message).toContain("bytes");
 	});
 
 	test("requires a model ID and uses a bounded timeout", async () => {
@@ -327,11 +325,10 @@ describe("Model Test Connection", () => {
 
 		const timedOut = await testConnection(
 			{
-				profile,
+				profile: { ...profile, timeoutMs: 5 },
 				modelId: "deepseek-chat",
 			},
 			{
-				timeoutMs: 5,
 				fetch: async (_input, init) =>
 					await new Promise<Response>((_resolve, reject) => {
 						init?.signal?.addEventListener("abort", () => {
@@ -352,7 +349,6 @@ describe("Model Test Connection", () => {
 				modelId: "deepseek-chat",
 			},
 			{
-				timeoutMs: 100,
 				fetch: async () => {
 					await new Promise((resolve) => setTimeout(resolve, 20));
 					return successfulResponse();

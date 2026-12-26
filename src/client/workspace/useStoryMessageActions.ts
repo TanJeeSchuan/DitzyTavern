@@ -8,12 +8,6 @@ import { classifyVariantSelection, canWriteMessage, displayedVariantId, previewO
 // reading view untouched and the next authoritative read converges it. The
 // runner still refuses to send without a revision and normalizes exceptions;
 // this surface's adapter simply chooses silence for the standard notices.
-const STORY_COMMAND_NOTICES = {
-	conflict: "The Conversation changed elsewhere; the current state was loaded.",
-	notFound: "The Conversation no longer exists.",
-	unreachable: "The Conversation could not be reached.",
-};
-
 // @approved
 //  The story's no-presentation decision for the precise Conversation-state
 // outcomes, made explicit so the runner never flattens them for this surface.
@@ -26,16 +20,8 @@ type StoryMessageActionsOptions = VariantSelectionSurface & {
 	onEnterPreview: (enter: () => void) => void;
 };
 
-export function useStoryMessageActions({
-	signal,
-	story,
-	dispatchStory,
-	setConversation,
-	waitForHistory,
-	queueSwipeScroll,
-	canEnterPreview,
-	onEnterPreview,
-}: StoryMessageActionsOptions) {
+export function useStoryMessageActions(options: StoryMessageActionsOptions) {
+	const { signal, story, dispatchStory, setConversation, waitForHistory, queueSwipeScroll, canEnterPreview, onEnterPreview } = options;
 	const surface = {
 		exact: true,
 		onConversationChange: setConversation,
@@ -84,10 +70,12 @@ export function useStoryMessageActions({
 		}
 
 		queueSwipeScroll(selection.messageId);
-		await requestVariantSelection({ signal, story, dispatchStory, setConversation }, selection.messageId, selection.variantId, {
-			kind: "swipe",
-			waitForHistory,
-		});
+		await requestVariantSelection(options, selection.messageId, selection.variantId, { kind: "swipe", waitForHistory });
+	};
+
+	const confirmPreview = async () => {
+		const { preview } = story;
+		if (preview !== null) await requestVariantSelection(options, preview.messageId, preview.variantId, { kind: "confirm" });
 	};
 
 	// @approved
@@ -106,7 +94,6 @@ export function useStoryMessageActions({
 				? { type: "create-variant", messageId, sourceVariantId: variantId, content }
 				: { type: "edit-variant", messageId, variantId, content },
 			{
-				notices: STORY_COMMAND_NOTICES,
 				onApplied: () => {
 					applied = true;
 				},
@@ -124,7 +111,6 @@ export function useStoryMessageActions({
 			write.commandSurface,
 			{ type: "set-message-moves", messageId, moves },
 			{
-				notices: STORY_COMMAND_NOTICES,
 				onApplied: (result) => dispatchStory({ type: "moves-settled", messageId, request, revision: result.revision }),
 			},
 		);
@@ -141,11 +127,10 @@ export function useStoryMessageActions({
 				messageId,
 			},
 			{
-				notices: STORY_COMMAND_NOTICES,
 				onApplied: () => dispatchStory({ type: "inline-draft-changed", messageId, draft: undefined }),
 			},
 		);
 	};
 
-	return { changeSwipe, selectSwipe, editStoryMessage, setMessageMoves, deleteStoryMessage };
+	return { changeSwipe, selectSwipe, confirmPreview, editStoryMessage, setMessageMoves, deleteStoryMessage };
 }

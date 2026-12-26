@@ -1,7 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { asc, eq } from "drizzle-orm";
 import { DEFAULT_CONVERSATION_GENERATION_SETTINGS, insertConversationGenerationSettings } from "./generation-settings";
-import { compileOpening } from "../prompt-compiler";
 import {
 	artifactTable,
 	conversationDataTable,
@@ -24,7 +23,7 @@ import { installBoxBlocks, readDefaultPromptPresetId, selectDefaultPromptPreset 
 import { boxInstanceEntry, boxStateEntry } from "../box/setup";
 import { defaultBoxIds } from "../../shared/contract/box";
 import { macroWritesToData } from "../prompt-macros";
-import { createAttemptEnvironment } from "../../shared/prompt-macro-engine";
+import { createAttemptEnvironment, expandMacroText } from "../../shared/prompt-macro-engine";
 import { readConversationSummaryFromConnection } from "./snapshot";
 import { serverBoxes } from "../box/registry";
 import { pinFirstBoxVersion } from "../box/version-pin";
@@ -33,7 +32,6 @@ import type {
 	ConversationArtifactSeed,
 	ConversationCreationInput,
 	ConversationCreationMessage,
-	ConversationDataEntry,
 	ConversationSummary,
 	ParticipantDefinition,
 } from "./types";
@@ -147,15 +145,6 @@ const deriveChatTimes = (messages: readonly ConversationCreationMessage[], fallb
 	};
 };
 
-const insertScopedData = <Owner extends object>(
-	data: readonly ConversationDataEntry[] | undefined,
-	toRow: (entry: ConversationDataEntry) => Owner,
-	insert: (rows: Owner[]) => void,
-) => {
-	if (data === undefined || data.length === 0) return;
-	insert(data.map(toRow));
-};
-
 // @approved
 //  The shared insert seam throws the module's canonical command error;
 // creation maps it to the creation contract class at its own boundary, so
@@ -237,7 +226,8 @@ const expandGreetingOpenings = (
 				timeZone: input.formatting?.timeZone,
 				locale: input.formatting?.locale,
 			});
-			const expanded = compileOpening(variant.content, index + 1, attempt);
+			attempt.state.macroPositionBase = `opening:${index + 1}`;
+			const expanded = expandMacroText(variant.content, attempt.environment, attempt.state, "opening");
 			const macroData = macroWritesToData(input.promptPresetId, expanded.writes);
 			return {
 				...variant,
@@ -373,11 +363,10 @@ export function createConversation(database: Database, input: ConversationCreati
 			});
 		}
 
-		insertScopedData(
-			input.data,
-			(entry) => ({ ...entry, conversation_id: conversation.id }),
-			(rows) => db.insert(conversationDataTable).values(rows).run(),
-		);
+		if (input.data?.length)
+			db.insert(conversationDataTable)
+				.values(input.data.map((entry) => ({ ...entry, conversation_id: conversation.id })))
+				.run();
 		const defaultRows = defaultBoxIds().flatMap((id) =>
 			[boxStateEntry(id, true), boxInstanceEntry(id)].map((entry) => ({ conversation_id: conversation.id, ...entry })),
 		);
@@ -419,11 +408,10 @@ export function createConversation(database: Database, input: ConversationCreati
 				}),
 			);
 
-			insertScopedData(
-				message.data,
-				(entry) => ({ ...entry, message_id: messageId }),
-				(rows) => db.insert(messageDataTable).values(rows).run(),
-			);
+			if (message.data?.length)
+				db.insert(messageDataTable)
+					.values(message.data.map((entry) => ({ ...entry, message_id: messageId })))
+					.run();
 
 			const variantIds = insertVariants(
 				db,

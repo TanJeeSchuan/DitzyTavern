@@ -19,7 +19,7 @@ import type { ChatImportCommitInput } from "./import-chat";
 // re-asserted here.
 
 const originalFetch = globalThis.fetch;
-const { commitImport, discardImport, previewImport, stageImport } = await import("./import-chat");
+const { commitImport, discardStagedImport, previewImport, stageImport } = await import("./import-chat");
 
 describe("Chat import client boundary", () => {
 	let database: Database;
@@ -54,9 +54,6 @@ describe("Chat import client boundary", () => {
 		new Blob([new Uint8Array(bytes(records))]);
 
 	test("uploads the selected file once and refreshes the preview from token and hash", async () => {
-		// A matching Character arrives as a pre-filled but unconfirmed
-		// suggestion; asserting it proves the parser carries the nested
-		// group shape through, not just the scalar preview fields.
 		createCharacterLibraryModule(database).execute({
 			type: "create",
 			definition: {
@@ -71,7 +68,7 @@ describe("Chat import client boundary", () => {
 		if (stageOutcome.outcome !== "available") return;
 		const staged = stageOutcome.value;
 		expect(stageRequestCount).toBe(1);
-		expect(staged.preview.groups[0]?.suggestion?.confirmed).toBe(false);
+		expect(staged.preview.groups[0]?.suggestion?.match).toBe("exact");
 
 		// A recoverable refresh reuses the token and hash; the file is never
 		// re-uploaded.
@@ -102,8 +99,8 @@ describe("Chat import client boundary", () => {
 		const unknown = await previewImport("never-staged", staged.value.preview.sha256);
 		expect(unknown.outcome).toBe("expired");
 
-		await discardImport(staged.value.token);
-		await discardImport(staged.value.token);
+		await discardStagedImport(staged.value.token);
+		await discardStagedImport(staged.value.token);
 
 		const afterDiscard = await previewImport(staged.value.token, staged.value.preview.sha256);
 		expect(afterDiscard.outcome).toBe("expired");
@@ -165,6 +162,6 @@ describe("Chat import client boundary", () => {
 		).toBe("network");
 		expect((await previewImport("tok", "sha")).outcome).toBe("network");
 		// Discard is best-effort: a lost request never rejects the caller.
-		await expect(discardImport("tok")).resolves.toBeUndefined();
+		await expect(discardStagedImport("tok")).resolves.toBeUndefined();
 	});
 });

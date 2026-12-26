@@ -13,7 +13,7 @@ import { boxServices } from "../../server/box/services";
 import { resolveBoxDecision } from "../../server/box/decision-settings";
 import { tokenxEstimator } from "../../server/prompt-compiler";
 import { applyBoxDecisionSettings, readBoxDecisionSettings } from "../../server/box/decision-settings";
-import { createMemorySettingsModule } from "./server-settings";
+import { applyMemorySettings, readMemorySettings } from "./server-settings";
 import { captureMemoryRecallSnapshot, judgeMemoryRecallCandidates } from "./server-recall";
 import { memoryExtractionResponse, memoryRecord } from "./contract";
 
@@ -66,9 +66,8 @@ const prepareExtraction = () => {
 			profile: { ...blankConnectionProfileDraft, displayName: "Extractor", requestUrl: "http://extract.test/v1/" },
 		})
 		.profiles.find((profile) => profile.displayName === "Extractor")!;
-	const memory = createMemorySettingsModule(database);
-	const { revision, ...settings } = memory.get();
-	memory.apply({ ...settings, expectedRevision: revision, extractionProfileId: profile.id, extractionModel: "writer" });
+	const { revision: expectedRevision, ...settings } = readMemorySettings(database);
+	applyMemorySettings(database, { ...settings, expectedRevision, extractionProfileId: profile.id, extractionModel: "writer" });
 };
 
 // @approved
@@ -160,7 +159,7 @@ test("a schema-constrained completion hands onContent each chunk as it arrives, 
 		new AbortController().signal,
 	)("memory", { kind: "off" });
 	const chunks: string[] = [];
-	await llm(createMemorySettingsModule(database).get().extractionProfileId!)!.complete({
+	await llm(readMemorySettings(database).extractionProfileId!)!.complete({
 		model: "writer",
 		prompt: "Extract.",
 		contextLimit: 4096,

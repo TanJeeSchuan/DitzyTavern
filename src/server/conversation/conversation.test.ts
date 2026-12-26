@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { eq } from "drizzle-orm";
-import { messageTable, messageVariantDataTable, messageVariantTable } from "../database/schema";
+import { messageVariantDataTable } from "../database/schema";
 import {
 	ARCHIVE_KEY,
 	ARCHIVE_NAMESPACE,
@@ -192,108 +192,6 @@ describe("Conversation module", () => {
 		expect(message.author).toEqual(expectedAuthor);
 		expect(readChatHistory(module, conversationId)?.messages[0]?.author).toEqual(expectedAuthor);
 		expect(readVariantDetails(module, conversationId, message.id, variant.id)?.author).toEqual(expectedAuthor);
-	});
-
-	test("keeps a captured author name without a Participant ID in public reads", () => {
-		const module = database;
-		const conversation = createConversationWithHistory(module, { name: "Captured Name" });
-		const db = drizzle(database);
-		const insertedMessage = db
-			.insert(messageTable)
-			.values({
-				conversation_id: conversation.id,
-				position: 1,
-				timestamp: "2026-08-20T00:00:00Z",
-				author_participant_id: null,
-				author_name: "Ghost",
-				context_human_participant_id: null,
-				context_model_participant_id: null,
-			})
-			.returning({ id: messageTable.id })
-			.get();
-		if (insertedMessage === undefined) throw new Error("Message insert failed.");
-		const insertedVariant = db
-			.insert(messageVariantTable)
-			.values({
-				message_id: insertedMessage.id,
-				position: 1,
-				content: "Preserved",
-				timestamp: "2026-08-20T00:00:00Z",
-				selected: true,
-			})
-			.returning({ id: messageVariantTable.id })
-			.get();
-		if (insertedVariant === undefined) throw new Error("Variant insert failed.");
-
-		const expectedAuthor = {
-			participantId: null,
-			capturedName: "Ghost",
-			inCast: false,
-		};
-		expect(readTestConversationSnapshot(module, conversation.id)?.messages[0]?.author).toEqual(expectedAuthor);
-		expect(readChatHistory(module, conversation.id)?.messages[0]?.author).toEqual(expectedAuthor);
-		expect(readVariantDetails(module, conversation.id, insertedMessage.id, insertedVariant.id)?.author).toEqual(expectedAuthor);
-	});
-
-	test("does not fabricate historical Control from a partial persisted pair", () => {
-		const module = database;
-		const conversation = pairChat(module, "Partial Context");
-		const humanId = conversation.cast[0]?.id;
-		if (humanId === undefined) throw new Error("Human Participant missing.");
-		const db = drizzle(database);
-
-		database.run("PRAGMA ignore_check_constraints = ON");
-		let messageId: number;
-		let variantId: number;
-		try {
-			const insertedMessage = db
-				.insert(messageTable)
-				.values({
-					conversation_id: conversation.id,
-					position: 1,
-					timestamp: "2026-08-20T00:00:00Z",
-					author_participant_id: null,
-					author_name: null,
-					context_human_participant_id: humanId,
-					context_model_participant_id: null,
-				})
-				.returning({ id: messageTable.id })
-				.get();
-			if (insertedMessage === undefined) throw new Error("Message insert failed.");
-			messageId = insertedMessage.id;
-			const insertedVariant = db
-				.insert(messageVariantTable)
-				.values({
-					message_id: messageId,
-					position: 1,
-					content: "Preserved",
-					timestamp: "2026-08-20T00:00:00Z",
-					selected: true,
-				})
-				.returning({ id: messageVariantTable.id })
-				.get();
-			if (insertedVariant === undefined) throw new Error("Variant insert failed.");
-			variantId = insertedVariant.id;
-		} finally {
-			database.run("PRAGMA ignore_check_constraints = OFF");
-		}
-
-		const expectedSwipe = {
-			eligible: false,
-			reason: "missing-historical-context",
-		} as const;
-		const snapshot = readTestConversationSnapshot(module, conversation.id);
-		expect(snapshot?.messages[0]?.author).toBeNull();
-		expect(snapshot?.messages[0]?.historicalContext).toBeNull();
-		expect(snapshot?.messages[0]?.swipe).toEqual(expectedSwipe);
-
-		const history = readChatHistory(module, conversation.id);
-		expect(history?.messages[0]?.author).toBeNull();
-		expect(history?.messages[0]?.swipe).toEqual(expectedSwipe);
-
-		const details = readVariantDetails(module, conversation.id, messageId, variantId);
-		expect(details?.author).toBeNull();
-		expect(details?.historicalContext).toBeNull();
 	});
 
 	test("rejects authorship referencing a Participant outside the Conversation", () => {

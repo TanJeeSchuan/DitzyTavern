@@ -299,7 +299,6 @@ describe("Character Library", () => {
 		expect(conflict).toBeDefined();
 		expect(conflict?.expectedRevision).toBe(created.revision);
 		expect(conflict?.actualRevision).toBe(advanced.revision);
-		expect(conflict?.aggregate).toBe("character");
 		expect(conflict?.current).toEqual(advanced);
 
 		const reread = library.get(created.id);

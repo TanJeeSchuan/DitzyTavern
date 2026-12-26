@@ -16,9 +16,6 @@ const isLayerDependency = (path: string, source: string): boolean =>
 export const noLayerDependenciesInSharedRule = defineRule({
 	meta: {
 		type: "problem",
-		docs: {
-			description: "Keep src/shared and Box shared files independent of client, server, Elysia, and Bun APIs.",
-		},
 		messages: {
 			layerDependency:
 				"src/shared cannot depend on client, server, Elysia, or Bun APIs, including through type-only imports. Move the adapter or runtime type to its owning layer.",

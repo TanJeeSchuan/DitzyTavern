@@ -12,13 +12,14 @@ import { artifactTable, conversationTable, participantTable } from "../database/
 import { importChatFixture, stageImportBytes } from "../test-fixtures/chat-import";
 import { STAGED_IMPORT_SESSION_TTL_MS, createChatImportModule, type ChatImportModule } from "./staged";
 import { processStateFor } from "../application/process-state";
-import { UNKNOWN_IMPORTED_AUTHOR_NAME } from "./import-projection";
+import { UNKNOWN_IMPORTED_AUTHOR_NAME } from "../../shared/imported-author";
 import { StagedChatImportExpiredError, StagedChatImportUnavailableError, SillyTavernImportError } from "./errors";
 import {
 	blankNameFixture as blankName,
 	headerFixture as header,
 	jsonl,
 	rulershipFixture as rulership,
+	swipeRecordFixture,
 	writerFixture as writer,
 } from "./fixtures";
 
@@ -104,7 +105,7 @@ describe("staged SillyTavern chat import", () => {
 		const records = [
 			header,
 			writer, // "Writer"
-			{ ...writer, name: " Writer ", send_date: "2026-08-08T12:54:00.000Z", mes: "padded" },
+			{ ...swipeRecordFixture, name: " Writer " },
 			{ ...writer, name: "writer", send_date: "2026-08-08T12:55:00.000Z", mes: "lowercase" },
 			blankName, // ""
 			spaceOnly, // " "
@@ -120,9 +121,8 @@ describe("staged SillyTavern chat import", () => {
 		// Blank groups carry the editable Participant-name default; others
 		// keep the trimmed captured string as their proposed name.
 		expect(preview.groups.map((group) => group.participantNameDefault)).toEqual(["Writer", "writer", UNKNOWN_IMPORTED_AUTHOR_NAME]);
-		expect(preview.groups.map((group) => group.messageCount)).toEqual([2, 1, 2]);
 		expect(preview.groups.map((group) => group.messagePositions)).toEqual([[1, 2], [3], [4, 5]]);
-		expect(preview.groups.map((group) => group.variantCount)).toEqual([2, 1, 2]);
+		expect(preview.groups.map((group) => group.messageVariantCounts)).toEqual([[1, 4], [1], [1, 1]]);
 	});
 
 	test("ranks Character suggestions exact, then case-insensitive, then fuzzy", async () => {
@@ -135,7 +135,6 @@ describe("staged SillyTavern chat import", () => {
 			characterId: 1,
 			name: "Maren Voss",
 			match: "exact",
-			confirmed: false,
 		});
 
 		// Case-insensitive tier beats a fuzzy candidate for the same key
@@ -162,7 +161,6 @@ describe("staged SillyTavern chat import", () => {
 			characterId: 1,
 			name: "Maren Voss",
 			match: "fuzzy",
-			confirmed: false,
 		});
 
 		// Whitespace-shifted names also land in the fuzzy tier, never in a
@@ -207,7 +205,6 @@ describe("staged SillyTavern chat import", () => {
 				characterId: 1,
 				name: "Writer",
 				match: "exact",
-				confirmed: false,
 			});
 		}
 	});

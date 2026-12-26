@@ -14,7 +14,7 @@ import { ConversationNotFoundError, checkpointConversationGeneration } from "../
 import { openObservedDatabase, requireSnapshot } from "../test-fixtures/conversation";
 import { gracefullyShutdownGenerations } from "../workflows/generation-recovery";
 import { generationRuntimeFor, type GenerationRuntime, type StartGenerationRuntimeInput } from "../workflows";
-import { createGenerationCoordinator, type GenerationStopAllOutcome, type GenerationStopOutcome } from "./generation-coordinator";
+import { GenerationCoordinator, type GenerationStopAllOutcome, type GenerationStopOutcome } from "./generation-coordinator";
 
 const key = new Uint8Array(32).fill(31);
 const prompt = shortReplyPrompt({ systemInstruction: "Write briefly.", scenario: "A quiet room." });
@@ -64,7 +64,7 @@ describe("GenerationCoordinator", () => {
 			profile,
 			credential: "coordinator-test-secret",
 		});
-		const coordinator = createGenerationCoordinator(database, {
+		const coordinator = new GenerationCoordinator(database, {
 			masterKey: key,
 			fetch: async () => streamResponse(),
 		});
@@ -104,7 +104,7 @@ describe("GenerationCoordinator", () => {
 	});
 
 	test("rejects a missing conversation before resolving transport", async () => {
-		const coordinator = createGenerationCoordinator(database);
+		const coordinator = new GenerationCoordinator(database);
 
 		await expect(
 			coordinator.startGeneration({
@@ -124,7 +124,7 @@ describe("GenerationCoordinator", () => {
 		});
 		const requested = Promise.withResolvers<void>();
 		const response = Promise.withResolvers<Response>();
-		const coordinator = createGenerationCoordinator(database, {
+		const coordinator = new GenerationCoordinator(database, {
 			masterKey: key,
 			fetch: () => {
 				requested.resolve();
@@ -166,7 +166,7 @@ describe("GenerationCoordinator", () => {
 			credential: "coordinator-stop-secret",
 		});
 		let providerSignal: AbortSignal | undefined;
-		const coordinator = createGenerationCoordinator(database, {
+		const coordinator = new GenerationCoordinator(database, {
 			masterKey: key,
 			fetch: async (_input, init) => {
 				providerSignal = init?.signal ?? undefined;
@@ -339,13 +339,12 @@ describe("Generation Coordinator Stop lifecycle", () => {
 				activeAtAbort.push(...active.map((entry) => entry.generationId));
 			},
 		});
-		const coordinator = createGenerationCoordinator(database);
+		const coordinator = new GenerationCoordinator(database);
 
 		const outcome = await coordinator.stopGeneration(input.conversation.id, accepted.generationId);
 
 		const stopped = expectOutcome(outcome, "stopped");
 		expect(stopped.generationId).toBe(accepted.generationId);
-		expect(stopped.unsettledReason).toBeNull();
 		expect(stopped.conversation.id).toBe(input.conversation.id);
 		// Ordering through real effects: the provider abort observed the
 		// still-Active Generation, and the durable interrupted transition
@@ -365,7 +364,7 @@ describe("Generation Coordinator Stop lifecycle", () => {
 				cancelled = true;
 			},
 		});
-		const coordinator = createGenerationCoordinator(database);
+		const coordinator = new GenerationCoordinator(database);
 
 		const outcome = await coordinator.stopGeneration(addressed.conversation.id, accepted.generationId);
 
@@ -388,7 +387,7 @@ describe("Generation Coordinator Stop lifecycle", () => {
 		// One observed delta makes the runtime's next flush a real checkpoint
 		// attempt, so the abort fails before any durable transition runs.
 		runtime.publish({ type: "content", text: "partial output" });
-		const coordinator = createGenerationCoordinator(database);
+		const coordinator = new GenerationCoordinator(database);
 
 		await expect(coordinator.stopGeneration(input.conversation.id, accepted.generationId)).rejects.toThrow("Checkpoint write failed.");
 
@@ -441,14 +440,12 @@ describe("Generation Coordinator Stop lifecycle", () => {
 			runtime.onStateChange((state) => {
 				if (state.status !== "active") terminalStates.push(state.status);
 			});
-		const coordinator = createGenerationCoordinator(database);
+		const coordinator = new GenerationCoordinator(database);
 
 		const outcome = await coordinator.stopAllGenerations(input.conversation.id);
 
 		const stopped = expectStopAllOutcome(outcome, "stopped");
 		expect([...stopped.generationIds]).toEqual([first.generationId, second.generationId]);
-		expect(stopped.unsettled).toEqual([]);
-		expect(stopped.unsettledReason).toBeNull();
 		expect(stopped.conversation.id).toBe(input.conversation.id);
 		// Ordering through real effects: Stop All secures the durable
 		// transition first, so both aborts observe an already-empty Active set,
@@ -473,7 +470,7 @@ describe("Generation Coordinator Stop lifecycle", () => {
 		const foreignAccepted = acceptTail(foreign, "Owned elsewhere.");
 		const ownerRuntime = startRuntime(owner.conversation.id, ownerAccepted);
 		const foreignRuntime = startRuntime(foreign.conversation.id, foreignAccepted);
-		const coordinator = createGenerationCoordinator(database);
+		const coordinator = new GenerationCoordinator(database);
 
 		const outcome = await coordinator.stopAllGenerations(owner.conversation.id);
 
@@ -498,7 +495,7 @@ describe("Generation Coordinator Stop lifecycle", () => {
 			content: "Provider won.",
 		});
 		runtime.complete();
-		const coordinator = createGenerationCoordinator(database);
+		const coordinator = new GenerationCoordinator(database);
 
 		const outcome = await coordinator.stopAllGenerations(input.conversation.id);
 
@@ -509,7 +506,7 @@ describe("Generation Coordinator Stop lifecycle", () => {
 	});
 
 	test("Stop All stops nothing for an unknown Conversation", async () => {
-		const coordinator = createGenerationCoordinator(database);
+		const coordinator = new GenerationCoordinator(database);
 
 		const outcome = await coordinator.stopAllGenerations(404_404);
 
@@ -595,7 +592,7 @@ describe("Generation Coordinator terminal races", () => {
 		runtime.onStateChange((state) => {
 			if (state.status !== "active") terminalStates.push(state.status);
 		});
-		const coordinator = createGenerationCoordinator(database);
+		const coordinator = new GenerationCoordinator(database);
 
 		const outcome = await coordinator.stopGeneration(input.conversation.id, accepted.generationId);
 

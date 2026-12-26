@@ -35,9 +35,6 @@ function hasSafetyComment(sourceCode: SourceCode, node: TypeAssertion): boolean 
 export const requireSafetyCommentForTypeAssertionRule = defineRule({
 	meta: {
 		type: "problem",
-		docs: {
-			description: "Require a nearby SAFETY comment for every TypeScript type assertion except const assertions.",
-		},
 		messages: {
 			missingSafetyComment:
 				"This type assertion has no `SAFETY:` justification. State the checked invariant immediately before the assertion or its containing statement.",

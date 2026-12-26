@@ -24,11 +24,9 @@ import {
 	ARCHIVE_KEY,
 	ARCHIVE_NAMESPACE,
 	IMPORTER_VERSION,
-	type SillyTavernChatInspection,
 	type SillyTavernDecodedImportSource,
 	type SillyTavernImportMeta,
 	type SillyTavernImportReport,
-	type SillyTavernImportSource,
 } from "./adapter/types";
 import { decodeHeader, decodeMessages, decodeRecords, sourceIntegrity } from "./adapter/messages";
 
@@ -40,20 +38,8 @@ export { decodeSillyTavernSourceBytes } from "./adapter/messages";
 // import domain needs it. Empty or absent advisory integrity is omitted so
 // the decoded report, persisted report, and duplicate-index lookup share one
 // representation.
-export const toSillyTavernImportSource = (input: {
-	filename: string;
-	sha256: string;
-	integrity?: string | null | undefined;
-}): SillyTavernImportSource => {
-	const source: SillyTavernImportSource = {
-		filename: input.filename,
-		sha256: input.sha256,
-	};
-	if (input.integrity !== undefined && input.integrity !== null && input.integrity !== "") {
-		source.integrity = input.integrity;
-	}
-	return source;
-};
+const sourceIdentity = (filename: string, sha256: string, integrity: string | undefined) =>
+	integrity ? { filename, sha256, integrity } : { filename, sha256 };
 
 // @approved
 //  One decoder defines whether persisted canonical import provenance is
@@ -86,11 +72,7 @@ export const decodeSillyTavernImportReport = (value: string): SillyTavernImportR
 	}
 	return {
 		importerVersion: parsed.importerVersion,
-		source: toSillyTavernImportSource({
-			filename: source.filename,
-			sha256: source.sha256,
-			integrity,
-		}),
+		source: sourceIdentity(source.filename, source.sha256, integrity),
 		counts: {
 			messages: counts.messages,
 			variants: counts.variants,
@@ -157,28 +139,12 @@ export function decodeSillyTavernImportSource(sourceText: string, meta: SillyTav
 	//  The Import Projection is the only writer of the flat query index;
 	// this decoder contributes only the canonical archive and report value.
 	const data: ConversationDataEntry[] = [archive];
-	const source = toSillyTavernImportSource({
-		filename: meta.filename,
-		sha256: meta.sha256,
-		integrity,
-	});
-
 	const report: SillyTavernImportReport = {
 		importerVersion: IMPORTER_VERSION,
-		source,
+		source: sourceIdentity(meta.filename, meta.sha256, integrity),
 		counts: { messages: messages.length, variants: variantCount },
 		warnings,
 	};
 
 	return { authorNote, messages, authors, data, report };
-}
-
-// @approved
-//  Preview-oriented inspection: the full structural validation of the import
-// path (UTF-8 strictness, JSON line errors, header shape, per-record
-// structural defects) plus the exact author values preview groups on. No
-// Participant, Message, or native record is created.
-export function inspectSillyTavernChatJsonl(sourceText: string, meta: SillyTavernImportMeta): SillyTavernChatInspection {
-	const decoded = decodeSillyTavernImportSource(sourceText, meta);
-	return { report: decoded.report, authors: decoded.authors };
 }

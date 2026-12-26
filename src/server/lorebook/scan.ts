@@ -1,4 +1,5 @@
 import { projectImageAnchors } from "../../shared/image-reference";
+import type { LoreScanMessage } from "./matching";
 
 /** @approved The scan source is selected narrative text only. Definitions,
  * instructions, and reasoning are excluded before this seam is called. */
@@ -11,40 +12,15 @@ export interface LoreScanWindowInput {
 	readonly messages: readonly LoreScanSourceMessage[];
 	/** @approved The human text submitted by a Send, before it exists as a Message. */
 	readonly pendingHumanText?: string;
-	/** @approved A Sibling target; the target and every later Message are excluded. */
-	readonly beforeMessageId?: number;
-	/** @approved Number of individual Messages, regardless of author. Defaults to four. */
-	readonly depth?: number;
+	/** @approved Number of individual Messages, regardless of author. */
+	readonly depth: number;
 }
-
-export interface LoreScanWindowMessage {
-	readonly id: number | null;
-	readonly content: string;
-	readonly pending: boolean;
-}
-
-const DEFAULT_LORE_SCAN_DEPTH = 4;
 
 /** @approved Capture once for an attempt; budgeting must consume this result without rescanning. */
-export const captureLoreScanWindow = (input: LoreScanWindowInput): readonly LoreScanWindowMessage[] => {
-	const depth = input.depth ?? DEFAULT_LORE_SCAN_DEPTH;
-	if (!Number.isInteger(depth) || depth < 0) throw new Error("Lore scan depth must be a non-negative whole number.");
+export const captureLoreScanWindow = ({ messages, pendingHumanText, depth }: LoreScanWindowInput): readonly LoreScanMessage[] => {
 	if (depth === 0) return [];
-	const targetIndex =
-		input.beforeMessageId === undefined
-			? input.messages.length
-			: input.messages.findIndex((message) => message.id === input.beforeMessageId);
-	const boundedMessages = targetIndex < 0 ? input.messages : input.messages.slice(0, targetIndex);
-	const pending =
-		input.beforeMessageId !== undefined || input.pendingHumanText === undefined || input.pendingHumanText.length === 0
-			? []
-			: [{ id: null, content: projectImageAnchors(input.pendingHumanText), pending: true } satisfies LoreScanWindowMessage];
-	return [
-		...boundedMessages.map((message) => ({
-			id: message.id,
-			content: projectImageAnchors(message.content),
-			pending: false,
-		})),
-		...pending,
-	].slice(-depth);
+	const start = Math.max(0, messages.length - depth + (pendingHumanText ? 1 : 0));
+	const window: LoreScanMessage[] = messages.slice(start).map(({ id, content }) => ({ id, content: projectImageAnchors(content) }));
+	if (pendingHumanText) window.push({ id: null, content: projectImageAnchors(pendingHumanText) });
+	return window;
 };

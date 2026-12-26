@@ -7,7 +7,6 @@ import {
 	readBoxDecision,
 	readBoxLifecycles,
 	readChatVariants,
-	readConversationRevision,
 	readMessageAuthors,
 	readParticipants,
 	readRecordSlots,
@@ -67,7 +66,6 @@ export function readConversationMemories(database: Database, conversationId: num
 		status: slotStatus(slot, content),
 	}));
 	return {
-		revision: readConversationRevision(database, conversationId) ?? 0,
 		labelRevision: state.revision,
 		identities: state.identities,
 		cast: state.cast,

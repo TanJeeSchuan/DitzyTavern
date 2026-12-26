@@ -2,7 +2,7 @@ import type { MacroArgument, MacroNode, MacroDocumentNode } from "./prompt-macro
 import { sliceMacroDocument } from "./prompt-macro-syntax";
 import type { MacroAttemptState, MacroEnvironment } from "./prompt-macro-engine";
 import type { PromptWarning } from "./contract/conversation-schema";
-import { isMacroVariableName, type MacroValue, type MacroVariableWrite } from "./contract/macro-variables";
+import { isMacroVariableName, type MacroValue, type MacroVariableWrite } from "./contract/macro-variable-write";
 
 export interface MacroDispatchContext {
 	readonly source: string;

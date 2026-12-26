@@ -24,7 +24,6 @@ const prompt = emptyPromptChannels();
 const human: CompilePromptDefinition = { name: "Writer", prompt, sendAppearanceImages: true };
 const model: CompilePromptDefinition = { name: "Maren", prompt, sendAppearanceImages: true };
 const entry = (content: string, role: PromptContextEntry["role"]): PromptContextEntry => ({
-	kind: "message",
 	speakerName: role === "human" ? "Writer" : "Maren",
 	content,
 	role,

@@ -4,11 +4,11 @@ import { pngFixture } from "../image/image-fixtures";
 import { uploadImage } from "../image";
 import { expect, test, setSystemTime } from "bun:test";
 import { openObservedDatabase, requireSnapshot, createConversationWithHistory, participantSeed } from "../test-fixtures/conversation";
+import { createConversationRoutes } from "../contract/conversation";
 import {
 	humanPrompt,
 	modelPrompt,
 	createChat,
-	conversationApp,
 	withProfile,
 	captureModelFetch,
 	key,
@@ -200,7 +200,7 @@ test("the ordinary preset editor reads a Paint Preset without changing the story
 				{ reference: "model-identity", enabled: true, role: "assistant" },
 			],
 		});
-		const app = conversationApp(database);
+		const app = createConversationRoutes(database);
 		const url = `http://localhost/api/conversations/${chat.id}/prompt-preset`;
 		const before = await (await app.handle(new Request(url))).json();
 		const response = await app.handle(new Request(`${url}?presetId=${preset.id}`));

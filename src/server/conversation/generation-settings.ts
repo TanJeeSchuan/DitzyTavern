@@ -10,7 +10,7 @@ import {
 	type CanonicalGenerationSettings,
 	type GenerationSettingsField,
 } from "../../shared/contract/generation-settings";
-import type { ConversationGenerationSettings, ConversationGenerationSettingsInput, ContinuationPrefillSuffix } from "./types";
+import type { ConversationGenerationSettings, ContinuationPrefillSuffix } from "./types";
 
 // @approved
 //  The domain default derives from the canonical Generation Settings
@@ -74,7 +74,7 @@ export function requireConversationGenerationSettings(db: ConversationDatabase, 
 export function updateConversationGenerationSettings(
 	db: ConversationDatabase,
 	conversationId: number,
-	input: ConversationGenerationSettingsInput,
+	input: CanonicalGenerationSettings,
 ): ConversationGenerationSettings {
 	const normalized = normalizeGenerationSettings(input);
 	const updated = db

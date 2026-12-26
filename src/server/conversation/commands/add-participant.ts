@@ -6,7 +6,8 @@ import {
 	type ConversationDatabase,
 	insertParticipant,
 	readControlAssignment,
-	requireParticipantDefinition,
+	requireParticipantName,
+	requireParticipantOpenings,
 	writeControlAssignment,
 } from "../internal";
 import type { ParticipantDefinition } from "../types";
@@ -28,7 +29,12 @@ export interface AddParticipantInput {
 // native Conversations are never touched: both seats are always occupied, so
 // the append stays a plain Cast addition.
 export function addParticipant(db: ConversationDatabase, input: AddParticipantInput) {
-	const definition = requireParticipantDefinition(input.definition);
+	// @approved
+	//  Validates a complete Participant Definition for Cast management
+	// commands, mirroring creation-time rules.
+	const { definition } = input;
+	requireParticipantName(definition.name);
+	requireParticipantOpenings(definition.openings);
 	if (input.sourceCharacterId !== undefined && !Number.isInteger(input.sourceCharacterId)) {
 		throw new InvalidConversationCommandError("Provenance must reference an existing Character.");
 	}

@@ -138,10 +138,6 @@ export function makeEmptyOverridesDrafts() {
 	return { "chat-completions": {}, responses: {}, "anthropic-messages": {} };
 }
 
-export function overridesDraftsFromSettings(settings: Pick<ConversationGenerationSettings, "requestOverrides">) {
-	return { ...settings.requestOverrides };
-}
-
 export type OverridesDraftValue = { status: "valid"; value: GenerationRequestOverrides } | { status: "invalid" };
 
 // @approved

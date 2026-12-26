@@ -1,15 +1,14 @@
-import { Value } from "@sinclair/typebox/value";
 import { Type, type Static } from "@sinclair/typebox";
 import type { DecisionAnswer } from "../src/shared/contract/decision-model";
 import type { GenerationJsonValue } from "../src/shared/contract/json-value";
-import type { BuildMetadata } from "../src/server/build-metadata";
+import type { BuildMetadata } from "../src/shared/contract/updates";
 
 type RegistryReply = { buildNumber: number; revision: string; hold?: boolean } | { status: number };
 export type UpdateScenario = { build: BuildMetadata; automaticChecks?: boolean; replies: RegistryReply[] };
 
-export type ImageReply = ({ base64: string } | { status: number; error: string }) & { hold?: boolean };
+export type ImageReply = { base64: string } | { status: number; error: string };
 
-const imageCallBody = Type.Object({
+export const imageCallBody = Type.Object({
 	model: Type.String(),
 	prompt: Type.String(),
 	n: Type.Literal(1),
@@ -18,7 +17,7 @@ const imageCallBody = Type.Object({
 		Type.Array(Type.Object({ type: Type.Literal("image_url"), image_url: Type.Object({ url: Type.String() }) })),
 	),
 });
-export type ImageModelCall = { kind: "image"; url: string; headers: Record<string, string>; body: Static<typeof imageCallBody> };
+type ImageModelCall = { kind: "image"; url: string; headers: Record<string, string>; body: Static<typeof imageCallBody> };
 
 export type ChatReply =
 	| { chunks: string[]; hold?: boolean; truncate?: boolean; repeat?: boolean }
@@ -130,28 +129,3 @@ export const firstCall = <Call extends ModelCall>(calls: readonly ModelCall[], a
 	if (call === undefined) throw new Error("The fake received no matching model call.");
 	return call;
 };
-
-export const isImageRequest = (url: string) => /\/images(?:\/(?:generations|edits))?$/.test(new URL(url).pathname);
-
-export async function readImageRequestBody(url: string, init?: RequestInit): Promise<ImageModelCall["body"]> {
-	if (!init?.body) throw new Error("Missing Image Model request body.");
-	if (!new URL(url).pathname.endsWith("/images/edits")) return Value.Parse(imageCallBody, JSON.parse(String(init.body)));
-	const form = await new Request(url, init).formData();
-	const files: Blob[] = [];
-	form.forEach((value, key) => {
-		if ((key === "image" || key === "image[]") && value instanceof Blob) files.push(value);
-	});
-	const references = await Promise.all(
-		files.map(async (value) => ({
-			type: "image_url",
-			image_url: { url: `data:${value.type};base64,${Buffer.from(await value.arrayBuffer()).toString("base64")}` },
-		})),
-	);
-	return Value.Parse(imageCallBody, {
-		model: form.get("model"),
-		prompt: form.get("prompt"),
-		n: Number(form.get("n")),
-		aspect_ratio: form.get("aspect_ratio"),
-		input_references: references,
-	});
-}

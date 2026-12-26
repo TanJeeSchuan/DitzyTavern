@@ -2,7 +2,7 @@ import { createFakeModelClient } from "../test-fixtures/model-client";
 import { emptyPromptChannels } from "../../shared/definition";
 import { createConversationWithHistory, participantDefinition } from "../test-fixtures/conversation";
 import { executeConversationCommand, readConversationGenerationSettings } from "../conversation";
-import { createGenerationCoordinator } from "../application/generation-coordinator";
+import { GenerationCoordinator } from "../application/generation-coordinator";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import type { ParticipantDefinition } from "../conversation";
@@ -112,8 +112,7 @@ describe("Generation capture and provenance", () => {
 		});
 		let receivedInput: { modelId?: string; generationSettings?: unknown } | undefined;
 		const generation = generateTerminalTailFixture(database, {
-			connection: createGenerationCoordinator(database, { masterKey: key }).resolveTransport(
-				database,
+			connection: new GenerationCoordinator(database, { masterKey: key }).resolveTransport(
 				readConversationGenerationSettings(database, conversationId)?.connectionProfileId ?? null,
 			).connection,
 			conversationId,
@@ -224,8 +223,7 @@ describe("Generation capture and provenance", () => {
 		});
 
 		const preview = await createGenerationPreviewAsync(database, {
-			connection: createGenerationCoordinator(database, { masterKey: key }).resolveTransport(
-				database,
+			connection: new GenerationCoordinator(database, { masterKey: key }).resolveTransport(
 				readConversationGenerationSettings(database, conversationId)?.connectionProfileId ?? null,
 			).connection,
 			conversationId,
@@ -237,8 +235,7 @@ describe("Generation capture and provenance", () => {
 
 		let receivedSettings: ModelClientGenerationInput["generationSettings"] | undefined;
 		await runGenerationLifecycle(database, {
-			connection: createGenerationCoordinator(database, { masterKey: key }).resolveTransport(
-				database,
+			connection: new GenerationCoordinator(database, { masterKey: key }).resolveTransport(
 				readConversationGenerationSettings(database, conversationId)?.connectionProfileId ?? null,
 			).connection,
 			conversationId,

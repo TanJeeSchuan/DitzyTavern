@@ -17,6 +17,5 @@ export type {
 export { createModelClient, normalizeUsage, ModelClientTransportError } from "./chat-completions";
 export { testConnection } from "./test-connection";
 export { discoverModels } from "./discovery";
-export type { TestConnectionResult } from "./test-connection";
 
 export { paintImage } from "./painting";

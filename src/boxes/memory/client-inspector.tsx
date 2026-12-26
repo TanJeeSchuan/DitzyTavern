@@ -288,7 +288,6 @@ export function MemoriesPanel({
 					settings={settings}
 					onClose={() => setNoteOpen(false)}
 					onSettings={settingsSaved}
-					onSaved={() => setNoteOpen(false)}
 				/>
 			)}
 			<Dialog

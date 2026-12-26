@@ -54,8 +54,6 @@ export const generationProvenanceRecord = Type.Object({
 export type GenerationProvenanceRecord = Static<typeof generationProvenanceRecord>;
 export type GenerationProvenanceSettings = GenerationProvenanceRecord["generationSettings"];
 
-// The provenance a terminal Variant displays: the record with its status
-// resolved.
 export const generationProvenance = Type.Object({
 	...generationProvenanceRecord.properties,
 	status: terminalOutcome,

@@ -21,7 +21,6 @@ import { Scenario } from "./CreateBoxScenario";
 import { errorMessage } from "./registry";
 import { shellWord } from "../../shared/shell-quote";
 
-type Session = { readonly session: string; readonly candidate: string };
 type Saved = Static<typeof authoringSessions>["sessions"][number];
 
 const stepChoices = { "40": 40, "100": 100, none: null } as const satisfies Record<string, AuthoringSteps>;
@@ -66,21 +65,11 @@ const readLines = async (body: NonNullable<Response["body"]>, each: (entry: Auth
 // the start screen lists them to open again, `reopen` picks one, and opening
 // replays its log. Closing the panel releases the session and `/discard`
 // deletes it; Escape stops a running message instead of closing.
-export function CreateBox({
-	open,
-	onOpenChange,
-	onInstalled,
-	reopen,
-}: {
-	open: boolean;
-	onOpenChange: (open: boolean) => void;
-	onInstalled: (box: string) => Promise<void>;
-	reopen?: string;
-}) {
+export function CreateBox({ onClose, onInstalled, reopen }: { onClose: () => void; onInstalled: () => Promise<void>; reopen?: string }) {
 	const [model, setModel] = useState<ProfileModelChoice | null>(null);
 	const [saved, setSaved] = useState<readonly Saved[]>([]);
 	const [chosen, setChosen] = useState<Saved | null>(null);
-	const [session, setSession] = useState<Session | null>(null);
+	const [session, setSession] = useState<string | null>(null);
 	const [entries, setEntries] = useState<readonly Entry[]>([]);
 	const [selected, setSelected] = useState<string | null>(null);
 	const [draft, setDraft] = useState("");
@@ -177,7 +166,7 @@ export function CreateBox({
 				});
 				setEntries(replayed);
 			}
-			setSession({ session: started.session, candidate: started.candidate });
+			setSession(started.session);
 		} catch (error) {
 			setStartError(errorMessage(error));
 		} finally {
@@ -185,13 +174,13 @@ export function CreateBox({
 		}
 	};
 
-	const send = async (current: Session, text: string) => {
+	const send = async (current: string, text: string) => {
 		setDraft("");
 		setOffer(false);
 		add("writer", text);
 		setRunning(true);
 		try {
-			const route = `/api/authoring/sessions/${encodeURIComponent(current.session)}/prompts`;
+			const route = `/api/authoring/sessions/${encodeURIComponent(current)}/prompts`;
 			const response = await fetch(route, {
 				method: "POST",
 				headers: { "content-type": "application/json" },
@@ -212,13 +201,13 @@ export function CreateBox({
 			setPaused(null);
 		}
 	};
-	const stop = (current: Session) => void api.api.authoring.sessions({ session: current.session }).cancel.post();
+	const stop = (current: string) => void api.api.authoring.sessions({ session: current }).cancel.post();
 
 	// @approved
 	//  The pause stays on screen until the server took the writer's answer, so
 	// a Continue or Stop that fails leaves its controls, with why, to try again.
-	const resume = async (current: Session, action: "continue" | "cancel", taken: number) => {
-		const routes = api.api.authoring.sessions({ session: current.session });
+	const resume = async (current: string, action: "continue" | "cancel", taken: number) => {
+		const routes = api.api.authoring.sessions({ session: current });
 		setResuming(true);
 		try {
 			const { error } = await (action === "continue" ? routes.continue.post() : routes.cancel.post());
@@ -235,18 +224,17 @@ export function CreateBox({
 	//  Install, or Install as a new Box once Install found that Chats on the
 	// installed version could not Update to this one: the session's candidate
 	// takes a new id, so those Chats keep the old Box.
-	const install = async (current: Session, asNewBox = false) => {
+	const install = async (current: string, asNewBox = false) => {
 		setPending(true);
 		setOffer(false);
 		try {
-			const routes = api.api.authoring.sessions({ session: current.session });
+			const routes = api.api.authoring.sessions({ session: current });
 			const result = await requestData(asNewBox ? routes["new-box"].post() : routes.install.post(), authoringInstall);
 			if (result.outcome !== "installed") {
 				add("error", [result.reason, ...result.diagnostics].join("\n"));
 				setOffer(result.outcome === "incompatible");
 			} else {
-				await onInstalled(result.id);
-				setSession({ ...current, candidate: result.id });
+				await onInstalled();
 				setInstalled({ label: result.label, run: runs.at(-1)?.start.id });
 				add("note", `${result.label} is installed. Add it to a Chat from the Box manager.`);
 			}
@@ -261,21 +249,21 @@ export function CreateBox({
 	//  Steps per message is the session's own setting, changed between
 	// messages; a paused message goes on for more steps, or stops, only when
 	// the writer says so.
-	const command = async (current: Session, line: string) => {
+	const command = async (current: string, line: string) => {
 		const [name, argument] = line.split(/\s+/);
 		if (name === "/install") return installBlocker === undefined ? install(current) : add("error", installBlocker);
 		if (name === "/stop") return running ? stop(current) : add("note", "Nothing is running.");
 		if (name === "/discard") {
-			const { error } = await api.api.authoring.sessions({ session: current.session }).delete();
+			const { error } = await api.api.authoring.sessions({ session: current }).delete();
 			if (error !== null) throw new Error(`the server answered ${error.status}`);
 			live.current.session = null;
-			return onOpenChange(false);
+			return onClose();
 		}
 		if (name === "/steps") {
 			if (argument === undefined) return add("note", `Steps per message: ${steps === "none" ? "no limit" : steps}.`);
 			if (!isStepChoice(argument)) return add("error", "Steps per message is 40, 100 or none.");
 			if (running) return add("error", "Steps change between messages.");
-			const { error } = await api.api.authoring.sessions({ session: current.session }).steps.put({ steps: stepChoices[argument] });
+			const { error } = await api.api.authoring.sessions({ session: current }).steps.put({ steps: stepChoices[argument] });
 			if (error !== null) throw new Error(`the server answered ${error.status}`);
 			setSteps(argument);
 			return add("note", `Steps per message: ${argument === "none" ? "no limit" : argument}.`);
@@ -284,25 +272,22 @@ export function CreateBox({
 			const given = line.slice(name.length).trim();
 			const dir = given === "" ? "<dir>" : shellWord(given);
 			if (dir === undefined) return add("error", "Pick a folder without an apostrophe: the command can't quote one for every shell.");
-			return add(
-				"note",
-				`Run this in the app's folder, with a new or empty folder for the agent:\nbun run box:export ${current.session} ${dir}`,
-			);
+			return add("note", `Run this in the app's folder, with a new or empty folder for the agent:\nbun run box:export ${current} ${dir}`);
 		}
 		if (name === "/files") {
-			const { files } = await requestData(api.api.authoring.sessions({ session: current.session }).files.get(), authoringFiles);
+			const { files } = await requestData(api.api.authoring.sessions({ session: current }).files.get(), authoringFiles);
 			return setEntries((entries) => [...entries, { kind: "files", id: String(sequence.current++), files }]);
 		}
 		add("error", `No command ${name}. Type / to list them.`);
 	};
-	const runCommand = async (current: Session, line: string) => {
+	const runCommand = async (current: string, line: string) => {
 		try {
 			await command(current, line);
 		} catch (error) {
 			add("error", `${line} did not go through: ${errorMessage(error)}`);
 		}
 	};
-	const submit = (current: Session) => {
+	const submit = (current: string) => {
 		const text = draft.trim();
 		if (text === "") return;
 		if (text.startsWith("/")) {
@@ -315,7 +300,7 @@ export function CreateBox({
 	const matching = draft.startsWith("/") && !/\s/.test(draft) ? commands.filter(({ name }) => name.startsWith(draft)) : [];
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
+		<Dialog open onOpenChange={onClose}>
 			<DialogContent
 				className="create-box sm:max-w-6xl"
 				onEscapeKeyDown={(event) => {

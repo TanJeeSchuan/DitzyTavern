@@ -1,30 +1,12 @@
-import { Settings2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import type { PresetCommandOutcome, PromptPresetCommand, PromptPresetSummary } from "../../prompt-preset-library";
+import type { ComponentProps } from "react";
 import { PromptPresetManagerDialog } from "./PromptPresetManagerDialog";
 
 export function PromptPresetLibrarySection({
-	presets,
-	selectedId,
-	pending,
-	problem,
-	notice,
 	onSelect,
-	onCommand,
-	onImportFile,
-	onExport,
-}: {
-	presets: PromptPresetSummary[];
-	selectedId: number;
-	pending: boolean;
-	problem: string | null;
-	notice: string | null;
-	onSelect: (presetId: number) => void;
-	onCommand: (command: PromptPresetCommand, successNotice?: (outcome: PresetCommandOutcome) => string | null) => void;
-	onImportFile: (file: File) => void;
-	onExport: (presetId: number, name: string) => void;
-}) {
+	...manager
+}: ComponentProps<typeof PromptPresetManagerDialog> & { onSelect: (presetId: number) => void }) {
+	const { presets, selectedId, pending } = manager;
 	return (
 		<section aria-label="Prompt Preset selection" className="flex flex-col gap-3">
 			<div className="flex flex-col gap-1 text-xs text-muted-foreground">
@@ -43,22 +25,7 @@ export function PromptPresetLibrarySection({
 					</SelectContent>
 				</Select>
 			</div>
-			<PromptPresetManagerDialog
-				presets={presets}
-				selectedId={selectedId}
-				pending={pending}
-				problem={problem}
-				notice={notice}
-				onCommand={onCommand}
-				onImportFile={onImportFile}
-				onExport={onExport}
-				trigger={
-					<Button variant="outline" size="sm" type="button" disabled={pending}>
-						<Settings2 aria-hidden="true" />
-						Manage shared presets
-					</Button>
-				}
-			/>
+			<PromptPresetManagerDialog {...manager} />
 		</section>
 	);
 }

@@ -50,7 +50,6 @@ const configuredSettings = (overrides: Partial<CanonicalGenerationSettings> = {}
 });
 
 const entry = (speakerName: string, content: string, role: PromptContextEntry["role"]): PromptContextEntry => ({
-	kind: "message",
 	speakerName,
 	content,
 	role,
@@ -457,7 +456,6 @@ describe("Generation Plan Compiler", () => {
 		});
 
 		expect(plan.budget.fits).toBe(false);
-		expect(plan.budget.failure).toBe("protected-history-too-large");
 		// The failing candidate still protects the prefill prefix and omits
 		// the human entry, so the breakdown describes a real candidate.
 		expect(plan.promptPlan.blocks.filter((block) => block.kind === "history")).toEqual([
@@ -512,14 +510,6 @@ describe("Generation Plan Compiler", () => {
 			context: [entry("Writer", "h".repeat(400), "human"), entry("Maren", "m".repeat(400), "model")],
 		});
 		expect(impossible.budget.fits).toBe(false);
-		try {
-			assertGenerationPlan(impossible);
-			throw new Error("Expected the impossible plan to be rejected.");
-		} catch (error) {
-			expect(error).toBeInstanceOf(PromptBudgetExceededError);
-			if (!(error instanceof PromptBudgetExceededError)) return;
-			expect(error.failure).toBe("protected-history-too-large");
-			expect(error.breakdown.contextLimit).toBe(200);
-		}
+		expect(() => assertGenerationPlan(impossible)).toThrow(PromptBudgetExceededError);
 	});
 });

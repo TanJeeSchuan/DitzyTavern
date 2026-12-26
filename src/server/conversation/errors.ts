@@ -1,4 +1,4 @@
-import type { MessageSwipeBlockReason, ParticipantRemovalBlockReason } from "./types";
+import type { MessageSwipeBlockReason } from "./types";
 
 export class ConversationNotFoundError extends Error {
 	readonly outcome = "not-found" as const;
@@ -18,14 +18,9 @@ export class ConversationNotFoundError extends Error {
 export class ParticipantNotFoundError extends Error {
 	readonly outcome = "not-found" as const;
 
-	readonly conversationId: number;
-	readonly participantId: number;
-
 	constructor(conversationId: number, participantId: number) {
 		super(`Participant ${participantId} was not found in Conversation ${conversationId}.`);
 		this.name = "ParticipantNotFoundError";
-		this.conversationId = conversationId;
-		this.participantId = participantId;
 	}
 }
 
@@ -79,21 +74,13 @@ export class SiblingVariantUnavailableError extends Error {
 // be reassigned first) without inventing rules transport-side.
 export class ParticipantNotRemovableError extends Error {
 	readonly outcome = "not-removable" as const;
-	readonly details;
-
-	readonly reason: ParticipantRemovalBlockReason;
-	readonly conversationId: number;
-	readonly participantId: number;
+	readonly details = { reason: "control-assigned" as const };
 
 	constructor(conversationId: number, participantId: number) {
 		super(
 			`Participant ${participantId} of Conversation ${conversationId} cannot be removed: it holds a Control seat. Assign the seat to another Cast Participant first.`,
 		);
 		this.name = "ParticipantNotRemovableError";
-		this.reason = "control-assigned";
-		this.conversationId = conversationId;
-		this.participantId = participantId;
-		this.details = { reason: this.reason };
 	}
 }
 

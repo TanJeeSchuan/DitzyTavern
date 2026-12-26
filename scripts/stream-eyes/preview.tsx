@@ -29,7 +29,7 @@ const message = (id: number, authorName: string, content: string): StoryMessage 
 	inCast: true,
 	activeSwipe: 0,
 	moves: {},
-	swipes: [{ id: id * 10, position: 1, content, empty: content === "", reasoning: "", hasReasoning: false }],
+	swipes: [{ id: id * 10, content, empty: content === "", reasoning: "", hasReasoning: false }],
 });
 
 const history = [
@@ -64,7 +64,7 @@ function Preview() {
 	}, [streamed, generating, paused, cps, latency, prose]);
 
 	return (
-		<div className="workspace" data-ambience="coral">
+		<div className="workspace">
 			<div className="ambient-field" aria-hidden="true" />
 			<aside className="primary-panel" data-open="true" aria-label="Stream preview">
 				<header className="panel-header">

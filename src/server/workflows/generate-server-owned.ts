@@ -63,7 +63,6 @@ export interface GenerationAttemptInput {
 
 /** @approved Provider cancellation handle passed only to the server-owned runtime seam. */
 export interface ServerOwnedGenerationControl {
-	readonly signal: AbortSignal;
 	stop(): void;
 }
 
@@ -73,8 +72,6 @@ export interface ServerOwnedGeneration {
 	readonly accepted: Promise<AcceptedGeneration>;
 	/** @approved Resolves/rejects when the provider attempt and terminal commit finish. */
 	readonly result: Promise<AcceptedGeneration>;
-	/** @approved Cancellation owned by the generation, never by an observing request. */
-	readonly signal: AbortSignal;
 }
 
 export interface ServerOwnedGenerationCallbacks {

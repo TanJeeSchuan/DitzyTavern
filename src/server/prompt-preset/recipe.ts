@@ -146,21 +146,14 @@ const storedOccurrences = (db: PromptPresetDatabase, presetId: number): PromptPr
 	return toRecipeSlots(slots);
 };
 
-/** @approved
- * One preset's stored header row. Undefined when the preset does not
- * exist.
- */
-const readPromptPresetHeader = (db: PromptPresetDatabase, presetId: number): { id: number; name: string } | undefined =>
-	db
+const recipeForId = (db: PromptPresetDatabase, presetId: number): PromptPresetRecipe | undefined => {
+	const preset = db
 		.select({ id: promptPresetTable.id, name: promptPresetTable.name })
 		.from(promptPresetTable)
 		.where(eq(promptPresetTable.id, presetId))
 		.get();
-
-const presetRecipeOf = (preset: { id: number; name: string } | undefined, db: PromptPresetDatabase): PromptPresetRecipe | undefined =>
-	preset === undefined ? undefined : { id: preset.id, name: preset.name, slots: storedOccurrences(db, preset.id) };
-
-const recipeForId = (db: PromptPresetDatabase, presetId: number) => presetRecipeOf(readPromptPresetHeader(db, presetId), db);
+	return preset === undefined ? undefined : { ...preset, slots: storedOccurrences(db, preset.id) };
+};
 
 /** @approved One stored preset's recipe by identity. Undefined when the preset does not exist. */
 export const readPromptPresetRecipe = (database: Database, presetId: number): PromptPresetRecipe | undefined =>
@@ -177,7 +170,7 @@ export const readConversationPromptPresetRecipeFromConnection = (
 		.where(eq(conversationPromptPresetTable.conversation_id, conversationId))
 		.get();
 	if (selection === undefined) return undefined;
-	return presetRecipeOf(readPromptPresetHeader(db, selection.prompt_preset_id), db);
+	return recipeForId(db, selection.prompt_preset_id);
 };
 
 export const requirePaintPresetRecipe = (db: PromptPresetDatabase, presetId: number): PromptPresetRecipe => {

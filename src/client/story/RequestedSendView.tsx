@@ -62,7 +62,7 @@ export function RequestedSendView({
 					</div>
 				</header>
 				<div className="variant-content">
-					<div className="prose" data-generation-active="true" />
+					<div className="prose" />
 				</div>
 			</article>
 		</>

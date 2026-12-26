@@ -6,14 +6,10 @@ const APPROVED_DIRECTIVE = "@approved";
 const PREVIEW_LIMIT = 160;
 
 interface Options {
-	ignoreCommentPatterns?: string[];
 	ignoreFilePatterns?: string[];
 }
 
-const defaultOptions = {
-	ignoreCommentPatterns: ["oxlint-disable", "eslint-disable", "^/\\s*<reference\\b", "^\\s*@vite-ignore\\s*$"],
-	ignoreFilePatterns: [],
-} satisfies Options;
+const commentPatterns = [/oxlint-disable/, /eslint-disable/, /^\/\s*<reference\b/, /^\s*@vite-ignore\s*$/];
 
 const singleLineValue = (value: string): string => value.replaceAll(/\s+/g, " ").trim();
 
@@ -23,12 +19,7 @@ const singleLineValue = (value: string): string => value.replaceAll(/\s+/g, " ")
 export const noUnapprovedCommentsRule = defineRule({
 	meta: {
 		type: "suggestion",
-		docs: {
-			description:
-				"Require every comment block (standalone adjacent line comments count as one; trailing comments stand alone) to carry an explicit approval marker; unmarked blocks are audit findings.",
-		},
 		messages: {
-			obsoleteApprovalMarker: "Inline approval markers are obsolete. Use @approved at the start of the comment block.",
 			unapprovedComment:
 				'Comment is not marked as human-approved ("{{preview}}"). Put "@approved" first in the comment block, or trim/remove it.',
 		},
@@ -36,7 +27,6 @@ export const noUnapprovedCommentsRule = defineRule({
 			{
 				type: "object",
 				properties: {
-					ignoreCommentPatterns: { type: "array", items: { type: "string" } },
 					ignoreFilePatterns: { type: "array", items: { type: "string" } },
 				},
 				additionalProperties: false,
@@ -48,9 +38,8 @@ export const noUnapprovedCommentsRule = defineRule({
 			"Program:exit"() {
 				// `context.options` is only populated per file, right before the
 				// visitor runs — reading it at createOnce scope captures null.
-				const provided = (context.options?.[0] ?? {}) as Partial<Options>;
-				const options = { ...defaultOptions, ...provided };
-				const commentPatterns = options.ignoreCommentPatterns.map((pattern) => new RegExp(pattern));
+				const { ignoreFilePatterns = [] } = (context.options?.[0] ?? {}) as Options;
+				if (ignoreFilePatterns.some((pattern) => new RegExp(pattern).test(repositoryPath(context.filename)))) return;
 				const approved = (value: string): boolean => /^[\s*]*@approved(?:\s|$)/.test(value);
 				const approvedDirective = (value: string): boolean => value.trim() === APPROVED_DIRECTIVE;
 				const ignored = (value: string): boolean => commentPatterns.some((pattern) => pattern.test(value));
@@ -67,12 +56,6 @@ export const noUnapprovedCommentsRule = defineRule({
 					});
 				};
 				const comments = context.sourceCode.getAllComments();
-				for (const comment of comments) {
-					if (/==\[HUMAN\sAPPROVED\]==/.test(comment.value)) context.report({ node: comment, messageId: "obsoleteApprovalMarker" });
-				}
-				if (options.ignoreFilePatterns.some((pattern) => new RegExp(pattern).test(repositoryPath(context.filename)))) {
-					return;
-				}
 				type Comment = (typeof comments)[number];
 				const standaloneLine = (comment: Comment): boolean => comment.type === "Line" && standalone(comment);
 				const continues = (previous: Comment, next: Comment): boolean =>

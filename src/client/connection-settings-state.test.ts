@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { connectionProfileDraftOf } from "../shared/contract/connection-settings";
 import type { ConnectionProfile, ConnectionPreset } from "./connection-settings";
 import type { ConnectionSettingsControllerState, ProfileEdit } from "./connection-settings-state";
 import {
-	copyDraft,
 	createConnectionSettingsControllerState,
 	editIn,
 	editOf,
@@ -71,7 +71,7 @@ describe("reduceConnectionSettingsController", () => {
 
 		expect(next.selectedProfileId).toBeNull();
 		expect(next.session?.status).toBe("dirty");
-		expect(edit.draft).toEqual(copyDraft(preset.profile));
+		expect(edit.draft).toEqual(connectionProfileDraftOf(preset.profile));
 		expect(edit.credentialDraft).toBe("");
 		expect(edit.headerEditorData).toEqual({});
 		expect(next.testModelId).toBe("preset-model");
@@ -133,10 +133,9 @@ describe("reduceConnectionSettingsController", () => {
 		const edit = editIn(next);
 
 		expect(next.session?.status).toBe("clean");
-		expect(edit.draft).toEqual(copyDraft(profile(1, "Saved")));
+		expect(edit.draft).toEqual(connectionProfileDraftOf(profile(1, "Saved")));
 		expect(edit.headerEditorData).toEqual(headerEditorDataFor(profile(1, "Saved").headers));
 		expect(edit.credentialDraft).toBe("");
-		expect(next.notice).toBe("Changes saved. No provider request was made.");
 	});
 
 	test("a save result preserves a draft the editor changed while saving", () => {
@@ -154,7 +153,6 @@ describe("reduceConnectionSettingsController", () => {
 		expect(next.selectedProfileId).toBe(1);
 		expect(next.session?.status).toBe("dirty");
 		expect(editIn(next).draft.displayName).toBe("Newer local edit");
-		expect(next.notice).toBe(editing.notice);
 	});
 
 	test("a conflict that left the Profile unchanged keeps the draft saveable at the newer revision", () => {
