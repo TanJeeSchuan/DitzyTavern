@@ -1,5 +1,5 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { testDirectory } from "./test-fixtures/scratch";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { openInitializedDatabase } from "./database/database";
 import { afterEach, beforeEach, expect, test } from "bun:test";
@@ -223,7 +223,7 @@ test("custom servers make no registry requests at startup, on preference changes
 });
 
 test("automatic-check preference survives reopening while comparison and attempt state clear", async () => {
-	const directory = mkdtempSync(join(tmpdir(), "ditzy-updates-"));
+	const directory = testDirectory("updates");
 	const path = join(directory, "data.sqlite");
 	let fileDatabase = openInitializedDatabase({ path });
 	try {

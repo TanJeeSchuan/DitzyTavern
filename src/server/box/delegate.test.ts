@@ -1,6 +1,7 @@
+import { testDirectory } from "../test-fixtures/scratch";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { DEFAULT_BOX_DELEGATE, boxDescriptor, boxRecordSchema } from "../../shared/contract/box";
@@ -59,11 +60,9 @@ const applies = (...operations: { readonly kind: string; readonly prop: string }
 ];
 const promptOf = (index: number) => JSON.stringify(bodies[index]?.messages.at(-1)?.content);
 
-const scratch = join(import.meta.dir, "../../../.scratch");
 let plugins: string;
 beforeAll(async () => {
-	mkdirSync(scratch, { recursive: true });
-	plugins = mkdtempSync(join(scratch, "delegate-job-"));
+	plugins = testDirectory("delegate-job");
 	cpSync(join(import.meta.dir, "../../../e2e/fixtures/boxes/scene"), join(plugins, "scene"), { recursive: true });
 	mkdirSync(join(plugins, "gate"));
 	const typebox = JSON.stringify(Bun.resolveSync("@sinclair/typebox", import.meta.dir));

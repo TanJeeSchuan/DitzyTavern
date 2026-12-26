@@ -1,7 +1,7 @@
+import { testDirectory } from "../test-fixtures/scratch";
 import { afterEach, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { subscribeDatabaseChanges, watchDatabaseChanges, withoutAnnouncing } from "./changes";
 
@@ -50,7 +50,7 @@ test("a listener hears the current change at once, then one change per tick that
 });
 
 test("a commit through another connection is announced", async () => {
-	const folder = mkdtempSync(join(tmpdir(), "ditzy-changes-"));
+	const folder = testDirectory("changes");
 	cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
 	const { heard } = watched(join(folder, "changes.sqlite"));
 	const other = new Database(join(folder, "changes.sqlite"));
@@ -78,7 +78,7 @@ test("stopping the watch closes its listeners", () => {
 });
 
 test("an unannounced write never hides another connection's commit", async () => {
-	const folder = mkdtempSync(join(tmpdir(), "ditzy-changes-"));
+	const folder = testDirectory("changes");
 	cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
 	const { database, heard } = watched(join(folder, "changes.sqlite"));
 	const other = new Database(join(folder, "changes.sqlite"));

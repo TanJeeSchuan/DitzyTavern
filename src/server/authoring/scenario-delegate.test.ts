@@ -1,13 +1,12 @@
+import { testDirectory } from "../test-fixtures/scratch";
 import { afterAll, expect, test } from "bun:test";
-import { cpSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { cpSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { ScenarioInput } from "../../shared/contract/authoring";
 import { unversionedBoxIds } from "../box/registry";
 import { runScenario } from "./scenario";
 
-const scratch = join(import.meta.dir, "../../../.scratch");
-mkdirSync(scratch, { recursive: true });
-const root = mkdtempSync(join(scratch, "scenario-delegate-"));
+const root = testDirectory("scenario-delegate");
 cpSync(join(import.meta.dir, "../../../e2e/fixtures/boxes/scene"), join(root, "scene"), { recursive: true });
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 const run = (input: Omit<ScenarioInput, "cast" | "seed">) =>

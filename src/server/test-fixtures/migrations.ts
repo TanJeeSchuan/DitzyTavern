@@ -1,13 +1,12 @@
+import { testDirectory } from "./scratch";
 import { Database } from "bun:sqlite";
-import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { cp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { initializeDatabase } from "../database/database";
 import journal from "../database/migrations/meta/_journal.json";
 
 export async function migrateThrough(database: Database, index: number): Promise<void> {
-	const scratch = join(process.cwd(), ".scratch");
-	await mkdir(scratch, { recursive: true });
-	const folder = await mkdtemp(join(scratch, "migration-"));
+	const folder = testDirectory("migration");
 	try {
 		await cp(join(import.meta.dir, "../database/migrations"), folder, { recursive: true });
 		await writeFile(
