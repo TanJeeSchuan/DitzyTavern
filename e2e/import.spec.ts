@@ -37,7 +37,7 @@ for (const layout of [
 	{ name: "narrow", viewport: { width: 420, height: 820 } },
 ]) {
 	test.describe(layout.name, () => {
-		test.use({ viewport: layout.viewport });
+		test.use({ viewport: layout.viewport, allowedBrowserErrors: /status of 410/ });
 
 		test("an imported SillyTavern chat opens with its swipes, history and preserved source", async ({ page, request, llm }) => {
 			const filename = `import-${layout.name}.jsonl`;
@@ -90,9 +90,9 @@ for (const layout of [
 				const id = await page.getByText("Chat ID", { exact: true }).locator("..").locator("dd").textContent();
 				const details = await (await request.get(`/api/conversations/${id}/import-details`)).json();
 				rmSync(join(await llm.directory(), "artifacts", details.artifact.relativePath));
-				await page.getByRole("button", { name: "Close Chat information" }).click();
-				await page.getByRole("button", { name: "Chat information", exact: true }).click();
-				await expect(page.getByRole("alert").filter({ hasText: "The original file is missing" })).toBeVisible();
+				await page.getByRole("button", { name: "Download original file", exact: true }).click();
+				await expect(page.getByRole("alert").filter({ hasText: "The original file is missing" })).toHaveCount(1);
+				await expect(page.getByText("The original file is present")).toHaveCount(0);
 				await expect(page.getByRole("button", { name: "Download original file", exact: true })).toBeDisabled();
 			}
 		});

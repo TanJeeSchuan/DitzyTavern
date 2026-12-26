@@ -18,6 +18,7 @@ let pending: ReturnType<typeof setTimeout> | undefined;
 watch("src/boxes", { recursive: true }, () => {
 	clearTimeout(pending);
 	pending = setTimeout(async () => {
+		if (restarting) return;
 		restarting = true;
 		server.kill();
 		await server.exited;

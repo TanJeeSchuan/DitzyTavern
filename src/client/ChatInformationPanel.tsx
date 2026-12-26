@@ -128,7 +128,7 @@ function ImportDetailsSection({
 	downloadOutcome: ChatSourceDownloadOutcome | undefined;
 	onDownload: () => void;
 }) {
-	const availability = details.artifact?.availability.status;
+	const availability = downloadOutcome?.outcome === "cleaned-up" ? "cleaned-up" : details.artifact?.availability.status;
 	const duplicates = [...details.duplicates.exact, ...details.duplicates.related];
 
 	return (
@@ -210,12 +210,6 @@ function ImportDetailsSection({
 					<Download aria-hidden="true" />
 					{downloading ? "Preparing download…" : "Download original file"}
 				</button>
-				{downloadOutcome?.outcome === "cleaned-up" && (
-					<p className="import-problem" role="alert">
-						The original file is missing or no longer matches its recorded checksum. You can still read and edit this Chat, but you cannot
-						download the original file.
-					</p>
-				)}
 				{downloadOutcome?.outcome === "network" && (
 					<p className="import-problem" role="alert">
 						The download could not be prepared. Check the connection and try again.

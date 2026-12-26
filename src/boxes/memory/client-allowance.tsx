@@ -69,6 +69,7 @@ export function MemoryAllowancePopover({
 							type="number"
 							min="0"
 							step="1"
+							required
 							value={value}
 							onChange={(event) => setValue(event.target.value)}
 						/>

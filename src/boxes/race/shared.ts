@@ -75,14 +75,14 @@ export type RaceView = {
 
 export const ordinal = (rank: number) => `${rank}${rank === 1 ? "st" : rank === 2 ? "nd" : rank === 3 ? "rd" : "th"}`;
 
-/** @approved The dock follows the human seat's Runner when it is racing, else the first gate. */
+/** @approved The dock follows the human seat's Runner when it is racing, else the first gate still racing. */
 export const raceStatus = (setup: RaceSetup, phase: RacePhase, follows?: string): string | null => {
 	if (phase.kind === "setup") return null;
 	const { standings, metres } = phase.state;
 	if (phase.kind === "finished") return `🏁 1st · ${standings[0]?.name ?? ""}`;
-	const followed = standings.some(({ name }) => name === follows) ? follows : setup.slots[0]?.name;
-	const rank = standings.findIndex(({ name }) => name === followed) + 1;
-	return `🏇 ${metres}m · ${ordinal(Math.max(rank, 1))}`;
+	const names = standings.map(({ name }) => name);
+	const followed = [follows, ...setup.slots.map(({ name }) => name)].find((name) => name !== undefined && names.includes(name)) ?? "";
+	return `🏇 ${metres}m · ${ordinal(names.indexOf(followed) + 1)}`;
 };
 
 export const isRaceAutoValid = (setup: RaceSetup): boolean =>

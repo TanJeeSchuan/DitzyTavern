@@ -4,24 +4,24 @@ import { RadioGroup } from "radix-ui";
 import { applyMemoryPeople } from "./shared";
 import { memoryPerson, type MemoryIdentity, type ConversationMemories } from "./contract";
 import { saveMemoryIdentity } from "./client-api";
-import { labelledMemories } from "./client-view";
+import { labelledMemories, memoryIdentityChanges } from "./client-view";
 
 export function MemoryIdentityDialog({
 	conversationId,
 	participant,
-	memories,
+	stored,
 	initialKind,
 	onClose,
 	onSaved,
 }: {
 	conversationId: number;
 	participant: { id: number; name: string };
-	memories: ConversationMemories;
+	stored: ConversationMemories;
 	initialKind?: MemoryIdentity["kind"];
 	onClose: () => void;
 	onSaved: (memories: ConversationMemories) => void;
 }) {
-	const [snapshot, setSnapshot] = useState(memories);
+	const [snapshot, setSnapshot] = useState(stored);
 	const current = snapshot.identities[participant.id];
 	const [kind, setKind] = useState<MemoryIdentity["kind"]>(initialKind ?? current?.kind ?? "themselves");
 	const [person, setPerson] = useState(current?.kind === "plays" ? current.person : "");
@@ -35,16 +35,10 @@ export function MemoryIdentityDialog({
 	const ownMessages = new Set(
 		snapshot.path.filter((entry) => entry.authorParticipantId === participant.id).map((entry) => entry.messageId),
 	);
-	const names = [...new Set(snapshot.sources.flatMap((source) => (source.claims ?? []).flatMap((claim) => claim.people)))].sort((a, b) =>
-		a.localeCompare(b),
-	);
-	const affected = snapshot.sources.flatMap((source) =>
-		(source.claims ?? []).flatMap((claim, index) => {
-			const removed = kind === "excluded" && ownMessages.has(source.messageId);
-			const people = applyMemoryPeople(claim.people, snapshot.cast, identities, snapshot.labelMerges);
-			return removed || JSON.stringify(people) !== JSON.stringify(claim.people) ? [{ source, claim, index, removed, people }] : [];
-		}),
-	);
+	const names = [
+		...new Set(labelledMemories(snapshot).sources.flatMap((source) => (source.claims ?? []).flatMap((claim) => claim.people))),
+	].sort((a, b) => a.localeCompare(b));
+	const affected = memoryIdentityChanges(snapshot, participant.id, identity);
 	const save = async (event: FormEvent) => {
 		event.preventDefault();
 		setPending(true);
@@ -57,7 +51,7 @@ export function MemoryIdentityDialog({
 			});
 			if (result.outcome === "available") onSaved(result.value.memories);
 			else if (result.outcome === "conflict") {
-				setSnapshot(labelledMemories(result.memories));
+				setSnapshot(result.memories);
 				setError("Memory settings changed elsewhere. Review the updated preview before applying again.");
 			} else
 				setError(

@@ -124,3 +124,22 @@ test("New race replaces a running race whose Auto draft is invalid", async ({ pa
 	await ui.getByRole("button", { name: "New race" }).click();
 	await expect(ui.getByRole("button", { name: "Start race" })).toBeVisible();
 });
+
+test("an avatar file the browser cannot read is refused with a reason, and the Race window stays usable", async ({ page }) => {
+	await page.goto("/");
+	await insertBox(page, "Race");
+	await page.getByRole("button", { name: "Race", exact: true }).click();
+	const ui = page.getByRole("dialog", { name: "Race", exact: true }).frameLocator("iframe");
+	await ui.getByRole("button", { name: "Fill field" }).click();
+	await page.evaluate(() => {
+		FileReader.prototype.readAsDataURL = function () {
+			queueMicrotask(() => this.dispatchEvent(new ProgressEvent("error")));
+		};
+	});
+	await ui
+		.locator('input[type="file"]')
+		.first()
+		.setInputFiles({ name: "locked.png", mimeType: "image/png", buffer: Buffer.from("locked") });
+	await expect(ui.getByText("The image could not be uploaded.")).toBeVisible();
+	await expect(ui.getByRole("button", { name: "Start race" })).toBeEnabled();
+});

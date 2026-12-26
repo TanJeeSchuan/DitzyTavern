@@ -4,6 +4,7 @@ import {
 	groupEntriesByPeople,
 	memoryCastMembers,
 	memoryEntries,
+	memoryIdentityChanges,
 	memoryPositions,
 	type MemoryClaim,
 	type MemorySource,
@@ -144,6 +145,35 @@ describe("memory people groups", () => {
 			[["Sage"], 1],
 			[["Sage", "Frost"], 2],
 			[["Sage", "Moss"], 1],
+		]);
+	});
+});
+
+describe("identity preview", () => {
+	const stored: ConversationMemories = {
+		...memories([{ id: 1, names: ["Sage"] }]),
+		identities: { 1: { kind: "plays", person: "Bob" } },
+		path: path(10),
+		sources: [source(10, [claim("The gate opens.", ["Sage"]), claim("Winter arrives.", ["Frost"])])],
+	};
+	const changes = (identity: Parameters<typeof memoryIdentityChanges>[2]) =>
+		memoryIdentityChanges(stored, 1, identity).map(({ claim: { claim: text, people: shown }, people, removed }) => [
+			text,
+			shown,
+			people,
+			removed,
+		]);
+
+	test("a Participant who already plays someone previews the Memories a new person relabels", () => {
+		expect(changes({ kind: "plays", person: "Carl" })).toEqual([["The gate opens.", ["Bob"], ["Carl"], false]]);
+		expect(changes({ kind: "themselves" })).toEqual([["The gate opens.", ["Bob"], ["Sage"], false]]);
+		expect(changes({ kind: "plays", person: "Bob" })).toEqual([]);
+	});
+
+	test("leaving the story removes the Participant's own Messages' Memories", () => {
+		expect(changes({ kind: "excluded" }).map(([text, , , removed]) => [text, removed])).toEqual([
+			["The gate opens.", true],
+			["Winter arrives.", true],
 		]);
 	});
 });

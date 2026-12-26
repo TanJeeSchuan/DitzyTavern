@@ -12,7 +12,7 @@ const commands = {
 		"bun x --no-install knip",
 		"bun scripts/check-clones.ts",
 		"bun scripts/check-stylesheets.ts",
-		"bun test scripts/check-clones.test.ts scripts/check-stylesheets.test.ts",
+		"bun test scripts/check-clones.test.ts scripts/check-stylesheets.test.ts scripts/dev-server.test.ts",
 		"bun run typecheck",
 		"bun run typecheck:tools",
 		"bun run test",

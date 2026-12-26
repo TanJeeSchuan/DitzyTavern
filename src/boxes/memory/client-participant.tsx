@@ -5,7 +5,7 @@ import { MemoryIdentityDialog } from "./client-identity-dialog";
 import { useConversationMemories } from "./client-use-memories";
 
 export function ParticipantMemory({ conversation, participant }: { conversation: ConversationSummary; participant: CastParticipant }) {
-	const { memories, status, refresh, identitySaved } = useConversationMemories(conversation.id, conversation.revision);
+	const { memories, stored, status, refresh, identitySaved } = useConversationMemories(conversation.id, conversation.revision);
 	const [open, setOpen] = useState(false);
 	return (
 		<section className="memory-participant" aria-label="Memory">
@@ -28,11 +28,11 @@ export function ParticipantMemory({ conversation, participant }: { conversation:
 					Change…
 				</Button>
 			)}
-			{open && memories && (
+			{open && stored && (
 				<MemoryIdentityDialog
 					conversationId={conversation.id}
 					participant={participant}
-					memories={memories}
+					stored={stored}
 					onClose={() => setOpen(false)}
 					onSaved={(updated) => {
 						void identitySaved(updated);

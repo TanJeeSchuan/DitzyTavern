@@ -129,9 +129,9 @@ export function ovalMarkup(
 			<line class="race-oval-finish-line" ${band(finish)}></line>
 			<line class="race-oval-post" x1="${finish.x}" y1="${postTop}" x2="${finish.x}" y2="${postTop + 20}"></line>
 			<rect class="race-oval-flag" x="${flagX}" y="${postTop}" width="5" height="5"></rect>
-			<rect class="race-oval-flag-alt" x="${flagX + 5}" y="${postTop + 5}" width="5" height="5"></rect>
+			<rect class="race-oval-flag-alt" x="${flagX + 5}" y="${postTop}" width="5" height="5"></rect>
 			<rect class="race-oval-flag-alt" x="${flagX}" y="${postTop + 5}" width="5" height="5"></rect>
-			<rect class="race-oval-flag" x="${flagX + 5}" y="${postTop}" width="5" height="5"></rect>
+			<rect class="race-oval-flag" x="${flagX + 5}" y="${postTop + 5}" width="5" height="5"></rect>
 			<text class="race-oval-label" x="${finish.x}" y="${postTop + 32}">Finish</text>
 		</g>
 	</svg>`;

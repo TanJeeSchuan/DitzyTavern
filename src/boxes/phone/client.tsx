@@ -80,7 +80,7 @@ function PhonePanel({
 	//  is showing. The thread opened by default stays open once read.
 	useEffect(() => {
 		if (!visible || thread === undefined) return;
-		if (picked === null) setPicked(thread.contact);
+		if (picked !== thread.contact) setPicked(thread.contact);
 		if (unread(thread, seen) === 0) return;
 		const next = new Set([...seen, ...thread.texts.map(({ key }) => key)]);
 		window.localStorage.setItem(seenStorageKey(conversation.id), JSON.stringify([...next]));
