@@ -1,5 +1,6 @@
 import { Slider } from "@/components/ui/slider";
-import { loadSemanticTriggerSettings, saveSemanticTriggerSettings, type SemanticTriggerSettings } from "../semantic-trigger-settings";
+import { loadSemanticTriggerSettings, saveSemanticTriggerSettings } from "../semantic-trigger-settings";
+import type { SemanticTriggerSettingsPayload } from "../../shared/contract/semantic-trigger-settings";
 import { DecisionSettingsEditor, useSettingsDraft, type SettingsDraft } from "./DecisionSettingsEditor";
 
 export const useSemanticTriggerSettings = () =>
@@ -9,7 +10,7 @@ export function SemanticTriggerSettingsEditor({
 	semanticTriggers,
 	onBack,
 }: {
-	semanticTriggers: SettingsDraft<SemanticTriggerSettings>;
+	semanticTriggers: SettingsDraft<SemanticTriggerSettingsPayload>;
 	onBack: () => void;
 }) {
 	return (

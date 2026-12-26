@@ -22,7 +22,6 @@ import { processStateFor } from "../application/process-state";
 
 export interface GenerationPreviewRecord {
 	readonly id: string;
-	readonly createdAt: number;
 	readonly expiresAt: number;
 	readonly capture: CapturedGeneration;
 }
@@ -37,7 +36,7 @@ export interface GenerationPreviewAcceptance {
  * the lifecycles do. */
 type GenerationPreviewRequest = GenerationCaptureOptions & { target: GenerationTarget };
 
-export const GENERATION_PREVIEW_SESSION_TTL_MS = 60 * 60 * 1000;
+const GENERATION_PREVIEW_SESSION_TTL_MS = 60 * 60 * 1000;
 
 export interface GenerationPreviewStore {
 	previews: Map<number, GenerationPreviewRecord>;
@@ -116,12 +115,10 @@ export const createGenerationPreviewAsync = async (
 	const requestVersion = (store.versions.get(conversationId) ?? 0) + 1;
 	store.versions.set(conversationId, requestVersion);
 	const capture = await captureGeneration(database, input.target, input);
-	const now = Date.now();
 	const record: GenerationPreviewRecord = {
 		id: crypto.randomUUID(),
 		capture,
-		createdAt: now,
-		expiresAt: now + GENERATION_PREVIEW_SESSION_TTL_MS,
+		expiresAt: Date.now() + GENERATION_PREVIEW_SESSION_TTL_MS,
 	};
 	if (store.versions.get(conversationId) === requestVersion) store.previews.set(conversationId, record);
 	return record;
@@ -142,7 +139,7 @@ const acceptedEditedPlan = (database: Database, record: GenerationPreviewRecord,
 	}
 	const { contextLimit, responseBudget, safetyAllowance } = settings;
 	const budget = measurePromptPlan({ plan: editedPlan, contextLimit, responseBudget, safetyAllowance });
-	if (!budget.fits) throw new PromptBudgetExceededError(budget);
+	if (!budget.fits) throw new PromptBudgetExceededError();
 	const sourceLore = record.capture.plan.loreActivation;
 	const loreActivation = sourceLore === null ? null : editedLoreActivation(sourceLore, editedPlan);
 	return {

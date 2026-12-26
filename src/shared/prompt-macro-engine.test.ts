@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import type { MacroValue } from "./contract/macro-variable-write";
 import { expandMacroText as expandMacroTextWithState, validateMacroText, type AttemptEnvironmentInput } from "./prompt-macro-engine";
 import { testMacroAttempt } from "./test-fixtures/prompt-macros";
 
@@ -83,7 +84,7 @@ describe("Prompt macro engine", () => {
 	});
 
 	test("keeps variable names case-sensitive and supports local aliases and array addition", () => {
-		const variables = new Map<string, import("./prompt-macro-engine").MacroValue>([
+		const variables = new Map<string, MacroValue>([
 			["Count", 2],
 			["items", ["one"]],
 		]);
@@ -169,8 +170,8 @@ describe("Prompt macro engine", () => {
 	});
 
 	test("validates both conditional branches without sampling or writing", () => {
-		const result = validateMacroText("{{if::yes}}{{random::a}}{{wat}}{{else}}{{roll::1d6}}{{/if}}", "draft");
-		expect(result.warnings).toEqual([{ block: "draft", macro: "{{wat}}" }]);
+		const warnings = validateMacroText("{{if::yes}}{{random::a}}{{wat}}{{else}}{{roll::1d6}}{{/if}}", "draft");
+		expect(warnings).toEqual([{ block: "draft", macro: "{{wat}}" }]);
 	});
 
 	test("evaluates nested arguments and scopes without executing the unchosen branch", () => {

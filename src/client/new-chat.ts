@@ -40,16 +40,13 @@ export async function createNativeConversation(input: {
 	humanSeat: SeatDraft;
 	modelSeat: SeatDraft;
 	characters: readonly CharacterSummary[];
-	timeZone?: string;
-	locale?: string;
 }) {
-	const formatting = clientFormattingContext(input);
 	return requestOutcome(
 		api.api.conversations.native.post({
 			name: input.name,
 			humanSeat: seatBody(input.humanSeat, input.characters),
 			modelSeat: seatBody(input.modelSeat, input.characters),
-			...formatting,
+			...clientFormattingContext(),
 		}),
 		nativeConversationResponse,
 	);

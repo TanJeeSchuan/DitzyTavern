@@ -6,7 +6,6 @@ import {
 	makeEmptyOverridesDrafts,
 	makeEmptySamplingDrafts,
 	managedOverrideKeys,
-	overridesDraftsFromSettings,
 	parseBudgetDraft,
 	parseOverridesDraft,
 	parseSamplingDraft,
@@ -201,33 +200,15 @@ describe("request override drafts", () => {
 
 	test("resolving drafts blocks on any invalid namespace", () => {
 		const drafts = makeEmptyOverridesDrafts();
+		drafts["chat-completions"] = { custom_field: "kept" };
+		drafts["anthropic-messages"] = { max_tokens: "never" };
 		expect(resolveOverridesValues(drafts)).toEqual({
-			"chat-completions": {},
+			"chat-completions": { custom_field: "kept" },
 			responses: {},
-			"anthropic-messages": {},
+			"anthropic-messages": { max_tokens: "never" },
 		});
 		drafts.responses = ["not", "an", "object"];
 		expect(resolveOverridesValues(drafts)).toBeNull();
-	});
-
-	test("stored overrides seed drafts and resolvers invert them exactly", () => {
-		const drafts = overridesDraftsFromSettings({
-			requestOverrides: {
-				"chat-completions": { custom_field: "kept" },
-				responses: {},
-				"anthropic-messages": { max_tokens: "never" },
-			},
-		});
-		expect(drafts).toEqual({
-			"chat-completions": { custom_field: "kept" },
-			responses: {},
-			"anthropic-messages": { max_tokens: "never" },
-		});
-		expect(resolveOverridesValues(drafts)).toEqual({
-			"chat-completions": { custom_field: "kept" },
-			responses: {},
-			"anthropic-messages": { max_tokens: "never" },
-		});
 	});
 
 	test("collision detection matches the closed first-class Sampling key set", () => {

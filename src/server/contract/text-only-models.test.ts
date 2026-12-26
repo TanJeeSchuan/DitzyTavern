@@ -5,7 +5,7 @@ import { openObservedDatabase } from "../test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { createConnectionSettingsModule } from "../connection-settings";
-import { createGenerationCoordinator } from "../application/generation-coordinator";
+import { GenerationCoordinator } from "../application/generation-coordinator";
 import { createConversationRoutes } from "./conversation";
 import { createConnectionSettingsRoutes } from "./connection-settings";
 import { pngFixture } from "../image/image-fixtures";
@@ -69,7 +69,7 @@ describe("Text-only Models", () => {
 			fetch: async (_url, init) => {
 				// SAFETY: the controlled fake receives the adapter's JSON request body.
 				requests.push(JSON.parse(String(init?.body)) as Wire);
-				return sseReply([{ content: "Seen." }], { singleChunk: true });
+				return sseReply([{ content: "Seen." }]);
 			},
 		});
 		const revision = readConversationRevision(database, conversationId) ?? 0;
@@ -164,7 +164,7 @@ describe("Text-only Models", () => {
 		const art = await picture();
 		const requested = Promise.withResolvers<void>();
 		const response = Promise.withResolvers<Response>();
-		const coordinator = createGenerationCoordinator(database, {
+		const coordinator = new GenerationCoordinator(database, {
 			masterKey: key,
 			fetch: () => {
 				requested.resolve();
@@ -179,7 +179,7 @@ describe("Text-only Models", () => {
 		await requested.promise;
 		started.runtime.dispatch({ type: "request-stop" });
 		started.runtime.dispatch({ type: "release-stop" });
-		response.resolve(sseReply([{ content: "Seen." }], { singleChunk: true }));
+		response.resolve(sseReply([{ content: "Seen." }]));
 		await expect(started.result).rejects.toMatchObject({ kind: "cancelled" });
 		const state = started.runtime.state;
 		if (state.status !== "failed") throw new Error(`Expected a failed Generation, got ${state.status}.`);
@@ -211,11 +211,11 @@ describe("Text-only Models", () => {
 			},
 		});
 		let requests = 0;
-		const started = await createGenerationCoordinator(database, {
+		const started = await new GenerationCoordinator(database, {
 			masterKey: key,
 			fetch: async () => {
 				requests += 1;
-				return sseReply([{ content: "Seen." }], { singleChunk: true });
+				return sseReply([{ content: "Seen." }]);
 			},
 		}).startGeneration({ target: { kind: "continuation" }, conversationId, expectedRevision: configured.revision });
 		await expect(started.result).rejects.toMatchObject({ kind: "protocol" });

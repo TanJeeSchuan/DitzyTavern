@@ -6,7 +6,6 @@ import { createVariantStreamReader, createVariantStreams, streamedVariant, type 
 
 const checkpoint = (lastEventId: number, content: string, reasoning = ""): StoryVariant => ({
 	id: 100,
-	position: 1,
 	content,
 	reasoning,
 	hasReasoning: reasoning !== "",
@@ -59,7 +58,7 @@ describe("Variant stream checkpoints", () => {
 		let otherNotifications = 0;
 		streams.subscribe(100, () => ownNotifications++);
 		streams.subscribe(101, () => otherNotifications++);
-		streams.checkpoint([{ id: 100, position: 1, content: "Saved", empty: false, hasReasoning: false }]);
+		streams.checkpoint([{ id: 100, content: "Saved", empty: false, hasReasoning: false }]);
 		// Reject retaining the full stream once a settled page has replaced it.
 		expect(streams.get(100)).toBeUndefined();
 		// Reject leaving mounted readers on the removed snapshot or broadcasting cleanup to unrelated Messages.
@@ -85,7 +84,7 @@ describe("Variant stream checkpoints", () => {
 		streams.retain(new Set());
 		// Reject falling back to the page's older checkpoint between the stream's end and the settled page.
 		expect(streamedVariant(started, streams.get(100)).content).toBe("One. Two.");
-		streams.checkpoint([{ id: 100, position: 1, content: "One. Two.", empty: false, hasReasoning: false }]);
+		streams.checkpoint([{ id: 100, content: "One. Two.", empty: false, hasReasoning: false }]);
 		expect(streams.get(100)).toBeUndefined();
 	});
 

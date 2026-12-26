@@ -12,10 +12,6 @@ import { headerFixture as header, jsonl, rulershipFixture, writerFixture as writ
 import { createChatImportRoutes } from "./chat-import";
 import { createConversationRoutes } from "./conversation";
 
-// Transport tests cover the typed upload/preview/discard contract only; the
-// domain matrix lives behind the deep SillyTavern Import module tests. Each
-// route stays a thin adapter over the module seam.
-
 describe("Chat import transport adapters", () => {
 	let database: Database;
 	let files: string[];

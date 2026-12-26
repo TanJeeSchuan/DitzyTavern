@@ -6,10 +6,9 @@ export { expect };
 
 // @approved
 // `doherty` (on with DOHERTY=1) delays API calls past 400 ms and fails the test
-// when a clicked control shows no response in time; `dohertyExempt` matches the
-// violation names a test accepts.
+// when a clicked control shows no response in time.
 export const test = base.extend<
-	{ llm: E2eServer; allowedBrowserErrors: RegExp | null; doherty: boolean; dohertyExempt: RegExp | null; dohertyWatch: void },
+	{ llm: E2eServer; allowedBrowserErrors: RegExp | null; doherty: boolean; dohertyWatch: void },
 	{ server: E2eServer }
 >({
 	allowedBrowserErrors: [null, { option: true }],
@@ -57,18 +56,14 @@ export const test = base.extend<
 		{ auto: true },
 	],
 	doherty: [process.env.DOHERTY === "1", { option: true }],
-	dohertyExempt: [null, { option: true }],
 	dohertyWatch: [
-		async ({ context, doherty, dohertyExempt }, use, testInfo) => {
+		async ({ context, doherty }, use, testInfo) => {
 			if (!doherty) return use();
 			const settled = await watchDoherty(context);
 			await use();
 			const violations = await settled();
 			await testInfo.attach("doherty.json", { body: JSON.stringify(violations, null, 2), contentType: "application/json" });
-			expect(
-				violations.filter(({ name }) => !dohertyExempt?.test(name)),
-				"actions left unanswered past the Doherty Threshold",
-			).toEqual([]);
+			expect(violations, "actions left unanswered past the Doherty Threshold").toEqual([]);
 		},
 		{ auto: true },
 	],

@@ -257,6 +257,6 @@ const orderedLore = (entries: readonly PromptLoreEntry[]): PromptLoreEntry[] =>
  * workflows call it so an over-budget plan never contacts a Model Client.
  */
 export const assertGenerationPlan = (plan: GenerationPlan): GenerationPlan => {
-	if (!plan.budget.fits) throw new PromptBudgetExceededError(plan.budget);
+	if (!plan.budget.fits) throw new PromptBudgetExceededError();
 	return plan;
 };

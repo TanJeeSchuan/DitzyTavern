@@ -20,7 +20,7 @@ const candidate: MemoryCandidate = {
 describe("Memory extraction validation", () => {
 	test("accepts exact selected-source evidence and suppresses duplicate claims", () => {
 		const parsed = { candidates: [candidate, structuredClone(candidate)] };
-		expect(validateMemoryCandidates(parsed, [source], source.messageId)).toEqual({ candidates: [candidate], dropped: [] });
+		expect(validateMemoryCandidates(parsed, [source], source.messageId)).toEqual([candidate]);
 	});
 
 	test("drops individual invalid candidates and keeps the valid ones", () => {
@@ -29,10 +29,7 @@ describe("Memory extraction validation", () => {
 			claim: "Maren gave Writer a key.",
 			evidence: [{ messageId: 10, excerpt: "Maren promised Writer a brass key." }],
 		};
-		expect(validateMemoryCandidates({ candidates: [inexact, candidate] }, [source], source.messageId)).toEqual({
-			candidates: [candidate],
-			dropped: ["Memory candidate 1 cites an excerpt that is not exact captured source text."],
-		});
+		expect(validateMemoryCandidates({ candidates: [inexact, candidate] }, [source], source.messageId)).toEqual([candidate]);
 	});
 
 	test("fails when every candidate is invalid", () => {

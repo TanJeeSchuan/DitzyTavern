@@ -10,7 +10,8 @@ import {
 	decodeSillyTavernImportReport,
 	decodeSillyTavernImportSource,
 } from "./adapter";
-import { UNKNOWN_IMPORTED_AUTHOR_NAME, emptyImportedDefinition, projectImport } from "./import-projection";
+import { UNKNOWN_IMPORTED_AUTHOR_NAME } from "../../shared/imported-author";
+import { emptyImportedDefinition, projectImport } from "./import-projection";
 import type { SillyTavernImportMeta } from "./adapter";
 import { SillyTavernImportError } from "./errors";
 import {
@@ -40,10 +41,6 @@ const project = (sourceText: string, ...participantNamePerMessage: string[]) => 
 		{ exact: [], related: [] },
 	);
 };
-
-// Imported Participants start with an empty typed Prompt and no openings:
-// the resolved identity carries only a native nonblank name.
-const importedSeed = (name: string) => participantSeed(name);
 
 describe("SillyTavern Author's Note mapping", () => {
 	const decodeNote = (metadata: Partial<typeof header.chat_metadata>) => {
@@ -171,7 +168,7 @@ describe("SillyTavern JSONL adapter", () => {
 	test("maps a header and payload-only records into a generic creation input", () => {
 		const { input } = project(jsonl([header, first, second, blankName]), "Writer", "Rulership", UNKNOWN_IMPORTED_AUTHOR_NAME);
 
-		expect(input.participants).toEqual([importedSeed("Writer"), importedSeed("Rulership"), importedSeed(UNKNOWN_IMPORTED_AUTHOR_NAME)]);
+		expect(input.participants).toEqual(["Writer", "Rulership", UNKNOWN_IMPORTED_AUTHOR_NAME].map((name) => participantSeed(name)));
 		// Deterministic seating by first resolved appearance: Writer human,
 		// Rulership model, the blank-resolved Participant unseated. Role
 		// hints (is_user etc.) had no effect on either identity or Control.

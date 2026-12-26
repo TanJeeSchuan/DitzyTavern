@@ -1,4 +1,3 @@
-import { decodeGenerationIntent } from "./contract/generation-intent";
 import { Value } from "@sinclair/typebox/value";
 import {
 	generationProvenanceCodec,
@@ -99,7 +98,6 @@ export const variantDataCodecs = {
 		key: GENERATION_DATA_KEYS.reasoning,
 		keys: [GENERATION_DATA_KEYS.reasoning],
 		decode: (serialized: string): string => serialized,
-		encode: (value: string): string => value,
 	},
 	provenance: {
 		namespace: GENERATION_DATA_NAMESPACE,
@@ -116,8 +114,6 @@ export const variantDataCodecs = {
 	intent: {
 		namespace: GENERATION_DATA_NAMESPACE,
 		key: GENERATION_DATA_KEYS.intent,
-		keys: [GENERATION_DATA_KEYS.intent],
-		decode: decodeGenerationIntent,
 		encode: (value: GenerationJsonValue) => JSON.stringify(value),
 	},
 	loreActivation: {
@@ -125,14 +121,12 @@ export const variantDataCodecs = {
 		key: LORE_ACTIVATION_KEY,
 		keys: [LORE_ACTIVATION_KEY],
 		decode: parseLoreActivationRecord,
-		encode: (value: LoreActivationRecord) => JSON.stringify(value),
 	},
 	boxTraces: {
 		namespace: BOX_TRACES_NAMESPACE,
 		key: BOX_TRACES_KEY,
 		keys: [BOX_TRACES_KEY],
 		decode: parseBoxTraces,
-		encode: (value: BoxTraces) => JSON.stringify(value),
 	},
 	macroWrites: {
 		namespace: MACRO_DATA_NAMESPACE,
@@ -150,7 +144,6 @@ export const variantDataCodecs = {
 			for (const write of writes) final.set(write.name, write);
 			return JSON.stringify([...final.values()].map(encodeMacroVariableWrite));
 		},
-		parseError: invalidMacroWrites,
 	},
 } as const;
 

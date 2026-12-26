@@ -14,19 +14,9 @@ import type { ModelFetch } from "../model-client";
 export interface ScopedLoreEvaluation {
 	readonly candidates: readonly PromptLoreEntry[];
 	readonly activation: LoreActivationRecord;
-	readonly scan: readonly LoreScanMessage[];
-	readonly matches: readonly ScopedLoreMatch[];
 	readonly allowance: number;
 	/** @approved Reuse captured Lore inputs so asynchronous semantic work cannot observe later edits. */
 	readonly sources?: ScopedLoreSources;
-}
-
-interface ScopedLoreMatch {
-	readonly bookId: number;
-	readonly bookName: string;
-	readonly entryId: number;
-	readonly title: string;
-	readonly match: LoreEntryMatch;
 }
 
 interface ScopedLoreBookSource {
@@ -105,7 +95,6 @@ interface ScopedLoreInput {
 	conversationId: number;
 	messages: readonly LoreScanSourceMessage[];
 	pendingHumanText?: string;
-	beforeMessageId?: number;
 	connectionSettings?: ConnectionSettingsModuleOptions;
 }
 
@@ -120,13 +109,11 @@ export interface ScopedLoreSources {
 const collectSources = (input: ScopedLoreInput): ScopedLoreSources => {
 	const semanticSettings = captureSemanticSettings(input.database, input.connectionSettings);
 	const settings = readLoreSettings(input.database, input.conversationId);
-	const scan = captureLoreScanWindow({
+	const scanMessages = captureLoreScanWindow({
 		messages: input.messages,
 		pendingHumanText: input.pendingHumanText,
-		beforeMessageId: input.beforeMessageId,
 		depth: settings.scanDepth,
 	});
-	const scanMessages: LoreScanMessage[] = scan.map((message) => ({ id: message.id, content: message.content }));
 	const eligibleUses = readLorebookAttachmentEligibility(input.database, input.conversationId);
 	const eligibleByBook = new Map<number, number[]>();
 	for (const use of eligibleUses) {
@@ -172,14 +159,12 @@ const assembleEvaluation = (sources: ScopedLoreSources, semantic?: import("./mat
 		},
 	];
 	const candidates: PromptLoreEntry[] = [];
-	const matches: ScopedLoreMatch[] = [];
 	let hasSemanticTriggers = false;
 	for (const source of sources.books) {
 		const { book, attachmentIds } = source;
 		for (const entry of book.entries) {
 			hasSemanticTriggers ||= entry.enabled && entry.semanticTriggers.length > 0;
 			const matched = matchLoreEntry(entry, sources.scanMessages, semantic);
-			matches.push({ bookId: book.id, bookName: book.name, entryId: entry.id, title: entry.title, match: matched });
 			evidence.push(evidenceFor({ book, entry, match: matched, attachmentIds, attachmentSelection: attachmentSelectionEvidence(source) }));
 			if (!matched.active) continue;
 			candidates.push({
@@ -200,8 +185,6 @@ const assembleEvaluation = (sources: ScopedLoreSources, semantic?: import("./mat
 		: "none";
 	return {
 		candidates,
-		scan: sources.scanMessages,
-		matches,
 		allowance: sources.allowance,
 		sources,
 		activation: {
@@ -242,7 +225,6 @@ export const evaluateScopedLoreAsync = async (
 
 export const noLoreEvaluation = (): ScopedLoreEvaluation => ({
 	candidates: [],
-	scan: [],
 	allowance: 2048,
 	activation: {
 		version: 1,
@@ -253,5 +235,4 @@ export const noLoreEvaluation = (): ScopedLoreEvaluation => ({
 		finalLoreText: "",
 		manuallyEdited: false,
 	},
-	matches: [],
 });

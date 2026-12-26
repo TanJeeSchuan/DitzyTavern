@@ -16,7 +16,8 @@ import { importChatFixture, stageImportBytes } from "../test-fixtures/chat-impor
 import { createChatImportDetailsModule, type ChatImportDetails, type ChatImportDetailsModule } from "./import-details";
 import { IMPORT_KEYS, IMPORT_NAMESPACE } from "./adapter";
 import { findPriorImportsBySource } from "./prior-imports";
-import { createChatImportModule, type ChatImportCommitInput, type ChatImportModule } from "./staged";
+import type { ChatImportResolvedParticipant } from "../../shared/contract/chat-import";
+import { createChatImportModule, type ChatImportModule } from "./staged";
 import {
 	headerFixture as header,
 	jsonl,
@@ -67,7 +68,7 @@ describe("graduated Chat history and Import Details", () => {
 		return { bytes, staged: () => stageImportBytes(module, bytes, filename) };
 	};
 
-	const commitAll = (token: string, sha256: string, participants: ChatImportCommitInput["participants"], title = "Lantern House") =>
+	const commitAll = (token: string, sha256: string, participants: ChatImportResolvedParticipant[], title = "Lantern House") =>
 		module.commit(token, {
 			sha256,
 			title,
@@ -75,7 +76,7 @@ describe("graduated Chat history and Import Details", () => {
 			participants,
 		});
 
-	const chatOnly = (name: string, messagePositions: number[]): ChatImportCommitInput["participants"][number] => ({
+	const chatOnly = (name: string, messagePositions: number[]): ChatImportResolvedParticipant => ({
 		name,
 		outcome: { type: "chat-only" },
 		messagePositions,

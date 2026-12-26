@@ -1,7 +1,7 @@
 import { createDescribeRoutes } from "./describe";
 import { createPaintingRoutes } from "./painting";
 import type { Database } from "bun:sqlite";
-import type { ConversationRouteOptions } from "./conversation";
+import type { GenerationCoordinatorOptions } from "../application/generation-coordinator";
 import { Elysia } from "elysia";
 import { openapi } from "@elysiajs/openapi";
 import { defaultArtifactDirectory } from "../artifact";
@@ -33,7 +33,7 @@ const chatPath = /^\/api\/conversations\/(\d+)(?:\/|$)/;
 /** @approved Elysia 1.4.32 fails to coerce Bun's non-configurable RequestParams under its system router. */
 export const createContract = (
 	database: Database,
-	options: ConversationRouteOptions = {},
+	options: GenerationCoordinatorOptions = {},
 	artifactDirectory = defaultArtifactDirectory(),
 	updates: UpdateChecker = createUpdateChecker(database),
 	authoring = createAuthoring(database),

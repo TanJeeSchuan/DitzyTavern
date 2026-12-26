@@ -6,9 +6,6 @@ const importSuggestion = Type.Object({
 	characterId: Type.Integer(),
 	name: Type.String(),
 	match: Type.Union([Type.Literal("exact"), Type.Literal("case-insensitive"), Type.Literal("fuzzy")]),
-	// The strongest suggestion is always pre-filled but unconfirmed; final
-	// review cannot pass until the user approves it.
-	confirmed: Type.Boolean(),
 });
 
 export type ChatImportSuggestion = Static<typeof importSuggestion>;
@@ -20,8 +17,6 @@ const importGroup = Type.Object({
 	messagePositions: Type.Array(Type.Integer()),
 	// Variant count of each retained Message, parallel to messagePositions.
 	messageVariantCounts: Type.Array(Type.Integer()),
-	messageCount: Type.Integer(),
-	variantCount: Type.Integer(),
 	// Proposed native Participant name, editable by the user.
 	participantNameDefault: Type.String(),
 	suggestion: Type.Union([Type.Null(), importSuggestion]),
@@ -80,8 +75,6 @@ const importStagedResponse = Type.Object({
 // User-confirmed resolution plan for the commit: three outcomes only, whole
 // Messages referenced by 1-based record positions, and a nonblank native
 // name per Participant (derived from the selected Profile for forks).
-// The three resolution outcomes a resulting Participant may take. No skip,
-// source-role inference, or later re-assignment alternative exists.
 const importResolutionOutcome = Type.Union([
 	Type.Object({
 		type: Type.Literal("fork"),

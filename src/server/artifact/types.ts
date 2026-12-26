@@ -9,16 +9,9 @@
 // here derives from it so the two can never drift.
 import type { ImportCleanupReason, ImportDetailsArtifact } from "../../shared/contract/chat-import";
 
-// The two ways an Exact Source Artifact copy can be missing content; missing
-// or corrupt copies report cleaned up without affecting the Chat.
-type ArtifactUnavailableReason = ImportCleanupReason;
-
 // The committed metadata of one stored artifact: the wire artifact shape
 // without the derived availability.
 export type ArtifactMetadata = Omit<ImportDetailsArtifact, "availability">;
-
-// One stored artifact's committed metadata plus its derived availability.
-export type ArtifactInspection = ImportDetailsArtifact;
 
 // Reading the exact stored bytes. Absent or failing-verification files are a
 // typed cleaned-up outcome, never an exception: the native Chat, canonical
@@ -32,7 +25,7 @@ export type ArtifactReadResult =
 	| {
 			status: "cleaned-up";
 			artifact: ArtifactMetadata;
-			reason: ArtifactUnavailableReason;
+			reason: ImportCleanupReason;
 	  };
 
 // Download result: the exact stored bytes plus response metadata derived
@@ -48,14 +41,14 @@ export type ArtifactDownloadResult =
 	| {
 			status: "cleaned-up";
 			artifact: ArtifactMetadata;
-			reason: ArtifactUnavailableReason;
+			reason: ImportCleanupReason;
 	  };
 
 export interface ArtifactModule {
 	// Inspects one artifact by its (namespace, key) identity within the
 	// Conversation, including derived availability. Undefined when the
 	// Conversation owns no artifact with that identity.
-	getArtifact(conversationId: number, namespace: string, key: string): ArtifactInspection | undefined;
+	getArtifact(conversationId: number, namespace: string, key: string): ImportDetailsArtifact | undefined;
 	// Download variant: adds sanitized response metadata (Content-Disposition
 	// built from the stored original leaf filename) without changing the
 	// bytes.

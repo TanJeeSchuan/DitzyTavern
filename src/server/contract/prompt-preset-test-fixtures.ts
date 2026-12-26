@@ -57,11 +57,12 @@ export const profile: ConnectionProfileDraftPayload = {
 type SseReplyOptions = {
 	finish?: { reason: string } | { error: { message: string; type: string; code: string } };
 	beforeDeltas?: Promise<void>;
-} & ({ singleChunk: true; beforeFinish?: never } | { singleChunk?: false; beforeFinish?: Promise<void> });
+	beforeFinish?: Promise<void>;
+};
 
 export const sseReply = (
 	deltas: readonly ({ content: string } | { reasoning_content: string })[],
-	{ finish = { reason: "stop" }, beforeDeltas, beforeFinish, singleChunk }: SseReplyOptions = {},
+	{ finish = { reason: "stop" }, beforeDeltas, beforeFinish }: SseReplyOptions = {},
 ): Response => {
 	const encoder = new TextEncoder();
 	const frame = (data: string) => `data: ${data}\n\n`;
@@ -75,13 +76,9 @@ export const sseReply = (
 			async start(controller) {
 				const emit = (chunk: string) => controller.enqueue(encoder.encode(chunk));
 				if (beforeDeltas !== undefined) await beforeDeltas;
-				if (singleChunk) {
-					emit(deltaFrames.join("") + finishFrames.join(""));
-				} else {
-					deltaFrames.forEach(emit);
-					if (beforeFinish !== undefined) await beforeFinish;
-					finishFrames.forEach(emit);
-				}
+				deltaFrames.forEach(emit);
+				if (beforeFinish !== undefined) await beforeFinish;
+				finishFrames.forEach(emit);
 				controller.close();
 			},
 		}),
@@ -143,13 +140,6 @@ export const createRoutes = (database: Database) => ({
 	library: createPromptPresetRoutes(database),
 	conversations: createConversationRoutes(database),
 });
-
-export const recipeRoutes = (database: Database) => createPromptPresetRoutes(database);
-
-export const libraryRoutes = (database: Database) => createPromptPresetRoutes(database);
-
-export const conversationApp = (database: Database, options: Parameters<typeof createConversationRoutes>[1] = {}) =>
-	createConversationRoutes(database, options);
 
 export const listPresets = async (app: ReturnType<typeof createPromptPresetRoutes>): Promise<PromptPresetSummary[]> => {
 	const response = await app.handle(new Request("http://localhost/api/prompt-presets"));
@@ -310,7 +300,7 @@ export const captureModelFetch = ({
 		const request = JSON.parse(String(init?.body)) as CapturedRequest;
 		resolve(request);
 		onCapture?.(request);
-		return sseReply([{ content: "Done." }], { beforeDeltas: waitFor, singleChunk: true });
+		return sseReply([{ content: "Done." }], { beforeDeltas: waitFor });
 	};
 	return {
 		fetch,
@@ -393,7 +383,7 @@ export const readStoredRecipe = (database: Database, presetId: number): PromptPr
 };
 
 export const addBlock = (database: Database, presetId: number, reference: string) =>
-	recipeRoutes(database).handle(
+	createPromptPresetRoutes(database).handle(
 		new Request(`http://localhost/api/prompt-presets/${presetId}/blocks`, {
 			method: "POST",
 			headers: { "content-type": "application/json" },
@@ -402,7 +392,7 @@ export const addBlock = (database: Database, presetId: number, reference: string
 	);
 
 export const moveBlock = (database: Database, presetId: number, blockId: number, toPosition: number) =>
-	recipeRoutes(database).handle(
+	createPromptPresetRoutes(database).handle(
 		new Request(`http://localhost/api/prompt-presets/${presetId}/blocks/${blockId}/move`, {
 			method: "POST",
 			headers: { "content-type": "application/json" },
@@ -411,7 +401,7 @@ export const moveBlock = (database: Database, presetId: number, blockId: number,
 	);
 
 export const toggleBlock = (database: Database, presetId: number, blockId: number, enabled: boolean) =>
-	recipeRoutes(database).handle(
+	createPromptPresetRoutes(database).handle(
 		new Request(`http://localhost/api/prompt-presets/${presetId}/blocks/${blockId}/toggle`, {
 			method: "POST",
 			headers: { "content-type": "application/json" },
@@ -420,19 +410,19 @@ export const toggleBlock = (database: Database, presetId: number, blockId: numbe
 	);
 
 export const duplicateBlock = (database: Database, presetId: number, blockId: number) =>
-	recipeRoutes(database).handle(
+	createPromptPresetRoutes(database).handle(
 		new Request(`http://localhost/api/prompt-presets/${presetId}/blocks/${blockId}/duplicate`, { method: "POST" }),
 	);
 
 export const removeBlock = (database: Database, presetId: number, blockId: number) =>
-	recipeRoutes(database).handle(
+	createPromptPresetRoutes(database).handle(
 		new Request(`http://localhost/api/prompt-presets/${presetId}/blocks/${blockId}`, {
 			method: "DELETE",
 		}),
 	);
 
 export const saveBlockPatches = (database: Database, presetId: number, patches: PromptPresetBlockPatch[]) =>
-	recipeRoutes(database).handle(
+	createPromptPresetRoutes(database).handle(
 		new Request(`http://localhost/api/prompt-presets/${presetId}/blocks/patches`, {
 			method: "POST",
 			headers: { "content-type": "application/json" },

@@ -25,9 +25,6 @@ function referencedAliasName(type: ESTree.TSType): string | null {
 export const noUnknownReturnsRule = defineRule({
 	meta: {
 		type: "problem",
-		docs: {
-			description: "Disallow functions whose explicit return contract is unknown or Promise<unknown>.",
-		},
 		messages: {
 			unknownReturn: "This function exposes `unknown` to its caller. Parse the value at its boundary and return a named domain type.",
 		},

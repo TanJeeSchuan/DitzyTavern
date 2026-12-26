@@ -23,8 +23,6 @@ const definition = (overrides: Partial<CharacterDefinition> = {}): CharacterDefi
 	...overrides,
 });
 
-// Transport tests cover request/response contracts and typed error mapping
-// only; the domain matrix lives behind the Character Library seam tests.
 describe("Character Library transport adapters", () => {
 	let database: Database;
 	let app: ReturnType<typeof createCharacterLibraryRoutes>;
@@ -104,9 +102,6 @@ describe("Character Library transport adapters", () => {
 	});
 });
 
-// Transport tests for the native New Chat workflow cover the request and
-// response contract plus typed error mapping; workflow behavior lives
-// behind its own interface tests.
 describe("Native Conversation transport adapter", () => {
 	let database: Database;
 	let app: ReturnType<typeof createNativeConversationRoutes>;
@@ -222,9 +217,6 @@ describe("Native Conversation transport adapter", () => {
 	});
 });
 
-// Transport tests for the Cast/Control surface mirror the Conversation seam:
-// request/response contracts, revision propagation, and typed error mapping.
-// The domain matrix lives behind the seam's own interface tests.
 describe("Conversation Cast/Control transport adapters", () => {
 	let database: Database;
 	let app: ReturnType<typeof createConversationRoutes>;
@@ -499,9 +491,6 @@ describe("Conversation Cast/Control transport adapters", () => {
 	});
 });
 
-// Transport tests for the Save-as-Character workflow cover the request and
-// response contract plus typed error mapping and revision propagation. The
-// workflow behavior itself lives behind its own interface tests.
 describe("Save Participant as Character transport adapter", () => {
 	let database: Database;
 	let app: ReturnType<typeof createConversationRoutes>;

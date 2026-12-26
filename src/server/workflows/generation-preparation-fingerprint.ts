@@ -3,7 +3,7 @@ import type { PreparationSnapshot } from "./generate-capture";
 
 const loreFingerprintOf = (snapshot: PreparationSnapshot) => ({
 	allowance: snapshot.lore.allowance,
-	scan: snapshot.lore.scan,
+	scan: snapshot.lore.activation.scan,
 	evidence: snapshot.lore.activation.evidence,
 	semantic:
 		snapshot.lore.sources === undefined

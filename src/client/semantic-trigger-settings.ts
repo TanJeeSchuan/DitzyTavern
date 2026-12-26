@@ -4,9 +4,7 @@ import { requestOutcome } from "./lib/request-route-outcome";
 import type { SemanticTriggerSettingsCommand, SemanticTriggerSettingsPayload } from "../shared/contract/semantic-trigger-settings";
 import { semanticTriggerSettingsCommandResponse, semanticTriggerSettingsReadResponse } from "../shared/contract/semantic-trigger-settings";
 
-export type SemanticTriggerSettings = SemanticTriggerSettingsPayload;
-
-export async function loadSemanticTriggerSettings(): Promise<SemanticTriggerSettings> {
+export async function loadSemanticTriggerSettings(): Promise<SemanticTriggerSettingsPayload> {
 	return requestData(api.api["semantic-trigger-settings"].get(), semanticTriggerSettingsReadResponse[200]);
 }
 

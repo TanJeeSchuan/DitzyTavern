@@ -22,9 +22,10 @@ import {
 	messageVariantTable,
 	participantTable,
 } from "../database/schema";
-import { STAGED_IMPORT_SESSION_TTL_MS, createChatImportModule, type ChatImportCommitInput, type ChatImportModule } from "./staged";
+import type { ChatImportCommitBody, ChatImportResolvedParticipant } from "../../shared/contract/chat-import";
+import { STAGED_IMPORT_SESSION_TTL_MS, createChatImportModule, type ChatImportModule } from "./staged";
 import { processStateFor } from "../application/process-state";
-import { UNKNOWN_IMPORTED_AUTHOR_NAME } from "./import-projection";
+import { UNKNOWN_IMPORTED_AUTHOR_NAME } from "../../shared/imported-author";
 import {
 	StagedChatImportExpiredError,
 	StagedChatImportPlanError,
@@ -62,7 +63,7 @@ const definition = (name: string, overrides: Partial<CharacterDefinition> = {}):
 
 const sha256Of = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 
-const chatOnly = (name: string, messagePositions: number[]): ChatImportCommitInput["participants"][number] => ({
+const chatOnly = (name: string, messagePositions: number[]): ChatImportResolvedParticipant => ({
 	name,
 	outcome: { type: "chat-only" },
 	messagePositions,
@@ -122,7 +123,7 @@ describe("staged SillyTavern chat import commit", () => {
 			definition: definition(overrides.name ?? "Maren Voss", overrides),
 		});
 
-	const commit = (token: string, sha256: string, overrides: Partial<ChatImportCommitInput> = {}) =>
+	const commit = (token: string, sha256: string, overrides: Partial<ChatImportCommitBody> = {}) =>
 		module.commit(token, {
 			sha256,
 			title: "Lantern House",
@@ -416,7 +417,7 @@ describe("staged SillyTavern chat import commit", () => {
 
 	test("a committed receipt serves retries only within its session lifetime without re-creating the Chat", async () => {
 		const staged = await stageText([header, writer]);
-		const plan: ChatImportCommitInput = {
+		const plan: ChatImportCommitBody = {
 			sha256: staged.preview.sha256,
 			title: "Bounded retry",
 			duplicateConfirmed: true,

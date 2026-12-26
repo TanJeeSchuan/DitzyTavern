@@ -24,7 +24,6 @@ import {
 	type HeaderEditorData,
 	type ConnectionSettingsControllerAction,
 	type ProfileEdit,
-	copyDraft,
 } from "../../connection-settings-state";
 import {
 	connectionSettingsKey as settingsKey,
@@ -32,6 +31,7 @@ import {
 	useConnectionSettingsQuery,
 } from "../../connection-settings-query";
 import { connectionDraftValidationError } from "../../connection-settings-draft";
+import { connectionProfileDraftOf } from "../../../shared/contract/connection-settings";
 import { resolveRequestUrl } from "../../../shared/connection-url";
 
 function headerOperationsFor(data: HeaderEditorData): ConnectionHeaderOperation[] {
@@ -324,7 +324,7 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 				id: `profile-${profile.id}`,
 				label: profile.displayName,
 				description: "",
-				profile: { ...copyDraft(profile), displayName: `${profile.displayName} copy` },
+				profile: { ...connectionProfileDraftOf(profile), displayName: `${profile.displayName} copy` },
 			},
 		});
 

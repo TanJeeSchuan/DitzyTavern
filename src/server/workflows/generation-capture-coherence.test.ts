@@ -16,7 +16,7 @@ import { captureGeneration } from "./generate-capture";
 import { createGenerationPreviewAsync, previewRecordFor } from "./generation-preview";
 import type { PromptPlan } from "../prompt-compiler";
 import { createConnectionSettingsModule } from "../connection-settings";
-import { createGenerationCoordinator } from "../application/generation-coordinator";
+import { GenerationCoordinator } from "../application/generation-coordinator";
 import { gracefullyShutdownGenerations } from "./generation-recovery";
 
 const setup = () => {
@@ -159,7 +159,7 @@ describe("generation capture coherence", () => {
 		const requested = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
 		let preparationSignal: AbortSignal | null | undefined;
-		const coordinator = createGenerationCoordinator(state.database, {
+		const coordinator = new GenerationCoordinator(state.database, {
 			masterKey,
 			fetch: async (_input, init) => {
 				preparationSignal = init?.signal;

@@ -9,9 +9,7 @@ import {
 import { executeConversationCommand, readActiveGenerationDetails } from "../conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
-import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
-import { participantTable } from "../database/schema";
 import { ConversationNotPlayableError, ConversationNotFoundError } from "../conversation";
 import type { ParticipantDefinition } from "../conversation";
 import { PromptBudgetExceededError, type PromptPlan } from "../prompt-compiler";
@@ -404,10 +402,11 @@ describe("Generation runtime behavior", () => {
 		});
 		await started;
 
-		// While the transport streams, the model Participant is renamed. The
-		// Participant rename command arrives with ticket 04; the concurrent
-		// authoritative edit is applied directly to the store here.
-		drizzle(database).update(participantTable).set({ name: "Maren Renamed" }).where(eq(participantTable.id, modelId)).run();
+		executeConversationCommand(database, {
+			conversationId,
+			expectedRevision: requireSnapshot(database, conversationId).revision,
+			action: { type: "rename-participant", participantId: modelId, name: "Maren Renamed" },
+		});
 
 		release("Answered after the rename.");
 		const committed = await generation;
@@ -423,17 +422,15 @@ describe("Generation runtime behavior", () => {
 			modelParticipantId: modelId,
 		});
 
-		// The next generation compiles from the updated authoritative state.
-		const plan: PromptPlan | undefined = await new Promise((resolve) => {
-			void generateTerminalTailFixture(database, {
-				connection: null,
-				conversationId,
-				timestamp: "2026-08-20T14:05:00Z",
-				modelClient: fakeModelClient((receivedPlan) => {
-					resolve(receivedPlan);
-					return "Answered with the renamed identity.";
-				}),
-			});
+		let plan: PromptPlan | undefined;
+		await generateTerminalTailFixture(database, {
+			connection: null,
+			conversationId,
+			timestamp: "2026-08-20T14:05:00Z",
+			modelClient: fakeModelClient((receivedPlan) => {
+				plan = receivedPlan;
+				return "Answered with the renamed identity.";
+			}),
 		});
 		expect(plan?.blocks.find((block) => block.kind === "identity" && block.role === "model")?.content).toBe(
 			"I am Maren Renamed, speaking to Writer.",
@@ -695,9 +692,8 @@ describe("Generation runtime behavior", () => {
 		if (before === undefined) throw new Error("Snapshot missing.");
 		let contacted = false;
 
-		let failure: PromptBudgetExceededError | undefined;
-		try {
-			await runGenerationLifecycle(database, {
+		await expect(
+			runGenerationLifecycle(database, {
 				connection: null,
 				conversationId,
 				expectedRevision: current.revision,
@@ -707,23 +703,11 @@ describe("Generation runtime behavior", () => {
 					return "Must not be contacted.";
 				}),
 				tokenEstimator: () => 20,
-			});
-		} catch (error) {
-			if (error instanceof PromptBudgetExceededError) failure = error;
-			else throw error;
-		}
-		if (failure === undefined) throw new Error("Expected a PromptBudgetExceededError.");
+			}),
+		).rejects.toThrow(PromptBudgetExceededError);
 
 		expect(contacted).toBe(false);
 		expect(readTestConversationSnapshot(conversation, conversationId)).toEqual(before);
-		// The protected element is the Send candidate's own human input.
-		expect(failure.failure).toBe("protected-history-too-large");
-		expect(failure.breakdown).toMatchObject({
-			tokenEstimate: 20,
-			responseBudget: 1,
-			safetyAllowance: 5,
-			contextLimit: 25,
-		});
 		// Read-only preview of the stored Conversation reports the same
 		// impossible budget without contacting anything.
 		const capture = await sendPreview(database, conversationId, {
@@ -731,6 +715,13 @@ describe("Generation runtime behavior", () => {
 			tokenEstimator: () => 20,
 		});
 		expect(capture.plan.budget.fits).toBe(false);
+		expect(capture.plan.budget.breakdown).toEqual({
+			tokenEstimate: 20,
+			responseBudget: 1,
+			safetyAllowance: 5,
+			contextLimit: 25,
+			totalRequiredTokens: 26,
+		});
 	});
 
 	test("reduces Sibling history before its target and never prompts on the target or later Messages", async () => {

@@ -27,7 +27,8 @@ import {
 } from "../internal";
 import { advanceConversationRevision, runConversationTransaction } from "./transaction";
 import { generationGate } from "../generation-gate";
-import type { AcceptedGeneration, GenerationAcceptanceTarget, GenerationAcceptanceCapture, ConversationJsonValue } from "../types";
+import type { AcceptedGeneration, GenerationAcceptanceTarget, GenerationAcceptanceCapture } from "../types";
+import type { GenerationJsonValue } from "../../../shared/contract/json-value";
 import { promptIntentOf, requireSiblingHistoricalControl, requireTerminalTarget } from "../generation-target";
 import { encodeMacroVariableWrite } from "../../../shared/contract/macro-variable-write";
 import { isLoreActivationRecord } from "../../../shared/contract/lore-activation";
@@ -35,7 +36,7 @@ import { Value } from "@sinclair/typebox/value";
 import { boxTraces } from "../../../shared/contract/box-generation";
 import type { ConversationWriteChange } from "../../../shared/contract/conversation-write-change";
 
-const jsonText = (value: ConversationJsonValue, label: string): string => {
+const jsonText = (value: GenerationJsonValue, label: string): string => {
 	try {
 		const serialized = JSON.stringify(value);
 		if (serialized === undefined) throw new Error("undefined");

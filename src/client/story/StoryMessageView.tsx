@@ -199,7 +199,6 @@ export const StoryMessageView = memo(function StoryMessageView({
 			data-latest={isLatest}
 			tabIndex={0}
 			data-message-id={message.id}
-			data-author-in-cast={message.inCast}
 			data-previewing={previewTarget}
 			data-preview-downstream={previewDownstream}
 			inert={previewDownstream || undefined}
@@ -346,11 +345,7 @@ export const StoryMessageView = memo(function StoryMessageView({
 						</Collapsible.Root>
 					)}
 					{!(active?.empty === true && hasMoves(message.moves)) && (
-						<div
-							className="prose"
-							data-empty-variant={active?.empty === true && !generationActive}
-							data-generation-active={generationActive}
-						>
+						<div className="prose" data-empty-variant={active?.empty === true && !generationActive}>
 							{textFailed && <p role="alert">This Swipe's text could not be loaded.</p>}
 							{active !== undefined && !(generationActive && active.empty) ? (
 								<LensedProse text={visibleVariantContent(active)} streaming={generationActive} lens={lens} />
@@ -381,7 +376,7 @@ export const StoryMessageView = memo(function StoryMessageView({
 					{generationControls}
 					{onRegenerate !== undefined && (
 						<button
-							className="secondary-button continue-action"
+							className="secondary-button"
 							type="button"
 							disabled={mutationsDisabled || active?.content === null}
 							onClick={() => onRegenerate(message.id)}
@@ -390,12 +385,7 @@ export const StoryMessageView = memo(function StoryMessageView({
 						</button>
 					)}
 					{onContinue !== undefined && (
-						<button
-							className="secondary-button continue-action"
-							type="button"
-							disabled={mutationsDisabled}
-							onClick={() => onContinue(message.id)}
-						>
+						<button className="secondary-button" type="button" disabled={mutationsDisabled} onClick={() => onContinue(message.id)}>
 							{continueLabel}
 						</button>
 					)}

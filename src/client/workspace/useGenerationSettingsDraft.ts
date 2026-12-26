@@ -23,7 +23,6 @@ import {
 	makeEmptyBudgetDrafts,
 	makeEmptyOverridesDrafts,
 	makeEmptySamplingDrafts,
-	overridesDraftsFromSettings,
 	resolveBudgetValues,
 	resolveOverridesValues,
 	resolveSamplingValues,
@@ -142,7 +141,7 @@ const fieldsFromSettings = (settings: ConversationGenerationSettings): Generatio
 	imagePlacement: settings.repeatedImagePlacement,
 	samplingDrafts: samplingDraftsFromSettings(settings),
 	budgetDrafts: budgetDraftsFromSettings(settings),
-	overridesDrafts: overridesDraftsFromSettings(settings),
+	overridesDrafts: settings.requestOverrides,
 });
 
 const EMPTY_FIELDS: GenerationSettingsFields = {

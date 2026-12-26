@@ -1,16 +1,15 @@
 import { openObservedDatabase } from "../test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
+import { createConversationRoutes } from "./conversation";
+import { createPromptPresetRoutes } from "./prompt-preset-routes";
 import {
 	completeGeneration,
-	conversationApp,
 	captureModelFetch,
 	createChat,
 	duplicateBlock,
 	key,
-	libraryRoutes,
 	moveBlock,
-	recipeRoutes,
 	readOperation,
 	readPreset,
 	readStoredRecipe,
@@ -36,7 +35,7 @@ describe("Prompt Preset authored instructions", () => {
 	afterEach(() => database.close());
 
 	const addInstruction = (presetId: number) =>
-		recipeRoutes(database).handle(
+		createPromptPresetRoutes(database).handle(
 			new Request(`http://localhost/api/prompt-presets/${presetId}/instructions`, {
 				method: "POST",
 			}),
@@ -44,7 +43,7 @@ describe("Prompt Preset authored instructions", () => {
 
 	test("add, save, move, toggle, duplicate and remove work for authored instruction blocks", async () => {
 		const conversation = createChat(database);
-		const preset = await readPreset(conversationApp(database), conversation.id);
+		const preset = await readPreset(createConversationRoutes(database), conversation.id);
 
 		await readOperation(addInstruction(preset.id));
 		const added = readStoredRecipe(database, preset.id);
@@ -127,7 +126,7 @@ describe("Prompt Preset authored instructions", () => {
 
 	test("refuses a text save on a referenced occurrence", async () => {
 		const conversation = createChat(database);
-		const preset = await readPreset(conversationApp(database), conversation.id);
+		const preset = await readPreset(createConversationRoutes(database), conversation.id);
 		const identity = slotOf(preset, "human-identity");
 		if (identity === undefined) throw new Error("The Default recipe has no Identity slot.");
 
@@ -152,7 +151,7 @@ describe("Prompt Preset authored instructions, shared and copied", () => {
 	afterEach(() => database.close());
 
 	const presetRevision = async (presetId: number): Promise<number> => {
-		const response = await libraryRoutes(database).handle(new Request("http://localhost/api/prompt-presets"));
+		const response = await createPromptPresetRoutes(database).handle(new Request("http://localhost/api/prompt-presets"));
 		expect(response.status).toBe(200);
 		// SAFETY: the route's response schema is the typed preset list.
 		const payload = (await response.json()) as { presets: { id: number; revision: number }[] };
@@ -162,7 +161,7 @@ describe("Prompt Preset authored instructions, shared and copied", () => {
 	};
 
 	const addInstruction = (presetId: number) =>
-		recipeRoutes(database).handle(
+		createPromptPresetRoutes(database).handle(
 			new Request(`http://localhost/api/prompt-presets/${presetId}/instructions`, {
 				method: "POST",
 			}),
@@ -170,7 +169,7 @@ describe("Prompt Preset authored instructions, shared and copied", () => {
 
 	const duplicatePreset = async (presetId: number, name: string) => {
 		const expectedRevision = await presetRevision(presetId);
-		const response = await libraryRoutes(database).handle(
+		const response = await createPromptPresetRoutes(database).handle(
 			new Request("http://localhost/api/prompt-presets/commands", {
 				method: "POST",
 				headers: { "content-type": "application/json" },
@@ -186,7 +185,7 @@ describe("Prompt Preset authored instructions, shared and copied", () => {
 	};
 
 	const selectPresetFor = async (conversationId: number, expectedRevision: number, promptPresetId: number) => {
-		const response = await conversationApp(database).handle(
+		const response = await createConversationRoutes(database).handle(
 			new Request(`http://localhost/api/conversations/${conversationId}/commands`, {
 				method: "POST",
 				headers: { "content-type": "application/json" },
@@ -203,7 +202,7 @@ describe("Prompt Preset authored instructions, shared and copied", () => {
 
 	const captureMessages = async (conversationId: number, revision: number) => {
 		const provider = captureModelFetch();
-		const generating = conversationApp(database, {
+		const generating = createConversationRoutes(database, {
 			masterKey: key,
 			fetch: provider.fetch,
 		});
@@ -218,7 +217,7 @@ describe("Prompt Preset authored instructions, shared and copied", () => {
 		const second = createChat(database);
 		const third = createChat(database);
 		withProfile(database);
-		const preset = await readPreset(conversationApp(database), first.id);
+		const preset = await readPreset(createConversationRoutes(database), first.id);
 
 		// The third Chat uses an independent copy of the shared preset.
 		const duplicated = await duplicatePreset(preset.id, "Copy");

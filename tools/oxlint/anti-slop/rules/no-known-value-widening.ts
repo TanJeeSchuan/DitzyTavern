@@ -111,10 +111,6 @@ function hasParentAssertion(node: ESTree.Node): boolean {
 export const noKnownValueWideningRule = defineRule({
 	meta: {
 		type: "problem",
-		docs: {
-			description:
-				"Disallow syntactically established values from flowing into explicitly broad or anonymous target types that discard useful evidence.",
-		},
 		messages: {
 			widening:
 				"The explicit {{target}} type on {{subject}} discards known type evidence. Keep inference, validate with `satisfies`, or use a named owner contract.",

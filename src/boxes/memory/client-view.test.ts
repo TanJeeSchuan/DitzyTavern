@@ -29,7 +29,6 @@ const source = (messageId: number, claims: MemoryClaim[], selected = true): Memo
 const path = (...messageIds: number[]) => messageIds.map((messageId) => ({ messageId, author: "Sage", authorParticipantId: 1 }));
 
 const memories = (cast: ConversationMemories["cast"]): ConversationMemories => ({
-	revision: 1,
 	labelRevision: "insertion-1:1",
 	identities: {},
 	cast,

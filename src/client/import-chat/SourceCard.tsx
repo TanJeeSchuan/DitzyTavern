@@ -1,5 +1,5 @@
 import type { StagedChatHandle } from "../import-chat-flow";
-import { sourceSize } from "./presentation";
+import { formatSize } from "../lib/format";
 
 // @approved
 //  The one Source card shared by the Import flow's resolution and
@@ -28,7 +28,7 @@ export function SourceCard({
 				</div>
 				<div>
 					<dt>Size</dt>
-					<dd>{sourceSize(handle?.byteLength ?? null)}</dd>
+					<dd>{handle !== null && formatSize(handle.byteLength)}</dd>
 				</div>
 				{showDeclaredIntegrity && handle?.integrity !== null && handle?.integrity !== undefined && (
 					<div>

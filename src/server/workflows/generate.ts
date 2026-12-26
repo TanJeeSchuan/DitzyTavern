@@ -109,10 +109,10 @@ export function startServerOwnedGeneration(
 		signal: controller.signal,
 		onAccepted: (value) => {
 			accepted.resolve(value);
-			return callbacks.onAccepted?.(value, { signal: controller.signal, stop: () => controller.abort() });
+			return callbacks.onAccepted?.(value, { stop: () => controller.abort() });
 		},
 		onEvent: callbacks.onEvent,
 	});
 	void result.catch(accepted.reject);
-	return { accepted: accepted.promise, result, signal: controller.signal };
+	return { accepted: accepted.promise, result };
 }

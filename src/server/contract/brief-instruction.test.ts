@@ -1,13 +1,13 @@
 import { executeConversationCommand } from "../conversation";
 import { importNativePromptPreset } from "../prompt-preset";
+import { createConversationRoutes } from "./conversation";
+import { createPromptPresetRoutes } from "./prompt-preset-routes";
 import {
 	withProfile,
-	conversationApp,
 	captureModelFetch,
 	startGeneration,
 	completeGeneration,
 	createChat,
-	recipeRoutes,
 	readStoredRecipe,
 	duplicateBlock,
 } from "./prompt-preset-test-fixtures";
@@ -22,7 +22,7 @@ afterEach(() => database.close());
 
 test("a Brief instruction saves authored text and role and refuses a second occurrence", async () => {
 	createChat(database);
-	const app = recipeRoutes(database);
+	const app = createPromptPresetRoutes(database);
 	const add = () =>
 		app.handle(
 			new Request("http://localhost/api/prompt-presets/1/blocks", {
@@ -72,7 +72,7 @@ test("a Generation skips Brief instruction and Cast Appearance on its story pres
 		action: { type: "select-prompt-preset", promptPresetId: preset.id },
 	});
 	const requests: unknown[] = [];
-	const app = conversationApp(database, {
+	const app = createConversationRoutes(database, {
 		masterKey: new Uint8Array(32).fill(11),
 		fetch: captureModelFetch({ onCapture: (request) => requests.push(request) }).fetch,
 	});
@@ -84,7 +84,7 @@ test("a Generation skips Brief instruction and Cast Appearance on its story pres
 
 test("Cast Appearance starts with a system role and refuses a second occurrence", async () => {
 	createChat(database);
-	const app = recipeRoutes(database);
+	const app = createPromptPresetRoutes(database);
 	const add = () =>
 		app.handle(
 			new Request("http://localhost/api/prompt-presets/1/blocks", {

@@ -116,10 +116,6 @@
 	line-height: 1.5;
 }
 
-.new-chat-panel .primary-button {
-	width: 100%;
-}
-
 .seat-field .app-select-trigger[data-state="open"] {
 	border-radius: 0.75rem 0.75rem 0 0;
 }

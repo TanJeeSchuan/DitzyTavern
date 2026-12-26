@@ -165,50 +165,6 @@ const terminalBoxTracesData = (active: ActiveGenerationRow): ConversationDataEnt
 	return [toVariantDataEntry(variantDataCodecs.boxTraces, active.box_traces_json)];
 };
 
-/** @approved
- * Persist one terminal Variant's Conversation-scoped data: the compact
- * generation provenance first, then the lifecycle's private reasoning,
- * then the supplied entries in order. Shared by resolve and stop.
- */
-const persistTerminalVariantData = (
-	db: ConversationDatabase,
-	variantId: number,
-	input: {
-		provenance: ConversationDataEntry | undefined;
-		reasoning?: string | undefined;
-		suppliedData: readonly ConversationDataEntry[];
-		macroData?: readonly ConversationDataEntry[];
-		loreActivationData?: readonly ConversationDataEntry[];
-		boxTracesData?: readonly ConversationDataEntry[];
-	},
-): void => {
-	const suppliedData = input.suppliedData.filter(
-		(entry) => entry.namespace !== variantDataCodecs.loreActivation.namespace && entry.namespace !== variantDataCodecs.boxTraces.namespace,
-	);
-	const data = [
-		...(input.macroData ?? []),
-		...(input.loreActivationData ?? []),
-		...(input.boxTracesData ?? []),
-		...(input.provenance === undefined ? [] : [input.provenance]),
-		...(input.reasoning !== undefined && input.reasoning.length > 0
-			? [toVariantDataEntry(variantDataCodecs.reasoning, input.reasoning)]
-			: []),
-		...suppliedData,
-	];
-	if (data.length > 0) {
-		db.insert(messageVariantDataTable)
-			.values(
-				data.map((entry) => ({
-					message_variant_id: variantId,
-					namespace: entry.namespace,
-					key: entry.key,
-					value: entry.value,
-				})),
-			)
-			.run();
-	}
-};
-
 // @approved
 //  The durable terminal commit against an already-open transaction:
 // validate the provisional target, write terminal content, persist terminal
@@ -235,9 +191,14 @@ function commitDurableTerminalGenerationInTransaction(
 		.set({ content: input.content, timestamp: input.timestamp })
 		.where(eq(messageVariantTable.id, variant.id))
 		.run();
-	persistTerminalVariantData(db, variant.id, {
-		provenance: terminalProvenance(active, input.suppliedData),
-		reasoning: input.reasoning,
+	const provenance = terminalProvenance(active, input.suppliedData);
+	const data = [
+		...terminalMacroData(active),
+		...terminalLoreActivationData(active),
+		...terminalBoxTracesData(active),
+		...(provenance === undefined ? [] : [provenance]),
+		...(input.reasoning ? [toVariantDataEntry(variantDataCodecs.reasoning, input.reasoning)] : []),
+		...input.suppliedData,
 		// @approved
 		//  Each Box record was checked against its Box's schema when it was
 		// captured, so settling writes it as captured, even for a Box that is
@@ -245,20 +206,19 @@ function commitDurableTerminalGenerationInTransaction(
 		// does, and settling never depends on the registry. A record captured
 		// under a version the Chat no longer pins is dropped, while the prose
 		// still lands.
-		suppliedData: [
-			...input.suppliedData,
-			...Object.entries(Value.Parse(boxRecords, JSON.parse(active.box_records_json)))
-				.filter(([id, { version }]) => version === pins[id])
-				.map(([id, { instance, record }]) => ({
-					namespace: boxReference(id),
-					key: recordKey(instance),
-					value: JSON.stringify({ automatic: record }),
-				})),
-		],
-		macroData: terminalMacroData(active),
-		loreActivationData: terminalLoreActivationData(active),
-		boxTracesData: terminalBoxTracesData(active),
-	});
+		...Object.entries(Value.Parse(boxRecords, JSON.parse(active.box_records_json)))
+			.filter(([id, { version }]) => version === pins[id])
+			.map(([id, { instance, record }]) => ({
+				namespace: boxReference(id),
+				key: recordKey(instance),
+				value: JSON.stringify({ automatic: record }),
+			})),
+	];
+	if (data.length > 0) {
+		db.insert(messageVariantDataTable)
+			.values(data.map((entry) => ({ ...entry, message_variant_id: variant.id })))
+			.run();
+	}
 	retainTerminalInspection(db, active, input.suppliedData, input.content, input.reasoning);
 	db.delete(activeGenerationTable).where(eq(activeGenerationTable.id, active.id)).run();
 }

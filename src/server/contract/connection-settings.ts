@@ -6,10 +6,10 @@ import {
 	createConnectionSettingsModule,
 	validateConnectionProfileDraft,
 	type ConnectionSettingsModuleOptions,
-	type ConnectionPreset as DomainConnectionPreset,
 	type ConnectionSettingsSnapshot,
 } from "../connection-settings";
-import { discoverModels, testConnection, type TestConnectionResult } from "../model-client";
+import { connectionPresets } from "../connection-settings/presets";
+import { discoverModels, testConnection } from "../model-client";
 import { invalidResponse, notFoundResponse } from "./responses";
 
 import {
@@ -28,7 +28,6 @@ import {
 
 export interface ConnectionSettingsRouteOptions extends ConnectionSettingsModuleOptions {
 	readonly fetch?: import("../model-client").ModelFetch;
-	readonly testConnectionTimeoutMs?: number;
 }
 
 // @approved
@@ -39,16 +38,7 @@ export const createConnectionSettingsRoutes = (database: Database, options: Conn
 
 	return new Elysia({ tags: ["Connection Settings"] })
 		.get("/api/connection-settings", () => toSettingsPayload(settings.get()), { response: connectionSettingsResponse })
-		.get(
-			"/api/connection-settings/presets",
-			() => ({
-				presets: settings.listPresets().map((entry) => ({
-					...entry,
-					profile: toPresetProfilePayload(entry.profile),
-				})),
-			}),
-			{ response: connectionPresetsResponse },
-		)
+		.get("/api/connection-settings/presets", () => ({ presets: [...connectionPresets] }), { response: connectionPresetsResponse })
 		.post(
 			"/api/connection-settings/discovery",
 			async ({ body }) => {
@@ -99,18 +89,14 @@ export const createConnectionSettingsRoutes = (database: Database, options: Conn
 					const savedProfile =
 						body.profileId === undefined ? undefined : settings.get().profiles.find((entry) => entry.id === body.profileId);
 					const secrets = savedProfile?.requestUrl === profile.requestUrl ? settings.getProfileSecrets(savedProfile.id) : null;
-					const result = await testConnection(
+					return await testConnection(
 						{
 							profile,
 							modelId: body.modelId,
 							secrets: applyConnectionHeaderOperations(secrets, body.headers ?? []),
 						},
-						{
-							fetch: options.fetch,
-							timeoutMs: options.testConnectionTimeoutMs,
-						},
+						{ fetch: options.fetch },
 					);
-					return result satisfies TestConnectionResult;
 				} catch (error) {
 					return presentDomainError(error, connectionTestResponse);
 				}
@@ -169,8 +155,4 @@ function toProfilePayload(entry: ConnectionSettingsSnapshot["profiles"][number])
 		credentialState: entry.credentialState,
 		headers: [...entry.headers],
 	};
-}
-
-function toPresetProfilePayload(profile: DomainConnectionPreset["profile"]) {
-	return connectionProfileDraftOf(profile);
 }

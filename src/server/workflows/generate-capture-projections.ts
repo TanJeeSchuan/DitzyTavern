@@ -80,10 +80,6 @@ export function modelRequestFor(
 // start, including the whole history entries omitted during preflight. It is
 // deliberately not copied into terminal Variant provenance.
 const promptInspectionOf = ({ budget: { breakdown }, omittedContext }: GenerationPlan): GenerationBudgetInspection => ({
-	tokenEstimate: breakdown.tokenEstimate,
-	responseBudget: breakdown.responseBudget,
-	safetyAllowance: breakdown.safetyAllowance,
-	contextLimit: breakdown.contextLimit,
-	totalRequiredTokens: breakdown.totalRequiredTokens,
+	...breakdown,
 	omittedContext: [...omittedContext],
 });

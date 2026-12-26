@@ -51,8 +51,6 @@ if (SCHEMES.length === 0) throw new Error("Choose at least one color scheme: lig
 const REPLAY = process.argv.includes("--replay");
 const MOBILE = process.argv.includes("--mobile");
 
-// ── Geometry audit ─────────────────────────────────────────────────────
-
 /**
  * Runs in the page. Reports elements that widen the page past the viewport,
  * controls whose centre a tap does not reach, hit areas under 24px (40px on
@@ -146,11 +144,9 @@ const audit = (mobile: boolean) => {
 	return found;
 };
 
-// ── Surface model ──────────────────────────────────────────────────────
-
 type Role = Parameters<Page["getByRole"]>[0];
-type Step = { role: Role; name: string; nth: number };
-type Surface = { path: Step[]; signature: string; actions: Set<string>; explore: Step[]; problems: string[] };
+type Step = { role: Role; name: string };
+type Surface = { path: Step[]; actions: Set<string>; explore: Step[]; problems: string[] };
 type Capture = { file: string; path: string; steps: Step[]; problems: string[] };
 
 const ACTION_ROLES = ["button", "tab", "menuitem", "menuitemradio", "menuitemcheckbox"] as const satisfies Role[];
@@ -232,21 +228,19 @@ const readSurface = async (page: Page) => {
 		const toggles = (flags.match(SIGNATURE_FLAGS) ?? []).join("");
 		if (NAMELESS_ROLES.includes(role)) signature.add(role);
 		else if (CONTEXT_ROLES.includes(role) || (actionRole && toggles)) signature.add(key + toggles);
-		if (actionRole && name && nth === 0 && !flags.includes("[disabled]")) actions.push({ role: actionRole, name, nth });
+		if (actionRole && name && nth === 0 && !flags.includes("[disabled]")) actions.push({ role: actionRole, name });
 	}
 	return { signature: [...signature].sort().join("\n"), actions };
 };
 
 const stepKey = (step: Step) => `${step.role} "${step.name}"`;
-const describe = (path: Step[]) => path.map((s) => (s.nth > 0 ? `${s.name} #${s.nth + 1}` : s.name)).join(" › ") || "Home";
+const describe = (path: Step[]) => path.map((step) => step.name).join(" › ") || "Home";
 const fileOf = (index: number, surface: Surface) =>
 	`${String(index).padStart(3, "0")}-${describe(surface.path)
 		.toLowerCase()
 		.replace(/[^a-z0-9]+/g, "-")
 		.replace(/^-|-$/g, "")
 		.slice(0, 80)}.png`;
-
-// ── Browser session ────────────────────────────────────────────────────
 
 const DETERMINISM_CSS = `
   *, *::before, *::after {
@@ -305,7 +299,7 @@ const openSession = async (browser: Browser) => {
 	};
 
 	const click = async (step: Step) => {
-		await page.getByRole(step.role, { name: step.name, exact: true }).nth(step.nth).click({ timeout: 2000 });
+		await page.getByRole(step.role, { name: step.name, exact: true }).first().click({ timeout: 2000 });
 		await settle();
 	};
 
@@ -348,14 +342,11 @@ const openSession = async (browser: Browser) => {
 
 type Session = Awaited<ReturnType<typeof openSession>>;
 
-// ── Crawl ──────────────────────────────────────────────────────────────
-
 const crawl = async (session: Session) => {
 	await session.open([]);
 	const root = await readSurface(session.page);
 	const home: Surface = {
 		path: [],
-		signature: root.signature,
 		actions: new Set(root.actions.map(stepKey)),
 		explore: root.actions,
 		problems: session.takeProblems(),
@@ -386,7 +377,6 @@ const crawl = async (session: Session) => {
 				known.add(next.signature);
 				const discovered: Surface = {
 					path,
-					signature: next.signature,
 					actions: new Set(next.actions.map(stepKey)),
 					explore: next.actions.filter((a) => !surface.actions.has(stepKey(a))),
 					problems,
@@ -400,14 +390,11 @@ const crawl = async (session: Session) => {
 				surface.problems.push(...session.takeProblems());
 				surface.problems.push(`Could not explore ${describe(path)}: ${error instanceof Error ? error.message.split("\n")[0] : error}`);
 				console.log(`✘ ${surface.problems.at(-1)}`);
-				continue;
 			}
 		}
 	}
 	return surfaces;
 };
-
-// ── Server ─────────────────────────────────────────────────────────────
 
 await buildClient();
 const server = await startE2eServer();
@@ -419,8 +406,6 @@ const resetServer = async () => {
 	await server.chat({ chunks: ["The door opened. ", "A familiar voice called from the hall."], repeat: true });
 	return server.url;
 };
-
-// ── Main ───────────────────────────────────────────────────────────────
 
 const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 

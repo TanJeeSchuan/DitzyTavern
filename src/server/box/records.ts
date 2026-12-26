@@ -7,7 +7,7 @@ import { type BoxValue } from "../../shared/contract/box-value";
 import { boxRecordSlot, type DigestStatus, type SlotStatus } from "../../shared/contract/box-digest";
 import { messageVariantDataTable } from "../database/schema";
 import { sha256 } from "../hash";
-import { SEED_KEY, SEED_NAMESPACE } from "./seed";
+import { SEED_KEY, SEED_NAMESPACE, variantSeedOf } from "./seed";
 import type { participatingBoxes } from "./registry";
 import type { HostBox } from "./contract";
 
@@ -55,8 +55,6 @@ export const readRecordSlots = <Rec extends TSchema>(
 			}),
 	);
 };
-const slotOf = (db: BunSQLiteDatabase, descriptor: BoxDescriptor, instance: string, variantId: number): RecordSlot<BoxValue> | undefined =>
-	readRecordSlots(db, descriptor.id, boxRecordSchema(descriptor), instance, [variantId]).get(variantId);
 
 /** @approved The effective value of one Box record slot: the writer's override, else the automatic result. */
 export const effectiveRecord = <S extends RecordSlot>(slot: S | undefined): S["writer"] | S["automatic"] | undefined =>
@@ -127,7 +125,7 @@ const updateSlot = (
 	update: (slot: RecordSlot<BoxValue> | undefined) => RecordSlot<BoxValue> | undefined,
 ): void => {
 	const { id } = descriptor;
-	const current = slotOf(db, descriptor, instance, variantId);
+	const current = readRecordSlots(db, id, boxRecordSchema(descriptor), instance, [variantId]).get(variantId);
 	const next = update(current);
 	if (next === current) return;
 	if (next === undefined || (next.automatic === undefined && next.writer === undefined && next.error === undefined)) {
@@ -193,20 +191,17 @@ export const resetWriterRecord = (db: BunSQLiteDatabase, descriptor: BoxDescript
 		slot?.writer === undefined ? slot : { automatic: slot.automatic, source: slot.source, error: slot.error },
 	);
 
-export const readVariantSeeds = (db: BunSQLiteDatabase, variantIds: readonly number[]): Map<number, string> =>
-	variantIds.length === 0
-		? new Map()
-		: new Map(
-				db
-					.select({ variantId: messageVariantDataTable.message_variant_id, value: messageVariantDataTable.value })
-					.from(messageVariantDataTable)
-					.where(
-						and(
-							inArray(messageVariantDataTable.message_variant_id, [...variantIds]),
-							eq(messageVariantDataTable.namespace, SEED_NAMESPACE),
-							eq(messageVariantDataTable.key, SEED_KEY),
-						),
-					)
-					.all()
-					.map((row) => [row.variantId, row.value]),
-			);
+export const variantSeed = (db: BunSQLiteDatabase, variantId: number): string => {
+	const row = db
+		.select({ value: messageVariantDataTable.value })
+		.from(messageVariantDataTable)
+		.where(
+			and(
+				eq(messageVariantDataTable.message_variant_id, variantId),
+				eq(messageVariantDataTable.namespace, SEED_NAMESPACE),
+				eq(messageVariantDataTable.key, SEED_KEY),
+			),
+		)
+		.get();
+	return variantSeedOf(row?.value, variantId);
+};

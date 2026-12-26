@@ -34,32 +34,12 @@ export const promptPlanEstimator: TokenEstimator = (transcript) =>
 		return total + estimate;
 	}, 0);
 
-export interface PromptBudgetBreakdown {
-	contextLimit: number;
-	responseBudget: number;
-	safetyAllowance: number;
-	tokenEstimate: number;
-	totalRequiredTokens: number;
-	// @approved
-	//  These character counts make an impossible candidate's fixed and
-	// protected portions inspectable without making extra estimator calls.
-	fixedPromptCharacters: number;
-	protectedHistoryCharacters: number;
-}
-
-type PromptBudgetFailure = "fixed-prompt-too-large" | "protected-history-too-large";
-
-export interface PromptBudgetInput {
+export interface PromptBudgetInput extends PromptBudgetMeasurementInput {
 	// @approved
 	//  `plan` is the first candidate. The callback recompiles the same
 	// provider-neutral plan after each whole-history omission.
-	plan: PromptPlan;
 	compile: (context: readonly PromptContextEntry[]) => PromptPlan;
 	context: readonly PromptContextEntry[];
-	contextLimit: number;
-	responseBudget: number;
-	safetyAllowance: number;
-	estimator?: TokenEstimator;
 	// @approved
 	//  When omitted, the latest human entry is protected. Callers may pass the
 	// candidate human Message's original index explicitly.
@@ -72,16 +52,9 @@ export interface PromptBudgetMeasurementInput {
 	responseBudget: number;
 	safetyAllowance: number;
 	estimator?: TokenEstimator;
-	// @approved
-	//  The failure reason distinguishes an over-large protected history
-	// from an otherwise fixed prompt that cannot fit.
-	protectedHistory?: boolean;
-	protectedHistoryCharacters?: number;
 }
 
-export type PromptBudgetMeasurement = {
-	readonly breakdown: PromptBudgetBreakdown;
-} & ({ readonly fits: true; readonly failure: null } | { readonly fits: false; readonly failure: PromptBudgetFailure });
+export type PromptBudgetMeasurement = ReturnType<typeof measurePromptPlan>;
 
 /** @approved
  *
@@ -135,8 +108,6 @@ export function budgetPromptPlan(input: PromptBudgetInput) {
 				responseBudget: input.responseBudget,
 				safetyAllowance: input.safetyAllowance,
 				estimator,
-				protectedHistory: protectedHistoryIndex !== undefined,
-				protectedHistoryCharacters: protectedHistoryIndex === undefined ? 0 : (input.context[protectedHistoryIndex]?.content.length ?? 0),
 			}),
 		};
 	};
@@ -190,22 +161,15 @@ export function budgetPromptPlan(input: PromptBudgetInput) {
  * path and the inspected path use this step, so their token estimate,
  * breakdown, and fit decision cannot drift apart.
  */
-export function measurePromptPlan(input: PromptBudgetMeasurementInput): PromptBudgetMeasurement {
+export function measurePromptPlan(input: PromptBudgetMeasurementInput) {
 	validateBudgetFields(input.contextLimit, input.responseBudget, input.safetyAllowance);
 	const tokenEstimate = estimateCandidate(input.estimator ?? promptPlanEstimator, input.plan);
-	const breakdown = createBreakdown(
-		{
-			contextLimit: input.contextLimit,
-			responseBudget: input.responseBudget,
-			safetyAllowance: input.safetyAllowance,
-			protectedHistoryCharacters: input.protectedHistoryCharacters ?? 0,
-		},
-		input.plan,
-		tokenEstimate,
-	);
-	return breakdown.totalRequiredTokens <= input.contextLimit
-		? { fits: true, breakdown, failure: null }
-		: { fits: false, breakdown, failure: input.protectedHistory === true ? "protected-history-too-large" : "fixed-prompt-too-large" };
+	const { contextLimit, responseBudget, safetyAllowance } = input;
+	const totalRequiredTokens = tokenEstimate + responseBudget + safetyAllowance;
+	return {
+		fits: totalRequiredTokens <= contextLimit,
+		breakdown: { tokenEstimate, responseBudget, safetyAllowance, contextLimit, totalRequiredTokens },
+	};
 }
 
 const validateBudgetFields = (contextLimit: number, responseBudget: number, safetyAllowance: number): void => {
@@ -224,14 +188,9 @@ export class PromptBudgetExceededError extends Error {
 	readonly outcome = "invalid" as const;
 	readonly details = { reason: this.message };
 
-	readonly failure: PromptBudgetFailure;
-	readonly breakdown: PromptBudgetBreakdown;
-
-	constructor(budget: Extract<PromptBudgetMeasurement, { fits: false }>) {
+	constructor() {
 		super("Prompt Plan exceeds the Conversation context limit.");
 		this.name = "PromptBudgetExceededError";
-		this.failure = budget.failure;
-		this.breakdown = budget.breakdown;
 	}
 }
 
@@ -264,31 +223,4 @@ function estimateCandidate(estimator: TokenEstimator, plan: PromptPlan): number 
 		throw new Error("The Prompt Token Estimator returned an invalid estimate.");
 	}
 	return Math.ceil(estimate) + sentImageTokens(plan.images);
-}
-
-function createBreakdown(
-	input: Pick<PromptBudgetInput, "contextLimit" | "responseBudget" | "safetyAllowance"> & {
-		protectedHistoryCharacters: number;
-	},
-	plan: PromptPlan,
-	tokenEstimate: number,
-): PromptBudgetBreakdown {
-	const fixedPromptCharacters =
-		plan.blocks.filter((block) => block.kind !== "history").reduce((total, block) => total + block.content.length, 0) +
-		(plan.intent === undefined
-			? 0
-			: plan.intent.type === "sibling"
-				? 0
-				: plan.intent.strategy === "instruction"
-					? plan.intent.instruction.length
-					: plan.intent.suffix.length);
-	return {
-		contextLimit: input.contextLimit,
-		responseBudget: input.responseBudget,
-		safetyAllowance: input.safetyAllowance,
-		tokenEstimate,
-		totalRequiredTokens: tokenEstimate + input.responseBudget + input.safetyAllowance,
-		fixedPromptCharacters,
-		protectedHistoryCharacters: input.protectedHistoryCharacters,
-	};
 }

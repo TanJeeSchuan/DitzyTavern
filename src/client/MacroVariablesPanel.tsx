@@ -10,8 +10,7 @@ import {
 	type MacroVariableEditResult,
 	type MacroVariables,
 } from "./conversation";
-import { isMacroValue } from "../shared/contract/macro-variables";
-import type { MacroValue } from "../shared/contract/macro-variables";
+import { isMacroValue, type MacroValue } from "../shared/contract/macro-variable-write";
 import { ProseEditor } from "./editor/ProseEditor";
 import { projectImageAnchors } from "../shared/image-reference";
 import { PanelHeader } from "./PanelHeader";

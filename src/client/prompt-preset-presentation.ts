@@ -69,22 +69,11 @@ function affectedConversationsLabel(count: number): string {
 	return `Selected by ${count} Chats`;
 }
 
-interface PresetDeletionConfirmationCopy {
-	title: string;
-	impact: string;
-	confirmLabel: string;
-}
-
 // @approved
 // Deletion resets affected story selections to Default and Paint selections
 // to Default (Paint) in the same operation. Neither built-in can be deleted.
-export function presetDeletionConfirmationCopy(name: string, conversationCount: number): PresetDeletionConfirmationCopy {
-	const title = `Delete ${name}?`;
-	return {
-		title,
-		impact: `${affectedConversationsLabel(conversationCount)}. Deleting this preset removes it from the Library and resets selections using it to Default for story writing or Default (Paint) for painting. Nothing else in those Chats changes.`,
-		confirmLabel: "Yes, delete preset",
-	};
+export function presetDeletionImpact(conversationCount: number): string {
+	return `${affectedConversationsLabel(conversationCount)}. Deleting this preset removes it from the Library and resets selections using it to Default for story writing or Default (Paint) for painting. Nothing else in those Chats changes.`;
 }
 
 // @approved

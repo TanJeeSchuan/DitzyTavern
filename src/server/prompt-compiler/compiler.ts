@@ -16,7 +16,6 @@
 import {
 	createMacroAttemptState,
 	expandMacroText,
-	type AttemptEnvironment,
 	type MacroAttemptState,
 	type MacroEnvironment,
 	type MacroExpansionResult,
@@ -101,7 +100,7 @@ export const referencedDefinitionBlocks = {
 // shared contract's dropdown vocabulary; the plan keeps the established
 // provider-neutral role words, so the Model Client keeps owning the
 // translation into provider vocabulary, exactly as it does for history.
-const planRoleFor = {
+export const planRoleFor = {
 	system: "system",
 	user: "human",
 	assistant: "model",
@@ -112,14 +111,6 @@ const loreText = (entries: readonly PromptLoreEntry[]): string =>
 		.map((entry) => entry.content)
 		.filter((content) => content.length > 0)
 		.join("\n\n");
-
-// @approved
-//  Compiles one authored opening with the owner's macro context. The position
-// is the one-based ordered position used to label warnings.
-export function compileOpening(content: string, position: number, { environment, state }: AttemptEnvironment): MacroExpansionResult {
-	state.macroPositionBase = `opening:${position}`;
-	return expandMacroText(content, environment, state, `opening ${position}`);
-}
 
 const expandInto = (request: {
 	blocks: PromptBlock[];

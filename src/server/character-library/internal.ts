@@ -56,23 +56,14 @@ export const requireCommandName = (name: string): string => requireName(name, (m
 export const requireCommandOpenings = (openings: readonly string[]): readonly string[] =>
 	requireOpenings(openings, (message) => new InvalidCharacterCommandError(message));
 
-export interface CharacterRowState {
-	id: number;
-	name: string;
-	revision: number;
-	pinned: boolean;
-}
-
 // @approved
 //  Reads the active lifecycle row for one Character. Tombstoned Characters
 // are treated as not found by every public operation.
-export const requireActiveCharacter = (db: CharacterDatabase, characterId: number): CharacterRowState => {
+export const requireActiveCharacter = (db: CharacterDatabase, characterId: number) => {
 	const character = db
 		.select({
 			id: characterTable.id,
-			name: characterTable.name,
 			revision: characterTable.revision,
-			pinned: characterTable.pinned,
 		})
 		.from(characterTable)
 		.where(and(eq(characterTable.id, characterId), isActive(characterTable)))

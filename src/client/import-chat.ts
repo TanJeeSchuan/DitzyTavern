@@ -10,10 +10,7 @@ import {
 	chatImportPreviewResponse,
 	chatImportStageResponse,
 	type ChatImportCommitBody,
-	type ChatImportReceipt,
 } from "../shared/contract/chat-import";
-
-export type { ChatImportReceipt };
 
 // @approved
 //  The commit payload is the contract's commit body minus the SHA-256 the
@@ -46,16 +43,11 @@ export async function commitImport(token: string, sha256: string, input: ChatImp
 }
 
 // @approved
-//  The route declares no error envelopes, so the best-effort request carries
-// no outcome the caller classifies.
-export async function discardImport(token: string): Promise<void> {
-	await api.api["imports"].chats({ token }).discard.post(undefined);
-}
-
-// @approved
 //  Null handles and lost discard requests are successful no-ops (a lost
 // discard leaves only an uncommitted temporary staging file behind).
-export const discardStagedImport = (token: string | null): void => {
-	if (token === null) return;
-	void discardImport(token);
-};
+export async function discardStagedImport(token: string | null): Promise<void> {
+	// @approved
+	//  The route declares no error envelopes, so the best-effort request carries
+	// no outcome the caller classifies.
+	if (token !== null) await api.api["imports"].chats({ token }).discard.post(undefined);
+}

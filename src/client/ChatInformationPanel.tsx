@@ -86,11 +86,7 @@ export function ChatInformationPanel({
 					</p>
 				)}
 
-				{details.data === null && (
-					<>
-						<p className="panel-note">This Chat was created in DitzyTavern.</p>
-					</>
-				)}
+				{details.data === null && <p className="panel-note">This Chat was created in DitzyTavern.</p>}
 
 				{details.data?.provenanceState === "unreadable" && (
 					<p className="import-problem" role="alert">
@@ -149,7 +145,7 @@ function ImportDetailsSection({
 				</div>
 				<div>
 					<dt>Size</dt>
-					<dd>{formatSize(details.receipt.byteLength, "n/a")}</dd>
+					<dd>{details.receipt.byteLength === null ? "n/a" : formatSize(details.receipt.byteLength)}</dd>
 				</div>
 				{details.receipt.integrity !== null && (
 					<div>

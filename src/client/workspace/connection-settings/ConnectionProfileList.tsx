@@ -11,7 +11,7 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { CONNECTION_ADAPTER_LABELS, isEmbeddingsProfile, type ConnectionProfile, type ConnectionSettings } from "../../connection-settings";
-import type { SemanticTriggerSettings } from "../../semantic-trigger-settings";
+import type { SemanticTriggerSettingsPayload } from "../../../shared/contract/semantic-trigger-settings";
 import {
 	DEFAULT_BOX_DELEGATE,
 	type BoxDecisionSettings,
@@ -52,7 +52,7 @@ export function ConnectionProfileList({
 	controller: ConnectionSettingsController;
 	settings: ConnectionSettings;
 	activeProfileId: number | null;
-	semanticTriggers: SettingsPreview<SemanticTriggerSettings>;
+	semanticTriggers: SettingsPreview<SemanticTriggerSettingsPayload>;
 	onOpenSemanticTrigger: () => void;
 	boxDecisions: readonly {
 		box: BoxId;

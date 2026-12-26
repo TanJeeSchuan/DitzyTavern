@@ -20,15 +20,6 @@ export interface HeaderEditorData {
 	[name: string]: HeaderEditorValue;
 }
 
-/** @approved
- * Project the server-owned profile shape into the only shape accepted by
- * create/apply commands. Keeping this projection explicit prevents redacted
- * metadata and identifiers from leaking back across the API boundary.
- */
-export function copyDraft(profile: ConnectionProfile | ConnectionProfileDraft): ConnectionProfileDraft {
-	return connectionProfileDraftOf(profile);
-}
-
 export const headerEditorDataFor = (headers: ConnectionProfile["headers"]): HeaderEditorData => {
 	const data: HeaderEditorData = {};
 	for (const header of headers) {
@@ -52,7 +43,12 @@ const sameEdit = (left: ProfileEdit, right: ProfileEdit) => JSON.stringify(left)
 /** @approved The edit a new Profile starts from, so a preset's fields are its unsaved changes. */
 export const blankEdit: ProfileEdit = { draft: emptyConnectionProfileDraft, credentialDraft: "", headerEditorData: {} };
 export const editOf = (profile: ConnectionProfile): ProfileEdit => ({
-	draft: copyDraft(profile),
+	/** @approved
+	 * Project the server-owned profile shape into the only shape accepted by
+	 * create/apply commands. Keeping this projection explicit prevents redacted
+	 * metadata and identifiers from leaking back across the API boundary.
+	 */
+	draft: connectionProfileDraftOf(profile),
 	credentialDraft: "",
 	headerEditorData: headerEditorDataFor(profile.headers),
 });
@@ -159,7 +155,11 @@ function reduceEditor(
 	switch (action.type) {
 		case "choose-preset": {
 			const opened = reduceDraft(null, { type: "observed", server: { value: blankEdit, revision: action.revision } }, sameEdit);
-			const session = reduceDraft(opened, { type: "edited", mine: { ...blankEdit, draft: copyDraft(action.preset.profile) } }, sameEdit);
+			const session = reduceDraft(
+				opened,
+				{ type: "edited", mine: { ...blankEdit, draft: connectionProfileDraftOf(action.preset.profile) } },
+				sameEdit,
+			);
 			return openEditor(state, null, session, action.preset.profile.pinnedModels[0] ?? "");
 		}
 		case "choose-profile":
@@ -215,13 +215,11 @@ function reduceEditor(
 			return { ...draftEvent(state, { type: "save-started", submitted: action.submitted }), notice: null, error: null };
 		case "apply-succeeded": {
 			if (!savingClaims(state, action.submitted) || state.session?.status !== "saving") return state;
-			const { edited } = state.session;
 			const name = action.submitted.draft.displayName.trim().replace(/\s+/g, " ");
 			const saved = action.settings.profiles.find((profile) =>
 				state.selectedProfileId === null ? profile.displayName === name : profile.id === state.selectedProfileId,
 			);
-			const notice = edited ? state.notice : "Changes saved. No provider request was made.";
-			if (saved === undefined) return { ...draftEvent(state, { type: "failed", submitted: action.submitted }), notice, error: null };
+			if (saved === undefined) return { ...draftEvent(state, { type: "failed", submitted: action.submitted }), error: null };
 			// @approved
 			//  A new Profile had no identity while it saved, so what arrived meanwhile
 			// was the blank edit; the created Profile follows newer copies once selected.
@@ -231,7 +229,7 @@ function reduceEditor(
 				submitted: action.submitted,
 				saved: { value: editOf(saved), revision: action.settings.revision },
 			});
-			return { ...next, selectedProfileId: saved.id, notice, error: null };
+			return { ...next, selectedProfileId: saved.id, error: null };
 		}
 		case "apply-conflicted": {
 			if (!savingClaims(state, action.submitted)) return state;
