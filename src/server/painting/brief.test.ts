@@ -1,4 +1,7 @@
 import { createPaintingRoutes } from "../contract/painting";
+import { configureDecisionModels } from "../contract/decision-model-test-fixtures";
+import { importNativeLorebook } from "../lorebook/library";
+import { loreEntryFixture } from "../lorebook/fixtures";
 import type { Database } from "bun:sqlite";
 import type { BriefRequest } from "../../shared/contract/painting";
 import { formatImageReference } from "../../shared/image-reference";
@@ -50,17 +53,28 @@ const sceneChat = (database: Database, openings: string[]) =>
 		participants: [participantSeed("Writer", { prompt: humanPrompt }), participantSeed("Maren", { prompt: modelPrompt, openings })],
 	});
 
-test("a Brief refuses an oversized target instead of describing the preceding Message", async () => {
+test("a Brief refuses an oversized target before sending it to the Decision Model or describing the preceding Message", async () => {
 	const database = openObservedDatabase();
 	try {
 		const chat = createChat(database);
 		withProfile(database);
-		executeConversationCommand(database, {
+		configureDecisionModels(database, key);
+		const book = importNativeLorebook(database, {
+			name: "River",
+			description: "",
+			entries: [loreEntryFixture({ semanticTriggers: ["The river runs through a city."] })],
+		});
+		const attached = executeConversationCommand(database, {
 			conversationId: chat.id,
 			expectedRevision: chat.revision,
+			action: { type: "attach-chat", bookId: book.id },
+		});
+		executeConversationCommand(database, {
+			conversationId: chat.id,
+			expectedRevision: attached.revision,
 			action: { type: "update-generation-settings", settings: { ...defaultGenerationSettings, contextLimit: 4096 } },
 		});
-		insertPassage(database, chat.id, {
+		const short = insertPassage(database, chat.id, {
 			position: 1,
 			author: { id: chat.control.humanParticipantId!, name: "Writer" },
 			content: "A quiet room.",
@@ -73,6 +87,8 @@ test("a Brief refuses an oversized target instead of describing the preceding Me
 		const requests: CapturedRequest[] = [];
 		await expect(collectBrief(database, chat.id, { variantId, ask: "" }, requests)).rejects.toThrow(PromptBudgetExceededError);
 		expect(requests).toHaveLength(0);
+		await collectBrief(database, chat.id, { variantId: short.variantId, ask: "" }, requests);
+		expect(requests[0]).toHaveProperty("state.scene", ["A quiet room."]);
 	} finally {
 		database.close();
 	}

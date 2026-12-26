@@ -16,7 +16,7 @@ import { assertGenerationPlan, compileGenerationPlan } from "../generation-plan"
 import { createModelClient, projectModelClientGenerationSettings, type ModelFetch } from "../model-client";
 import { requirePaintPresetRecipe } from "../prompt-preset";
 import { hasEnabledLoreSlot, type PromptPresetSlot } from "../../shared/contract/prompt-preset";
-import { evaluateScopedLore, evaluateScopedLoreAsync, noLoreEvaluation } from "../lorebook/evaluation";
+import { evaluateScopedLore, evaluateScopedLoreAsync, noLoreEvaluation, type ScopedLoreEvaluation } from "../lorebook/evaluation";
 import { createAttemptEnvironment } from "../../shared/prompt-macro-engine";
 import { deriveMacroState } from "../prompt-macros";
 import { imageLoader } from "../image";
@@ -109,21 +109,25 @@ export async function* writeBrief(
 			}),
 		};
 	});
-	const lore =
-		captured.lore.activation.mode !== "keyword-fallback" || captured.lore.sources === undefined
-			? captured.lore
-			: await evaluateScopedLoreAsync(captured.lore.sources, { fetch: options.fetch, signal });
-	const plan = assertGenerationPlan(
-		compileGenerationPlan({
-			...captured,
-			protectedHistoryIndex: captured.context.length - 1,
-			boxes: {},
-			lore: lore.candidates,
-			loreAllowance: lore.allowance,
-			trailingMessages: [{ role: "human", content: captured.ask }],
-			images: promptImageResolutionFor(database, captured.connection, captured.settings),
-		}),
-	);
+	const compile = (lore: ScopedLoreEvaluation, context = captured.context) =>
+		assertGenerationPlan(
+			compileGenerationPlan({
+				...captured,
+				context,
+				protectedHistoryIndex: context.length - 1,
+				boxes: {},
+				lore: lore.candidates,
+				loreAllowance: lore.allowance,
+				trailingMessages: [{ role: "human", content: captured.ask }],
+				images: promptImageResolutionFor(database, captured.connection, captured.settings),
+			}),
+		);
+	let { lore } = captured;
+	if (lore.activation.mode === "keyword-fallback" && lore.sources !== undefined) {
+		compile(noLoreEvaluation(), captured.context.slice(-1));
+		lore = await evaluateScopedLoreAsync(lore.sources, { fetch: options.fetch, signal });
+	}
+	const plan = compile(lore);
 	yield* captured.client.generate({
 		promptPlan: plan.promptPlan,
 		modelId: plan.effectiveSettings.modelId,
