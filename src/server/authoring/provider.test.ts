@@ -1,7 +1,10 @@
 import { expect, test } from "bun:test";
 import { createFxAgent, memory } from "libfx/node";
 import { blankConnectionProfileDraft, type ConnectionProfilePayload } from "../../shared/contract/connection-settings";
-import { libfxProvider } from "./provider";
+import { initializeConnectionSecretKey } from "../connection-secrets";
+import { createConnectionSettingsModule } from "../connection-settings";
+import { openInitializedDatabase } from "../database/database";
+import { libfxProvider, resolveLibfxProvider } from "./provider";
 
 const profile = (fields: Partial<ConnectionProfilePayload>): ConnectionProfilePayload => ({
 	...blankConnectionProfileDraft,
@@ -119,4 +122,18 @@ test("a profile setting libfx cannot carry is refused with the reason the writer
 	);
 	expect(reason({ outputTokenRepresentation: "max_completion_tokens" })).toBe("mapped");
 	expect(reason({ credentialState: "unreadable" })).toBe("Coder's saved API key cannot be read. Save it again in Connections.");
+});
+
+test("authoring tells the writer how to replace an unreadable saved key", () => {
+	using database = openInitializedDatabase({ path: ":memory:" });
+	createConnectionSettingsModule(database, { masterKey: new Uint8Array(32).fill(5) }).createProfile({
+		expectedRevision: 0,
+		profile: { ...blankConnectionProfileDraft, displayName: "Coder", requestUrl: "https://coder.invalid/v1/" },
+		credential: "old-secret",
+	});
+	initializeConnectionSecretKey({ environment: { CONNECTION_SECRET_KEY: Buffer.alloc(32, 7).toString("base64") } });
+	expect(resolveLibfxProvider(database, choice)).toEqual({
+		outcome: "refused",
+		reason: "Coder's saved API key cannot be read. In Connections, enter it and any custom headers again, then save.",
+	});
 });
