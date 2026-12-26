@@ -4,6 +4,7 @@ import {
 	participantSeed,
 	openObservedDatabase,
 	applyCommand,
+	pairChat,
 } from "../test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
@@ -62,6 +63,19 @@ describe("Chat list summaries", () => {
 		const summary = listChatSummaries(database).find((candidate) => candidate.id === chat.id);
 
 		expect(summary?.excerpt).toBe(`Chosen swipe ${"word ".repeat(29)}wo`);
+	});
+
+	test("a new Message moves an older Chat to the top and a backdated Message keeps it there", () => {
+		const older = pairChat(database, "Older", { createdAt: "2026-09-01T10:00:00Z" });
+		pairChat(database, "Newer", { createdAt: "2026-09-02T10:00:00Z" });
+		const latest = compose(older, "2026-09-02T00:30:00-10:00", ["Latest"]);
+		compose(latest, "2026-09-02T15:00:00+08:00", ["Backdated"]);
+
+		expect(listChatSummaries(database)[0]).toMatchObject({
+			id: older.id,
+			lastMessageTime: "2026-09-02T10:30:00.000Z",
+			excerpt: "Backdated",
+		});
 	});
 
 	test("a Chat without Messages has an empty excerpt", () => {
