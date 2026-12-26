@@ -73,10 +73,21 @@ export function ConnectionProfileList({
 	const boxes = boxDecisions.map(({ label }) => label);
 	const roles = ["Semantic Triggers", ...boxes];
 	const pending = controller.pendingDeletionProfile;
-	const feedback = controller.error ?? controller.notice;
+	const feedback = controller.error ? (
+		<p className="text-xs text-destructive" role="alert">
+			{controller.error}
+		</p>
+	) : (
+		controller.notice && (
+			<p className="text-xs text-muted-foreground" role="status">
+				{controller.notice}
+			</p>
+		)
+	);
 	const embeddingsPreset = controller.presets.find((preset) => preset.profile.apiFormat === "embeddings");
 	return (
 		<div className="grid grid-cols-1 gap-8">
+			{pending === undefined && feedback}
 			<section aria-labelledby="connections-title">
 				<div className="flex items-center justify-between gap-3">
 					<h3 id="connections-title">Chat models</h3>
@@ -154,14 +165,6 @@ export function ConnectionProfileList({
 					badge={() => null}
 					empty={<EmptyProfiles title="No endpoints yet">Embedding tasks stay off until you add an endpoint.</EmptyProfiles>}
 				/>
-				{feedback !== null && (
-					<p
-						className={`mt-3 text-xs ${controller.error ? "text-destructive" : "text-muted-foreground"}`}
-						role={controller.error ? "alert" : "status"}
-					>
-						{feedback}
-					</p>
-				)}
 			</section>
 
 			<section aria-labelledby="decisions-title">
@@ -245,7 +248,7 @@ export function ConnectionProfileList({
 			<Dialog
 				open={pending !== undefined}
 				onOpenChange={(open) => {
-					if (!open) controller.setPendingDeletionProfileId(null);
+					if (!open) controller.requestProfileDeletion(null);
 				}}
 			>
 				<DialogContent showCloseButton={false} className="sm:max-w-sm">
@@ -261,8 +264,9 @@ export function ConnectionProfileList({
 										: "Chats using it will need another connection before they can generate."}
 						</DialogDescription>
 					</DialogHeader>
+					{feedback}
 					<DialogFooter>
-						<Button type="button" variant="ghost" onClick={() => controller.setPendingDeletionProfileId(null)}>
+						<Button type="button" variant="ghost" onClick={() => controller.requestProfileDeletion(null)}>
 							Cancel
 						</Button>
 						<Button type="button" variant="destructive" onClick={() => void controller.deletePendingProfile()}>

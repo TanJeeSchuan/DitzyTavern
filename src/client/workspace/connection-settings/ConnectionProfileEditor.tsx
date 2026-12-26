@@ -160,6 +160,11 @@ export function ConnectionProfileEditor({ controller }: { controller: Connection
 							onRefresh={() => void controller.refreshModels()}
 						/>
 					</Field>
+					{controller.notice && (
+						<p role="status" className="text-xs text-muted-foreground">
+							{controller.notice}
+						</p>
+					)}
 					{draft.apiFormat !== "images" && (
 						<div className="grid justify-items-start gap-2">
 							<Button

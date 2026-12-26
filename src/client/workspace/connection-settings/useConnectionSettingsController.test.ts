@@ -362,6 +362,35 @@ test("a created Profile settles against itself when a newer revision arrives dur
 	expect(editor.current.draft.displayName).toBe("Created");
 });
 
+test.each(["success", "failure"])("a late catalog %s belongs to the Connection that requested it", async (outcome) => {
+	const cache = client();
+	const first = { ...profile("First"), modelsUrl: "https://provider.example/models" };
+	const second = { ...profile("Second"), id: 2 };
+	cache.setQueryData(key, { revision: 1, profiles: [first, second] });
+	const response = Promise.withResolvers<Response>();
+	installFetch(async (url) => (url.endsWith("/presets") ? Response.json({ presets: [] }) : response.promise));
+	const editor = await renderHook(useConnectionSettingsController, cache);
+	await editor.act(async () => editor.current.chooseProfile(first));
+	await editor.act(async () => editor.current.refreshModels());
+	await flushHook();
+	expect(editor.current.discoveryPending).toBe(true);
+	await editor.act(async () => editor.current.closeEditor());
+	await editor.act(async () => editor.current.chooseProfile(second));
+	expect(editor.current.discoveryPending).toBe(false);
+	const result =
+		outcome === "success"
+			? { outcome, settingsRevision: 2, profile: { ...first, discoveryCatalog: ["found-model"] } }
+			: { outcome, kind: "timeout", message: "First timed out." };
+	await editor.act(async () => response.resolve(Response.json(result)));
+	await flushHook();
+	expect(editor.current.error).toBeNull();
+	expect(editor.current.notice).toBeNull();
+	if (outcome === "success") {
+		await editor.act(async () => editor.current.chooseProfile(first));
+		expect(editor.current.discoveryCatalog).toEqual(["found-model"]);
+	}
+});
+
 test("an unsaved Request URL change hides cached discovery options and blocks refresh", async () => {
 	const cache = client();
 	const googleProfile: ConnectionProfile = {

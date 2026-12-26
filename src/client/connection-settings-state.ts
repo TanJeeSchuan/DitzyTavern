@@ -116,16 +116,14 @@ export type ConnectionSettingsControllerAction =
 	| { type: "keep-mine" }
 	| { type: "set-credential-draft"; value: string }
 	| { type: "set-header-editor-data"; value: HeaderEditorData }
-	| { type: "set-pending-deletion"; value: number | null }
-	| { type: "request-deletion"; profileId: number }
+	| { type: "request-deletion"; profileId: number | null }
 	| { type: "clear-feedback" }
 	| { type: "set-error"; message: string }
 	| { type: "test-started" }
 	| { type: "test-succeeded"; editor: string; result: TestConnectionResult }
 	| { type: "test-failed"; editor: string; message: string }
-	| { type: "refresh-started" }
-	| { type: "refresh-succeeded"; notice: string }
-	| { type: "refresh-failed"; message: string }
+	| { type: "refresh-succeeded"; profileId: number; notice: string }
+	| { type: "refresh-failed"; profileId: number; message: string }
 	| { type: "apply-started"; submitted: ProfileEdit }
 	| { type: "apply-succeeded"; settings: ConnectionSettings; submitted: ProfileEdit }
 	| { type: "apply-conflicted"; submitted: ProfileEdit; theirs: Revisioned<ProfileEdit>; message: string }
@@ -175,8 +173,6 @@ function reduceEditor(
 			return edit(state, { credentialDraft: action.value });
 		case "set-header-editor-data":
 			return edit(state, { headerEditorData: action.value });
-		case "set-pending-deletion":
-			return { ...state, pendingDeletionProfileId: action.value };
 		case "request-deletion":
 			return {
 				...state,
@@ -194,12 +190,10 @@ function reduceEditor(
 			return action.editor === testedEditor(state) ? { ...state, testResult: action.result } : state;
 		case "test-failed":
 			return action.editor === testedEditor(state) ? { ...state, error: action.message } : state;
-		case "refresh-started":
-			return { ...state, notice: null, error: null };
 		case "refresh-succeeded":
-			return { ...state, notice: action.notice, error: null };
+			return action.profileId === state.selectedProfileId ? { ...state, notice: action.notice, error: null } : state;
 		case "refresh-failed":
-			return { ...state, error: action.message };
+			return action.profileId === state.selectedProfileId ? { ...state, error: action.message } : state;
 		case "apply-started":
 			return { ...draftEvent(state, { type: "save-started", submitted: action.submitted }), notice: null, error: null };
 		case "apply-succeeded": {
