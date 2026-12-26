@@ -58,24 +58,37 @@ const condition = (matchedExpressions: readonly string[], expressions: readonly 
 	missingExpressions: expressions.filter((expression) => !matchedExpressions.includes(expression)),
 });
 
-const slashPattern = (expression: string): { source: string; flags: string } | undefined => {
+const slashPattern = (expression: string, mode: "mixed" | "regex") => {
 	if (!expression.startsWith("/")) return undefined;
-	let escaped = false;
-	for (let index = expression.length - 1; index > 0; index -= 1) {
-		const character = expression[index];
-		if (character !== "/" || escaped) {
-			escaped = character === "\\" && !escaped;
-			continue;
+	const end = expression.lastIndexOf("/");
+	if (end === 0) return undefined;
+	const source = expression.slice(1, end);
+	const flags = expression.slice(end + 1);
+	if (mode === "mixed") {
+		if (!source || /(?<!\\)\//.test(source) || /[^gimsuy]/.test(flags)) return undefined;
+		try {
+			new RegExp(source, flags);
+		} catch {
+			return undefined;
 		}
-		return { source: expression.slice(1, index), flags: expression.slice(index + 1) };
 	}
-	throw new InvalidLorebookExpressionError(expression);
+	return { source, flags };
 };
 
-const regexFor = (expression: string, entry: LoreEntryFields): RE2JS => {
-	const parsed = slashPattern(expression);
+export const importedKeywordMode = (expressions: string[]): LoreEntryFields["keywordMode"] => {
+	const count = expressions.filter((expression) => slashPattern(expression, "mixed")).length;
+	return count === 0 ? "literal" : count === expressions.length ? "regex" : "mixed";
+};
+
+const regexFor = (expression: string, entry: LoreEntryFields): RE2JS | undefined => {
+	if (entry.keywordMode === "literal") return undefined;
+	const parsed = slashPattern(expression, entry.keywordMode);
+	if (!parsed) {
+		if (entry.keywordMode === "mixed") return undefined;
+		if (expression.startsWith("/")) throw new InvalidLorebookExpressionError(expression);
+	}
 	const flags = parsed?.flags || entry.regexFlags;
-	const effectiveFlags = entry.caseSensitive || flags.includes("i") ? flags : `${flags}i`;
+	const effectiveFlags = entry.keywordMode === "mixed" || entry.caseSensitive || flags.includes("i") ? flags : `${flags}i`;
 	const source = parsed?.source ?? expression;
 	try {
 		new RegExp("", effectiveFlags);
@@ -92,10 +105,8 @@ const regexFor = (expression: string, entry: LoreEntryFields): RE2JS => {
 };
 
 export const validateLorebookExpressions = (entry: LoreEntryFields): void => {
-	if (entry.keywordMode !== "regex") {
-		if (entry.regexFlags !== "") throw new InvalidLorebookExpressionError(entry.regexFlags);
-		return;
-	}
+	if (entry.keywordMode !== "regex" && entry.regexFlags !== "") throw new InvalidLorebookExpressionError(entry.regexFlags);
+	if (entry.keywordMode === "literal") return;
 	try {
 		new RegExp("", entry.regexFlags);
 	} catch (cause) {
@@ -106,10 +117,10 @@ export const validateLorebookExpressions = (entry: LoreEntryFields): void => {
 };
 
 const expressionMatches = (messages: readonly LoreScanMessage[], expression: string, entry: LoreEntryFields): boolean => {
-	if (entry.keywordMode === "literal") {
+	const regex = regexFor(expression, entry);
+	if (!regex) {
 		return messages.some((message) => literalMatches(message.content, expression, entry.caseSensitive, entry.wholeWord));
 	}
-	const regex = regexFor(expression, entry);
 	return messages.some((message) => regex.test(message.content));
 };
 

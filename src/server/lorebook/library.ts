@@ -8,6 +8,7 @@ import {
 	type LorebookCommand,
 	type LorebookSummary,
 	type LoreEntryFields,
+	loreKeywordMode,
 	nativeLorebook,
 	type NativeLorebook,
 } from "../../shared/contract/lorebook";
@@ -15,7 +16,7 @@ import { lorebookEntryTable, lorebookTable } from "../database/schema";
 import { resequence } from "../database/resequence";
 import { InvalidLorebookCommandError, LorebookEntryNotFoundError, LorebookNotFoundError } from "./errors";
 import { guardRevision } from "../revision";
-import { validateLorebookExpressions } from "./matching";
+import { importedKeywordMode, validateLorebookExpressions } from "./matching";
 
 const connect = (database: Database) => drizzle(database);
 type LorebookDatabase = ReturnType<typeof connect>;
@@ -48,7 +49,7 @@ const fieldsFromRow = (row: typeof lorebookEntryTable.$inferSelect): LoreEntryFi
 	excludeAll: parseList(row.exclude_all_json, "exclude-all conditions"),
 	caseSensitive: row.case_sensitive,
 	wholeWord: row.whole_word,
-	keywordMode: row.keyword_mode === "regex" ? "regex" : "literal",
+	keywordMode: Value.Parse(loreKeywordMode, row.keyword_mode),
 	regexFlags: row.regex_flags,
 	priority: row.priority,
 	enabled: row.enabled,
@@ -235,41 +236,35 @@ export const importSillyTavernLorebook = (database: Database, source: SillyTaver
 		const order = sourceNumber(item.order);
 		const always = sourceBoolean(item.constant, false);
 		const secondaryStrings = sourceStrings(secondary);
-		const explicitSecondaryStrings = [
-			...sourceStrings(item.requireAny),
-			...sourceStrings(item.requireAll),
-			...sourceStrings(item.excludeAny),
-			...sourceStrings(item.excludeAll),
-		];
-		const hasExplicitRegex = [...keys, ...secondaryStrings].some((expression) => expression.startsWith("/"));
+		const conditions = {
+			requireAny: selective && selectiveLogic === "0" ? secondaryStrings : sourceStrings(item.requireAny),
+			requireAll: selective && selectiveLogic === "3" ? secondaryStrings : sourceStrings(item.requireAll),
+			excludeAny: selective && selectiveLogic === "2" ? secondaryStrings : sourceStrings(item.excludeAny),
+			excludeAll: selective && selectiveLogic === "1" ? secondaryStrings : sourceStrings(item.excludeAll),
+		};
+		const expressions = [...keys, ...Object.values(conditions).flat()];
+		const keywordMode = importedKeywordMode(expressions);
 		const enabled = item.disable !== undefined ? !sourceBoolean(item.disable, false) : sourceBoolean(item.enabled, true);
 		const entryLabel = `Entry ${index + 1}`;
-		if (
-			item.recursion !== undefined ||
-			item.recursive !== undefined ||
-			item.excludeRecursion !== undefined ||
-			item.preventRecursion !== undefined
-		) {
+		if (item.recursion || item.recursive || item.excludeRecursion || item.preventRecursion || item.delayUntilRecursion) {
 			warnings.push(`${entryLabel} uses unsupported recursion behavior; recursion was not imported.`);
 		}
-		if (item.sticky !== undefined || item.delay !== undefined || item.cooldown !== undefined) {
+		if (item.sticky || item.delay || item.cooldown) {
 			warnings.push(`${entryLabel} uses unsupported timing behavior; sticky, delay and cooldown settings were not imported.`);
 		}
-		if (item.useProbability === true || item.probability !== undefined) {
+		if (item.useProbability !== false && (sourceNumber(item.probability) ?? 100) < 100) {
 			warnings.push(`${entryLabel} uses unsupported probability behavior; probability settings were not imported.`);
 		}
-		if (item.group !== undefined || item.inclusionGroup !== undefined) {
+		if (sourceString(item.group).trim() || sourceString(item.inclusionGroup).trim()) {
 			warnings.push(`${entryLabel} uses unsupported group behavior; group settings were not imported.`);
 		}
-		if (item.position !== undefined || item.depth !== undefined || item.scanDepth !== undefined) {
+		if (item.position || (item.depth ?? 4) !== 4 || item.scanDepth != null) {
 			warnings.push(`${entryLabel} uses unsupported placement behavior; source placement settings were not imported.`);
 		}
 		if (item.vectorized === true) {
 			warnings.push(`${entryLabel} uses unsupported full-content semantic matching; authored Keywords remain usable.`);
 		}
-		const hasMacros = [item.content, ...keys, ...secondaryStrings, ...explicitSecondaryStrings].some(
-			(value) => isJsonString(value) && /\{\{[^}]+\}\}/.test(value),
-		);
+		const hasMacros = [item.content, ...expressions].some((value) => isJsonString(value) && /\{\{[^}]+\}\}/.test(value));
 		if (hasMacros) warnings.push(`${entryLabel} contains unsupported macros; they remain literal.`);
 		if (item.vectorized === true && keys.length === 0)
 			warnings.push(
@@ -282,13 +277,10 @@ export const importSillyTavernLorebook = (database: Database, source: SillyTaver
 			semanticTriggers: [],
 			matchOperator: "or",
 			always,
-			requireAny: selective && selectiveLogic === "0" ? secondaryStrings : sourceStrings(item.requireAny),
-			requireAll: selective && selectiveLogic === "3" ? secondaryStrings : sourceStrings(item.requireAll),
-			excludeAny: selective && selectiveLogic === "2" ? secondaryStrings : sourceStrings(item.excludeAny),
-			excludeAll: selective && selectiveLogic === "1" ? secondaryStrings : sourceStrings(item.excludeAll),
-			caseSensitive: sourceBoolean(item.caseSensitive, false),
+			...conditions,
+			caseSensitive: keywordMode === "regex" || sourceBoolean(item.caseSensitive, false),
 			wholeWord: sourceBoolean(item.matchWholeWords ?? item.wholeWords, true),
-			keywordMode: hasExplicitRegex ? "regex" : "literal",
+			keywordMode,
 			regexFlags: "",
 			priority: order !== undefined && Number.isInteger(order) ? order : 0,
 			enabled,

@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { Value } from "@sinclair/typebox/value";
 import { Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { LoreMatchTest } from "../lorebook-library";
 import type { LoreAttachmentState } from "../lorebook-library";
-import type { LoreEntryFields } from "../../shared/contract/lorebook";
+import { loreKeywordMode, type LoreEntryFields } from "../../shared/contract/lorebook";
 import { entryConditionFields, entryMatchFields, joinList, parseOperator, type EntryListKey } from "./lorebook-entry-fields";
 
 type LoreAttachment = LoreAttachmentState["attachments"][number];
@@ -372,13 +373,17 @@ function EntryEditor({ entry, onChange, onListChange, onDelete, pending }: Entry
 			<div className="flex flex-wrap items-end gap-4 text-sm">
 				<div className="flex flex-col gap-1.5">
 					<span className="text-xs text-muted-foreground">Mode</span>
-					<Select value={entry.keywordMode} onValueChange={(value) => set("keywordMode", value === "regex" ? "regex" : "literal")}>
+					<Select
+						value={entry.keywordMode}
+						onValueChange={(value) => onChange({ ...entry, keywordMode: Value.Parse(loreKeywordMode, value), regexFlags: "" })}
+					>
 						<SelectTrigger aria-label="Mode">
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent>
 							<SelectItem value="literal">Literal</SelectItem>
 							<SelectItem value="regex">Regex</SelectItem>
+							<SelectItem value="mixed">Mixed</SelectItem>
 						</SelectContent>
 					</Select>
 				</div>
@@ -405,6 +410,9 @@ function EntryEditor({ entry, onChange, onListChange, onDelete, pending }: Entry
 					<Input className="w-20" type="number" value={entry.priority} onChange={(event) => set("priority", Number(event.target.value))} />
 				</label>
 			</div>
+			{entry.keywordMode === "mixed" && (
+				<p className="text-xs text-muted-foreground">Use /pattern/flags for regex. Case sensitive and Whole word apply to plain text.</p>
+			)}
 			{onDelete && (
 				<Button type="button" size="sm" variant="destructive" className="self-start" disabled={pending} onClick={onDelete}>
 					Delete entry
