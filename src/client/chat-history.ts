@@ -89,12 +89,11 @@ export async function downloadExactSource(conversationId: number): Promise<ChatS
 	try {
 		const response = await fetch(`${importSourceBase}/api/conversations/${conversationId}/import-source`);
 		if (response.ok) {
-			const disposition = response.headers.get("content-disposition") ?? "";
-			const match = /filename="([^"]+)"/.exec(disposition);
-			const filename = match?.[1] ?? "imported-chat.jsonl";
+			const encoded = response.headers.get("content-disposition")?.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+			if (!encoded) return { outcome: "network" };
 			return {
 				outcome: "available",
-				filename,
+				filename: decodeURIComponent(encoded),
 				mediaType: response.headers.get("content-type") ?? "application/octet-stream",
 				bytes: new Uint8Array(await response.arrayBuffer()),
 			};

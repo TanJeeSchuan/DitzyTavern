@@ -42,7 +42,7 @@ for (const layout of [
 		test.use({ viewport: layout.viewport, allowedBrowserErrors: /status of 410/ });
 
 		test("an imported SillyTavern chat opens with its swipes, history and preserved source", async ({ page, request, llm }) => {
-			const filename = `import-${layout.name}.jsonl`;
+			const filename = `夜 - ${layout.name}.jsonl`;
 			const source = exportFile(`e2e-${layout.name}`);
 			await page.goto("/");
 			if (layout.name === "narrow") await page.getByRole("button", { name: "Open navigation" }).click();
@@ -132,6 +132,7 @@ test("an import that finishes saving while Chats is closed shows its receipt whe
 });
 
 test("Messages chosen for a Participant that was merged away move into a new Participant", async ({ page }) => {
+	await page.addInitScript(() => Reflect.deleteProperty(Crypto.prototype, "randomUUID"));
 	const source = [
 		{ chat_metadata: { integrity: "e2e-merged-target" }, user_name: "Ada", character_name: "Brin" },
 		...["Ada", "Brin", "Cato", "Ada"].map((name, index) => ({

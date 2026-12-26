@@ -173,6 +173,10 @@ describe("Chat import transport adapters", () => {
 			reason: "A file name is required with this upload.",
 		});
 
+		const malformedName = await stage(bytes, "%E5%A4.jsonl");
+		expect(malformedName.status).toBe(422);
+		expect(await malformedName.json()).toMatchObject({ outcome: "invalid", reason: "The file name is not valid UTF-8." });
+
 		const broken = await stage(Buffer.from(`${JSON.stringify(header)}\n{"broken`, "utf8"));
 		expect(broken.status).toBe(422);
 		expect(await broken.json()).toEqual({

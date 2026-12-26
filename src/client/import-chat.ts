@@ -23,7 +23,10 @@ export type ChatImportCommitInput = Omit<ChatImportCommitBody, "sha256">;
 // only the leaf `originalFilename` rides the request header.
 export async function stageImport(bytes: Blob, originalFilename: string) {
 	return requestOutcome(
-		api.api["imports"].chats.stage.post(undefined, { headers: { "x-import-filename": originalFilename }, fetch: { body: bytes } }),
+		api.api["imports"].chats.stage.post(undefined, {
+			headers: { "x-import-filename": encodeURIComponent(originalFilename) },
+			fetch: { body: bytes },
+		}),
 		chatImportStageResponse,
 	);
 }

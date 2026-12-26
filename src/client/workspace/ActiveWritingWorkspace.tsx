@@ -56,6 +56,7 @@ import { VariantStreamsContext } from "../story/variant-streams";
 import { openedDefinitionDraft, requestedDefinitionDraft } from "../characters/definition-draft";
 
 const PROMPT_PLAN_INSPECTION_KEY = "ditzytavern.inspect-prompt-plan-before-generating";
+let nextPaintRequest = 0;
 
 export function ActiveWritingWorkspace({
 	initialChatId,
@@ -346,7 +347,7 @@ export function ActiveWritingWorkspace({
 			if (adopt && !(await adopt())) return;
 			const draft = brief === undefined ? (paintDrafts.current.get(variantId) ?? { brief: "", ask: "" }) : { brief, ask };
 			paintDrafts.current.set(variantId, draft);
-			dispatchPanel({ type: "paint-opened", target: { variantId, ...draft, requestId: crypto.randomUUID() } });
+			dispatchPanel({ type: "paint-opened", target: { variantId, ...draft, requestId: ++nextPaintRequest } });
 		});
 	};
 	const controlToaster = useRef<ControlChangeToasterHandle>(null);

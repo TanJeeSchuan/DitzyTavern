@@ -18,6 +18,7 @@ import type { ChatImportCommitInput } from "./import-chat";
 // re-asserted here.
 
 const { commitImport, discardStagedImport, previewImport, stageImport } = await import("./import-chat");
+const { downloadExactSource } = await import("./chat-history");
 
 describe("Chat import client boundary", () => {
 	let database: Database;
@@ -92,9 +93,11 @@ describe("Chat import client boundary", () => {
 	});
 
 	test("commits the resolved plan, retries a lost response, and maps commit failures to typed outcomes", async () => {
-		const staged = await stageImport(file([header, writer, rulershipFixture]), "two.jsonl");
+		const filename = "夜 🌙 (100% %41) + O'Brien.jsonl";
+		const staged = await stageImport(file([header, writer, rulershipFixture]), filename);
 		expect(staged.outcome).toBe("available");
 		if (staged.outcome !== "available") return;
+		expect(staged.value.preview.originalFilename).toBe(filename);
 
 		const commitPlan = (messagePositions: number[]): ChatImportCommitInput => ({
 			title: "Two",
@@ -119,6 +122,8 @@ describe("Chat import client boundary", () => {
 		expect(committed.outcome).toBe("available");
 		if (committed.outcome !== "available") return;
 		expect(committed.value.conversation.id).toBe(committed.value.receipt.conversationId);
+		expect(committed.value.receipt.originalFilename).toBe(filename);
+		expect(await downloadExactSource(committed.value.conversation.id)).toMatchObject({ outcome: "available", filename });
 
 		const retry = await commitImport(staged.value.token, staged.value.preview.sha256, commitPlan([1, 2]));
 		expect(retry.outcome).toBe("available");

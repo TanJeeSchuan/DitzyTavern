@@ -5,6 +5,8 @@ import type { ChatImportFlowAction, ImportGroupDraft } from "../import-chat-flow
 import { variantCountForGroup } from "../import-chat-flow";
 import { UNKNOWN_IMPORTED_AUTHOR_NAME } from "../../shared/imported-author";
 
+let nextSplit = 0;
+
 export function ResolvedGroupCard({
 	group,
 	groups,
@@ -208,7 +210,7 @@ export function ResolvedGroupCard({
 									type: "split-new",
 									fromId: group.id,
 									positions: [...group.selectedPositions],
-									newId: crypto.randomUUID(),
+									newId: `split-${++nextSplit}`,
 								});
 								return;
 							}
