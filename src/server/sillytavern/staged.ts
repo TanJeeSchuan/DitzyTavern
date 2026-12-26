@@ -187,12 +187,6 @@ const validateResolutionPlan = (record: StagedRecord, messageCount: number, inpu
 	if (input.title.trim() === "") {
 		throw new StagedChatImportPlanError("A nonblank Chat title is required.");
 	}
-	if (input.participants.length === 0) {
-		if (messageCount === 0) return;
-		throw new StagedChatImportPlanError(
-			`Every Message must belong to a Participant; ${messageCount} Message${messageCount === 1 ? "" : "s"} ${messageCount === 1 ? "is" : "are"} not assigned.`,
-		);
-	}
 	const seen = new Set<number>();
 	input.participants.forEach((participant, index) => {
 		const position = index + 1;

@@ -25,6 +25,7 @@ import { STAGED_IMPORT_SESSION_TTL_MS, type ChatImportModule } from "./staged";
 import { processStateFor } from "../application/process-state";
 import { UNKNOWN_IMPORTED_AUTHOR_NAME } from "../../shared/imported-author";
 import {
+	StagedChatImportDuplicateConfirmationError,
 	StagedChatImportExpiredError,
 	StagedChatImportPlanError,
 	StagedChatImportTokenMismatchError,
@@ -297,6 +298,17 @@ describe("staged SillyTavern chat import commit", () => {
 			"Operator",
 			"Assistant",
 		]);
+	});
+
+	test("importing another copy of a header-only Chat requires confirmation and allows retry", async () => {
+		const first = await stageText([header]);
+		const original = commit(first.token, first.preview.sha256, { participants: [], duplicateConfirmed: false });
+		const { token, preview } = await stageText([header]);
+		expect(() => commit(token, preview.sha256, { participants: [], duplicateConfirmed: false })).toThrow(
+			StagedChatImportDuplicateConfirmationError,
+		);
+		const copy = commit(token, preview.sha256, { participants: [] });
+		expect(copy.conversation.id).not.toBe(original.conversation.id);
 	});
 
 	test("rejects plans that skip, duplicate, or mis-scope Messages and preserves the flow for recovery", async () => {

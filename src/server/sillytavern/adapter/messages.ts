@@ -6,11 +6,11 @@ type JsonObject = { [key: string]: JsonValue };
 type JsonValue = null | boolean | number | string | JsonValue[] | JsonObject;
 
 const isObject = (value: JsonValue | undefined): value is JsonObject =>
-	value !== null && value !== undefined && !Array.isArray(value) && value.constructor === Object;
+	typeof value === "object" && value !== null && !Array.isArray(value);
 
-const isString = (value: JsonValue | undefined): value is string => value !== null && value !== undefined && value.constructor === String;
+const isString = (value: JsonValue | undefined): value is string => typeof value === "string";
 
-const isNumber = (value: JsonValue | undefined): value is number => value !== null && value !== undefined && value.constructor === Number;
+const isNumber = (value: JsonValue | undefined): value is number => typeof value === "number";
 
 const isTimestamp = (value: JsonValue | undefined): value is string => isString(value) && Number.isFinite(Date.parse(value));
 
@@ -29,10 +29,6 @@ export const decodeSillyTavernSourceBytes = (bytes: Buffer): string => {
 		throw new SillyTavernImportError("The source is not valid UTF-8.");
 	}
 };
-
-// @approved
-//  Parsed JSON output can only be the JSON scalars, arrays, and plain
-// objects; constructor identity is therefore a sound discriminator here.
 
 export const decodeRecords = (sourceText: string): JsonValue[] => {
 	const records: JsonValue[] = [];
@@ -68,19 +64,15 @@ const authorEntry = (name: string): ConversationDataEntry => ({
 	value: name,
 });
 
-const isScalar = (value: JsonValue | undefined): value is string | number | boolean => {
-	if (value === null || value === undefined) return false;
-	const constructor = value.constructor;
-	return constructor === String || constructor === Number || constructor === Boolean;
-};
+const isScalar = (value: JsonValue | undefined): value is string | number | boolean =>
+	isString(value) || isNumber(value) || typeof value === "boolean";
 
 // @approved
 //  Promotes one optional provenance value into the variant data when it is
 // present and meaningful. Absent, null, and empty values are never promoted,
 // so no placeholder is invented for a field the source did not record.
 const promote = (data: ConversationDataEntry[], key: string, value: JsonValue | undefined) => {
-	if (value === undefined || value === null || value === "") return;
-	if (!isScalar(value)) return;
+	if (!isScalar(value) || value === "") return;
 	data.push({ namespace: IMPORT_NAMESPACE, key, value: String(value) });
 };
 
