@@ -63,12 +63,16 @@ describe("Image store and orphan sweep", () => {
 	});
 
 	test("an Image that is small, animated, too wide for WebP or damaged is its own thumbnail", async () => {
-		const animated = gifFixture();
-		animated.writeUInt16LE(512, 6);
-		animated.writeUInt16LE(768, 8);
+		const gif = gifFixture();
+		gif.writeUInt16LE(512, 6);
+		gif.writeUInt16LE(768, 8);
+		const still = pngFixture({ width: 512, height: 768 });
+		const animationControl = Buffer.from("\0\0\0\x08acTL\0\0\0\x02\0\0\0\0\xf3\x8d\x93\x70", "latin1");
+		const headerEnd = still.indexOf("IDAT") - 4;
+		const apng = Buffer.concat([still.subarray(0, headerEnd), animationControl, still.subarray(headerEnd)]);
 		const damaged = pngFixture({ width: 512, height: 768 });
 		damaged.fill(0, damaged.indexOf("IDAT") + 4, damaged.indexOf("IEND") - 8);
-		for (const stored of [pngFixture(), animated, pngFixture({ width: 22_000, height: 200 }), damaged])
+		for (const stored of [pngFixture(), gif, apng, pngFixture({ width: 22_000, height: 200 }), damaged])
 			expect(Buffer.compare(await thumbnailOf(stored), stored)).toBe(0);
 	});
 
