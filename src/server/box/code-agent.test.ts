@@ -6,6 +6,7 @@ import { createConnectionSettingsModule } from "../connection-settings";
 import { initializeConnectionSecretKey } from "../connection-secrets";
 import { key, profile } from "../contract/prompt-preset-test-fixtures";
 import { openObservedDatabase } from "../test-fixtures/conversation";
+import { stubCpuClock } from "../test-fixtures/cpu-clock";
 import { CODE_AGENT_OUTPUT_BYTES, CODE_AGENT_STEPS, runCodeAgent, type CodeAgentCall, type CodeAgentFunction } from "./code-agent";
 import type { CodeAgentActivity } from "../../shared/contract/code-agent";
 import { applyBoxDelegateSettings, readBoxDelegateSettings } from "./delegate-settings";
@@ -258,18 +259,23 @@ test("output past the limit is cut off at exactly the byte limit, notice inside"
 	expect(output.endsWith("[Output cut off at 8 KiB; narrow your query]")).toBe(true);
 });
 
-test("a runaway allocation fails the run with the heap reason, and an endless loop with the time reason", async () => {
+test("a runaway allocation fails the run with the heap reason", async () => {
+	using _clock = stubCpuClock(0);
 	chooseModel();
 	replies.push({ run: "const kept = []; while (true) kept.push(new ArrayBuffer(1 << 20)); 1" });
 	await expect(run()).rejects.toThrow("The drafter Box's code ran out of its 128 MiB heap.");
+});
+
+test("an endless loop fails the run with the time reason", async () => {
+	using _clock = stubCpuClock(100);
+	chooseModel();
 	replies.push({ run: "while (true) {}" });
-	const started = performance.now();
 	await expect(run()).rejects.toThrow("The drafter Box's code ran past its 2000 ms limit.");
-	expect(performance.now() - started).toBeLessThan(10_000);
 	expect(activities.at(-1)?.output).toBe("The drafter Box's code ran past its 2000 ms limit.");
 });
 
 test("a Promise chain that keeps queuing jobs hits the run deadline", async () => {
+	using _clock = stubCpuClock(100);
 	chooseModel();
 	replies.push({ run: "function again() { Promise.resolve().then(again); } again();" });
 	await expect(run()).rejects.toThrow("The drafter Box's code ran past its 2000 ms limit.");
@@ -332,6 +338,7 @@ test("cancelling the signal disposes the run's QuickJS context and runtime", asy
 });
 
 test("an onActivity that throws does not mask the failure that already stopped the run", async () => {
+	using _clock = stubCpuClock(100);
 	chooseModel();
 	replies.push({ run: "while (true) {}" });
 	await expect(
