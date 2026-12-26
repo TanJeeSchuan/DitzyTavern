@@ -4,7 +4,6 @@ import { invalidateChatLists } from "./workspace";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, ShieldAlert, X } from "lucide-react";
 import { useRef } from "react";
-import { useVisitSignal } from "./lib/visit";
 import {
 	buildResolvedParticipants,
 	canCommit,
@@ -28,6 +27,8 @@ import { SuccessStep } from "./import-chat/SuccessStep";
 
 interface ImportChatPanelProps {
 	flow: ChatImportFlowState;
+	/** Aborts when the writer leaves this import, not when the panel closes. */
+	signal: AbortSignal;
 	onDispatch: (action: ChatImportFlowAction) => void;
 	// @approved
 	//  The committed Chat is opened: the workspace reloads and selects it.
@@ -40,10 +41,9 @@ interface ImportChatPanelProps {
 	onClose: () => void;
 }
 
-export function ImportChatPanel({ flow, onDispatch, onImportLaunched, onBackToList, onClose }: ImportChatPanelProps) {
+export function ImportChatPanel({ flow, signal, onDispatch, onImportLaunched, onBackToList, onClose }: ImportChatPanelProps) {
 	const client = useQueryClient();
 	const characters = useQuery(charactersQuery).data ?? [];
-	const signal = useVisitSignal();
 	const fileInputRef = useRef<HTMLInputElement>(null);
 
 	// @approved

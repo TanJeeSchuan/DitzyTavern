@@ -35,7 +35,7 @@ function SeatEditor({ role, seat, onChange, characters }: SeatEditorProps) {
 			return;
 		}
 		const first = characters[0];
-		onChange(first ? { type: "character", characterId: first.id, expectedRevision: first.revision } : emptySeatDraft());
+		onChange(first ? { type: "character", characterId: first.id } : emptySeatDraft());
 	};
 
 	return (
@@ -61,16 +61,7 @@ function SeatEditor({ role, seat, onChange, characters }: SeatEditorProps) {
 					<AppSelect
 						value={seat.characterId}
 						options={characters.map((character) => ({ value: character.id, label: `${character.pinned ? "★ " : ""}${character.name}` }))}
-						onValueChange={(value) => {
-							const selected = characters.find((character) => character.id === Number(value));
-							if (selected) {
-								onChange({
-									type: "character",
-									characterId: selected.id,
-									expectedRevision: selected.revision,
-								});
-							}
-						}}
+						onValueChange={(value) => onChange({ type: "character", characterId: Number(value) })}
 					/>
 				</label>
 			) : (
@@ -172,6 +163,7 @@ export function NewChatPanel({
 				name: name.trim(),
 				humanSeat,
 				modelSeat,
+				characters,
 			});
 			switch (outcome.outcome) {
 				case "available":
@@ -179,7 +171,8 @@ export function NewChatPanel({
 					commit(() => onCreated(outcome.value.conversation.id));
 					break;
 				case "conflict":
-					setProblem(`${outcome.current.name} changed while you were setting up. Re-select it to fork the current version.`);
+					await client.invalidateQueries({ queryKey: charactersQuery.queryKey });
+					setProblem(`${outcome.current.name} changed while you were setting up. Create the Chat again to fork the current version.`);
 					break;
 				case "not-found":
 					setProblem("A chosen Character no longer exists. Pick another.");

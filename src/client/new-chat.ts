@@ -2,6 +2,7 @@ import { api } from "./lib/eden";
 import { requestOutcome } from "./lib/request-route-outcome";
 import { clientFormattingContext } from "./lib/formatting-context";
 import { nativeConversationResponse } from "../shared/contract/native-conversation";
+import type { CharacterSummary } from "./character-library";
 import type { PromptChannels } from "../shared/contract/prompt-schema";
 import { emptyPromptChannels } from "../shared/definition";
 
@@ -14,7 +15,6 @@ export type SeatDraft =
 	| {
 			type: "character";
 			characterId: number;
-			expectedRevision: number;
 	  }
 	| {
 			type: "adhoc";
@@ -31,10 +31,15 @@ export const emptySeatDraft = (): Extract<SeatDraft, { type: "adhoc" }> => ({
 	definition: { name: "", prompt: emptyPromptChannels(), sendAppearanceImages: true, openings: [] },
 });
 
+// A Character seat forks the revision the writer's Character list shows.
+const seatBody = (seat: SeatDraft, characters: readonly CharacterSummary[]) =>
+	seat.type === "adhoc" ? seat : { ...seat, expectedRevision: characters.find(({ id }) => id === seat.characterId)!.revision };
+
 export async function createNativeConversation(input: {
 	name: string;
 	humanSeat: SeatDraft;
 	modelSeat: SeatDraft;
+	characters: readonly CharacterSummary[];
 	timeZone?: string;
 	locale?: string;
 }) {
@@ -42,8 +47,8 @@ export async function createNativeConversation(input: {
 	return requestOutcome(
 		api.api.conversations.native.post({
 			name: input.name,
-			humanSeat: input.humanSeat,
-			modelSeat: input.modelSeat,
+			humanSeat: seatBody(input.humanSeat, input.characters),
+			modelSeat: seatBody(input.modelSeat, input.characters),
 			...formatting,
 		}),
 		nativeConversationResponse,

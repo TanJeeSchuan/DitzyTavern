@@ -5,20 +5,10 @@ import { LoreAttachmentEditor } from "../lorebook/LoreAttachmentEditor";
 import { useSaveGuard } from "../SaveGuard";
 import { useRevisionedDraft, type DraftSaveResult } from "../lib/revisioned-draft";
 import { ConflictBanner } from "../ConflictBanner";
-import { SaveFooter } from "../SaveFooter";
-import { DefinitionEditor, definitionOf, sameDefinition, submittableDefinition } from "./DefinitionEditor";
+import { DefinitionEditor, DefinitionSaveFooter, definitionOf, sameDefinition, submittableDefinition } from "./DefinitionEditor";
 import type { ParticipantDefinition } from "../../shared/contract/conversation-schema";
 import { BoxBoundary } from "../box-windows/BoxBoundary";
 import { boxClients } from "../box-windows/registry";
-
-// @approved
-//  The wording this surface shows for each standard command failure; the
-// runner owns when each notice is shown, the editor owns what it says.
-const EDITOR_NOTICES = {
-	conflict: "The Conversation changed elsewhere; the current state was loaded.",
-	notFound: "The Conversation could not be reached.",
-	unreachable: "The Conversation could not be reached.",
-};
 
 export function ParticipantEditor({
 	conversation,
@@ -55,13 +45,14 @@ export function ParticipantEditor({
 					definition: submittableDefinition(submitted),
 				},
 				{
-					notices: EDITOR_NOTICES,
 					onApplied: (applied) => {
 						const saved = revisioned(applied);
 						if (saved !== null) result = { outcome: "saved", saved };
 						setNotice(null);
 					},
 					onConflict: (current) => {
+						// The banner reports a conflict; a notice would outlast it.
+						setNotice(null);
 						const theirs = revisioned(current);
 						if (theirs !== null) result = { outcome: "conflict", theirs };
 					},
@@ -82,15 +73,7 @@ export function ParticipantEditor({
 			onDraftChange={editor.edit}
 			subtitle={subtitle}
 			actions={actions}
-			footer={(named) => (
-				<SaveFooter
-					dirty={editor.dirty}
-					saving={editor.saving}
-					valid={named && !editor.conflict}
-					error={editor.conflict ? null : notice}
-					onSave={() => void save()}
-				/>
-			)}
+			footer={(named) => <DefinitionSaveFooter editor={editor} named={named} notice={notice} onSave={save} />}
 			autoSelectName={autoSelectName}
 			onBack={onBack}
 			banner={

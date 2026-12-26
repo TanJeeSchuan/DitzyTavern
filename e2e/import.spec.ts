@@ -1,5 +1,7 @@
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import type { Page } from "@playwright/test";
+import { withDeadline } from "../src/shared/test-fixtures/deadline";
 import { test, expect, story } from "./fixtures";
 
 const sentAt = (minute: number, second = 0) => new Date(Date.UTC(2026, 0, 1, 0, minute, second)).toISOString();
@@ -98,3 +100,66 @@ for (const layout of [
 		});
 	});
 }
+
+const stageImport = async (page: Page, name: string, buffer: Buffer) => {
+	await page.goto("/");
+	await page.getByRole("button", { name: "Chats", exact: true }).click();
+	await page.getByRole("button", { name: "Import", exact: true }).click();
+	await page.getByRole("complementary").locator('input[type="file"]').setInputFiles({ name, mimeType: "application/jsonl", buffer });
+	await expect(page.getByText("Resolve Participants", { exact: true })).toBeVisible();
+};
+
+test("an import that finishes saving while Chats is closed shows its receipt when Chats reopens", async ({ page }) => {
+	await stageImport(page, "closed-while-saving.jsonl", exportFile("e2e-closed"));
+	await page.getByRole("button", { name: "Continue to review", exact: true }).click();
+	const release = Promise.withResolvers<void>();
+	await page.route("**/api/imports/chats/*/commit", async (route) => {
+		await withDeadline(release.promise, "release of the held import commit");
+		await route.continue();
+	});
+	const chats = page.getByRole("button", { name: "Chats", exact: true });
+	const saving = page.getByText("Saving the import", { exact: true });
+	try {
+		await page.getByRole("button", { name: "Import this Chat", exact: true }).click();
+		await expect(saving).toBeVisible();
+		await chats.click();
+		await expect(saving).toBeHidden();
+	} finally {
+		release.resolve();
+	}
+	await chats.click();
+	await expect(page.getByText("Chat imported", { exact: true })).toBeVisible();
+});
+
+test("Messages chosen for a Participant that was merged away move into a new Participant", async ({ page }) => {
+	const source = [
+		{ chat_metadata: { integrity: "e2e-merged-target" }, user_name: "Ada", character_name: "Brin" },
+		...["Ada", "Brin", "Cato", "Ada"].map((name, index) => ({
+			name,
+			is_user: name === "Ada",
+			send_date: sentAt(index),
+			mes: `${name} speaks.`,
+		})),
+	];
+	await stageImport(page, "merged-target.jsonl", Buffer.from(source.map((record) => JSON.stringify(record)).join("\n")));
+	const groups = page.locator(".import-group");
+	const group = (name: string) => groups.filter({ has: page.locator("header strong", { hasText: name }) });
+	await expect(groups).toHaveCount(3);
+	await group("Ada").getByRole("button", { name: "Inspect Messages (2)" }).click();
+	await group("Ada")
+		.getByRole("checkbox", { name: /^Message 1\b/ })
+		.check();
+	const splitTarget = group("Ada").getByRole("combobox", { name: "Split target" });
+	await splitTarget.click();
+	await page.getByRole("option", { name: "into Brin", exact: true }).click();
+
+	await group("Brin").getByRole("checkbox", { name: "Merge" }).check();
+	await group("Cato").getByRole("checkbox", { name: "Merge" }).check();
+	await group("Brin").getByRole("combobox", { name: "Merge target" }).click();
+	await page.getByRole("option", { name: "Cato", exact: true }).click();
+	await expect(groups).toHaveCount(2);
+
+	await expect(splitTarget).toHaveText("into a new Participant");
+	await group("Ada").getByRole("button", { name: "Move", exact: true }).click();
+	await expect(groups).toHaveCount(3);
+});

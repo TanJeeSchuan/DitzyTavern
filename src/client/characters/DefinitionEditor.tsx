@@ -9,6 +9,7 @@ import type { ParticipantDefinition } from "../../shared/contract/conversation-s
 import type { Portrait as PortraitImage } from "../../shared/contract/image";
 import type { PromptChannels } from "../../shared/contract/prompt-schema";
 import { promptChannelLabels } from "../../shared/definition";
+import { SaveFooter } from "../SaveFooter";
 import { useNavigationRequest } from "../SaveGuard";
 
 export const definitionOf = ({
@@ -33,6 +34,22 @@ export const submittableDefinition = (draft: ParticipantDefinition): Participant
 	...draft,
 	openings: draft.openings.filter((opening) => opening.trim() !== ""),
 });
+
+export function DefinitionSaveFooter({
+	editor,
+	named,
+	notice,
+	onSave,
+}: {
+	editor: { dirty: boolean; saving: boolean; conflict: boolean };
+	named: boolean;
+	notice: string | null;
+	onSave: () => Promise<boolean>;
+}) {
+	return (
+		<SaveFooter dirty={editor.dirty} saving={editor.saving} valid={named && !editor.conflict} error={notice} onSave={() => void onSave()} />
+	);
+}
 
 const primaryChannels = [
 	["identity", "Personality, voice, history…"],

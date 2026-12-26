@@ -17,8 +17,7 @@ import { LoreAttachmentEditor } from "../lorebook/LoreAttachmentEditor";
 import { useSaveGuard } from "../SaveGuard";
 import { useRevisionedDraft, type DraftSaveResult } from "../lib/revisioned-draft";
 import { ConflictBanner } from "../ConflictBanner";
-import { SaveFooter } from "../SaveFooter";
-import { DefinitionEditor, definitionOf, sameDefinition, submittableDefinition } from "./DefinitionEditor";
+import { DefinitionEditor, DefinitionSaveFooter, definitionOf, sameDefinition, submittableDefinition } from "./DefinitionEditor";
 import type { ParticipantDefinition } from "../../shared/contract/conversation-schema";
 
 export function CharacterEditor({
@@ -133,15 +132,7 @@ export function CharacterEditor({
 				draft={draft}
 				onDraftChange={editor.edit}
 				subtitle={`Library Character · ${usedCountLabel(snapshot.deletionImpact.provenanceReferenceCount)}`}
-				footer={(named) => (
-					<SaveFooter
-						dirty={editor.dirty}
-						saving={editor.saving}
-						valid={named && !editor.conflict}
-						error={notice}
-						onSave={() => void editor.save()}
-					/>
-				)}
+				footer={(named) => <DefinitionSaveFooter editor={editor} named={named} notice={notice} onSave={() => editor.save()} />}
 				autoSelectName={autoSelectName}
 				onBack={() => onClosed(null)}
 				actions={

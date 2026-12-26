@@ -111,6 +111,33 @@ test("New Chat guards before creation and preserves the inline draft after refus
 	expect(await createdCount()).toBe(1);
 });
 
+test("New Chat forks the current Character once Create is pressed again after a conflict", async ({ page, request }) => {
+	const name = "Chat after a Character edit";
+	await page.goto("/");
+	await page.getByRole("button", { name: "Chats", exact: true }).click();
+	await page.getByRole("button", { name: "New", exact: true }).click();
+	await page.getByRole("textbox", { name: "Chat name", exact: true }).fill(name);
+	await page.locator('[data-seat="human"]').getByRole("textbox", { name: "Name", exact: true }).fill("Writer");
+	const modelSeat = page.locator('[data-seat="model"]');
+	await modelSeat.getByRole("radio", { name: "Character", exact: true }).click();
+	await expect(modelSeat.getByRole("combobox")).toBeVisible();
+	const { characters } = await (await request.get("/api/characters")).json();
+	const renamed = await request.post("/api/characters/commands", {
+		data: { type: "rename", characterId: characters[0].id, expectedRevision: characters[0].revision, name: "Renamed Elsewhere" },
+	});
+	expect(renamed.ok()).toBe(true);
+
+	const create = page.getByRole("button", { name: "Create Chat", exact: true });
+	await create.click();
+	await expect(page.getByRole("alert")).toContainText("Renamed Elsewhere changed while you were setting up.");
+	await expect(modelSeat.getByRole("combobox")).toContainText("Renamed Elsewhere");
+	await create.click();
+	await expect(story(page).getByRole("heading", { name, exact: true })).toBeVisible();
+	const { activeChatId } = await (await request.get("/api/workspace")).json();
+	const { cast } = await (await request.get(`/api/conversations/${activeChatId}`)).json();
+	expect(cast.map((participant: { name: string }) => participant.name)).toContain("Renamed Elsewhere");
+});
+
 test("Save and leave cannot retarget a draft after another tab selects a different Swipe", async ({ page, request }) => {
 	const { activeChatId } = await (await request.get("/api/workspace")).json();
 	const url = `/api/conversations/${activeChatId}`;

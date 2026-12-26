@@ -25,7 +25,8 @@ export function ResolvedGroupCard({
 	onMerged: () => void;
 }) {
 	const [messagesOpen, setMessagesOpen] = useState(false);
-	const [splitTarget, setSplitTarget] = useState<string>("new");
+	const [chosenSplitTarget, setSplitTarget] = useState<string>("new");
+	const splitTarget = groups.some((candidate) => candidate.id === chosenSplitTarget) ? chosenSplitTarget : "new";
 	const blankAffected = group.messages.some((message) => message.isBlankSource);
 	const selected = group.selectedPositions;
 	const selectedVariantCount = useMemo(() => {
