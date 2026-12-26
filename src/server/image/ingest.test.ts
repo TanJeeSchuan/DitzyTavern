@@ -25,7 +25,7 @@ describe("Image ingest", () => {
 		expect([image.width, image.height]).toEqual(orientation >= 5 ? [4, 8] : [8, 4]);
 		expect(await new Bun.Image(image.bytes).png().toBuffer()).toEqual(await new Bun.Image(photo).png().toBuffer());
 		expect(image.bytes.includes("Private Camera")).toBe(false);
-		expect(Buffer.from(await transformExif(image.bytes))).toEqual(jpeg);
+		expect(Buffer.from(await transformExif(image.bytes)).equals(jpeg)).toBe(true);
 		expect((await ingestImage(phonePhoto(jpeg, orientation, !littleEndian))).hash).toBe(image.hash);
 		expect((await ingestImage(image.bytes)).hash).toBe(image.hash);
 	});
