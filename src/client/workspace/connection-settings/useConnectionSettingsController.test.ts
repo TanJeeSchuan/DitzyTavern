@@ -140,6 +140,48 @@ test("a Profile changed elsewhere after it was opened conflicts on save instead 
 	expect(editor.current.dirty).toBe(false);
 });
 
+test("the tested model follows the draft through Discard and Load saved version", async () => {
+	const withModel = (model: string) => ({ ...profile("Original"), pinnedModels: [model] });
+	const cache = client();
+	cache.setQueryData<ConnectionSettings>(key, { revision: 2, profiles: [withModel("model-a")] });
+	const tested: string[] = [];
+	installFetch(async (url, init) => {
+		if (url.endsWith("/presets")) return Response.json({ presets: [] });
+		if (url.endsWith("/test-connection")) {
+			tested.push(JSON.parse(String(init?.body)).modelId);
+			return Response.json({ outcome: "success", message: "Connected." });
+		}
+		const current = { revision: 3, profiles: [withModel("model-c")] };
+		return Response.json(
+			{ outcome: "conflict", reason: "stale-revision", expectedRevision: 2, actualRevision: 3, current },
+			{ status: 409 },
+		);
+	});
+	const editor = await renderHook(useConnectionSettingsController, cache);
+	const chooseModelB = () => editor.act(async () => editor.current.setDraft({ ...editor.current.draft, pinnedModels: ["model-b"] }));
+	const testConnection = async () => {
+		await editor.act(async () => editor.current.testDraft());
+		await flushHook();
+	};
+	await editor.act(async () => editor.current.chooseProfile(withModel("model-a")));
+
+	await chooseModelB();
+	await testConnection();
+	await editor.act(async () => editor.current.discardDraft());
+	expect(editor.current.testModelId).toBe("model-a");
+	await testConnection();
+
+	await chooseModelB();
+	await editor.act(async () => {
+		await editor.current.applyDraft();
+	});
+	expect(editor.current.conflict).toBe(true);
+	await editor.act(async () => editor.current.discardDraft());
+	expect(editor.current.testModelId).toBe("model-c");
+	await testConnection();
+	expect(tested).toEqual(["model-b", "model-a", "model-c"]);
+});
+
 test("deletion adopts authority for every reader and clears pending deletion", async () => {
 	const cache = client();
 	cache.setQueryData(key, settings(2, "Original"));

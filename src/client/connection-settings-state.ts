@@ -63,7 +63,6 @@ export type ConnectionSettingsControllerState = {
 	//  The open editor's revisioned draft, null while no editor is open. A new
 	// Profile drafts against the blank edit at the settings revision it opened at.
 	session: DraftSession<ProfileEdit> | null;
-	testModelId: string;
 	testResult: TestConnectionResult | null;
 	pendingDeletionProfileId: number | null;
 	notice: string | null;
@@ -73,7 +72,6 @@ export type ConnectionSettingsControllerState = {
 export const createConnectionSettingsControllerState = (): ConnectionSettingsControllerState => ({
 	selectedProfileId: null,
 	session: null,
-	testModelId: "",
 	testResult: null,
 	pendingDeletionProfileId: null,
 	notice: null,
@@ -87,21 +85,18 @@ export const editIn = (state: ConnectionSettingsControllerState): ProfileEdit =>
 };
 
 // @approved
-//  What a test result describes: the selected Profile, the edit, and the model
-// tested. A result started for another key is dropped, and a change of key clears it.
-export const testedEditor = (state: ConnectionSettingsControllerState) =>
-	JSON.stringify([state.selectedProfileId, editIn(state), state.testModelId]);
+//  What a test result describes: the selected Profile and the edit, whose default
+// model is the one tested. A result started for another key is dropped, and a change of key clears it.
+export const testedEditor = (state: ConnectionSettingsControllerState) => JSON.stringify([state.selectedProfileId, editIn(state)]);
 
 const openEditor = (
 	state: ConnectionSettingsControllerState,
 	selectedProfileId: number | null,
 	session: DraftSession<ProfileEdit> | null,
-	testModelId: string,
 ): ConnectionSettingsControllerState => ({
 	...state,
 	selectedProfileId,
 	session,
-	testModelId,
 	testResult: null,
 	pendingDeletionProfileId: null,
 	notice: null,
@@ -126,7 +121,6 @@ export type ConnectionSettingsControllerAction =
 	| { type: "keep-mine" }
 	| { type: "set-credential-draft"; value: string }
 	| { type: "set-header-editor-data"; value: HeaderEditorData }
-	| { type: "set-test-model-id"; value: string }
 	| { type: "set-pending-deletion"; value: number | null }
 	| { type: "request-deletion"; profileId: number }
 	| { type: "clear-feedback" }
@@ -160,15 +154,13 @@ function reduceEditor(
 		case "choose-preset": {
 			const opened = reduceDraft(null, { type: "observed", server: { value: blankEdit, revision: action.revision } }, sameEdit);
 			const session = reduceDraft(opened, { type: "edited", mine: { ...blankEdit, draft: copyDraft(action.preset.profile) } }, sameEdit);
-			return openEditor(state, null, session, action.preset.profile.pinnedModels[0] ?? "");
+			return openEditor(state, null, session);
 		}
 		case "choose-profile":
-			return openEditor(
-				state,
-				action.profile.id,
-				{ status: "clean", base: { value: editOf(action.profile), revision: action.revision } },
-				action.profile.pinnedModels[0] ?? "",
-			);
+			return openEditor(state, action.profile.id, {
+				status: "clean",
+				base: { value: editOf(action.profile), revision: action.revision },
+			});
 		case "observed":
 			return draftEvent(state, { type: "observed", server: action.server });
 		case "set-draft":
@@ -184,8 +176,6 @@ function reduceEditor(
 			return edit(state, { credentialDraft: action.value });
 		case "set-header-editor-data":
 			return edit(state, { headerEditorData: action.value });
-		case "set-test-model-id":
-			return { ...state, testModelId: action.value };
 		case "set-pending-deletion":
 			return { ...state, pendingDeletionProfileId: action.value };
 		case "request-deletion":

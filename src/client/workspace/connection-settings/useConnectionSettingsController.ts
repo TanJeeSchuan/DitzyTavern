@@ -91,7 +91,6 @@ export type ConnectionSettingsController = {
 	setDraft: (draft: ConnectionProfileDraft) => void;
 	setCredentialDraft: (value: string) => void;
 	setHeaderEditorData: (value: HeaderEditorData) => void;
-	setTestModelId: (value: string) => void;
 	setPendingDeletionProfileId: (value: number | null) => void;
 	testDraft: () => Promise<void>;
 	refreshModels: () => Promise<void>;
@@ -135,8 +134,9 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 		saved.current.set(action.submitted, action.type === "apply-succeeded" && !edited && latest.current.session?.status === "clean");
 		dispatch(action);
 	};
-	const { selectedProfileId, session, testModelId, testResult, pendingDeletionProfileId, notice, error } = state;
+	const { selectedProfileId, session, testResult, pendingDeletionProfileId, notice, error } = state;
 	const { draft, credentialDraft, headerEditorData } = editIn(state);
+	const testModelId = draft.pinnedModels[0] ?? "";
 	const editorOpen = session !== null;
 	const settingsQuery = useConnectionSettingsQuery();
 	const presetsQuery = useQuery({
@@ -275,7 +275,6 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 	const setDraft = (value: ConnectionProfileDraft) => dispatch({ type: "set-draft", draft: value });
 	const setCredentialDraft = (value: string) => dispatch({ type: "set-credential-draft", value });
 	const setHeaderEditorData = (value: HeaderEditorData) => dispatch({ type: "set-header-editor-data", value });
-	const setTestModelId = (value: string) => dispatch({ type: "set-test-model-id", value });
 	const setPendingDeletionProfileId = (value: number | null) => dispatch({ type: "set-pending-deletion", value });
 
 	const selectedProfile = settings?.profiles.find((profile) => profile.id === selectedProfileId);
@@ -462,7 +461,6 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 		setDraft,
 		setCredentialDraft,
 		setHeaderEditorData,
-		setTestModelId,
 		setPendingDeletionProfileId,
 		testDraft,
 		refreshModels,
