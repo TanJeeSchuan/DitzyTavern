@@ -1,6 +1,6 @@
 import { isChatModelCall } from "./protocol";
 import type { Page } from "@playwright/test";
-import { test, expect, send, story } from "./fixtures";
+import { test, expect, send, story, activeChatUrl, command } from "./fixtures";
 import { pngFixture } from "../src/server/image/image-fixtures";
 import { emptyPromptChannels } from "../src/shared/definition";
 import type { IllustrationsRead } from "../src/shared/contract/painting";
@@ -205,29 +205,18 @@ test.describe("References", () => {
 		const cloak = await upload(40);
 		const face = await upload(48);
 		const portrait = await upload(64);
-		const { activeChatId } = await (await page.request.get("/api/workspace")).json();
-		const url = `/api/conversations/${activeChatId}`;
+		const url = await activeChatUrl(page.request);
 		const prompt = { ...emptyPromptChannels(), appearance: `Silver hair. ![Face](image:${face.hash})` };
-		const { revision } = await (await page.request.get(url)).json();
-		expect(
-			(
-				await page.request.post(`${url}/commands`, {
-					data: {
-						expectedRevision: revision,
-						action: {
-							type: "add-participant",
-							definition: {
-								name: "Iris",
-								prompt,
-								sendAppearanceImages: true,
-								openings: [],
-								portrait: { hash: portrait.hash, focalX: 0.5, focalY: 0.5 },
-							},
-						},
-					},
-				})
-			).ok(),
-		).toBe(true);
+		await command(page.request, url, {
+			type: "add-participant",
+			definition: {
+				name: "Iris",
+				prompt,
+				sendAppearanceImages: true,
+				openings: [],
+				portrait: { hash: portrait.hash, focalX: 0.5, focalY: 0.5 },
+			},
+		});
 		await llm.chat({ chunks: [`Iris in a red cloak. ![Red cloak](image:${cloak.hash})`] }, { chunks: ["Iris standing at the bridge."] });
 		await llm.images({ base64: picture });
 		await page.goto("/");

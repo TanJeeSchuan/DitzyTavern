@@ -1,5 +1,6 @@
+import type { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { createConversation } from "../conversation";
+import { createConversation, readConversationSummary } from "../conversation";
 import { openObservedDatabase, participantSeed } from "../test-fixtures/conversation";
 import { emptyPromptChannels } from "../../shared/definition";
 import { createConversationRoutes } from "./conversation";
@@ -21,7 +22,15 @@ import { pngFixture } from "../image/image-fixtures";
 import { formatImageReference } from "../../shared/image-reference";
 import { createCharacterLibraryModule } from "../character-library";
 import { createNativeConversation, saveParticipantAsCharacter } from "../workflows";
-import { readConversationSummary } from "../conversation";
+
+const sentRequest = async (database: Database, chat: ReturnType<typeof createConversation>) => {
+	withProfile(database);
+	const provider = captureModelFetch();
+	const app = createConversationRoutes(database, { masterKey: key, fetch: provider.fetch });
+	const generationId = await startGeneration(app, chat.id, chat.revision);
+	await completeGeneration(app, chat.id, generationId);
+	return provider.captured;
+};
 
 test("the Default preset sends each Appearance immediately after its Identity", async () => {
 	using database = openObservedDatabase();
@@ -33,18 +42,7 @@ test("the Default preset sends each Appearance immediately after its Identity", 
 		],
 		control: { human: 0, model: 1 },
 	});
-	withProfile(database);
-	let captured: unknown;
-	const app = createConversationRoutes(database, {
-		masterKey: key,
-		fetch: captureModelFetch({
-			onCapture: (request) => {
-				captured = request;
-			},
-		}).fetch,
-	});
-	const generationId = await startGeneration(app, chat.id, chat.revision);
-	await completeGeneration(app, chat.id, generationId);
+	const captured = await sentRequest(database, chat);
 	expect(captured).toMatchObject({
 		messages: [
 			{ role: "user", content: "Writer Identity" },
@@ -78,18 +76,7 @@ for (const sendAppearanceImages of [true, false]) {
 			],
 			control: { human: 0, model: 1 },
 		});
-		withProfile(database);
-		let captured: unknown;
-		const app = createConversationRoutes(database, {
-			masterKey: key,
-			fetch: captureModelFetch({
-				onCapture: (request) => {
-					captured = request;
-				},
-			}).fetch,
-		});
-		const id = await startGeneration(app, chat.id, chat.revision);
-		await completeGeneration(app, chat.id, id);
+		const captured = await sentRequest(database, chat);
 		expect(captured).toMatchObject({
 			messages: [
 				{ role: "assistant", content: "Maren Identity" },
@@ -124,18 +111,7 @@ test("empty Appearance adds no message to the existing request", async () => {
 		participants: [{ definition }, { definition: { ...definition, name: "Maren" } }],
 		control: { human: 0, model: 1 },
 	});
-	withProfile(database);
-	let captured: unknown;
-	const app = createConversationRoutes(database, {
-		masterKey: key,
-		fetch: captureModelFetch({
-			onCapture: (request) => {
-				captured = request;
-			},
-		}).fetch,
-	});
-	const id = await startGeneration(app, chat.id, chat.revision);
-	await completeGeneration(app, chat.id, id);
+	const captured = await sentRequest(database, chat);
 	expect(captured).toMatchObject({
 		messages: [
 			{ role: "user", content: "Identity" },

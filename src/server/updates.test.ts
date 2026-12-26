@@ -1,3 +1,6 @@
+import { testDirectory } from "./test-fixtures/scratch";
+import { rmSync } from "node:fs";
+import { join } from "node:path";
 import { openInitializedDatabase } from "./database/database";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { createUpdateChecker } from "./updates";
@@ -139,4 +142,146 @@ test("stopping a checker cancels registry work and ends state subscriptions", as
 	expect(closed).toBe(true);
 	expect(updates).toBe(2);
 	expect(await checker.check()).toMatchObject({ result: null, attempt: { status: "failed" } });
+});
+
+function clock() {
+	let now = 0;
+	const jobs = new Set<{ callback: () => void; interval: number; next: number }>();
+	return {
+		scheduleInterval: (callback: () => void, interval: number) => {
+			const job = { callback, interval, next: now + interval };
+			jobs.add(job);
+			return () => {
+				jobs.delete(job);
+			};
+		},
+		advance: (duration: number) => {
+			now += duration;
+			for (const job of jobs)
+				while (job.next <= now && jobs.has(job)) {
+					job.next += job.interval;
+					job.callback();
+				}
+		},
+	};
+}
+
+test("an enabled official server checks at startup and every 24 hours until shutdown", async () => {
+	const time = clock();
+	let number = 9;
+	const checker = createUpdateChecker(database, {
+		build: official,
+		scheduleInterval: time.scheduleInterval,
+		registryFetch: async (url) => (url.includes("/token?") ? Response.json({ token: "anonymous" }) : index(String(++number))),
+	});
+	try {
+		checker.start();
+		checker.start();
+		expect(checker.get().attempt?.status).toBe("checking");
+		await checker.check();
+		expect(checker.get().result?.buildNumber).toBe(10);
+		time.advance(86_399_999);
+		expect(checker.get().result?.buildNumber).toBe(10);
+		time.advance(1);
+		expect(checker.get().attempt?.status).toBe("checking");
+		await checker.check();
+		expect(checker.get().result?.buildNumber).toBe(11);
+		time.advance(86_400_000);
+		expect(checker.get().attempt?.status).toBe("checking");
+		await checker.check();
+		expect(checker.get().result?.buildNumber).toBe(12);
+		await checker.stop();
+		time.advance(86_400_000);
+		expect(checker.get().result?.buildNumber).toBe(12);
+	} finally {
+		await checker.stop();
+	}
+});
+
+test("custom servers make no registry requests at startup, on preference changes, or after 24 hours", async () => {
+	const time = clock();
+	let requests = 0;
+	const checker = createUpdateChecker(database, {
+		build: { distribution: "custom", buildNumber: null, revision: null },
+		scheduleInterval: time.scheduleInterval,
+		registryFetch: async () => {
+			requests++;
+			throw new Error("No custom registry access");
+		},
+	});
+	try {
+		checker.start();
+		checker.setAutomaticChecks(false);
+		checker.setAutomaticChecks(true);
+		time.advance(172_800_000);
+		await checker.check();
+		expect(checker.get()).toMatchObject({ automaticChecks: true, result: null, attempt: null });
+		expect(requests).toBe(0);
+	} finally {
+		await checker.stop();
+	}
+});
+
+test("automatic-check preference survives reopening while comparison and attempt state clear", async () => {
+	const directory = testDirectory("updates");
+	const path = join(directory, "data.sqlite");
+	let fileDatabase = openInitializedDatabase({ path });
+	try {
+		const checker = createUpdateChecker(fileDatabase, {
+			build: official,
+			registryFetch: registry(Response.json({ token: "anonymous" }), index("10", "b".repeat(40))),
+		});
+		expect(checker.get().automaticChecks).toBe(true);
+		checker.setAutomaticChecks(false);
+		await checker.check();
+		expect(checker.get().result?.buildNumber).toBe(10);
+		await checker.stop();
+		fileDatabase.close();
+		fileDatabase = openInitializedDatabase({ path });
+		const reopened = createUpdateChecker(fileDatabase, { build: official });
+		expect(reopened.get()).toMatchObject({ automaticChecks: false, result: null, attempt: null });
+		await reopened.stop();
+	} finally {
+		fileDatabase.close();
+		try {
+			rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+		} catch {}
+	}
+});
+
+test("disabled servers skip startup, enabling checks immediately, and disabling retains manual checking", async () => {
+	const time = clock();
+	let requests = 0;
+	const pending = Promise.withResolvers<Response>();
+	const checker = createUpdateChecker(database, {
+		build: official,
+		scheduleInterval: time.scheduleInterval,
+		registryFetch: async (url) => {
+			requests++;
+			if (requests === 1) return pending.promise;
+			return url.includes("/token?") ? Response.json({ token: "anonymous" }) : index("10");
+		},
+	});
+	try {
+		checker.setAutomaticChecks(false);
+		checker.start();
+		time.advance(86_400_000);
+		expect(checker.get()).toMatchObject({ automaticChecks: false, result: null, attempt: null });
+		expect(requests).toBe(0);
+		checker.setAutomaticChecks(true);
+		expect(checker.get().attempt?.status).toBe("checking");
+		const manual = checker.check();
+		checker.setAutomaticChecks(true);
+		expect(requests).toBe(1);
+		checker.setAutomaticChecks(false);
+		pending.resolve(Response.json({ token: "anonymous" }));
+		await manual;
+		expect(checker.get()).toMatchObject({ automaticChecks: false, result: { buildNumber: 10 } });
+		time.advance(172_800_000);
+		expect(requests).toBe(2);
+		await checker.check();
+		expect(requests).toBe(4);
+	} finally {
+		await checker.stop();
+	}
 });

@@ -1,11 +1,4 @@
-import type { Page } from "@playwright/test";
-import { test, expect, story, insertBox } from "../../../e2e/fixtures";
-
-const raceItem = async (page: Page) => {
-	const preview = page.getByRole("complementary", { name: "Prompt Plan preview" });
-	await preview.getByText(/^Race ·/).click();
-	return preview.getByRole("textbox", { name: /^box:race block/ }).innerText();
-};
+import { test, expect, story, insertBox, raceItem } from "../../../e2e/fixtures";
 
 // @approved The short custom course exercises every terminal step without a long generated conversation.
 test("an Auto race retains swiped outcomes, re-rolls a Stretch, and ends after Results", async ({ page, llm }) => {

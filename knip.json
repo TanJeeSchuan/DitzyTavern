@@ -20,6 +20,7 @@
 		"!e2e/fixtures/boxes/*/**/*.js", // Guest scripts and vendored packages loaded by the Box host.
 		"!src/**/{test-fixtures.ts,test-fixtures/**}!", // Intentional test support.
 		"!src/server/contract/*-test-fixtures.ts!",
+		"!src/boxes/memory/server-test-fixtures.ts!",
 		"!src/server/{image/image-fixtures,lorebook/fixtures,sillytavern/fixtures}.ts!"
 	],
 	"includeEntryExports": true,

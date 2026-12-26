@@ -1,14 +1,9 @@
 import { installFetch } from "../test-fixtures/conversation";
-import { afterEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
 import { flushHook, renderHook } from "../test-fixtures/render-hook";
 import { useVariantsText } from "./variant-text";
 import type { StoryVariant } from "../story";
-
-const originalFetch = globalThis.fetch;
-afterEach(() => {
-	globalThis.fetch = originalFetch;
-});
 
 test("a closed Swipe browser releases its query observers and reopens with loaded text", async () => {
 	let requests = 0;

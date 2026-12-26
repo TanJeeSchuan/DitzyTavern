@@ -116,24 +116,17 @@ describe("runConversationCommand", () => {
 		expect(events).toEqual(["send:7", "notice:unreachable notice"]);
 	});
 
-	test("not-playable keeps its precise meaning through the typed callback", async () => {
+	test.each([
+		["not-playable", "onNotPlayable", "The Conversation is not playable."],
+		["not-removable", "onNotRemovable", "This Participant is seated."],
+	] as const)("%s passes its reason to %s", async (outcome, callback, reason) => {
 		const events: string[] = [];
-		await run(events, fakeSend(events, { outcome: "not-playable", reason: "The Conversation is not playable." }), {
-			onNotPlayable: (reason) => {
-				events.push(`not-playable:${reason}`);
+		await run(events, fakeSend(events, { outcome, reason }), {
+			[callback]: (received: string) => {
+				events.push(received);
 			},
 		});
-		expect(events).toEqual(["send:7", "not-playable:The Conversation is not playable."]);
-	});
-
-	test("not-removable keeps its precise meaning through the typed callback", async () => {
-		const events: string[] = [];
-		await run(events, fakeSend(events, { outcome: "not-removable", reason: "This Participant is seated." }), {
-			onNotRemovable: (reason) => {
-				events.push(`not-removable:${reason}`);
-			},
-		});
-		expect(events).toEqual(["send:7", "not-removable:This Participant is seated."]);
+		expect(events).toEqual(["send:7", reason]);
 	});
 
 	test("not-playable and not-removable default to the surface notice", async () => {

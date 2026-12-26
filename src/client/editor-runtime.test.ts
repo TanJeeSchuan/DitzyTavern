@@ -1,15 +1,11 @@
 import { conversationSummary, installFetch } from "./test-fixtures/conversation";
-import { afterEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { QueryClient, useQuery } from "@tanstack/react-query";
 import { renderHook, flushHook } from "./test-fixtures/render-hook";
 import type { ConversationPromptPreset } from "../shared/contract/prompt-preset";
 import type { Lorebook } from "./lorebook-library";
 import { blankEntry } from "./workspace/lorebook-editor-state";
 const { useLorebookEditor } = await import("./workspace/useLorebookEditor");
-const originalFetch = globalThis.fetch;
-afterEach(() => {
-	globalThis.fetch = originalFetch;
-});
 const book = (id = 1, revision = 1, name = "Book"): Lorebook => ({
 	id,
 	revision,

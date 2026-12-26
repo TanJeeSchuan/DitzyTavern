@@ -8,8 +8,8 @@ import {
 	readConversationSummary,
 	resolveConversationGeneration,
 	readVariantDetails,
+	type ConversationAction,
 } from "../conversation";
-import type { ConversationAction } from "../conversation";
 import {
 	createConversationWithHistory,
 	checkpointFromStart,
@@ -32,9 +32,8 @@ import {
 } from "./registry";
 import { readBoxLifecycles } from "./setup";
 import { versionFolder, writeLatest } from "./versions";
-import type { GenerationBody, GenerationPreviewBody } from "../../shared/contract/conversation-schema";
 import type { BoxValue } from "../../shared/contract/box-value";
-import { captureModelFetch, key, readConversation, withProfile } from "../contract/prompt-preset-test-fixtures";
+import { captureModelFetch, postGeneration, key, readConversation, withProfile } from "../contract/prompt-preset-test-fixtures";
 import { createConversationRoutes } from "../contract/conversation";
 import { createPromptPresetRoutes } from "../contract/prompt-preset-routes";
 import { initializeConnectionSecretKey } from "../connection-secrets";
@@ -101,8 +100,8 @@ afterEach(async () => {
 });
 
 /** @approved Loads the Tally Box with `latest` at v1 and `other` beside it, both versions loaded. */
-const versioned = async (other: BoxFiles) => {
-	const box = await writeVersionedBox("tally", [tally(), other]);
+const versioned = async (other: BoxFiles, first = tally()) => {
+	const box = await writeVersionedBox("tally", [first, other]);
 	removes.push(box.remove);
 	await loadBoxes([builtInBoxes, box.plugins]);
 	await loadBoxVersion("tally", box.versions[1]!); // @approved Two versions were written.
@@ -362,18 +361,15 @@ test("a row reference moved between a key holding / and the nested field it spel
 			"a/b": annotated === "flat" ? { type: "integer", rowReference: "participant" } : integer,
 			a: object({ b: annotated === "nested" ? { type: "integer", rowReference: "participant" } : integer }),
 		});
-	const box = await writeVersionedBox("tally", [
-		tally({ values: { participant: { ...v1.values.participant, host: host("flat") } } }),
+	const box = await versioned(
 		tally({ values: { participant: { ...v1.values.participant, host: host("nested") } } }),
-	]);
-	removes.push(box.remove);
-	await loadBoxes([builtInBoxes, box.plugins]);
-	await loadBoxVersion("tally", box.versions[1]!); // @approved Two versions were written.
+		tally({ values: { participant: { ...v1.values.participant, host: host("flat") } } }),
+	);
 	const chat = createChat();
 	setBoxState(database, chat.id, "tally", "enabled");
-	expect(() => upgrade(chat.id, box.versions[1]!)).toThrow(
+	expect(() => upgrade(chat.id, box.v2)).toThrow(
 		"Row reference at participant value host/a%2Fb (participant): this version no longer has it",
-	); // @approved Two versions were written.
+	);
 });
 
 // @approved
@@ -445,18 +441,15 @@ test("a union holding a row reference whose branches were reordered is refused",
 	const host = (first: BoxValue, second: BoxValue) => ({ anyOf: [first, second] });
 	const v1Host = host({ type: "integer", rowReference: "participant" }, { type: "string" });
 	const v2Host = host({ type: "string", rowReference: "participant" }, integer);
-	const box = await writeVersionedBox("tally", [
-		tally({ values: { participant: { ...v1.values.participant, host: v1Host } } }),
+	const box = await versioned(
 		tally({ values: { participant: { ...v1.values.participant, host: v2Host } } }),
-	]);
-	removes.push(box.remove);
-	await loadBoxes([builtInBoxes, box.plugins]);
-	await loadBoxVersion("tally", box.versions[1]!); // @approved Two versions were written.
+		tally({ values: { participant: { ...v1.values.participant, host: v1Host } } }),
+	);
 	const chat = createChat();
 	setBoxState(database, chat.id, "tally", "enabled");
-	expect(() => upgrade(chat.id, box.versions[1]!)).toThrow(
+	expect(() => upgrade(chat.id, box.v2)).toThrow(
 		/Row reference at participant value host \(union [0-9a-f]{12}\): this version no longer has it/,
-	); // @approved Two versions were written.
+	);
 });
 
 // @approved
@@ -504,19 +497,11 @@ for (const upgraded of [false, true]) {
 		setBoxState(database, chat.id, "tally", "enabled");
 		withProfile(database);
 		const app = createConversationRoutes(database, { masterKey: key, fetch: captureModelFetch().fetch });
-		const post = async (path: string, body: GenerationBody | GenerationPreviewBody) =>
-			app.handle(
-				new Request(`http://localhost/api/conversations/${chat.id}/generations${path}`, {
-					method: "POST",
-					headers: { "content-type": "application/json" },
-					body: JSON.stringify(body),
-				}),
-			);
-		const preview = await post("/preview", { target: { kind: "send", content: "Tip it." } });
+		const preview = await postGeneration(app, chat.id, "/preview", { target: { kind: "send", content: "Tip it." } });
 		expect(preview.status).toBe(200);
 		const { previewId, promptPlan } = await preview.json();
 		if (upgraded) upgrade(chat.id, box.v2);
-		const response = await post("", {
+		const response = await postGeneration(app, chat.id, "", {
 			kind: "send",
 			content: "Tip it.",
 			expectedRevision: (await readConversation(app, chat.id)).revision,

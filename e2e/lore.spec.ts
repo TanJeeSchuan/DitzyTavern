@@ -1,5 +1,5 @@
 import type { APIRequestContext } from "@playwright/test";
-import { test, expect, enableDecisionModels, send, story } from "./fixtures";
+import { test, expect, enableDecisionModels, send, story, activeChatUrl, command } from "./fixtures";
 import { firstCall, isChatModelCall, isDecisionModelCall } from "./protocol";
 
 const entry = (title: string, content: string, keywords: string[], semanticTriggers: string[]) => ({
@@ -35,12 +35,7 @@ const attachLorebook = async (request: APIRequestContext) => {
 			},
 		})
 	).json();
-	const { activeChatId } = await (await request.get("/api/workspace")).json();
-	const { revision } = await (await request.get(`/api/lorebooks/attachments?conversationId=${activeChatId}`)).json();
-	const attached = await request.post(`/api/conversations/${activeChatId}/commands`, {
-		data: { expectedRevision: revision, action: { type: "attach-chat", bookId: book.id } },
-	});
-	await expect(attached).toBeOK();
+	await command(request, await activeChatUrl(request), { type: "attach-chat", bookId: book.id });
 	await enableDecisionModels(request);
 };
 
@@ -115,26 +110,22 @@ test("an imported entry keeps Regex flags while editing and drops them on a Mixe
 });
 
 // Another surface edits the Chat while a Lore surface holds its stale revision.
-const renameChat = async (request: APIRequestContext, conversationId: number) => {
-	const { revision } = await (await request.get(`/api/conversations/${conversationId}`)).json();
-	await request.post(`/api/conversations/${conversationId}/commands`, {
-		data: { expectedRevision: revision, action: { type: "rename-conversation", name: "The Renamed House" } },
-	});
-};
+const renameChat = (request: APIRequestContext, url: string) =>
+	command(request, url, { type: "rename-conversation", name: "The Renamed House" });
 
 test.describe("stale Lore conflicts reload their surface", () => {
 	// The deliberate 409 conflict responses log one browser console error each.
 	test.use({ allowedBrowserErrors: /status of 409/ });
 
 	test("a stale Chat Lore conflict reloads the panel and an unchanged retry applies", async ({ page, request }) => {
-		const { activeChatId } = await (await request.get("/api/workspace")).json();
+		const url = await activeChatUrl(request);
 		await importBook(request, "Harbor");
 		await page.goto("/");
 		await page.getByRole("button", { name: "Lorebooks" }).click();
 		await page.getByRole("button", { name: "Attach Harbor to this Chat" }).click();
 		await expect(page.getByRole("button", { name: "Detach Harbor" })).toBeVisible();
 
-		await renameChat(request, activeChatId);
+		await renameChat(request, url);
 		await page.getByRole("button", { name: "Detach Harbor" }).click();
 		await expect(page.getByText("Lorebook attachment settings changed elsewhere.")).toBeVisible();
 		// The conflict refetched the attachment state, so the same unchanged action
@@ -144,7 +135,7 @@ test.describe("stale Lore conflicts reload their surface", () => {
 	});
 
 	test("a stale Participant Lorebook conflict reloads the editor and an unchanged retry applies", async ({ page, request }) => {
-		const { activeChatId } = await (await request.get("/api/workspace")).json();
+		const url = await activeChatUrl(request);
 		await importBook(request, "Harbor");
 		await importBook(request, "Tide log");
 		await page.goto("/");
@@ -159,7 +150,7 @@ test.describe("stale Lore conflicts reload their surface", () => {
 		await page.getByRole("button", { name: "Attach", exact: true }).click();
 		await expect(page.getByText("Harbor · cast · Enabled")).toBeVisible();
 
-		await renameChat(request, activeChatId);
+		await renameChat(request, url);
 		await page.getByRole("combobox", { name: "Lorebook to attach" }).click();
 		await page.getByRole("option", { name: "Tide log" }).click();
 		await page.getByRole("button", { name: "Attach", exact: true }).click();

@@ -1,20 +1,15 @@
 import { describe, expect, test } from "bun:test";
+import { blankConnectionProfileDraft } from "../../shared/contract/connection-settings";
 import type { ConnectionProfileDraft } from "../connection-settings/types";
 import { testConnection } from ".";
 
 const expectedOutputTokenLimit = 8;
 
 const profile: ConnectionProfileDraft = {
+	...blankConnectionProfileDraft,
 	displayName: "DeepSeek",
-	apiFormat: "chat-completions",
 	requestUrl: "http://127.0.0.1:43127/v1/?tenant=test",
-	modelsUrl: "",
-	modelBackend: "automatic",
 	adapter: "deepseek",
-	outputTokenRepresentation: "automatic",
-	systemPlacement: "strict",
-	timeoutMs: 120_000,
-	pinnedModels: [],
 };
 
 const successfulResponse = () =>

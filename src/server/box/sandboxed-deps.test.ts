@@ -1,6 +1,6 @@
+import { testDirectory } from "../test-fixtures/scratch";
 import { afterAll, afterEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Value } from "@sinclair/typebox/value";
 import { sandboxedDescriptorFile } from "../../shared/contract/box-sandboxed";
@@ -85,7 +85,7 @@ afterAll(() => server.stop(true));
 
 const folders: string[] = [];
 const folder = () => {
-	const made = mkdtempSync(join(tmpdir(), "ditzy-deps-"));
+	const made = testDirectory("deps");
 	folders.push(made);
 	return made;
 };

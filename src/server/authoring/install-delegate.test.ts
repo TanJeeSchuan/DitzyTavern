@@ -1,24 +1,16 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ScenarioInput } from "../../shared/contract/authoring";
 import type { BoxValue } from "../../shared/contract/box-value";
 import { builtInBoxes, loadBoxes, serverBoxes } from "../box/registry";
-import { createCandidate } from "./candidate";
+import { testCandidate } from "../test-fixtures/authoring";
 import { installCandidate } from "./install";
-import { authoringTools, checkScenario } from "./tools";
+import { checkScenario } from "./tools";
 
-const roots: string[] = [];
 afterEach(async () => {
-	for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 	await loadBoxes([builtInBoxes]);
 });
-const scratch = () => {
-	mkdirSync(".scratch", { recursive: true });
-	const root = mkdtempSync(join(".scratch", "install-delegate-"));
-	roots.push(root);
-	return root;
-};
 
 const scene = join(import.meta.dir, "../../../e2e/fixtures/boxes/scene");
 const file = (name: string) => readFileSync(join(scene, name), "utf8");
@@ -37,15 +29,9 @@ const quiet: ScenarioInput = { cast: ["Ann", "Bard"], seed: "s", turns: [{ prose
 
 /** @approved The Scene as a candidate, written through its tools with `fields` over its descriptor, checked, and offered for Install. */
 const candidateOf = async (shared?: { readonly plugins: string; readonly id: string }) => {
-	const candidate = await createCandidate(scratch(), shared && { session: crypto.randomUUID(), id: shared.id });
-	const plugins = shared?.plugins ?? scratch();
-	const tools = authoringTools(candidate, plugins, { spend: async () => {}, onScenario: () => {} });
-	const write = async (name: string, content: string) =>
-		await tools.find((tool) => tool.name === name)!.execute({ content }, { executionId: "call", signal: new AbortController().signal }); // @approved The tools always include every write.
+	const { candidate, plugins, write } = await testCandidate({ shared });
 	const install = async (fields: Json, logic = file("logic.js")) => {
-		await write("write_descriptor", JSON.stringify({ ...descriptor, ...fields }));
-		await write("write_logic", logic);
-		await write("write_ui", file("ui.js"));
+		await write({ descriptor: { ...descriptor, ...fields }, logic, ui: file("ui.js") });
 		expect((await candidate.check(() => checkScenario(candidate, plugins, quiet, new AbortController().signal))).ok).toBe(true);
 		return await installCandidate(candidate, plugins, [quiet]);
 	};

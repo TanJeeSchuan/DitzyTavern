@@ -1,7 +1,6 @@
 import { openObservedDatabase } from "../test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
-import { createConnectionSettingsModule } from "../connection-settings";
 import { createConversationRoutes } from "./conversation";
 import {
 	completeGeneration,
@@ -10,7 +9,8 @@ import {
 	gatedProvider,
 	key,
 	moveBlock,
-	profile,
+	readInspection,
+	withProfile,
 	readConversation,
 	readOperation,
 	readPreset,
@@ -21,23 +21,6 @@ import {
 	slotOf,
 	startGeneration,
 } from "./prompt-preset-test-fixtures";
-
-const readActiveInspection = async (
-	app: ReturnType<typeof createConversationRoutes>,
-	conversationId: number,
-	generationId: number,
-): Promise<{ kind: string }[]> => {
-	const inspected = await app.handle(
-		new Request(`http://localhost/api/conversations/${conversationId}/generations/${generationId}/inspection`),
-	);
-	expect(inspected.status).toBe(200);
-	// @approved
-	//  SAFETY: the route's response schema is the active inspection payload.
-	const inspection = (await inspected.json()) as {
-		promptPlan: { blocks: { kind: string }[] };
-	};
-	return inspection.promptPlan.blocks;
-};
 
 const phoneItem =
 	'Write each text on its own line as <sms from="Maren" to="Writer">message</sms>, with the sender in from and the recipient in to. Narrate around a text; never restate it in the prose.\nWriter has a phone and can text Maren.';
@@ -58,11 +41,7 @@ describe("Prompt Preset selection around an Active Generation", () => {
 	test("edits and selection changes preserve the active Prompt Plan and the next Generation uses the new preset", async () => {
 		const routes = createRoutes(database);
 		const conversation = createChat(database);
-		createConnectionSettingsModule(database, { masterKey: key }).createProfile({
-			expectedRevision: 0,
-			profile,
-			credential: "preset-secret",
-		});
+		withProfile(database);
 		const copyId = appliedId(
 			await runPresetCommand(routes.library, {
 				type: "duplicate",
@@ -83,7 +62,6 @@ describe("Prompt Preset selection around an Active Generation", () => {
 
 		const preset = await readPreset(app, conversation.id);
 		const postHistory = slotOf(preset, "model-post-history-instruction");
-		if (postHistory === undefined) throw new Error("Missing Post-History Instruction.");
 		await readOperation(moveBlock(database, preset.id, postHistory.id, 1));
 
 		// While that attempt runs, the Chat switches to the copy: the switch
@@ -94,7 +72,7 @@ describe("Prompt Preset selection around an Active Generation", () => {
 		const switchedRead = await readSelectedPreset(app, conversation.id);
 		expect(switchedRead?.id).toBe(copyId);
 
-		expect((await readActiveInspection(app, conversation.id, firstGenerationId)).map((block) => block.kind)).toEqual([
+		expect((await readInspection(app, conversation.id, firstGenerationId)).promptPlan.blocks.map((block) => block.kind)).toEqual([
 			"system-instruction",
 			"identity",
 			"identity",
@@ -133,11 +111,7 @@ describe("Prompt Preset selection around an Active Generation", () => {
 	test("deleting the selected preset during an attempt reassigns atomically and keeps the captured plan", async () => {
 		const routes = createRoutes(database);
 		const conversation = createChat(database);
-		createConnectionSettingsModule(database, { masterKey: key }).createProfile({
-			expectedRevision: 0,
-			profile,
-			credential: "preset-secret",
-		});
+		withProfile(database);
 		// Stand-in recipe difference, exactly like the established transport
 		// tests: the copy loses its Example Dialogue slot, so the captured
 		// request and the reassigned Default request are distinguishable.
@@ -162,7 +136,7 @@ describe("Prompt Preset selection around an Active Generation", () => {
 		const attemptBody = subscription.text();
 
 		// The Active attempt holds the copy's captured plan.
-		expect((await readActiveInspection(app, conversation.id, generationId)).map((block) => block.kind)).toEqual([
+		expect((await readInspection(app, conversation.id, generationId)).promptPlan.blocks.map((block) => block.kind)).toEqual([
 			"system-instruction",
 			"identity",
 			"identity",
@@ -190,7 +164,7 @@ describe("Prompt Preset selection around an Active Generation", () => {
 		expect(reassigned?.id).toBe(1);
 		expect(reassigned?.name).toBe("Default");
 		// The Active attempt still reports the plan it captured, untouched.
-		expect((await readActiveInspection(app, conversation.id, generationId)).map((block) => block.kind)).toEqual([
+		expect((await readInspection(app, conversation.id, generationId)).promptPlan.blocks.map((block) => block.kind)).toEqual([
 			"system-instruction",
 			"identity",
 			"identity",
@@ -228,11 +202,7 @@ describe("Prompt Preset selection around an Active Generation", () => {
 	test("an attempt through a blank preset captures the actual empty recipe", async () => {
 		const routes = createRoutes(database);
 		const conversation = createChat(database);
-		createConnectionSettingsModule(database, { masterKey: key }).createProfile({
-			expectedRevision: 0,
-			profile,
-			credential: "preset-secret",
-		});
+		withProfile(database);
 		const blankId = appliedId(await runPresetCommand(routes.library, { type: "create", name: "Blank" }));
 		await selectPreset(routes.conversations, conversation.id, conversation.revision, blankId);
 
@@ -244,7 +214,7 @@ describe("Prompt Preset selection around an Active Generation", () => {
 		const app = createConversationRoutes(database, { masterKey: key, fetch: gate.fetch });
 		const generationId = await startGeneration(app, conversation.id, (await readConversation(app, conversation.id)).revision, gate, 0);
 
-		expect(await readActiveInspection(app, conversation.id, generationId)).toEqual([]);
+		expect((await readInspection(app, conversation.id, generationId)).promptPlan.blocks).toEqual([]);
 
 		gate.release();
 		await completeGeneration(app, conversation.id, generationId);

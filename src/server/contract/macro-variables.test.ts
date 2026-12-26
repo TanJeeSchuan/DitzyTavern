@@ -1,15 +1,23 @@
-import { pairChat } from "../test-fixtures/conversation";
+import { pairChat, openObservedDatabase } from "../test-fixtures/conversation";
 import { executeConversationCommand, readConversationSummary } from "../conversation";
-import { openObservedDatabase } from "../test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { Value } from "@sinclair/typebox/value";
 import { createConversationRoutes } from "./conversation";
-import { captureModelFetch, completeGeneration, startGeneration, withProfile } from "./prompt-preset-test-fixtures";
-import { macroVariables, macroVariablesAppliedResponse, type MacroVariablesEditBody } from "../../shared/contract/macro-variables";
+import { captureModelFetch, completeGeneration, startGeneration, withProfile, key } from "./prompt-preset-test-fixtures";
+import { macroVariables, macroVariablesAppliedResponse } from "../../shared/contract/macro-variables";
 import type { GenerationJsonObject } from "../../shared/contract/json-value";
 
 const createChat = (database: Database) => pairChat(database, "Variables Chat");
+
+const edit = (app: ReturnType<typeof createConversationRoutes>, conversationId: number, body: GenerationJsonObject) =>
+	app.handle(
+		new Request(`http://localhost/api/conversations/${conversationId}/macro-variables`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify(body),
+		}),
+	);
 
 describe("Macro Variables transport", () => {
 	let database: Database;
@@ -22,16 +30,7 @@ describe("Macro Variables transport", () => {
 	test("reads initial values, records Variant provenance, and masks inherited values on delete", async () => {
 		const conversation = createChat(database);
 		const app = createConversationRoutes(database);
-		const edit = async (body: MacroVariablesEditBody) =>
-			app.handle(
-				new Request(`http://localhost/api/conversations/${conversation.id}/macro-variables`, {
-					method: "POST",
-					headers: { "content-type": "application/json" },
-					body: JSON.stringify(body),
-				}),
-			);
-
-		let response = await edit({
+		let response = await edit(app, conversation.id, {
 			expectedRevision: 0,
 			promptPresetId: 1,
 			position: 0,
@@ -43,8 +42,7 @@ describe("Macro Variables transport", () => {
 		// SAFETY: the route response is validated by its declared macro-variable contract.
 		const initial = Value.Decode(macroVariablesAppliedResponse, await response.json());
 
-		const module = database;
-		const message = executeConversationCommand(module, {
+		const message = executeConversationCommand(database, {
 			conversationId: conversation.id,
 			expectedRevision: initial.conversation.revision,
 			action: {
@@ -55,7 +53,7 @@ describe("Macro Variables transport", () => {
 			},
 		});
 
-		response = await edit({
+		response = await edit(app, conversation.id, {
 			expectedRevision: message.revision,
 			promptPresetId: 1,
 			position: 1,
@@ -80,7 +78,7 @@ describe("Macro Variables transport", () => {
 			},
 		]);
 
-		response = await edit({
+		response = await edit(app, conversation.id, {
 			expectedRevision: changed.conversation.revision,
 			promptPresetId: 1,
 			position: 1,
@@ -96,20 +94,14 @@ describe("Macro Variables transport", () => {
 	test("rejects stale edits without changing Macro State", async () => {
 		const conversation = createChat(database);
 		const app = createConversationRoutes(database);
-		const response = await app.handle(
-			new Request(`http://localhost/api/conversations/${conversation.id}/macro-variables`, {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({
-					expectedRevision: 4,
-					promptPresetId: 1,
-					position: 0,
-					operation: "set",
-					name: "ignored",
-					value: "value",
-				}),
-			}),
-		);
+		const response = await edit(app, conversation.id, {
+			expectedRevision: 4,
+			promptPresetId: 1,
+			position: 0,
+			operation: "set",
+			name: "ignored",
+			value: "value",
+		});
 		expect(response.status).toBe(409);
 		const read = await app.handle(new Request(`http://localhost/api/conversations/${conversation.id}/macro-variables`));
 		// SAFETY: the route response is validated by its declared macro-variable contract.
@@ -119,16 +111,7 @@ describe("Macro Variables transport", () => {
 	test("rejects invalid names and object values without changing Macro State", async () => {
 		const conversation = createChat(database);
 		const app = createConversationRoutes(database);
-		const edit = (body: GenerationJsonObject) =>
-			app.handle(
-				new Request(`http://localhost/api/conversations/${conversation.id}/macro-variables`, {
-					method: "POST",
-					headers: { "content-type": "application/json" },
-					body: JSON.stringify(body),
-				}),
-			);
-
-		const invalidName = await edit({
+		const invalidName = await edit(app, conversation.id, {
 			expectedRevision: conversation.revision,
 			promptPresetId: 1,
 			position: 0,
@@ -137,7 +120,7 @@ describe("Macro Variables transport", () => {
 			value: "ignored",
 		});
 		expect(invalidName.status).toBe(422);
-		const invalidValue = await edit({
+		const invalidValue = await edit(app, conversation.id, {
 			expectedRevision: conversation.revision,
 			promptPresetId: 1,
 			position: 0,
@@ -155,20 +138,14 @@ describe("Macro Variables transport", () => {
 	test("retains scalar and nested-array Macro Value types through storage and reads", async () => {
 		const conversation = createChat(database);
 		const app = createConversationRoutes(database);
-		const response = await app.handle(
-			new Request(`http://localhost/api/conversations/${conversation.id}/macro-variables`, {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({
-					expectedRevision: conversation.revision,
-					promptPresetId: 1,
-					position: 0,
-					operation: "set",
-					name: "typed",
-					value: [1, ["two", false, null]],
-				}),
-			}),
-		);
+		const response = await edit(app, conversation.id, {
+			expectedRevision: conversation.revision,
+			promptPresetId: 1,
+			position: 0,
+			operation: "set",
+			name: "typed",
+			value: [1, ["two", false, null]],
+		});
 		expect(response.status).toBe(200);
 		const payload = Value.Decode(macroVariablesAppliedResponse, await response.json());
 		expect(payload.variables.variables).toEqual([
@@ -186,25 +163,10 @@ describe("Macro Variables transport", () => {
 			.query("UPDATE participant_prompt SET system_instruction = ? WHERE participant_id = ?")
 			.run("mood={{getvar::mood}}", conversation.cast[1]!.id);
 		withProfile(database);
-		let captured: { messages: { role: string; content: string }[] } | undefined;
-		const app = createConversationRoutes(database, {
-			masterKey: new Uint8Array(32).fill(11),
-			fetch: captureModelFetch({
-				onCapture: (request) => {
-					captured = request;
-				},
-			}).fetch,
-		});
-		const edit = async (body: MacroVariablesEditBody) =>
-			app.handle(
-				new Request(`http://localhost/api/conversations/${conversation.id}/macro-variables`, {
-					method: "POST",
-					headers: { "content-type": "application/json" },
-					body: JSON.stringify(body),
-				}),
-			);
+		const provider = captureModelFetch();
+		const app = createConversationRoutes(database, { masterKey: key, fetch: provider.fetch });
 
-		let response = await edit({
+		let response = await edit(app, conversation.id, {
 			expectedRevision: conversation.revision,
 			promptPresetId: 1,
 			position: 0,
@@ -224,7 +186,7 @@ describe("Macro Variables transport", () => {
 				authorParticipantId: conversation.cast[0]!.id,
 			},
 		});
-		response = await edit({
+		response = await edit(app, conversation.id, {
 			expectedRevision: message.revision,
 			promptPresetId: 1,
 			position: 1,
@@ -236,7 +198,7 @@ describe("Macro Variables transport", () => {
 		const changed = Value.Decode(macroVariablesAppliedResponse, await response.json());
 		const generationId = await startGeneration(app, conversation.id, changed.conversation.revision);
 		await completeGeneration(app, conversation.id, generationId);
-		expect(captured?.messages).toContainEqual({
+		expect((await provider.captured).messages).toContainEqual({
 			role: "system",
 			content: "mood=stormy\nwith rain",
 		});

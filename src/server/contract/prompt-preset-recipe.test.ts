@@ -2,12 +2,7 @@ import { openObservedDatabase } from "../test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { createConversationRoutes } from "./conversation";
-import {
-	addPromptPresetInstruction,
-	movePromptPresetBlock,
-	InvalidPromptPresetOperationError,
-	readPromptPresetRecipe,
-} from "../prompt-preset";
+import { addPromptPresetInstruction, movePromptPresetBlock, InvalidPromptPresetOperationError } from "../prompt-preset";
 import {
 	addBlock,
 	captureModelFetch,
@@ -34,17 +29,17 @@ import {
 const phoneItem =
 	'Write each text on its own line as <sms from="Maren" to="Writer">message</sms>, with the sender in from and the recipient in to. Narrate around a text; never restate it in the prose.\nWriter has a phone and can text Maren.';
 
+let database: Database;
+
+beforeEach(() => {
+	database = openObservedDatabase();
+});
+afterEach(() => database.close());
+
 // @approved
 //  The owning module guards a move target the transport schema cannot
 // deliver, so a direct caller cannot displace an occurrence either.
 describe("Prompt Preset move bounds", () => {
-	let database: Database;
-
-	beforeEach(() => {
-		database = openObservedDatabase();
-	});
-	afterEach(() => database.close());
-
 	test("rejects a move to position 0 with the typed invalid outcome", () => {
 		createChat(database);
 		expect(() => movePromptPresetBlock(database, 1, 1, 0)).toThrow(InvalidPromptPresetOperationError);
@@ -52,13 +47,6 @@ describe("Prompt Preset move bounds", () => {
 });
 
 describe("Prompt Preset transport", () => {
-	let database: Database;
-
-	beforeEach(() => {
-		database = openObservedDatabase();
-	});
-	afterEach(() => database.close());
-
 	test("resolves the Default recipe against this Chat's own Participants", async () => {
 		const conversation = createChat(database);
 		const app = createConversationRoutes(database);
@@ -198,15 +186,12 @@ describe("Prompt Preset transport", () => {
 		const scenario = slotOf(preset, "model-scenario");
 		const history = slotOf(preset, "history");
 		const postHistory = slotOf(preset, "model-post-history-instruction");
-		if (scenario === undefined || history === undefined || postHistory === undefined) {
-			throw new Error("The Default recipe is missing its reference slots.");
-		}
 
 		// Disable the Scenario occurrence: it must vanish from the request
 		// without being reinserted anywhere.
 		await readOperation(toggleBlock(database, preset.id, scenario.id, false));
 		const toggled = readStoredRecipe(database, preset.id);
-		expect(slotOf(toggled, "model-scenario")?.enabled).toBe(false);
+		expect(slotOf(toggled, "model-scenario").enabled).toBe(false);
 
 		// Move the Post-History Instruction ahead of everything else.
 		await readOperation(moveBlock(database, preset.id, postHistory.id, 1));
@@ -231,7 +216,7 @@ describe("Prompt Preset transport", () => {
 			"history",
 			...chatBoxBlocks,
 		]);
-		expect(slotOf(duplicated, "history", 0)?.id).not.toBe(slotOf(duplicated, "history", 1)?.id);
+		expect(slotOf(duplicated, "history", 0).id).not.toBe(slotOf(duplicated, "history", 1).id);
 
 		// Add a fresh Scenario occurrence: a deliberate duplicate the recipe
 		// keeps alongside the disabled original.
@@ -288,9 +273,7 @@ describe("Prompt Preset transport", () => {
 
 		// Removing the added Scenario occurrence leaves the disabled original
 		// and the repeated history exactly where they were.
-		const addedForRemoval = added.slots.at(-1);
-		if (addedForRemoval === undefined) throw new Error("The added slot disappeared.");
-		await readOperation(removeBlock(database, preset.id, addedForRemoval.id));
+		await readOperation(removeBlock(database, preset.id, addedSlot.id));
 		const removed = readStoredRecipe(database, preset.id);
 		expect(removed.slots.map((slot) => [slot.reference, slot.enabled])).toEqual([
 			["model-post-history-instruction", true],
@@ -316,9 +299,6 @@ describe("Prompt Preset transport", () => {
 		const preset = await readPreset(app, conversation.id);
 		const scenario = slotOf(preset, "model-scenario");
 		const identity = slotOf(preset, "model-identity");
-		if (scenario === undefined || identity === undefined) {
-			throw new Error("The Default recipe is missing its reference slots.");
-		}
 
 		// The Scenario is presented as user content and the model Identity as
 		// system content. The role is presentation only: the source text and
@@ -327,8 +307,8 @@ describe("Prompt Preset transport", () => {
 		const withRoles = readStoredRecipe(database, preset.id);
 		await readOperation(saveBlockRole(database, preset.id, identity.id, "system"));
 		const afterIdentity = readStoredRecipe(database, preset.id);
-		expect(slotOf(withRoles, "model-scenario")?.role).toBe("user");
-		expect(slotOf(afterIdentity, "model-identity")?.role).toBe("system");
+		expect(slotOf(withRoles, "model-scenario").role).toBe("user");
+		expect(slotOf(afterIdentity, "model-identity").role).toBe("system");
 
 		// The Participant Definition was never rewritten.
 		const summaryResponse = await app.handle(new Request(`http://localhost/api/conversations/${conversation.id}`));
@@ -367,9 +347,6 @@ describe("Prompt Preset transport", () => {
 		const identity = slotOf(preset, "model-identity");
 		const scenario = slotOf(preset, "model-scenario");
 		const example = slotOf(preset, "model-example-dialogue");
-		if (identity === undefined || scenario === undefined || example === undefined) {
-			throw new Error("The Default recipe is missing its reference slots.");
-		}
 
 		await readOperation(toggleBlock(database, preset.id, scenario.id, false));
 		await readOperation(moveBlock(database, preset.id, example.id, 1));
@@ -391,15 +368,14 @@ describe("Prompt Preset transport", () => {
 			...chatBoxBlocks.map((reference) => [reference, true]),
 			["model-post-history-instruction", true],
 		]);
-		expect(slotOf(reread, "model-identity")?.role).toBe("user");
-		expect(slotOf(reread, "model-scenario")?.role).toBe("system");
+		expect(slotOf(reread, "model-identity").role).toBe("user");
+		expect(slotOf(reread, "model-scenario").role).toBe("system");
 	});
 
 	test("rejects a role save on a history occurrence", async () => {
 		const conversation = createChat(database);
 		const preset = await readPreset(createConversationRoutes(database), conversation.id);
 		const history = slotOf(preset, "history");
-		if (history === undefined) throw new Error("The Default recipe has no history slot.");
 
 		const response = await saveBlockRole(database, preset.id, history.id, "user");
 		expect(response.status).toBe(422);
@@ -419,50 +395,25 @@ describe("Prompt Preset transport", () => {
 		expect(missingBlock.status).toBe(404);
 	});
 
-	test("rejects adding a second Lore block after disabling the existing one", async () => {
+	test.each(["lore", "box:memory"])("rejects adding a second %s block after disabling the existing one", async (reference) => {
 		const conversation = createChat(database);
 		const preset = await readPreset(createConversationRoutes(database), conversation.id);
-		const lore = slotOf(preset, "lore");
-		if (lore === undefined) throw new Error("The Default recipe has no Lore block.");
-
-		await readOperation(toggleBlock(database, preset.id, lore.id, false));
-		const response = await addBlock(database, preset.id, "lore");
-		expect(response.status).toBe(422);
-		expect(await response.json()).toMatchObject({ outcome: "invalid" });
-	});
-
-	test("rejects adding a second Memory block after disabling the existing one", async () => {
-		const conversation = createChat(database);
-		const preset = await readPreset(createConversationRoutes(database), conversation.id);
-		const memory = slotOf(preset, "box:memory");
-		if (memory === undefined) throw new Error("The Default recipe has no Memory block.");
-		await readOperation(toggleBlock(database, preset.id, memory.id, false));
-		const response = await addBlock(database, preset.id, "box:memory");
+		const existing = slotOf(preset, reference);
+		await readOperation(toggleBlock(database, preset.id, existing.id, false));
+		const response = await addBlock(database, preset.id, reference);
 		expect(response.status).toBe(422);
 		expect(await response.json()).toMatchObject({ outcome: "invalid" });
 	});
 });
 
 describe("Prompt Preset block patch batch", () => {
-	let database: Database;
-
-	beforeEach(() => {
-		database = openObservedDatabase();
-	});
-	afterEach(() => database.close());
-
 	// @approved
 	//  The batch route addresses stored occurrences, so the fixture seeds one
 	// authored instruction beside the Default recipe's referenced slots.
 	const seedSlots = () => {
 		createChat(database);
 		const stored = addPromptPresetInstruction(database, 1);
-		const instruction = stored.slots.find((slot) => slot.reference === "instruction");
-		const identity = stored.slots.find((slot) => slot.reference === "human-identity");
-		if (instruction === undefined || identity === undefined) {
-			throw new Error("The Default recipe is missing its slots.");
-		}
-		return { stored, instruction, identity };
+		return { stored, instruction: slotOf(stored, "instruction"), identity: slotOf(stored, "human-identity") };
 	};
 
 	test("saves an occurrence-addressed batch and reads the applied recipe", async () => {
@@ -482,9 +433,8 @@ describe("Prompt Preset block patch batch", () => {
 		expect(response.status).toBe(200);
 		// SAFETY: successful recipe mutations return the minimal applied acknowledgment.
 		expect(await response.json()).toEqual({ outcome: "applied" });
-		const saved = readPromptPresetRecipe(database, 1);
-		if (saved === undefined) throw new Error("The saved recipe is missing.");
-		expect(slotOf(saved, "human-identity")?.role).toBe("assistant");
+		const saved = readStoredRecipe(database, 1);
+		expect(slotOf(saved, "human-identity").role).toBe("assistant");
 		expect(slotOf(saved, "instruction")).toMatchObject({
 			name: "Tone",
 			content: "Be concise.",
@@ -495,24 +445,23 @@ describe("Prompt Preset block patch batch", () => {
 	});
 
 	test("saves enablement with role and text edits in one batch", async () => {
-		const { instruction, identity } = seedSlots();
-		const history = readPromptPresetRecipe(database, 1)?.slots.find((slot) => slot.reference === "history");
-		if (history === undefined) throw new Error("The Default recipe is missing history.");
+		const { stored, instruction, identity } = seedSlots();
+		const history = slotOf(stored, "history");
 		const response = await saveBlockPatches(database, 1, [
 			{ occurrenceId: identity.id, type: "role", role: "assistant", enabled: false },
 			{ occurrenceId: instruction.id, type: "content", name: "Tone", content: "Be concise.", role: "user", enabled: false },
 			{ occurrenceId: history.id, type: "enabled", enabled: false },
 		]);
 		expect(response.status).toBe(200);
-		const saved = readPromptPresetRecipe(database, 1);
-		expect(saved?.slots.find((slot) => slot.id === identity.id)).toMatchObject({ role: "assistant", enabled: false });
-		expect(saved?.slots.find((slot) => slot.id === instruction.id)).toMatchObject({
+		const saved = readStoredRecipe(database, 1);
+		expect(saved.slots.find((slot) => slot.id === identity.id)).toMatchObject({ role: "assistant", enabled: false });
+		expect(saved.slots.find((slot) => slot.id === instruction.id)).toMatchObject({
 			name: "Tone",
 			content: "Be concise.",
 			role: "user",
 			enabled: false,
 		});
-		expect(saved?.slots.find((slot) => slot.id === history.id)?.enabled).toBe(false);
+		expect(saved.slots.find((slot) => slot.id === history.id)?.enabled).toBe(false);
 	});
 
 	test("treats an empty batch as a successful no-op", async () => {
@@ -523,9 +472,7 @@ describe("Prompt Preset block patch batch", () => {
 		expect(response.status).toBe(200);
 		// SAFETY: successful recipe mutations return the minimal applied acknowledgment.
 		expect(await response.json()).toEqual({ outcome: "applied" });
-		const saved = readPromptPresetRecipe(database, 1);
-		if (saved === undefined) throw new Error("The saved recipe is missing.");
-		expect(saved).toEqual(stored);
+		expect(readStoredRecipe(database, 1)).toEqual(stored);
 	});
 
 	test("rolls back a mixed invalid batch entirely", async () => {
@@ -547,7 +494,7 @@ describe("Prompt Preset block patch batch", () => {
 		const outcome = (await response.json()) as { outcome: string; reason: string };
 		expect(outcome.outcome).toBe("invalid");
 		expect(outcome.reason).toContain("does not belong");
-		expect(readPromptPresetRecipe(database, 1)).toEqual(stored);
+		expect(readStoredRecipe(database, 1)).toEqual(stored);
 	});
 
 	test("refuses a batch that patches one occurrence twice", async () => {
@@ -563,7 +510,7 @@ describe("Prompt Preset block patch batch", () => {
 		const outcome = (await response.json()) as { outcome: string; reason: string };
 		expect(outcome.outcome).toBe("invalid");
 		expect(outcome.reason).toContain("more than once");
-		expect(readPromptPresetRecipe(database, 1)).toEqual(stored);
+		expect(readStoredRecipe(database, 1)).toEqual(stored);
 	});
 
 	test("returns not-found when the preset is missing, for empty and nonempty batches", async () => {
@@ -579,13 +526,6 @@ describe("Prompt Preset block patch batch", () => {
 });
 
 describe("Prompt Preset shared Default", () => {
-	let database: Database;
-
-	beforeEach(() => {
-		database = openObservedDatabase();
-	});
-	afterEach(() => database.close());
-
 	test("two Chats resolve their own Participant content through the same shared Default", async () => {
 		const first = createChat(database, { human: "Rowan", model: "Sable" });
 		const second = createChat(database, { human: "Iris", model: "Quill" });
@@ -597,9 +537,9 @@ describe("Prompt Preset shared Default", () => {
 		// One shared recipe, two independent resolutions.
 		expect(firstPreset.id).toBe(secondPreset.id);
 		expect(firstPreset.slots.map((slot) => slot.id)).toEqual(secondPreset.slots.map((slot) => slot.id));
-		expect(slotOf(firstPreset, "human-identity")?.sourceName).toBe("Rowan");
-		expect(slotOf(firstPreset, "model-identity")?.sourceName).toBe("Sable");
-		expect(slotOf(secondPreset, "human-identity")?.sourceName).toBe("Iris");
-		expect(slotOf(secondPreset, "model-identity")?.sourceName).toBe("Quill");
+		expect(slotOf(firstPreset, "human-identity").sourceName).toBe("Rowan");
+		expect(slotOf(firstPreset, "model-identity").sourceName).toBe("Sable");
+		expect(slotOf(secondPreset, "human-identity").sourceName).toBe("Iris");
+		expect(slotOf(secondPreset, "model-identity").sourceName).toBe("Quill");
 	});
 });

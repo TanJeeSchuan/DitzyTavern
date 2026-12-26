@@ -1,5 +1,5 @@
-import type { APIRequestContext, Page } from "@playwright/test";
-import { test, expect, closeBoxes, insertBox, openBoxes, send, story } from "./fixtures";
+import type { Page } from "@playwright/test";
+import { test, expect, closeBoxes, insertBox, openBoxes, send, story, createAuthoringProfile, startCreating, createChat } from "./fixtures";
 import { isChatModelCall } from "./protocol";
 
 const descriptor = {
@@ -41,47 +41,12 @@ const openJar = async (page: Page) => {
 	await page.getByRole("button", { name: "Coin Jar", exact: true }).click();
 };
 
-/** @approved A Chat Completions profile whose requests reach the scripted coding agent. */
-const codingProfile = async (request: APIRequestContext, url: string) => {
-	const { revision } = await (await request.get("/api/connection-settings")).json();
-	await request.post("/api/connection-settings/commands", {
-		data: {
-			type: "create-profile",
-			expectedRevision: revision,
-			profile: {
-				displayName: "Coder",
-				apiFormat: "chat-completions",
-				requestUrl: `${url}/__e2e/authoring/`,
-				modelsUrl: `${url}/__e2e/authoring/models`,
-				modelBackend: "automatic",
-				adapter: "openai-compatible",
-				outputTokenRepresentation: "automatic",
-				systemPlacement: "strict",
-				timeoutMs: 60_000,
-				pinnedModels: ["e2e-coder"],
-			},
-		},
-	});
-};
-/** @approved Opens Creator Mode on the scripted coding agent and sends its first message. */
-const startCreating = async (page: Page, text: string) => {
-	await (await openBoxes(page)).getByRole("button", { name: "Create a Box" }).click();
-	const panel = page.getByRole("dialog", { name: "Create a Box" });
-	await panel.getByRole("button", { name: "Coding model: Choose a model" }).click();
-	await page.getByRole("option", { name: "e2e-coder", exact: true }).click();
-	await panel.getByRole("button", { name: "Start" }).click();
-	const message = panel.getByRole("textbox", { name: "Message to the coding agent" });
-	await message.fill(text);
-	await message.press("Enter");
-	return { panel, message, log: panel.getByRole("list", { name: "Authoring conversation" }) };
-};
-
 test("a revised Box installs as a new version: Chats keep theirs until Update, which remounts the window and keeps the records folding", async ({
 	page,
 	request,
 	llm,
 }) => {
-	await codingProfile(request, llm.url);
+	await createAuthoringProfile(request, llm.url, "Coder", "e2e-coder");
 	await llm.authoring(
 		{
 			tools: [
@@ -151,27 +116,7 @@ test("a revised Box installs as a new version: Chats keep theirs until Update, w
 	await other.close();
 
 	// A new Chat starts on v2.
-	const emptyPrompt = {
-		systemInstruction: "",
-		identity: "",
-		appearance: "",
-		scenario: "",
-		exampleDialogue: "",
-		postHistoryInstruction: "",
-	};
-	expect(
-		(
-			await (
-				await request.post("/api/conversations/native", {
-					data: {
-						name: "Fresh Jar Chat",
-						humanSeat: { type: "adhoc", definition: { name: "Writer", prompt: emptyPrompt, sendAppearanceImages: true, openings: [] } },
-						modelSeat: { type: "adhoc", definition: { name: "Maren", prompt: emptyPrompt, sendAppearanceImages: true, openings: [] } },
-					},
-				})
-			).json()
-		).outcome,
-	).toBe("created");
+	await createChat(request, "Fresh Jar Chat");
 	await page.goto("/");
 	await expect(story(page).getByRole("heading", { name: "Fresh Jar Chat" })).toBeVisible();
 	await insertBox(page, "Coin Jar");
@@ -204,7 +149,7 @@ test("a revised Box installs as a new version: Chats keep theirs until Update, w
 // records they leave, and keeps latest; Install as a new Box installs the
 // revision beside the first Coin Jar instead.
 test("a revision Chats could not Update to installs only as a new Box", async ({ page, request, llm }) => {
-	await codingProfile(request, llm.url);
+	await createAuthoringProfile(request, llm.url, "Coder", "e2e-coder");
 	const cents = {
 		...descriptor,
 		record: { type: "object", properties: { cents: { type: "integer", minimum: 0 } }, required: ["cents"], additionalProperties: false },

@@ -1,7 +1,6 @@
 import { openObservedDatabase } from "../test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
-import { createConnectionSettingsModule } from "../connection-settings";
 import { createConversationRoutes } from "./conversation";
 import type { NativePromptPreset } from "../../shared/contract/prompt-preset";
 import {
@@ -13,7 +12,7 @@ import {
 	importPreset,
 	key,
 	listPresets,
-	profile,
+	withProfile,
 	readConversation,
 	readSelectedPreset,
 	runPresetCommand,
@@ -155,11 +154,7 @@ describe("Native Prompt Preset interchange", () => {
 	test("an imported recipe drives the selected Conversation's resolved request", async () => {
 		const routes = createRoutes(database);
 		const conversation = createChat(database);
-		createConnectionSettingsModule(database, { masterKey: key }).createProfile({
-			expectedRevision: 0,
-			profile,
-			credential: "preset-secret",
-		});
+		withProfile(database);
 		const imported = await importPreset(routes.library, {
 			name: "Captured",
 			slots: [

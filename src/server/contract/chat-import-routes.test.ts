@@ -1,9 +1,8 @@
+import { testDirectory } from "../test-fixtures/scratch";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { rmSync } from "node:fs";
 import { openInitializedDatabase } from "../database/database";
 import { processStateFor } from "../application/process-state";
 import { createChatImportModule } from "../sillytavern/staged";
@@ -14,21 +13,18 @@ import { createConversationRoutes } from "./conversation";
 
 describe("Chat import transport adapters", () => {
 	let database: Database;
-	let files: string[];
 	let artifactDirectory: string;
 	let app: ReturnType<typeof createChatImportRoutes>;
 
 	beforeEach(() => {
 		database = openInitializedDatabase({ path: ":memory:" });
-		const directory = mkdtempSync(join(tmpdir(), "ditzytavern-routes-"));
-		files = [directory];
-		artifactDirectory = join(directory, "managed-artifacts");
+		artifactDirectory = testDirectory("routes");
 		app = createChatImportRoutes(database, artifactDirectory);
 	});
 	afterEach(() => {
 		processStateFor(database).dispose();
 		database.close();
-		for (const path of files) rmSync(path, { recursive: true, force: true });
+		rmSync(artifactDirectory, { recursive: true, force: true });
 	});
 
 	const stage = (bytes: Buffer, filename = "lantern-house.jsonl") =>
@@ -80,17 +76,19 @@ describe("Chat import transport adapters", () => {
 			}),
 		);
 
+	const writerPlan = {
+		title: "Lantern House",
+		duplicateConfirmed: true,
+		participants: [{ name: "Writer", outcome: { type: "chat-only" as const }, messagePositions: [1] }],
+	};
+
 	test("imports the Author Note with native participant macros and preserves its writing", async () => {
 		const staged = await stage(
 			Buffer.from(jsonl([{ ...header, chat_metadata: { ...header.chat_metadata, note_depth: 4 } }, writer]), "utf8"),
 		);
 		expect(staged.status).toBe(200);
 		const { token, preview } = await staged.json();
-		const response = await commit(token, preview.sha256, {
-			title: "Quiet story",
-			duplicateConfirmed: true,
-			participants: [{ name: "Writer", outcome: { type: "chat-only" }, messagePositions: [1] }],
-		});
+		const response = await commit(token, preview.sha256, writerPlan);
 		expect(response.status).toBe(200);
 		const { conversation, receipt } = await response.json();
 		expect(preview.warnings).toEqual([
@@ -229,11 +227,7 @@ describe("Chat import transport adapters", () => {
 		const staged = await stage(bytes, "lantern-house.jsonl");
 		const { token, preview } = await staged.json();
 
-		const response = await commit(token, preview.sha256, {
-			title: "Lantern House",
-			duplicateConfirmed: true,
-			participants: [{ name: "Writer", outcome: { type: "chat-only" }, messagePositions: [1] }],
-		});
+		const response = await commit(token, preview.sha256, writerPlan);
 		expect(response.status).toBe(200);
 		const body = await response.json();
 		expect(body.outcome).toBe("committed");
@@ -250,11 +244,7 @@ describe("Chat import transport adapters", () => {
 
 		// Retrying the same token after a lost response returns the same
 		// committed Chat rather than creating another one.
-		const retry = await commit(token, preview.sha256, {
-			title: "Lantern House",
-			duplicateConfirmed: true,
-			participants: [{ name: "Writer", outcome: { type: "chat-only" }, messagePositions: [1] }],
-		});
+		const retry = await commit(token, preview.sha256, writerPlan);
 		expect(retry.status).toBe(200);
 		const retryBody = await retry.json();
 		expect(retryBody.conversation.id).toBe(body.conversation.id);
@@ -263,28 +253,15 @@ describe("Chat import transport adapters", () => {
 
 	test("maps plan and hash failures to typed 422 and expired handles to 410", async () => {
 		const bytes = Buffer.from(jsonl([header, writer, rulershipFixture]), "utf8");
-		const staged = await stage(bytes);
-		const { preview } = await staged.json();
-
 		// A plan that skips a Message is a typed invalid outcome.
 		const skipping = await stage(bytes, "skipping.jsonl");
 		const skippingBody = await skipping.json();
-		const invalid = await commit(skippingBody.token, skippingBody.preview.sha256, {
-			title: "Skips",
-			duplicateConfirmed: true,
-			participants: [
-				{
-					name: "Writer",
-					outcome: { type: "chat-only" },
-					messagePositions: [1],
-				},
-			],
-		});
+		const invalid = await commit(skippingBody.token, skippingBody.preview.sha256, writerPlan);
 		expect(invalid.status).toBe(422);
 		expect(await invalid.json()).toMatchObject({ outcome: "invalid" });
 
 		// A consumed or unknown token is expired.
-		const unknown = await commit("never-staged", preview.sha256, {
+		const unknown = await commit("never-staged", skippingBody.preview.sha256, {
 			title: "X",
 			duplicateConfirmed: true,
 			participants: [],
@@ -312,19 +289,11 @@ describe("Chat import transport adapters", () => {
 		const staged = await stage(Buffer.from(jsonl([header, writer]), "utf8"), "copy.jsonl");
 		const { token, preview } = await staged.json();
 
-		const blocked = await commit(token, preview.sha256, {
-			title: "Copy",
-			duplicateConfirmed: false,
-			participants: [{ name: "Writer", outcome: { type: "chat-only" }, messagePositions: [1] }],
-		});
+		const blocked = await commit(token, preview.sha256, { ...writerPlan, duplicateConfirmed: false });
 		expect(blocked.status).toBe(422);
 		expect(await blocked.json()).toMatchObject({ outcome: "invalid" });
 
-		const confirmed = await commit(token, preview.sha256, {
-			title: "Copy",
-			duplicateConfirmed: true,
-			participants: [{ name: "Writer", outcome: { type: "chat-only" }, messagePositions: [1] }],
-		});
+		const confirmed = await commit(token, preview.sha256, writerPlan);
 		expect(confirmed.status).toBe(200);
 		const confirmedBody = await confirmed.json();
 		expect(confirmedBody.receipt.duplicates.exact).toEqual([{ id: prior.id, name: prior.name }]);

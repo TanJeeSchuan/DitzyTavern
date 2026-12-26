@@ -1,16 +1,22 @@
 import type { Locator, Page } from "@playwright/test";
-import { test, expect, selectBoxDecisionModel, insertBox, send, story, openBoxes, closeBoxes } from "../../../e2e/fixtures";
+import {
+	test,
+	expect,
+	selectBoxDecisionModel,
+	insertBox,
+	send,
+	story,
+	openBoxes,
+	closeBoxes,
+	choice,
+	generate,
+} from "../../../e2e/fixtures";
 import type { E2eServer } from "../../../e2e/harness";
 import { hasDecisionPassage, isDecisionModelCall } from "../../../e2e/protocol";
 import { automaticStatus, type SlotStatus } from "@/box-sdk/shared";
 
 const elapsed = ["none", "~5m", "~15m", "~30m", "~1h", "~2h", "~4h", "~8h", "overnight", "~1 day", "several days"];
 const weather = ["not mentioned", "clear", "cloudy", "rain", "storm", "snow", "fog"];
-const choice = (selected: string, labels: string[]) => ({
-	type: "choice" as const,
-	choice: selected,
-	probabilities: Object.fromEntries(labels.map((label) => [label, label === selected ? 0.9 : 0.1 / (labels.length - 1)])),
-});
 const digest = (passage: string | undefined, bin: string, established: string, hold = false) => [
 	{ passage, match: ["How much in-world time passes"], answer: choice(bin, elapsed), hold },
 	{ passage, match: ["What weather does"], answer: choice(established, weather), hold },
@@ -33,10 +39,7 @@ const clockLine = async (page: Page) => {
 };
 
 const sendWithClock = async (page: Page, text: string) => {
-	const composer = page.getByRole("textbox", { name: "Message draft" });
-	await expect(composer).toHaveAttribute("contenteditable", "true");
-	await composer.fill(text);
-	await page.getByRole("button", { name: "Generate Variant" }).click();
+	await generate(page, text);
 	return clockLine(page);
 };
 

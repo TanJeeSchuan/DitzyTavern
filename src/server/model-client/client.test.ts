@@ -52,18 +52,12 @@ describe("Model Client seam", () => {
 	test("turns normalized failed outcomes into typed generation errors", async () => {
 		const client = createFakeModelClient(() => [{ type: "failed", kind: "inactivity", message: "The stream became inactive." }]);
 
-		try {
-			await collectModelClientGeneration(client, {
-				promptPlan: plan,
-				modelId: "test-model",
-				generationSettings: testGenerationSettings,
-			});
-			throw new Error("Expected a typed generation error.");
-		} catch (error) {
-			expect(error).toBeInstanceOf(ModelClientGenerationError);
-			if (!(error instanceof ModelClientGenerationError)) return;
-			expect(error.kind).toBe("inactivity");
-			expect(error.message).toBe("The stream became inactive.");
-		}
+		const result = collectModelClientGeneration(client, {
+			promptPlan: plan,
+			modelId: "test-model",
+			generationSettings: testGenerationSettings,
+		});
+		await expect(result).rejects.toBeInstanceOf(ModelClientGenerationError);
+		await expect(result).rejects.toMatchObject({ kind: "inactivity", message: "The stream became inactive." });
 	});
 });

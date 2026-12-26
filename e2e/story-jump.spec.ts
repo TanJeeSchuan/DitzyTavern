@@ -1,4 +1,4 @@
-import { test, expect, fillHistory, openMemoryCoverageAtStart, send, story } from "./fixtures";
+import { test, expect, fillHistory, openMemoryCoverageAtStart, send, story, activeChatUrl } from "./fixtures";
 
 test.use({ allowedBrowserErrors: /status of 404/ });
 
@@ -7,8 +7,7 @@ test("a missing Inspector source opens latest; jumping to a source reads one win
 	request,
 	llm,
 }) => {
-	const { activeChatId } = await (await request.get("/api/workspace")).json();
-	const url = `/api/conversations/${activeChatId}`;
+	const url = await activeChatUrl(request);
 	await fillHistory(request, url, 225);
 	const historyUrl = `${url}/history`;
 	const early = await (await request.get(`${historyUrl}?page=4`)).json();
@@ -87,8 +86,7 @@ test("a missing Inspector source opens latest; jumping to a source reads one win
 });
 
 test("Write accepts the first input before the next frame while reading older Messages", async ({ page, request }) => {
-	const { activeChatId } = await (await request.get("/api/workspace")).json();
-	const url = `/api/conversations/${activeChatId}`;
+	const url = await activeChatUrl(request);
 	await fillHistory(request, url, 52);
 	await page.goto("/");
 	const coverage = await openMemoryCoverageAtStart(page);

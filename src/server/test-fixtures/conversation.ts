@@ -1,6 +1,8 @@
-import { asc, eq, getTableColumns } from "drizzle-orm";
+import type { SQLiteTable } from "drizzle-orm/sqlite-core";
+import { asc, count, eq, getTableColumns } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import {
+	DEFAULT_CONVERSATION_GENERATION_SETTINGS,
 	checkpointConversationGeneration,
 	acceptGeneration,
 	executeConversationCommand,
@@ -9,6 +11,18 @@ import {
 	readSelectedHistory,
 	readConversationData,
 	deriveMessageSwipeEligibility,
+	observeConversationWrites,
+	ConversationNotFoundError,
+	type ConversationCommand,
+	type ConversationSummary,
+	type ConversationCreationInput,
+	type ConversationParticipantSeed,
+	type GenerationAcceptanceCapture,
+	type ParticipantDefinition,
+	type ConversationDataEntry,
+	type AuthorStampSnapshot,
+	type HistoricalControlSnapshot,
+	type MessageSwipeEligibility,
 } from "../conversation";
 import type { Database } from "bun:sqlite";
 import { emptyPromptChannels } from "../../shared/definition";
@@ -22,20 +36,11 @@ import { loadVariantDataRows, toDataEntry } from "../conversation/message-rows";
 import type { BoxId, BoxState } from "../../shared/contract/box";
 import { boxInstanceEntry, boxStateEntry } from "../box/setup";
 import { installBoxBlocks } from "../prompt-preset";
-import { observeConversationWrites } from "../conversation";
-import { ConversationNotFoundError } from "../conversation";
-import type {
-	ConversationCommand,
-	ConversationSummary,
-	ConversationCreationInput,
-	ConversationParticipantSeed,
-	GenerationAcceptanceCapture,
-	ParticipantDefinition,
-	ConversationDataEntry,
-	AuthorStampSnapshot,
-	HistoricalControlSnapshot,
-	MessageSwipeEligibility,
-} from "../conversation";
+
+const { connectionProfileId: _profileId, ...defaultGenerationSettings } = DEFAULT_CONVERSATION_GENERATION_SETTINGS;
+export { defaultGenerationSettings };
+
+export const countRows = (database: Database, table: SQLiteTable) => drizzle(database).select({ total: count() }).from(table).get()!.total;
 
 export const participantDefinition = (
 	name: string,
@@ -86,13 +91,26 @@ export const shortReplyPrompt = (overrides: Partial<ParticipantDefinition["promp
 	...overrides,
 });
 
+export const testGenerationDefaults = () => ({
+	seed: "test-generation-seed",
+	promptPlan: { blocks: [], warnings: [], images: [] },
+	modelId: "fixture-model",
+	promptInspection: {
+		tokenEstimate: 0,
+		responseBudget: 64,
+		safetyAllowance: 0,
+		contextLimit: 128,
+		totalRequiredTokens: 64,
+		omittedContext: [],
+	},
+});
+
 export const acceptTestGeneration = (
 	database: Database,
 	chat: ConversationSummary,
 	target: Exclude<Parameters<typeof acceptGeneration>[2], { kind: "sibling" }>,
 	{
 		timestamp,
-		seed = "test-generation-seed",
 		...capture
 	}: Pick<GenerationAcceptanceCapture, "timestamp"> &
 		Partial<
@@ -110,26 +128,34 @@ export const acceptTestGeneration = (
 		{
 			conversationId: chat.id,
 			timestamp,
-			seed,
 			humanParticipantId: human.id,
 			modelParticipantId: model.id,
 			capturedHumanName: human.name,
 			capturedModelName: model.name,
-			promptPlan: { blocks: [], warnings: [], images: [] },
-			modelId: "fixture-model",
-			promptInspection: {
-				tokenEstimate: 0,
-				responseBudget: 64,
-				safetyAllowance: 0,
-				contextLimit: 128,
-				totalRequiredTokens: 64,
-				omittedContext: [],
-			},
+			...testGenerationDefaults(),
 			...capture,
 		},
 		target,
 	);
 };
+
+export function acceptOpeningSibling(database: Database, chat: TestConversationSnapshot, timestamp: string) {
+	const opening = chat.messages[0]!;
+	const { humanParticipantId, modelParticipantId } = opening.historicalContext!;
+	return acceptGeneration(
+		database,
+		{
+			...testGenerationDefaults(),
+			conversationId: chat.id,
+			timestamp,
+			humanParticipantId,
+			modelParticipantId,
+			capturedHumanName: chat.cast.find(({ id }) => id === humanParticipantId)!.name,
+			capturedModelName: chat.cast.find(({ id }) => id === modelParticipantId)!.name,
+		},
+		{ kind: "sibling", messageId: opening.id },
+	);
+}
 
 export function openObservedDatabase(): Database {
 	const database = openInitializedDatabase({ path: ":memory:" });
@@ -248,6 +274,36 @@ export function createConversationWithHistory(database: Database, input: Convers
 	const conversation = createConversation(database, input);
 	return requireSnapshot(database, conversation.id);
 }
+
+export const insertPassage = (
+	database: Database,
+	conversationId: number,
+	{
+		position,
+		content,
+		author,
+		selected = true,
+		timestamp = "2026-01-01",
+	}: {
+		position: number;
+		content: string;
+		author?: { id?: number; name: string };
+		selected?: boolean;
+		timestamp?: string;
+	},
+) => {
+	const { id: messageId } = database
+		.query<{ id: number }, [number, number, string, number | null, string | null]>(
+			"INSERT INTO messages (conversation_id, position, timestamp, author_participant_id, author_name) VALUES (?, ?, ?, ?, ?) RETURNING id",
+		)
+		.get(conversationId, position, timestamp, author?.id ?? null, author?.name ?? null)!;
+	const { id: variantId } = database
+		.query<{ id: number }, [number, string, string, number]>(
+			"INSERT INTO message_variant (message_id, position, content, timestamp, selected) VALUES (?, 0, ?, ?, ?) RETURNING id",
+		)
+		.get(messageId, content, timestamp, Number(selected))!;
+	return { messageId, variantId };
+};
 
 /** @approved A new Chat holds only the Author Note and Memory; suites insert any other Box they exercise. */
 export function insertBox(database: Database, conversationId: number, box: BoxId): string {

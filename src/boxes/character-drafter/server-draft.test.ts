@@ -1,17 +1,17 @@
 import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { drizzle } from "drizzle-orm/bun-sqlite";
-import { boxDescriptor, DEFAULT_BOX_DELEGATE } from "../../shared/contract/box";
+import { boxDescriptor } from "../../shared/contract/box";
 import { emptyPromptChannels } from "../../shared/definition";
 import { initializeConnectionSecretKey } from "../../server/connection-secrets";
-import { createConnectionSettingsModule } from "../../server/connection-settings";
-import { key, profile } from "../../server/contract/prompt-preset-test-fixtures";
+import { completionReply } from "../../server/test-fixtures/completion-reply";
+import { key } from "../../server/contract/prompt-preset-test-fixtures";
 import { createConversationWithHistory } from "../../server/test-fixtures/conversation";
 import { formatImageReference } from "../../shared/image-reference";
 import { openInitializedDatabase } from "../../server/database/database";
 import { messageTable, messageVariantTable } from "../../server/database/schema";
 import { boxExports } from "../../server/box/exports";
-import { applyBoxDelegateSettings, readBoxDelegateSettings } from "../../server/box/delegate-settings";
+import { chooseModel } from "../../server/test-fixtures/delegate";
 import { writeAutomaticRecord, writeWriterRecord } from "../../server/box/records";
 import { readBoxLifecycles } from "../../server/box/setup";
 import type { CodeAgentActivity } from "@/box-sdk/server";
@@ -106,26 +106,15 @@ test("a nested thought cannot make any text inside the closed outer thought quot
 // request takes the next scripted tool call, and `onRequest` runs before it
 // answers, so a test can change the story while the run is under way.
 const replies: { readonly name: string; readonly arguments: string }[] = [];
-let requests = 0;
 let onRequest = () => {};
-/** @approved One streamed completion that calls one tool, as Chat Completions frames it. */
-const toolCallStream = (name: string, input: string, id: string) => {
-	const frame = (choice: { delta: { role?: string; tool_calls?: unknown[] }; finish_reason: string | null }) =>
-		`data: ${JSON.stringify({ id: "fake", object: "chat.completion.chunk", created: 0, model: "stage-1", choices: [{ index: 0, ...choice }] })}\n\n`;
-	const call = { index: 0, id, type: "function", function: { name, arguments: input } };
-	return `${frame({ delta: { role: "assistant", tool_calls: [call] }, finish_reason: null })}${frame({ delta: {}, finish_reason: "tool_calls" })}data: [DONE]\n\n`;
-};
 const model = Bun.serve({
 	hostname: "127.0.0.1",
 	port: 0,
 	fetch() {
-		requests += 1;
 		onRequest();
 		const reply = replies.shift();
 		if (reply === undefined) return new Response("No reply scripted.", { status: 500 });
-		return new Response(toolCallStream(reply.name, reply.arguments, `call_${requests}`), {
-			headers: { "content-type": "text/event-stream" },
-		});
+		return completionReply({ calls: [reply] });
 	},
 });
 afterAll(async () => {
@@ -138,17 +127,7 @@ beforeEach(() => {
 	database = openInitializedDatabase({ path: ":memory:" });
 	replies.length = 0;
 	onRequest = () => {};
-	const connections = createConnectionSettingsModule(database, { masterKey: key });
-	const stage = { ...profile, displayName: "Stage", requestUrl: `http://127.0.0.1:${model.port}/v1/` };
-	const profileId = connections
-		.createProfile({ expectedRevision: connections.get().revision, profile: stage, credential: "stage-secret" })
-		.profiles.find(({ displayName }) => displayName === "Stage")!.id; // @approved The profile was just created.
-	applyBoxDelegateSettings(database, DEFAULT_BOX_DELEGATE, {
-		type: "apply",
-		expectedRevision: readBoxDelegateSettings(database, DEFAULT_BOX_DELEGATE).revision,
-		profileId,
-		model: "stage-1",
-	});
+	chooseModel(database, `http://127.0.0.1:${model.port}/v1/`);
 });
 afterEach(() => database.close());
 

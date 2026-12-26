@@ -1,33 +1,15 @@
-import { createConversationWithHistory, pairChat } from "../test-fixtures/conversation";
-import { readConversationGenerationSettings, executeConversationCommand } from ".";
+import { createConversationWithHistory, pairChat, defaultGenerationSettings } from "../test-fixtures/conversation";
+import { readConversationGenerationSettings, executeConversationCommand, InvalidConversationCommandError } from ".";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { openInitializedDatabase } from "../database/database";
-import { InvalidConversationCommandError } from ".";
 import type { CanonicalGenerationSettings } from "../../shared/contract/generation-settings";
 
-// An update command carries the complete canonical declaration: the server
-// accepts no omitted client fields. Overrides state only what one test's
-// assertion focuses on.
 const completeSettings = (overrides: Partial<CanonicalGenerationSettings> = {}): CanonicalGenerationSettings => ({
-	modelId: "deepseek-chat",
-	temperature: null,
-	topP: null,
-	frequencyPenalty: null,
-	presencePenalty: null,
+	...defaultGenerationSettings,
 	contextLimit: 4096,
 	responseBudget: 128,
-	safetyAllowance: 500,
-	siblingGenerationLimit: 4,
-	continuationStrategy: "instruction",
-	continuationInstruction: "Continue the narrative naturally without repeating the previous text.",
-	continuationPrefillSuffix: "",
 	repeatedImagePlacement: "last",
-	requestOverrides: {
-		"chat-completions": {},
-		responses: {},
-		"anthropic-messages": {},
-	},
 	...overrides,
 });
 
@@ -82,12 +64,11 @@ describe("Conversation Generation Settings", () => {
 
 	test("rejects invalid Safety allowance values through the typed settings error", () => {
 		const conversation = pairChat(database, "Invalid budget settings");
-		const module = database;
-		const settings = completeSettings({ contextLimit: 4096, responseBudget: 128 });
+		const settings = completeSettings();
 
 		for (const safetyAllowance of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
 			expect(() =>
-				executeConversationCommand(module, {
+				executeConversationCommand(database, {
 					conversationId: conversation.id,
 					expectedRevision: conversation.revision,
 					action: {
@@ -97,18 +78,15 @@ describe("Conversation Generation Settings", () => {
 				}),
 			).toThrow(InvalidConversationCommandError);
 		}
-		expect(readConversationGenerationSettings(module, conversation.id)?.safetyAllowance).toBe(500);
+		expect(readConversationGenerationSettings(database, conversation.id)?.safetyAllowance).toBe(500);
 	});
 
 	test("returns undefined for a nonexistent Conversation", () => {
-		const module = database;
-
-		expect(readConversationGenerationSettings(module, 9999)).toBeUndefined();
+		expect(readConversationGenerationSettings(database, 9999)).toBeUndefined();
 	});
 
 	test("round-trips every canonical field through the settings write and read", () => {
 		const conversation = pairChat(database, "Round-trip settings");
-		const module = database;
 		const submitted: CanonicalGenerationSettings = {
 			modelId: "  round-trip-model  ",
 			temperature: 0.5,
@@ -130,12 +108,12 @@ describe("Conversation Generation Settings", () => {
 			},
 		};
 
-		executeConversationCommand(module, {
+		executeConversationCommand(database, {
 			conversationId: conversation.id,
 			expectedRevision: conversation.revision,
 			action: { type: "update-generation-settings", settings: submitted },
 		});
-		const stored = readConversationGenerationSettings(module, conversation.id);
+		const stored = readConversationGenerationSettings(database, conversation.id);
 		// The domain adapter owns trimming, so the model ID survives normalized
 		// while every other canonical field round-trips exactly.
 		expect(stored).toMatchObject({ ...submitted, modelId: "round-trip-model" });

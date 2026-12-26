@@ -2,9 +2,6 @@ import type { FrameLocator, Locator } from "@playwright/test";
 import { test, expect, insertBox, send, story } from "./fixtures";
 import { firstCall, isChatModelCall } from "./protocol";
 
-// A restart cuts the open change stream mid-response.
-test.use({ allowedBrowserErrors: /ERR_INCOMPLETE_CHUNKED_ENCODING/ });
-
 // Both plugin kinds run the same flow: the trusted Tip Jar, built with `box:build`, renders in the window itself; the sandboxed one, three plain files, renders in its frame.
 const plugins: readonly { readonly id: string; readonly kind: string; readonly panel: (jar: Locator) => Locator | FrameLocator }[] = [
 	{ id: "tip-jar", kind: "trusted", panel: (jar) => jar },
@@ -38,7 +35,8 @@ for (const { id, kind, panel } of plugins)
 		expect(prompt).toContain("(Night Desk drops 1 coin in the tip jar.)\nA song for the bard.");
 		expect(prompt).toContain("The tip jar holds 1 coins.");
 
+		await page.goto("about:blank");
 		await llm.restart("graceful");
-		await page.reload();
+		await page.goto("/");
 		await expect(coins).toHaveText("1");
 	});

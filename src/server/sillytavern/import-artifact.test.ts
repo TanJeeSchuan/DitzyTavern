@@ -1,14 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { createArtifactModule, type ArtifactModule } from "../artifact";
-import { processStateFor } from "../application/process-state";
 import { deleteConversation } from "../conversation";
-import { importChatFixture } from "../test-fixtures/chat-import";
-import { openObservedDatabase, requireSnapshot } from "../test-fixtures/conversation";
+import { importChatFixture, openStagedImports } from "../test-fixtures/chat-import";
+import { requireSnapshot } from "../test-fixtures/conversation";
 import {
 	ARCHIVE_KEY,
 	ARCHIVE_NAMESPACE,
@@ -24,25 +22,20 @@ import {
 	rulershipFixture as second,
 	writerFixture as first,
 } from "./fixtures";
-import { createChatImportModule, type ChatImportModule } from "./staged";
+import type { ChatImportModule } from "./staged";
 
 describe("SillyTavern import artifacts", () => {
 	let database: Database;
 	let directory: string;
 	let artifacts: ArtifactModule;
 	let module: ChatImportModule;
+	let dispose: () => void;
 
 	beforeEach(() => {
-		database = openObservedDatabase();
-		directory = mkdtempSync(join(tmpdir(), "ditzytavern-import-"));
+		({ database, module, artifactDirectory: directory, dispose } = openStagedImports());
 		artifacts = createArtifactModule(database, { directory });
-		module = createChatImportModule(database, { artifactDirectory: directory });
 	});
-	afterEach(() => {
-		processStateFor(database).dispose();
-		database.close();
-		rmSync(directory, { recursive: true, force: true });
-	});
+	afterEach(() => dispose());
 
 	const exactArtifact = (chatId: number) => artifacts.getArtifact(chatId, EXACT_SOURCE_ARTIFACT_NAMESPACE, EXACT_SOURCE_ARTIFACT_KEY);
 	const downloadArtifact = (chatId: number) =>

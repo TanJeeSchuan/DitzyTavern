@@ -1,4 +1,4 @@
-import { generationTarget as target } from "./test-fixtures/conversation";
+import { generationTarget as target, stateSnapshot } from "./test-fixtures/conversation";
 import { describe, expect, test } from "bun:test";
 import type { GenerationEvent } from "../shared/contract/generation-events";
 import {
@@ -7,7 +7,7 @@ import {
 	hasActiveGenerationSessions,
 	hasPendingGenerationStop,
 	MAX_SESSION_RECONNECTS,
-	reduceGenerationSessions,
+	reduceGenerationSessions as run,
 	type GenerationSessionsState,
 	type GenerationSessionTarget,
 } from "./generation-sessions";
@@ -27,14 +27,8 @@ const contentEvent = (text: string): GenerationEvent => ({ type: "content", text
 
 const stateText = (state: GenerationSessionsState, generationId: number) => state.sessions.get(generationId);
 
-const run = (state: GenerationSessionsState, action: Parameters<typeof reduceGenerationSessions>[1]) =>
-	reduceGenerationSessions(state, action);
-
-const sessionOf = (conversationId: number, targets: readonly GenerationSessionTarget[]) => {
-	let state = createGenerationSessions();
-	state = run(state, { type: "targets-observed", conversationId, targets }).state;
-	return state;
-};
+const sessionOf = (conversationId: number, targets: readonly GenerationSessionTarget[]) =>
+	run(createGenerationSessions(), { type: "targets-observed", conversationId, targets }).state;
 
 const interrupted = (generationId: number, reason = "stream lost") =>
 	({ type: "subscription-settled", generationId, result: { outcome: "interrupted", reason } }) as const;
@@ -83,14 +77,7 @@ describe("the Generation session collection", () => {
 		let state = sessionOf(42, targetsFor(7));
 
 		const failed = {
-			outcome: "active-state",
-			generationId: 7,
-			conversationId: 42,
-			messageId: 907,
-			variantId: 9_007,
-			content: "Partial.",
-			reasoning: "",
-			latestEventId: 2,
+			...stateSnapshot({ content: "Partial.", latestEventId: 2 }),
 			status: "failed",
 			reason: "The provider went quiet.",
 		} as const;
@@ -120,14 +107,7 @@ describe("the Generation session collection", () => {
 			type: "state-observed",
 			generationId: 7,
 			state: {
-				outcome: "active-state",
-				generationId: 7,
-				conversationId: 42,
-				messageId: 907,
-				variantId: 9_007,
-				content: "",
-				reasoning: "",
-				latestEventId: 1,
+				...stateSnapshot({ latestEventId: 1 }),
 				status: "failed",
 				reason: "Images unsupported.",
 				imageModel,
@@ -180,17 +160,7 @@ describe("the Generation session collection", () => {
 		const terminalSnapshot = run(state, {
 			type: "state-observed",
 			generationId: 7,
-			state: {
-				outcome: "active-state",
-				generationId: 7,
-				conversationId: 42,
-				messageId: 907,
-				variantId: 9_007,
-				content: "Complete.",
-				reasoning: "",
-				latestEventId: 2,
-				status: "complete",
-			},
+			state: { ...stateSnapshot({ content: "Complete.", latestEventId: 2 }), status: "complete" },
 		});
 		expect(stateText(terminalSnapshot.state, 7)?.phase).toBe("terminal");
 		expect(stateText(terminalSnapshot.state, 7)?.stopPending).toBe(false);
@@ -451,17 +421,7 @@ describe("the Generation session collection", () => {
 
 	test("state snapshots with any mismatched target identity are rejected", () => {
 		const state = sessionOf(42, targetsFor(7));
-		const matching = {
-			outcome: "active-state",
-			generationId: 7,
-			conversationId: 42,
-			messageId: 907,
-			variantId: 9_007,
-			content: "x",
-			reasoning: "",
-			latestEventId: 1,
-			status: "active",
-		} as const;
+		const matching = stateSnapshot({ content: "x", latestEventId: 1 });
 		const foreignStates = [
 			{ ...matching, conversationId: 43 },
 			{ ...matching, generationId: 8 },

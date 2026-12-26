@@ -1,4 +1,11 @@
-import { readTestConversationSnapshot, checkpointFromStart, shortReplyPrompt, pairChat } from "../test-fixtures/conversation";
+import {
+	testGenerationDefaults,
+	readTestConversationSnapshot,
+	checkpointFromStart,
+	shortReplyPrompt,
+	pairChat,
+	openObservedDatabase,
+} from "../test-fixtures/conversation";
 import {
 	executeConversationCommand,
 	acceptGeneration,
@@ -7,7 +14,6 @@ import {
 	readVariantDetails,
 	stopConversationGeneration,
 } from ".";
-import { openObservedDatabase } from "../test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import type { BoxTraces } from "../../shared/contract/box-generation";
@@ -43,7 +49,7 @@ const createChat = (database: Database) => {
 };
 
 const acceptedInput = (conversation: ReturnType<typeof createChat>, boxTraces: BoxTraces, timestamp = "2026-09-23T00:01:00.000Z") => ({
-	seed: "test-generation-seed",
+	...testGenerationDefaults(),
 	conversationId: conversation.id,
 	timestamp,
 	humanParticipantId: conversation.cast[0]!.id,
@@ -56,15 +62,6 @@ const acceptedInput = (conversation: ReturnType<typeof createChat>, boxTraces: B
 		images: [],
 	},
 	boxTraces,
-	modelId: "fixture-model",
-	promptInspection: {
-		tokenEstimate: 0,
-		responseBudget: 64,
-		safetyAllowance: 0,
-		contextLimit: 128,
-		totalRequiredTokens: 64,
-		omittedContext: [],
-	},
 });
 
 describe("permanent Box traces", () => {

@@ -1,16 +1,17 @@
 import { emptyPromptChannels } from "../../shared/definition";
-import { readTestConversationSnapshot } from "../test-fixtures/conversation";
-import { executeConversationCommand } from "../conversation";
+import { countRows, participantDefinition, readTestConversationSnapshot, requireSnapshot } from "../test-fixtures/conversation";
+import { executeConversationCommand, ConversationNotFoundError, type ConversationSummary } from "../conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
-import { drizzle } from "drizzle-orm/bun-sqlite";
 import { conversationTable, participantTable } from "../database/schema";
 import { openInitializedDatabase } from "../database/database";
-import { createCharacterLibraryModule, CharacterNotFoundError } from "../character-library";
+import {
+	createCharacterLibraryModule,
+	CharacterNotFoundError,
+	type CharacterLibraryModule,
+	type CharacterSnapshot,
+} from "../character-library";
 import { StaleRevisionError } from "../revision";
-import type { CharacterDefinition } from "../character-library";
-import { ConversationNotFoundError, type ConversationSummary } from "../conversation";
-import { requireSnapshot } from "../test-fixtures/conversation";
 import { addCharacterToCast, createNativeConversation } from ".";
 
 const prompt = () => ({
@@ -21,54 +22,54 @@ const prompt = () => ({
 	exampleDialogue: "<START>\n{{user}}: Who tends the light?",
 });
 
-const sourceDefinition = (overrides: Partial<CharacterDefinition> = {}): CharacterDefinition => ({
-	name: "Maren Voss",
-	prompt: prompt(),
-	sendAppearanceImages: true,
-	openings: ["The lamp turns above you.", "Rain writes on every window."],
-	...overrides,
-});
-
 describe("Add Character to Cast workflow", () => {
 	let database: Database;
+	let library: CharacterLibraryModule;
 
 	beforeEach(() => {
 		database = openInitializedDatabase({ path: ":memory:" });
+		library = createCharacterLibraryModule(database);
 	});
 	afterEach(() => {
 		database.close();
 	});
 
-	const countRows = (table: typeof conversationTable | typeof participantTable) => drizzle(database).select().from(table).all().length;
+	const createSource = (name = "Maren Voss") =>
+		library.execute({
+			type: "create",
+			definition: participantDefinition(name, {
+				prompt: prompt(),
+				openings: ["The lamp turns above you.", "Rain writes on every window."],
+			}),
+		});
+
+	const fork = (conversation: ConversationSummary, source: CharacterSnapshot) =>
+		addCharacterToCast(database, {
+			conversationId: conversation.id,
+			expectedConversationRevision: conversation.revision,
+			characterId: source.id,
+			expectedCharacterRevision: source.revision,
+		});
 
 	const playableConversation = () =>
 		createNativeConversation(database, {
 			name: "Host Chat",
 			humanSeat: {
 				type: "adhoc",
-				definition: { name: "Writer", prompt: prompt(), sendAppearanceImages: true, openings: [] },
+				definition: participantDefinition("Writer", { prompt: prompt() }),
 			},
 			modelSeat: {
 				type: "adhoc",
-				definition: { name: "Juno Ashfeld", prompt: prompt(), sendAppearanceImages: true, openings: [] },
+				definition: participantDefinition("Juno Ashfeld", { prompt: prompt() }),
 			},
 		});
 
 	test("forks a Character into the Cast with provenance and the authoritative Definition", () => {
-		const library = createCharacterLibraryModule(database);
-		const source = library.execute({
-			type: "create",
-			definition: sourceDefinition(),
-		});
+		const source = createSource();
 		const conversation = playableConversation();
 
 		const messagesBefore = requireSnapshot(database, conversation.id).messages;
-		const updated = addCharacterToCast(database, {
-			conversationId: conversation.id,
-			expectedConversationRevision: conversation.revision,
-			characterId: source.id,
-			expectedCharacterRevision: source.revision,
-		});
+		const updated = fork(conversation, source);
 
 		const added = updated.cast.at(-1);
 		expect(added?.name).toBe(source.name);
@@ -83,21 +84,9 @@ describe("Add Character to Cast workflow", () => {
 	});
 
 	test("allows the same Character to be forked repeatedly into one Cast", () => {
-		const library = createCharacterLibraryModule(database);
-		const source = library.execute({
-			type: "create",
-			definition: sourceDefinition({ name: "Twins" }),
-		});
-		let conversation: ConversationSummary = playableConversation();
-
-		for (const expectedRevision of [source.revision, source.revision]) {
-			conversation = addCharacterToCast(database, {
-				conversationId: conversation.id,
-				expectedConversationRevision: conversation.revision,
-				characterId: source.id,
-				expectedCharacterRevision: expectedRevision,
-			});
-		}
+		const source = createSource("Twins");
+		const first = fork(playableConversation(), source);
+		const conversation = fork(first, source);
 
 		const forks = conversation.cast.filter((participant) => participant.sourceCharacterId === source.id);
 		expect(forks).toHaveLength(2);
@@ -105,11 +94,7 @@ describe("Add Character to Cast workflow", () => {
 	});
 
 	test("a stale source Character revision fails with the typed conflict and commits nothing", () => {
-		const library = createCharacterLibraryModule(database);
-		const source = library.execute({
-			type: "create",
-			definition: sourceDefinition(),
-		});
+		const source = createSource();
 		const advanced = library.execute({
 			type: "rename",
 			characterId: source.id,
@@ -120,12 +105,7 @@ describe("Add Character to Cast workflow", () => {
 
 		let conflict: StaleRevisionError | undefined;
 		try {
-			addCharacterToCast(database, {
-				conversationId: conversation.id,
-				expectedConversationRevision: conversation.revision,
-				characterId: source.id,
-				expectedCharacterRevision: source.revision,
-			});
+			fork(conversation, source);
 		} catch (error) {
 			if (error instanceof StaleRevisionError) conflict = error;
 		}
@@ -137,23 +117,19 @@ describe("Add Character to Cast workflow", () => {
 		// authoritative current Character snapshot.
 		expect((conflict?.current as { name: string } | undefined)?.name).toBe("Renamed Voss");
 		// Atomic: no Participant rows were appended.
-		expect(countRows(participantTable)).toBe(2);
+		expect(countRows(database, participantTable)).toBe(2);
 		expect(readTestConversationSnapshot(database, conversation.id)?.revision).toBe(conversation.revision);
 	});
 
 	test("a stale destination Conversation revision fails atomically", () => {
-		const library = createCharacterLibraryModule(database);
-		const source = library.execute({
-			type: "create",
-			definition: sourceDefinition(),
-		});
+		const source = createSource();
 		let conversation: ConversationSummary = playableConversation();
 		conversation = executeConversationCommand(database, {
 			conversationId: conversation.id,
 			expectedRevision: conversation.revision,
 			action: {
 				type: "add-participant",
-				definition: { name: "Concurrent", prompt: prompt(), sendAppearanceImages: true, openings: [] },
+				definition: participantDefinition("Concurrent", { prompt: prompt() }),
 			},
 		});
 
@@ -177,11 +153,7 @@ describe("Add Character to Cast workflow", () => {
 	});
 
 	test("a missing destination Conversation fails as not found without partial writes", () => {
-		const library = createCharacterLibraryModule(database);
-		const source = library.execute({
-			type: "create",
-			definition: sourceDefinition(),
-		});
+		const source = createSource();
 		const conversation = playableConversation();
 
 		expect(() =>
@@ -193,9 +165,9 @@ describe("Add Character to Cast workflow", () => {
 			}),
 		).toThrow(ConversationNotFoundError);
 		// The existing Conversation and its Cast are untouched.
-		expect(countRows(conversationTable)).toBe(1);
+		expect(countRows(database, conversationTable)).toBe(1);
 		expect(readTestConversationSnapshot(database, conversation.id)?.revision).toBe(conversation.revision);
-		expect(countRows(participantTable)).toBe(2);
+		expect(countRows(database, participantTable)).toBe(2);
 	});
 
 	test("a missing fork source fails as not found without partial writes", () => {
@@ -208,60 +180,32 @@ describe("Add Character to Cast workflow", () => {
 				expectedCharacterRevision: 0,
 			}),
 		).toThrow(CharacterNotFoundError);
-		expect(countRows(participantTable)).toBe(2);
+		expect(countRows(database, participantTable)).toBe(2);
 	});
 
 	test("a tombstoned Character cannot create new forks", () => {
-		const library = createCharacterLibraryModule(database);
-		const source = library.execute({
-			type: "create",
-			definition: sourceDefinition(),
-		});
+		const source = createSource();
 		const conversation = playableConversation();
 		// The fork below keeps the source referenced, so deletion reduces it
 		// to a hidden tombstone rather than hard-deleting the row.
-		addCharacterToCast(database, {
-			conversationId: conversation.id,
-			expectedConversationRevision: conversation.revision,
-			characterId: source.id,
-			expectedCharacterRevision: source.revision,
-		});
+		fork(conversation, source);
 		library.execute({
 			type: "delete",
 			characterId: source.id,
 			expectedRevision: source.revision,
 		});
 
-		const snapshot = readTestConversationSnapshot(database, conversation.id);
-		if (snapshot === undefined) {
-			throw new Error("Expected the host Conversation");
-		}
-		expect(() =>
-			addCharacterToCast(database, {
-				conversationId: conversation.id,
-				expectedConversationRevision: snapshot.revision,
-				characterId: source.id,
-				expectedCharacterRevision: source.revision,
-			}),
-		).toThrow(CharacterNotFoundError);
+		const snapshot = requireSnapshot(database, conversation.id);
+		expect(() => fork(snapshot, source)).toThrow(CharacterNotFoundError);
 		// Atomically nothing changed: no additional Participant fork exists.
-		expect(countRows(participantTable)).toBe(3);
+		expect(countRows(database, participantTable)).toBe(3);
 		expect(readTestConversationSnapshot(database, conversation.id)?.revision).toBe(snapshot.revision);
 	});
 
 	test("later independent edits to Character and Participant never resync", () => {
-		const library = createCharacterLibraryModule(database);
-		const source = library.execute({
-			type: "create",
-			definition: sourceDefinition(),
-		});
+		const source = createSource();
 		const conversation = playableConversation();
-		const updated = addCharacterToCast(database, {
-			conversationId: conversation.id,
-			expectedConversationRevision: conversation.revision,
-			characterId: source.id,
-			expectedCharacterRevision: source.revision,
-		});
+		const updated = fork(conversation, source);
 		const forkId = updated.cast.at(-1)?.id ?? 0;
 
 		library.execute({

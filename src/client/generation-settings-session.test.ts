@@ -1,4 +1,4 @@
-import { conversationSummary, installFetch } from "./test-fixtures/conversation";
+import { conversationSummary, generationSettings, installFetch } from "./test-fixtures/conversation";
 import { afterEach, expect, test } from "bun:test";
 import { QueryClient, onlineManager } from "@tanstack/react-query";
 import { flushHook, renderHook } from "./test-fixtures/render-hook";
@@ -6,29 +6,11 @@ import type { ConversationGenerationSettings, ConversationSummary } from "./conv
 
 const { useGenerationSettingsDraft } = await import("./workspace/useGenerationSettingsDraft");
 const { useGenerationSettingsQuery, publishGenerationSettings } = await import("./generation-settings-query");
-const originalFetch = globalThis.fetch;
 afterEach(() => {
-	globalThis.fetch = originalFetch;
 	onlineManager.setOnline(true);
 });
 const summary = (id = 1, revision = 5): ConversationSummary => conversationSummary({ id, revision, name: "Chat" });
-const settings = (instruction = "Original"): ConversationGenerationSettings => ({
-	connectionProfileId: 7,
-	modelId: "model",
-	temperature: null,
-	topP: null,
-	frequencyPenalty: null,
-	presencePenalty: null,
-	contextLimit: 32768,
-	responseBudget: 1024,
-	safetyAllowance: 500,
-	siblingGenerationLimit: 4,
-	continuationStrategy: "instruction",
-	continuationInstruction: instruction,
-	continuationPrefillSuffix: "",
-	repeatedImagePlacement: "last",
-	requestOverrides: { "chat-completions": {}, responses: {}, "anthropic-messages": {} },
-});
+const settings = (instruction = "Original") => generationSettings({ modelId: "model", continuationInstruction: instruction });
 type Request = { url: string; init?: RequestInit };
 async function harness(handler: (request: Request) => Promise<Response>, strict = false) {
 	const requests: Request[] = [];
@@ -115,16 +97,18 @@ test("StrictMode, 21 readers, rerenders and reconnect share one read; a panel sa
 	});
 });
 
+async function pendingSave(instruction: string) {
+	const response = Promise.withResolvers<Response>();
+	const h = await harness(({ init }) => (init?.method === "POST" ? response.promise : Promise.resolve(Response.json(settings()))));
+	await h.hook.act(async () => h.hook.current.updateInstruction(instruction));
+	const { save } = await h.hook.act(async () => ({ save: h.hook.current.save() }));
+	await flushHook();
+	return { h, response, save };
+}
+
 for (const transition of ["unmount", "A to B to A"] as const)
 	test(`a save settling after ${transition} cannot resurrect state or notify the Conversation owner`, async () => {
-		const response = Promise.withResolvers<Response>();
-		const h = await harness(({ init }) => (init?.method === "POST" ? response.promise : Promise.resolve(Response.json(settings()))));
-		await h.hook.act(async () => h.hook.current.updateInstruction("Submitted"));
-		let save: Promise<boolean> = Promise.resolve(false);
-		await h.hook.act(async () => {
-			save = h.hook.current.save();
-		});
-		await flushHook();
+		const { h, response, save } = await pendingSave("Submitted");
 		if (transition === "unmount") await h.hook.unmount();
 		else {
 			await h.switchTo(2);
@@ -144,14 +128,7 @@ for (const transition of ["unmount", "A to B to A"] as const)
 	});
 
 test("ABA edits during save preserve the newer draft and prevent save-and-leave success", async () => {
-	const response = Promise.withResolvers<Response>();
-	const h = await harness(({ init }) => (init?.method === "POST" ? response.promise : Promise.resolve(Response.json(settings()))));
-	await h.hook.act(async () => h.hook.current.updateInstruction("Submitted"));
-	let save: Promise<boolean> = Promise.resolve(false);
-	await h.hook.act(async () => {
-		save = h.hook.current.save();
-	});
-	await flushHook();
+	const { h, response, save } = await pendingSave("Submitted");
 	await h.hook.act(async () => {
 		h.hook.current.updateInstruction("Other");
 		h.hook.current.updateInstruction("Submitted");
@@ -164,14 +141,7 @@ test("ABA edits during save preserve the newer draft and prevent save-and-leave 
 });
 
 test("discard during a save keeps the submitted draft until the save settles", async () => {
-	const response = Promise.withResolvers<Response>();
-	const h = await harness(({ init }) => (init?.method === "POST" ? response.promise : Promise.resolve(Response.json(settings()))));
-	await h.hook.act(async () => h.hook.current.updateInstruction("Submitted"));
-	let save: Promise<boolean> = Promise.resolve(false);
-	await h.hook.act(async () => {
-		save = h.hook.current.save();
-	});
-	await flushHook();
+	const { h, response, save } = await pendingSave("Submitted");
 	await h.hook.act(async () => {
 		h.hook.current.discard();
 	});
@@ -274,27 +244,20 @@ test("a late background read cannot roll back a newer authoritative write", asyn
 });
 
 test("late panel save cannot replace a newer saved view", async () => {
-	const late = Promise.withResolvers<Response>();
-	const h = await harness(({ init }) => (init?.method === "POST" ? late.promise : Promise.resolve(Response.json(settings()))));
-	await h.hook.act(async () => h.hook.current.updateInstruction("Submitted at six"));
-	let saving = Promise.resolve(false);
-	await h.hook.act(async () => {
-		saving = h.hook.current.save();
-	});
-	await flushHook();
+	const { h, response, save } = await pendingSave("Submitted at six");
 	h.options.conversation = summary(1, 7);
 	await h.hook.rerender();
 	await h.hook.act(async () => publishGenerationSettings(h.client, summary(1, 7), settings("Authority at seven")));
 	await flushHook();
 	await h.hook.act(async () => {
-		late.resolve(Response.json({ outcome: "applied", conversation: summary(1, 6) }));
-		await saving;
+		response.resolve(Response.json({ outcome: "applied", conversation: summary(1, 6) }));
+		await save;
 	});
 	await flushHook();
 	expect(h.hook.current.settings?.continuationInstruction).toBe("Authority at seven");
 	expect(h.hook.current.instruction).toBe("Submitted at six");
 	expect(h.hook.current.dirty).toBe(true);
-	expect(await saving).toBe(false);
+	expect(await save).toBe(false);
 	expect(h.changes).toEqual([]);
 });
 const { ModelSelector } = await import("./ModelSelector");
@@ -341,7 +304,7 @@ test("ModelSelector conflict refreshes cached settings for later readers", async
 	await flushHook();
 	expect(later.current.props.children[0].props.selected.modelId).toBe("server-model");
 });
-test("ModelSelector pending write cannot publish after unmount", async () => {
+async function pendingModelSelection(conversation: () => ConversationSummary) {
 	const late = Promise.withResolvers<Response>();
 	installFetch(async (input: RequestInfo | URL, init?: RequestInit) => {
 		if (init?.method === "POST") return late.promise;
@@ -350,13 +313,15 @@ test("ModelSelector pending write cannot publish after unmount", async () => {
 	});
 	const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 	const changes: ConversationSummary[] = [];
-	const hook = await renderHook(() => ModelSelector({ conversation: summary(), onConversationChange: (x) => changes.push(x) }), cache);
+	const hook = await renderHook(() => ModelSelector({ conversation: conversation(), onConversationChange: (x) => changes.push(x) }), cache);
 	await flushHook();
-	let saving = Promise.resolve();
-	await hook.act(async () => {
-		saving = modelSelect(hook.current)(profile, "new-model");
-	});
+	const { saving } = await hook.act(async () => ({ saving: modelSelect(hook.current)(profile, "new-model") }));
 	await flushHook();
+	return { hook, cache, changes, late, saving };
+}
+
+test("ModelSelector pending write cannot publish after unmount", async () => {
+	const { hook, cache, changes, late, saving } = await pendingModelSelection(summary);
 	await hook.unmount();
 	await hook.act(async () => {
 		late.resolve(Response.json({ outcome: "applied", conversation: summary(1, 6) }));
@@ -371,22 +336,8 @@ test("ModelSelector pending write cannot publish after unmount", async () => {
 	).toBe("model");
 });
 test("ModelSelector key switch rejects old Conversation completion", async () => {
-	const late = Promise.withResolvers<Response>();
-	installFetch(async (input: RequestInfo | URL, init?: RequestInit) => {
-		if (init?.method === "POST") return late.promise;
-		if (String(input).includes("connection-settings")) return Response.json({ revision: 1, profiles: [], presets: [] });
-		return Response.json(settings());
-	});
 	let current = summary();
-	const changes: ConversationSummary[] = [];
-	const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-	const hook = await renderHook(() => ModelSelector({ conversation: current, onConversationChange: (x) => changes.push(x) }), cache);
-	await flushHook();
-	let saving = Promise.resolve();
-	await hook.act(async () => {
-		saving = modelSelect(hook.current)(profile, "new-model");
-	});
-	await flushHook();
+	const { hook, changes, late, saving } = await pendingModelSelection(() => current);
 	current = summary(2);
 	await hook.rerender();
 	await flushHook();

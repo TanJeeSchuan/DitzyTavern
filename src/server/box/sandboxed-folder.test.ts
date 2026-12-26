@@ -1,17 +1,6 @@
+import { testDirectory } from "../test-fixtures/scratch";
 import { afterEach, expect, test } from "bun:test";
-import {
-	linkSync,
-	lstatSync,
-	mkdirSync,
-	mkdtempSync,
-	readdirSync,
-	readFileSync,
-	rmSync,
-	symlinkSync,
-	truncateSync,
-	writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { discoverBoxes } from "./registry";
 import { replaceFile, SANDBOXED_FOLDER, sandboxedFolder } from "./sandboxed-folder";
@@ -41,7 +30,7 @@ const descriptor = (id: string) =>
 // writable sentinel and a copy of each pinned package. Every Box would load
 // if the loader followed its link, so a refusal is the link check's alone.
 const plugins = (boxes: Record<string, (box: string, outside: string) => void>) => {
-	const parent = mkdtempSync(join(tmpdir(), "ditzy-links-"));
+	const parent = testDirectory("links");
 	parents.push(parent);
 	const outside = join(parent, "outside");
 	mkdirSync(join(outside, "@scope"), { recursive: true });
@@ -112,7 +101,7 @@ test("a sandboxed Box whose folder holds a link anywhere is refused before the l
 //  The big file is sparse, so the test allocates nothing; the walk refuses it
 // by its size before reading it.
 test("a sandboxed Box's folder past its bytes, entries or depth is refused while it is walked", async () => {
-	const parent = mkdtempSync(join(tmpdir(), "ditzy-limits-"));
+	const parent = testDirectory("limits");
 	parents.push(parent);
 	const box = (name: string) => {
 		const path = join(parent, name);

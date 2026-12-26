@@ -12,11 +12,10 @@ describe("readConversationData", () => {
 	let database: Database;
 	let conversationId: number;
 	let revision: number;
-	const module = () => database;
 
 	beforeEach(() => {
 		database = openInitializedDatabase({ path: ":memory:" });
-		const created = createConversationWithHistory(module(), {
+		const created = createConversationWithHistory(database, {
 			name: "Read Data Conversation",
 			participants: [participantSeed("Writer"), participantSeed("Maren", { openings: ["Greeting"] })],
 			control: { human: 0, model: 1 },
@@ -26,7 +25,7 @@ describe("readConversationData", () => {
 	});
 
 	const writeData = (namespace: string, key: string, value: string): void => {
-		const snapshot = executeConversationCommand(module(), {
+		const snapshot = executeConversationCommand(database, {
 			conversationId,
 			expectedRevision: revision,
 			action: {
@@ -49,7 +48,7 @@ describe("readConversationData", () => {
 		writeData("first.namespace", "beta", "2");
 		writeData("second.namespace", "gamma", "3");
 
-		const read = readConversationData(module(), conversationId);
+		const read = readConversationData(database, conversationId);
 		expect(read).toEqual({
 			name: "Read Data Conversation",
 			entries: [
@@ -70,7 +69,7 @@ describe("readConversationData", () => {
 		writeData("first.namespace", "alpha", "1");
 		writeData("second.namespace", "gamma", "3");
 
-		const read = readConversationData(module(), conversationId, {
+		const read = readConversationData(database, conversationId, {
 			namespace: "second.namespace",
 		});
 		expect(read?.name).toBe("Read Data Conversation");
@@ -82,7 +81,7 @@ describe("readConversationData", () => {
 		writeData("import.test", "warnings", "[]");
 		writeData("import.test", "sha256", "abc");
 
-		const read = readConversationData(module(), conversationId, {
+		const read = readConversationData(database, conversationId, {
 			namespace: "import.test",
 			keys: ["reportJson", "warnings"],
 		});
@@ -93,13 +92,13 @@ describe("readConversationData", () => {
 	});
 
 	test("returns undefined for a missing Conversation", () => {
-		expect(readConversationData(module(), 999999)).toBeUndefined();
+		expect(readConversationData(database, 999999)).toBeUndefined();
 	});
 
 	test("returns the name and an empty entry list for a filter with no matches", () => {
 		writeData("first.namespace", "alpha", "1");
 
-		const read = readConversationData(module(), conversationId, {
+		const read = readConversationData(database, conversationId, {
 			namespace: "unused.namespace",
 		});
 		expect(read).toEqual({ name: "Read Data Conversation", entries: [] });

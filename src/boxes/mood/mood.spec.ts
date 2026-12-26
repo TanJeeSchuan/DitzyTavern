@@ -1,24 +1,17 @@
 import type { Page } from "@playwright/test";
-import { test, expect, selectBoxDecisionModel, insertBox, send, story } from "../../../e2e/fixtures";
+import { test, expect, selectBoxDecisionModel, insertBox, send, story, choice, generate } from "../../../e2e/fixtures";
 
 const moods = ["not clear", "calm", "warm", "playful", "tense", "sad", "eerie"];
 const mood = (passage: string | undefined, selected: string) => ({
 	passage,
 	match: ["What mood does"],
-	answer: {
-		type: "choice" as const,
-		choice: selected,
-		probabilities: Object.fromEntries(moods.map((label) => [label, label === selected ? 0.9 : 0.1 / (moods.length - 1)])),
-	},
+	answer: choice(selected, moods),
 });
 
 const preview = (page: Page) => page.getByRole("complementary", { name: "Prompt Plan preview" });
 
 const moodLine = async (page: Page, text: string) => {
-	const composer = page.getByRole("textbox", { name: "Message draft" });
-	await expect(composer).toHaveAttribute("contenteditable", "true");
-	await composer.fill(text);
-	await page.getByRole("button", { name: "Generate Variant" }).click();
+	await generate(page, text);
 	await preview(page)
 		.getByText(/^Mood ·/)
 		.click();

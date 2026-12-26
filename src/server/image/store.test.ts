@@ -1,7 +1,7 @@
+import { testDirectory } from "../test-fixtures/scratch";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { createApp } from "../app";
 import { openInitializedDatabase } from "../database/database";
@@ -73,7 +73,7 @@ describe("Image store and orphan sweep", () => {
 	});
 
 	test("createApp defers the startup orphan sweep past return and close cancels it before it fires", async () => {
-		const directory = mkdtempSync(join(tmpdir(), "ditzy-image-sweep-"));
+		const directory = testDirectory("image-sweep");
 		directories.push(directory);
 		const path = join(directory, "test.sqlite");
 		const fileDb = openInitializedDatabase({ path });

@@ -1,4 +1,5 @@
 import { emptyPromptChannels } from "../../shared/definition";
+import { withDeadline } from "../../shared/test-fixtures/deadline";
 import { prepareConversationEffects } from "../application/conversation-effects";
 import { createGenerationPreviewAsync } from "../workflows/generation-preview";
 import { expect, test } from "bun:test";
@@ -9,7 +10,7 @@ import {
 	participantSeed,
 	acceptTestGeneration,
 } from "../test-fixtures/conversation";
-import { executeConversationCommand, readConversationSummary, observeConversationWrites } from "../conversation";
+import { executeConversationCommand, readConversationSummary, observeConversationWrites, forkConversation } from "../conversation";
 import { createConnectionSettingsModule } from "../connection-settings";
 import { initializeConnectionSecretKey } from "../connection-secrets";
 import { blankConnectionProfileDraft } from "../../shared/contract/connection-settings";
@@ -17,7 +18,6 @@ import { applyImageModelSettings } from "./image-model-settings";
 import { createPaintingModule } from ".";
 import { pngFixture } from "../image/image-fixtures";
 import { imageLoader, uploadImage, sweepOrphanedImages } from "../image";
-import { forkConversation } from "../conversation";
 import { formatImageReference } from "../../shared/image-reference";
 import { processStateFor } from "../application/process-state";
 import { subscribeDatabaseChanges, watchDatabaseChanges } from "../database/changes";
@@ -55,6 +55,18 @@ const setup = () => {
 	};
 };
 
+const paintingsReach = (database: ReturnType<typeof openObservedDatabase>, done: () => boolean) => {
+	const finished = Promise.withResolvers<void>();
+	const unsubscribe = subscribeDatabaseChanges(
+		database,
+		() => {
+			if (done()) finished.resolve();
+		},
+		() => {},
+	);
+	return withDeadline(finished.promise, "the expected painting state").finally(unsubscribe);
+};
+
 test("an Illustration lands on its original Variant after a swipe without a Conversation write, through Image ingest", async () => {
 	using fixture = setup();
 	const { database, chat } = fixture;
@@ -89,17 +101,9 @@ test("an Illustration lands on its original Variant after a swipe without a Conv
 		writes++;
 		return () => {};
 	});
-	const finished = Promise.withResolvers<void>();
-	const unsubscribe = subscribeDatabaseChanges(
-		database,
-		() => {
-			if (module.read(chat.id).paintings.some((entry) => entry.kind === "illustration")) finished.resolve();
-		},
-		() => {},
-	);
+	const finished = paintingsReach(database, () => module.read(chat.id).paintings.some((entry) => entry.kind === "illustration"));
 	reply.resolve(Response.json({ data: [{ b64_json: pngFixture({ card: "private metadata" }).toString("base64") }] }));
-	await finished.promise;
-	unsubscribe();
+	await finished;
 	const painting = module.read(chat.id).paintings[0]!;
 	expect(painting).toMatchObject({ kind: "illustration", variantId, brief: "Private painted scene", aspectRatio: "3:4" });
 	expect(readConversationSummary(database, chat.id)?.revision).toBe(selected.revision);
@@ -125,17 +129,7 @@ test("provider failures persist until retry or dismissal; restarting drops provi
 				: Response.json({ data: [{ b64_json: pngFixture().toString("base64") }] });
 		},
 	});
-	const settled = () => {
-		const result = Promise.withResolvers<void>();
-		const unsubscribe = subscribeDatabaseChanges(
-			database,
-			() => {
-				if (module.read(chat.id).paintings.every((entry) => entry.kind !== "painting")) result.resolve();
-			},
-			() => {},
-		);
-		return result.promise.finally(unsubscribe);
-	};
+	const settled = () => paintingsReach(database, () => module.read(chat.id).paintings.every((entry) => entry.kind !== "painting"));
 	const variantId = chat.messages[0]!.variants[0]!.id;
 	module.command(chat.id, { type: "paint", ask: "", references: "", variantId, brief: "A scene", aspectRatio: "1:1" });
 	await settled();
@@ -187,18 +181,11 @@ test("concurrent paintings keep their starting positions when the later picture 
 	module.command(chat.id, { type: "paint", ask: "", references: "", variantId, brief: "Second", aspectRatio: "16:9" });
 	const ids = module.read(chat.id).paintings.map((painting) => painting.id);
 	const finish = async (reply: typeof first, brief: string) => {
-		const finished = Promise.withResolvers<void>();
-		const unsubscribe = subscribeDatabaseChanges(
-			database,
-			() => {
-				if (module.read(chat.id).paintings.some((painting) => painting.kind === "illustration" && painting.brief === brief))
-					finished.resolve();
-			},
-			() => {},
+		const finished = paintingsReach(database, () =>
+			module.read(chat.id).paintings.some((painting) => painting.kind === "illustration" && painting.brief === brief),
 		);
 		reply.resolve(Response.json({ data: [{ b64_json: pngFixture().toString("base64") }] }));
-		await finished.promise;
-		unsubscribe();
+		await finished;
 	};
 	await finish(second, "Second");
 	expect(module.read(chat.id).paintings.map((painting) => painting.id)).toEqual(ids);
@@ -249,17 +236,9 @@ const paintAndWait = async (fixture: ReturnType<typeof setup>, variantId: number
 		fetch: async () => Response.json({ data: [{ b64_json: pngFixture({ width: 320 }).toString("base64") }] }),
 	});
 	module.command(fixture.chat.id, { type: "paint", ask: "", references: "", variantId, brief, aspectRatio: "4:3" });
-	const finished = Promise.withResolvers<void>();
-	const unsubscribe = subscribeDatabaseChanges(
-		fixture.database,
-		() => {
-			if (module.read(fixture.chat.id).paintings.some((painting) => painting.kind === "illustration" && painting.brief === brief))
-				finished.resolve();
-		},
-		() => {},
+	await paintingsReach(fixture.database, () =>
+		module.read(fixture.chat.id).paintings.some((painting) => painting.kind === "illustration" && painting.brief === brief),
 	);
-	await finished.promise;
-	unsubscribe();
 	return module;
 };
 
@@ -454,7 +433,7 @@ test("an uploaded picture joins the Chat's Gallery once, through the sweep, unti
 
 test("a kept Illustration stays removable from the Gallery while an attached Illustration shows the same picture", async () => {
 	using fixture = setup();
-	const { database, chat } = fixture;
+	const { chat } = fixture;
 	const variantId = chat.messages[0]!.variants[0]!.id;
 	const module = await paintAndWait(fixture, variantId, "First take");
 	await paintAndWait(fixture, variantId, "Same picture again");
@@ -495,16 +474,7 @@ test("the Image Model receives the Brief, a separator and the References, with e
 		brief: `A lake ${formatImageReference("Lake", lake.hash)}`,
 		aspectRatio: "1:1",
 	});
-	const finished = Promise.withResolvers<void>();
-	const unsubscribe = subscribeDatabaseChanges(
-		database,
-		() => {
-			if (module.read(chat.id).paintings.some((painting) => painting.kind === "illustration")) finished.resolve();
-		},
-		() => {},
-	);
-	await finished.promise;
-	unsubscribe();
+	await paintingsReach(database, () => module.read(chat.id).paintings.some((entry) => entry.kind === "illustration"));
 	const body = JSON.parse(requests[0]!);
 	expect(body.prompt).toBe("A lake [Image: Lake]\n\n---\n\nMaren: [Image: Face] [Image: Lake again]");
 	const png = (hash: string) => `data:image/png;base64,${Buffer.from(imageLoader(database)(hash)!.bytes).toString("base64")}`;
@@ -594,17 +564,9 @@ for (const [reply, message] of [
 		const { database, chat } = fixture;
 		const module = createPaintingModule(database, { fetch: async () => reply });
 		const variantId = chat.messages[0]!.variants[0]!.id;
-		const failed = Promise.withResolvers<void>();
-		const unsubscribe = subscribeDatabaseChanges(
-			database,
-			() => {
-				if (module.read(chat.id).paintings.some((painting) => painting.kind === "failed")) failed.resolve();
-			},
-			() => {},
-		);
+		const failed = paintingsReach(database, () => module.read(chat.id).paintings.some((painting) => painting.kind === "failed"));
 		module.command(chat.id, { type: "paint", ask: "", references: "", variantId, brief: "A scene", aspectRatio: "1:1" });
-		await failed.promise;
-		unsubscribe();
+		await failed;
 		expect(module.read(chat.id).paintings).toMatchObject([{ kind: "failed", message }]);
 	});
 
