@@ -82,9 +82,6 @@ const previewUseFor = (
 	};
 };
 
-// @approved
-// The transport layer and the application share one options shape (transport fetch, checkpoint cadence, master key).
-// The Coordinator resolves the Conversation module and the process runtime registry itself.
 export const createConversationRoutes = (database: Database, options: GenerationCoordinatorOptions = {}) => {
 	const generationCoordinator = new GenerationCoordinator(database, options);
 

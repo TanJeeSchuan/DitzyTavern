@@ -544,8 +544,7 @@ export function reduceChatImportFlow(state: ChatImportFlowState, action: ChatImp
 // @approved
 //  Cancel warns only when an open flow could be discarded: a file is being
 // uploaded or a staged preview/resolution/review exists. Choosing phase
-// closes without a warning because nothing has been staged yet; the success
-// phase holds a committed Chat, never uncommitted staging data.
+// closes without a warning because nothing has been staged yet.
 export const cancelNeedsWarning = (state: ChatImportFlowState): boolean =>
 	state.phase === "staging" || state.phase === "preview" || state.phase === "review";
 

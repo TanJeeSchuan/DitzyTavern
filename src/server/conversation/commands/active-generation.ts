@@ -191,10 +191,6 @@ function commitDurableTerminalGenerationInTransaction(
 		.set({ content: input.content, timestamp: input.timestamp })
 		.where(eq(messageVariantTable.id, variant.id))
 		.run();
-	/** @approved
-	 * Resolve and Stop persist the captured data, then provenance, private
-	 * reasoning, supplied entries and Box records in order.
-	 */
 	const provenance = terminalProvenance(active, input.suppliedData);
 	const data = [
 		...terminalMacroData(active),

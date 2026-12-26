@@ -193,8 +193,7 @@ export class GenerationCoordinator {
 			}
 			throw error;
 		}
-		// @approved
-		// The durable transition committed and the Conversation snapshot is the authoritative result, even if the runtime cannot settle.
+		// Stop has already committed. A runtime cleanup failure cannot undo it.
 		try {
 			runtime?.dispatch({ type: "commit-stop" });
 		} catch (error) {
