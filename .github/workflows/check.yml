@@ -27,7 +27,8 @@ jobs:
           bun-version-file: package.json
       - &install
         run: bun install --frozen-lockfile
-      - run: bun run build
+      - &build
+        run: bun run --bun build
       - run: bun scripts/run-check.ts static
       - run: bun run test:publication
 
@@ -45,7 +46,7 @@ jobs:
       - *checkout
       - *bun
       - *install
-      - run: bun run --bun build
+      - *build
       - run: bun run test --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
   e2e:
