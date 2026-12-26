@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { gifFixture, jpegFixture, webpFixture } from "./image-fixtures";
+import { transformExif } from "@uwx/exif-be-gone-web";
+import { gifFixture, jpegFixture, phonePhoto, webpFixture } from "./image-fixtures";
 import { ingestImage } from "./ingest";
 
 const includes = (haystack: Uint8Array, needle: string) => Buffer.from(haystack).includes(Buffer.from(needle, "latin1"));
@@ -10,6 +11,34 @@ describe("Image ingest", () => {
 		expect(includes(image.bytes, "GPS")).toBe(false);
 		expect(Buffer.compare(image.bytes, jpegFixture())).toBe(0);
 		expect(image).toMatchObject({ mediaType: "image/jpeg", width: 5, height: 4 });
+	});
+
+	test.each([2, 3, 4, 5, 6, 7, 8])("keeps JPEG orientation %i without keeping camera data or re-encoding", async (orientation) => {
+		const gradient = Buffer.from(
+			"iVBORw0KGgoAAAANSUhEUgAAAAgAAAAECAAAAACWpiEsAAAALUlEQVR4nGNg4JFQMbDxCGHQMHHwiUgpqGEIiMkoaeiZsYShomXCnBVbDpwBAKWEDMHvq3ChAAAAAElFTkSuQmCC",
+			"base64",
+		);
+		const jpeg = await new Bun.Image(gradient).jpeg().toBuffer();
+		const littleEndian = orientation % 2 === 0;
+		const photo = phonePhoto(jpeg, orientation, littleEndian);
+		const image = await ingestImage(photo);
+		expect([image.width, image.height]).toEqual(orientation >= 5 ? [4, 8] : [8, 4]);
+		expect(await new Bun.Image(image.bytes).png().toBuffer()).toEqual(await new Bun.Image(photo).png().toBuffer());
+		expect(image.bytes.includes("Private Camera")).toBe(false);
+		expect(Buffer.from(await transformExif(image.bytes))).toEqual(jpeg);
+		expect((await ingestImage(phonePhoto(jpeg, orientation, !littleEndian))).hash).toBe(image.hash);
+		expect((await ingestImage(image.bytes)).hash).toBe(image.hash);
+	});
+
+	test("omits neutral, invalid and out-of-bounds JPEG orientation data", async () => {
+		const jpeg = jpegFixture();
+		const badOffset = phonePhoto(jpeg, 6, false);
+		badOffset.writeUInt32BE(0xffff_ffff, 16);
+		const badCount = phonePhoto(jpeg, 6, true);
+		badCount.writeUInt16LE(0xffff, 20);
+		for (const photo of [phonePhoto(jpeg, 1, true), phonePhoto(jpeg, 9, true), badOffset, badCount]) {
+			expect((await ingestImage(photo)).bytes).toEqual(jpeg);
+		}
 	});
 
 	test("strips WebP XMP while keeping the pixel chunk", async () => {
