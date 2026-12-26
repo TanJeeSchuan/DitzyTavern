@@ -381,20 +381,22 @@ export const createAuthoring = (database: Database, folders: AuthoringFolders = 
 	// `running` until it ends, which refuses a new message, a steps change or
 	// another Install meanwhile. It is the session's `turn` too, so closing,
 	// reopening, discarding or stopping the session waits for it to end.
-	const running = () => ({ outcome: "refused" as const, reason: "Wait for the message to finish.", diagnostics: [] });
-	const alone = async <T>(session: Session, action: () => Promise<T>) => {
+	const install = async (id: string, asNew: boolean) => {
+		const session = sessions.get(id);
+		if (session === undefined) return notFoundResponse();
+		if (session.running) return { outcome: "refused" as const, reason: "Wait for the message to finish.", diagnostics: [] };
 		const ended = Promise.withResolvers<void>();
 		session.running = true;
 		session.turn = ended.promise;
 		try {
-			return await action();
+			return await installBox(session, asNew);
 		} finally {
 			session.running = false;
 			session.turn = null;
 			ended.resolve();
 		}
 	};
-	const install = async (session: Session, asNew = false) => {
+	const installBox = async (session: Session, asNew: boolean) => {
 		const { candidate } = session;
 		const scenarios = await savedScenarios(session);
 		try {
@@ -416,6 +418,7 @@ export const createAuthoring = (database: Database, folders: AuthoringFolders = 
 			if (candidate.id !== session.meta.box) await candidate.renew(session.meta.box);
 		}
 	};
+	const installSchema = { params: authoringSessionParams, response: { 200: authoringInstall, 404: notFoundOutcome } };
 	const routes = new Elysia({ tags: ["Authoring"] })
 		.get("/api/authoring/sessions", () => list(), { response: authoringSessions })
 		.post("/api/authoring/sessions", ({ body }) => start(body), { body: authoringStartBody, response: authoringStart })
@@ -504,26 +507,8 @@ export const createAuthoring = (database: Database, folders: AuthoringFolders = 
 			},
 			{ params: authoringSessionParams, response: { 200: authoringFiles, 404: notFoundOutcome } },
 		)
-		.post(
-			"/api/authoring/sessions/:session/install",
-			async ({ params }) => {
-				const session = sessions.get(params.session);
-				if (session === undefined) return notFoundResponse();
-				if (session.running) return running();
-				return await alone(session, () => install(session));
-			},
-			{ params: authoringSessionParams, response: { 200: authoringInstall, 404: notFoundOutcome } },
-		)
-		.post(
-			"/api/authoring/sessions/:session/new-box",
-			async ({ params }) => {
-				const session = sessions.get(params.session);
-				if (session === undefined) return notFoundResponse();
-				if (session.running) return running();
-				return await alone(session, () => install(session, true));
-			},
-			{ params: authoringSessionParams, response: { 200: authoringInstall, 404: notFoundOutcome } },
-		);
+		.post("/api/authoring/sessions/:session/install", ({ params }) => install(params.session, false), installSchema)
+		.post("/api/authoring/sessions/:session/new-box", ({ params }) => install(params.session, true), installSchema);
 	return {
 		routes,
 		sweep: () => sweepCandidates(folders.root),
