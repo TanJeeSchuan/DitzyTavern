@@ -100,7 +100,7 @@ const handlers = {
 
 export function executeConversationCommand(database: Database, command: ConversationCommand): ConversationSummary {
 	return runConversationTransaction(database, (db, reportChange) => {
-		requireConversationRevision(db, command.conversationId, command.expectedRevision, "conversation");
+		const conversation = requireConversationRevision(db, command.conversationId, command.expectedRevision, "conversation");
 		generationGate(db, command.conversationId, command.action);
 		if (command.action.type === "create-message" && !isPlayable(readControlAssignment(db, command.conversationId))) {
 			throw new ConversationNotPlayableError(command.conversationId);
@@ -112,6 +112,8 @@ export function executeConversationCommand(database: Database, command: Conversa
 		const reportedChange = (handlers[input.type] as CommandHandler<typeof input.type>)(db, input);
 
 		if (reportedChange !== undefined) reportChange(reportedChange);
-		return advanceConversationRevision(db, command.conversationId);
+		const messageTime = input.type === "create-message" ? new Date(input.timestamp) : undefined;
+		const latest = messageTime && messageTime.getTime() > Date.parse(conversation.lastMessageTime) ? messageTime.toISOString() : undefined;
+		return advanceConversationRevision(db, command.conversationId, latest);
 	});
 }

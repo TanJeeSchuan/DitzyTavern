@@ -392,7 +392,7 @@ const buildSillyTavernPreview = (
 	const diagnosticKeys = new Set<string>();
 	const listedIdentifiers = new Set(order.entries.map((entry) => entry.identifier));
 	const worldInfoIdentifiers = new Set(["worldInfoBefore", "worldInfoAfter"]);
-	const worldInfoEntries = order.entries.filter((entry) => worldInfoIdentifiers.has(entry.identifier));
+	const worldInfoEntries = order.entries.filter(({ identifier }) => worldInfoIdentifiers.has(identifier) && definitions.has(identifier));
 	// @approved
 	//  Keep the first enabled occurrence, not the identifier: an order may list the
 	// same World Info placeholder more than once, and only one occurrence can map

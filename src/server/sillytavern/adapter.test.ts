@@ -129,6 +129,12 @@ describe("SillyTavern Author's Note mapping", () => {
 });
 
 describe("SillyTavern JSONL adapter", () => {
+	test("a constructor field on a header, Message or extra preserves the Message and its model", () => {
+		const record = { ...first, constructor: "extension", extra: { constructor: null, model: "story-model" } };
+		const { messages } = decodeSillyTavernImportSource(jsonl([{ ...header, constructor: "export" }, record]), meta);
+		expect(messages[0]?.variants[0]?.data).toContainEqual({ namespace: IMPORT_NAMESPACE, key: VARIANT_KEYS.model, value: "story-model" });
+	});
+
 	test("decodes a valid persisted report without trusting JSON prototypes", () => {
 		const report = decodeSillyTavernImportReport(
 			JSON.stringify({

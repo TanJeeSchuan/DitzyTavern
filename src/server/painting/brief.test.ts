@@ -6,6 +6,8 @@ import { pngFixture } from "../image/image-fixtures";
 import { uploadImage } from "../image";
 import { expect, test, setSystemTime } from "bun:test";
 import {
+	acceptTestGeneration,
+	checkpointFromStart,
 	openObservedDatabase,
 	requireSnapshot,
 	pairChat,
@@ -390,4 +392,20 @@ test("a Brief reads unseated Cast Appearance by name or authorship and sends onl
 	} finally {
 		database.close();
 	}
+});
+
+test("a Brief for a still-streaming reply includes the checkpointed prose", async () => {
+	using database = openObservedDatabase();
+	const chat = sceneChat(database, []);
+	withProfile(database);
+	const { generationId, provisionalVariantId } = acceptTestGeneration(
+		database,
+		chat,
+		{ kind: "send", expectedRevision: chat.revision, content: "Where are we?" },
+		{ timestamp: "2026-06-15T02:00:00Z" },
+	);
+	checkpointFromStart(database, { conversationId: chat.id, generationId, content: "At the blue gate." });
+	const requests: CapturedRequest[] = [];
+	await collectBrief(database, chat.id, { variantId: provisionalVariantId, ask: "" }, requests);
+	expect(requests[0]!.messages).toContainEqual({ role: "assistant", content: "At the blue gate." });
 });

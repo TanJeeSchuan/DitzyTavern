@@ -225,11 +225,12 @@ export const requireParticipant = (db: ConversationDatabase, conversationId: num
 export interface ConversationProbe {
 	id: number;
 	revision: number;
+	lastMessageTime: string;
 }
 
 export const findConversation = (db: ConversationDatabase, conversationId: number): ConversationProbe | undefined =>
 	db
-		.select({ id: conversationTable.id, revision: conversationTable.revision })
+		.select({ id: conversationTable.id, revision: conversationTable.revision, lastMessageTime: conversationTable.last_message_time })
 		.from(conversationTable)
 		.where(eq(conversationTable.id, conversationId))
 		.get();
