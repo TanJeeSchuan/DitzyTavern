@@ -235,10 +235,10 @@ describe("Lorebook library transport", () => {
 						name: "Native ST",
 						entries: [
 							{
-								comment: "All secondary keys",
+								comment: "Not all secondary keys",
 								content: "Fact",
 								key: ["primary"],
-								keysecondary: ["required one", "required two"],
+								keysecondary: ["excluded one", "excluded two"],
 								selective: true,
 								selectiveLogic: 1,
 								constant: false,
@@ -256,8 +256,8 @@ describe("Lorebook library transport", () => {
 				entries: [
 					{
 						matchOperator: "or",
-						requireAny: [],
-						requireAll: ["required one", "required two"],
+						requireAll: [],
+						excludeAll: ["excluded one", "excluded two"],
 						enabled: false,
 						priority: 9,
 					},
