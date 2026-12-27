@@ -192,7 +192,7 @@ function createHarness(mode: CommandMode, withLaterMessage = false, withMoves = 
 			},
 		});
 	const swipe = (messageId: number, direction: -1 | 1) => actions().changeSwipe(messageId, direction);
-	const edit = (messageId: number, content: string) => actions().editStoryMessage(messageId, 100, content, false, window.revision);
+	const edit = (messageId: number, content: string) => actions().editStoryMessage(messageId, 100, content, false, story());
 
 	const activeVariantId = (): number | null => {
 		const message = window.messages.find((entry) => entry.id === 10);

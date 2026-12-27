@@ -479,32 +479,20 @@ export function useConversationSession({ initialChatId }: { initialChatId: strin
 		[client],
 	);
 
-	const requiredHistoryRevision = (minimumRevision = 0) =>
-		Math.max(minimumRevision, client.getQueryData<ConversationSummary | null>(conversationKey(id))?.revision ?? 0);
-	const refreshHistoryTo = async (minimumRevision: number) => {
+	const readCommittedHistory = async (minimumRevision = 0) => {
+		const requiredRevision = () =>
+			Math.max(minimumRevision, client.getQueryData<ConversationSummary | null>(conversationKey(id))?.revision ?? 0);
 		signal.throwIfAborted();
 		const revision = client.getQueryData<HistorySnapshot>(windowKey)?.pages[0].revision ?? 0;
-		if (revision < requiredHistoryRevision(minimumRevision)) {
+		if (revision < requiredRevision()) {
 			await client.refetchQueries({ queryKey: refreshKey, type: "active" }, { cancelRefetch: false, throwOnError: true });
+			signal.throwIfAborted();
 		}
-	};
-	const readSelectionHistory = async (minimumRevision: number) => {
-		await refreshHistoryTo(minimumRevision);
-		signal.throwIfAborted();
 		const displayed = currentSession().story;
 		const committed = client.getQueryData<HistorySnapshot>(windowKey);
-		if (!isStoryReady(displayed) || committed === undefined || committed.pages[0].revision < requiredHistoryRevision(minimumRevision))
+		if (!isStoryReady(displayed) || committed === undefined || committed.pages[0].revision < requiredRevision())
 			throw new Error("The Chat history could not be loaded.");
 		return { ...displayed, ...toStoryWindow(selectHistoryWindow(committed)) };
-	};
-	const waitForHistory = async () => {
-		await refreshHistoryTo(0);
-		await afterRender(signal);
-		signal.throwIfAborted();
-		const displayed = currentSession().story;
-		if (!isStoryReady(displayed) || displayed.revision < requiredHistoryRevision())
-			throw new Error("The Chat history could not be loaded.");
-		return displayed;
 	};
 
 	const jumpToLatest = async () => {
@@ -544,7 +532,6 @@ export function useConversationSession({ initialChatId }: { initialChatId: strin
 		ensureLatest,
 		navigateToSourceMessage,
 		refreshStory,
-		readSelectionHistory,
-		waitForHistory,
+		readCommittedHistory,
 	};
 }
