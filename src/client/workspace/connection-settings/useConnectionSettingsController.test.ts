@@ -42,8 +42,9 @@ test("a late settings read cannot roll back a successful save", async () => {
 		void cache.refetchQueries({ queryKey: key }, { cancelRefetch: false });
 	});
 	await editor.act(async () => editor.current.chooseProfile(profile("Original")));
+	await editor.act(async () => editor.current.setDraft({ ...editor.current.draft, displayName: "Saved" }));
 	await editor.act(async () => {
-		await editor.current.applyDraft();
+		expect(await editor.current.applyDraft()).toBe(true);
 	});
 	await flushHook();
 	expect(editor.current.settings?.revision).toBe(3);
@@ -136,6 +137,34 @@ test("a Profile changed elsewhere after it was opened conflicts on save instead 
 	expect(editor.current.dirty).toBe(false);
 });
 
+test("an unrelated revision change waits for an explicit retry at the new revision", async () => {
+	const cache = client();
+	cache.setQueryData(key, settings(2, "Original"));
+	const revisions: number[] = [];
+	installFetch(async (url, init) => {
+		if (url.endsWith("/presets")) return Response.json({ presets: [] });
+		const { expectedRevision } = JSON.parse(String(init?.body));
+		revisions.push(expectedRevision);
+		if (expectedRevision === 3) return Response.json({ outcome: "applied", settings: settings(4, "Mine") });
+		return Response.json(
+			{ outcome: "conflict", reason: "stale-revision", expectedRevision, actualRevision: 3, current: settings(3, "Original") },
+			{ status: 409 },
+		);
+	});
+	const editor = await renderHook(useConnectionSettingsController, cache);
+	await editor.act(async () => editor.current.chooseProfile(profile("Original")));
+	await editor.act(async () => editor.current.setDraft({ ...editor.current.draft, displayName: "Mine" }));
+	await editor.act(async () => {
+		expect(await editor.current.applyDraft()).toBe(false);
+	});
+	expect(revisions).toEqual([2]);
+	expect(editor.current.dirty).toBe(true);
+	await editor.act(async () => {
+		expect(await editor.current.applyDraft()).toBe(true);
+	});
+	expect(revisions).toEqual([2, 3]);
+});
+
 test("the tested model follows the draft through Discard and Load saved version", async () => {
 	const withModel = (model: string) => ({ ...profile("Original"), pinnedModels: [model] });
 	const cache = client();
@@ -219,7 +248,7 @@ test("saving A then editing B and restoring A preserves the credential draft and
 	await editor.act(async () => editor.current.setDraft(draft));
 	await editor.act(async () => {
 		response.resolve(Response.json({ outcome: "applied", settings: settings(3, "Normalized") }));
-		await saving;
+		expect(await saving).toBe(false);
 	});
 	await flushHook();
 	expect(editor.current.settings).toEqual(settings(3, "Normalized"));
@@ -334,7 +363,10 @@ test("a save overtaken by a newer change to its Profile keeps the draft and does
 	expect(editor.current.conflict).toBe(true);
 });
 
-test("a created Profile settles against itself when a newer revision arrives during its save", async () => {
+test.each([
+	{ name: "Created", canLeave: true },
+	{ name: "Renamed elsewhere", canLeave: false },
+])("a created Profile compares its save with the newer copy named $name", async ({ name, canLeave }) => {
 	const cache = client();
 	cache.setQueryData(key, { revision: 1, profiles: [] });
 	const response = Promise.withResolvers<Response>();
@@ -349,7 +381,7 @@ test("a created Profile settles against itself when a newer revision arrives dur
 		saved = editor.current.applyDraft();
 	});
 	await editor.act(async () => {
-		publishConnectionSettings(cache, { revision: 3, profiles: created.profiles });
+		publishConnectionSettings(cache, settings(3, name));
 	});
 	await flushHook();
 	expect(editor.current.settings?.revision).toBe(3);
@@ -357,8 +389,8 @@ test("a created Profile settles against itself when a newer revision arrives dur
 		response.resolve(Response.json({ outcome: "applied", settings: created }));
 	});
 	await flushHook();
-	expect(await saved).toBe(true);
-	expect(editor.current.conflict).toBe(false);
+	expect(await saved).toBe(canLeave);
+	expect(editor.current.conflict).toBe(!canLeave);
 	expect(editor.current.draft.displayName).toBe("Created");
 });
 
@@ -372,6 +404,46 @@ const delayedConnectionRequest = async () => {
 	const editor = await renderHook(useConnectionSettingsController, cache);
 	return { first, second, editor, response };
 };
+
+test("a Profile edit and save in one batch submit the latest draft exactly once", async () => {
+	const cache = client();
+	cache.setQueryData(key, settings(1, "Original"));
+	const names: string[] = [];
+	installFetch(async (url, init) => {
+		if (url.endsWith("/presets")) return Response.json({ presets: [] });
+		const { displayName } = JSON.parse(String(init?.body)).profile;
+		names.push(displayName);
+		return Response.json({ outcome: "applied", settings: settings(2, displayName) });
+	});
+	const editor = await renderHook(useConnectionSettingsController, cache);
+	await editor.act(async () => editor.current.chooseProfile(profile("Original")));
+	await editor.act(async () => {
+		editor.current.setDraft({ ...editor.current.draft, displayName: "Mine" });
+		const saving = editor.current.applyDraft();
+		const repeated = editor.current.applyDraft();
+		expect(await saving).toBe(true);
+		expect(await repeated).toBe(false);
+	});
+	expect(names).toEqual(["Mine"]);
+});
+
+test("Save and leave keeps an edit queued in the same batch as the Profile save response", async () => {
+	const { first, second, editor, response } = await delayedConnectionRequest();
+	await editor.act(async () => editor.current.chooseProfile(first));
+	await editor.act(async () => editor.current.setDraft({ ...editor.current.draft, displayName: "Mine" }));
+	let saving: Promise<boolean>;
+	await editor.act(async () => {
+		saving = editor.current.applyDraft();
+	});
+	await editor.act(async () => {
+		editor.current.setDraft({ ...editor.current.draft, displayName: "Later" });
+		const saved = { revision: 2, profiles: [{ ...first, displayName: "Mine" }, second] };
+		response.resolve(Response.json({ outcome: "applied", settings: saved }));
+		expect(await saving).toBe(false);
+	});
+	expect(editor.current.draft.displayName).toBe("Later");
+	expect(editor.current.dirty).toBe(true);
+});
 
 test("a refused deletion cannot put its error in the next Connection's dialog", async () => {
 	const { first, second, editor, response } = await delayedConnectionRequest();
