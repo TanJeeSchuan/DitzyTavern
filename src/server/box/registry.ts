@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { Elysia, type AnyElysia } from "elysia";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { BoxLifecycles } from "./setup";
@@ -618,6 +618,18 @@ export const clearHeldValues = (database: Database, id: BoxId): readonly number[
 
 /** @approved Where a catalog Box's client comes from. */
 export const boxClientSource = (id: BoxId): BoxClientSource | undefined => loaded.get(id)?.client;
+
+// The URLs of a trusted Box's client module and of its stylesheet, if it has
+// one. Both carry a hash of the two files, so no cache answers with an earlier
+// build's; the module links its stylesheet by its own version.
+export const boxClientUrls = (id: BoxId, folder: string) => {
+	const files = ["client.js", "client.css"].filter((file) => existsSync(join(folder, file)));
+	const version = Bun.hash(files.map((file) => readFileSync(join(folder, file), "utf8")).join("\0")).toString(36);
+	return {
+		module: `/boxes/${id}/client.js?v=${version}`,
+		stylesheet: files.includes("client.css") ? `/boxes/${id}/client.css?v=${version}` : undefined,
+	};
+};
 
 // @approved
 //  The catalog, by id, in registry order: each Box's `latest`, for what a Box

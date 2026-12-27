@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { Elysia } from "elysia";
 import {
 	boxClientSource,
+	boxClientUrls,
 	boxRoutes,
 	clearHeldValues,
 	heldBoxValues as held,
@@ -65,11 +66,11 @@ export const createBoxRoutes = (database: Database) => {
 			"/api/boxes",
 			() =>
 				[...installedBoxes().values()].map(({ metadata }) => {
-					const source = boxClientSource(metadata.id);
+					const source = boxClientSource(metadata.id)!; // The loader installs only the Boxes it holds.
 					const version = serverBoxes().get(metadata.id)?.version;
-					return source?.kind === "sandboxed"
+					return source.kind === "sandboxed"
 						? { ...metadata, sandboxed: source.file, ...(version !== undefined && { version }) }
-						: { ...metadata, client: `/boxes/${metadata.id}/client.js` };
+						: { ...metadata, client: boxClientUrls(metadata.id, source.folder).module };
 				}),
 			{ response: boxList },
 		)

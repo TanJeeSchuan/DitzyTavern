@@ -17,11 +17,11 @@ const openPromptPresets = async (page: Page) => {
 test("a Box client module that fails to import or is malformed loses its surfaces, and its Decision Model settings and preset copy stay", async ({
 	page,
 }) => {
-	await page.route("**/boxes/memory/client.js", async (route) => {
+	await page.route("**/boxes/memory/client.js?v=*", async (route) => {
 		const response = await route.fetch();
 		await route.fulfill({ response, body: `${await response.text()}\nthrow new Error("The Memory client is broken.");` });
 	});
-	await page.route("**/boxes/thought/client.js", (route) =>
+	await page.route("**/boxes/thought/client.js?v=*", (route) =>
 		route.fulfill({
 			contentType: "text/javascript",
 			body: `
@@ -84,7 +84,7 @@ test("a Box client module that never finishes loading is refused at its deadline
 	page,
 }) => {
 	await page.clock.install();
-	await page.route("**/boxes/memory/client.js", (route) =>
+	await page.route("**/boxes/memory/client.js?v=*", (route) =>
 		route.fulfill({ contentType: "text/javascript", body: "await new Promise(() => {});\nexport default {};" }),
 	);
 	await page.goto("/", { waitUntil: "networkidle" });
@@ -104,7 +104,7 @@ test("a Box client module that never finishes loading is refused at its deadline
 });
 
 test("a Box surface or icon that throws shows its failure in its frame, and the rest of the Chat keeps working", async ({ page, llm }) => {
-	await page.route("**/boxes/memory/client.js", (route) =>
+	await page.route("**/boxes/memory/client.js?v=*", (route) =>
 		route.fulfill({
 			contentType: "text/javascript",
 			body: `
@@ -130,7 +130,7 @@ test("a Box surface or icon that throws shows its failure in its frame, and the 
 });
 
 test("a lens whose output is malformed shows its failure beside the prose it left unlifted", async ({ page, llm }) => {
-	await page.route("**/boxes/thought/client.js", (route) =>
+	await page.route("**/boxes/thought/client.js?v=*", (route) =>
 		route.fulfill({
 			contentType: "text/javascript",
 			body: `
