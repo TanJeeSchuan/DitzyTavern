@@ -5,9 +5,9 @@ import type { ConnectionSettingsControllerState, ProfileEdit } from "./connectio
 import {
 	createConnectionSettingsControllerState,
 	editIn,
-	editOf,
 	emptyConnectionProfileDraft,
 	headerEditorDataFor,
+	profileEditAt,
 	reduceConnectionSettingsController,
 	testedEditor,
 } from "./connection-settings-state";
@@ -53,10 +53,11 @@ const localEdit: ProfileEdit = {
 	credentialDraft: "secret",
 	headerEditorData: { "X-Client": { configured: true, operation: "replace", replacement: "local" } },
 };
+const savedEdit = (revision: number) => profileEditAt({ revision, profiles: [profile(1, "Saved")] }, 1)!;
 const controllerState = (): ConnectionSettingsControllerState => ({
 	...createConnectionSettingsControllerState(),
 	selectedProfileId: 1,
-	session: { status: "dirty", base: { value: editOf(profile(1, "Saved")), revision: 2 }, mine: localEdit },
+	session: { status: "dirty", base: savedEdit(2), mine: localEdit },
 	testResult: { outcome: "available", value: { outcome: "success", message: "Connected." } },
 	pendingDeletionProfileId: 1,
 	notice: "old notice",
@@ -123,9 +124,11 @@ describe("reduceConnectionSettingsController", () => {
 
 	test("a save result adopts the saved profile while the editor still matches", () => {
 		const saving = reduceConnectionSettingsController(controllerState(), { type: "apply-started", submitted: localEdit });
+		const settings = { revision: 3, profiles: [profile(1, "Saved"), profile(2, "Second")] };
 		const next = reduceConnectionSettingsController(saving, {
 			type: "apply-succeeded",
-			settings: { revision: 3, profiles: [profile(1, "Saved"), profile(2, "Second")] },
+			settings,
+			current: settings,
 			submitted: localEdit,
 		});
 		const edit = editIn(next);
@@ -142,9 +145,11 @@ describe("reduceConnectionSettingsController", () => {
 			type: "set-draft",
 			draft: { ...emptyConnectionProfileDraft, displayName: "Newer local edit" },
 		});
+		const settings = { revision: 3, profiles: [profile(1, "Older saved edit"), profile(2, "Second")] };
 		const next = reduceConnectionSettingsController(editing, {
 			type: "apply-succeeded",
-			settings: { revision: 3, profiles: [profile(1, "Older saved edit"), profile(2, "Second")] },
+			settings,
+			current: settings,
 			submitted: localEdit,
 		});
 
@@ -158,12 +163,12 @@ describe("reduceConnectionSettingsController", () => {
 		const next = reduceConnectionSettingsController(saving, {
 			type: "apply-conflicted",
 			submitted: localEdit,
-			theirs: { value: editOf(profile(1, "Saved")), revision: 5 },
+			theirs: savedEdit(5),
 			message: "Changed elsewhere.",
 		});
 		const followed = reduceConnectionSettingsController(next, {
 			type: "observed",
-			server: { value: editOf(profile(1, "Saved")), revision: 5 },
+			server: savedEdit(5),
 		});
 
 		expect(followed.session?.status).toBe("dirty");

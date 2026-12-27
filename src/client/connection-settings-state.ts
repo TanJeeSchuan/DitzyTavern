@@ -41,8 +41,8 @@ export interface ProfileEdit {
 
 const sameEdit = (left: ProfileEdit, right: ProfileEdit) => JSON.stringify(left) === JSON.stringify(right);
 /** @approved The edit a new Profile starts from, so a preset's fields are its unsaved changes. */
-export const blankEdit: ProfileEdit = { draft: emptyConnectionProfileDraft, credentialDraft: "", headerEditorData: {} };
-export const editOf = (profile: ConnectionProfile): ProfileEdit => ({
+const blankEdit: ProfileEdit = { draft: emptyConnectionProfileDraft, credentialDraft: "", headerEditorData: {} };
+const editOf = (profile: ConnectionProfile): ProfileEdit => ({
 	/** @approved
 	 * Project the server-owned profile shape into the only shape accepted by
 	 * create/apply commands. Keeping this projection explicit prevents redacted
@@ -52,6 +52,13 @@ export const editOf = (profile: ConnectionProfile): ProfileEdit => ({
 	credentialDraft: "",
 	headerEditorData: headerEditorDataFor(profile.headers),
 });
+
+export const PROFILE_NOT_FOUND_ERROR = "The selected Profile no longer exists.";
+export function profileEditAt(settings: ConnectionSettings, id: number | null): Revisioned<ProfileEdit> | null {
+	if (id === null) return { value: blankEdit, revision: settings.revision };
+	const profile = settings.profiles.find((profile) => profile.id === id);
+	return profile === undefined ? null : { value: editOf(profile), revision: settings.revision };
+}
 
 export type ConnectionSettingsControllerState = {
 	selectedProfileId: number | null;
@@ -125,7 +132,7 @@ export type ConnectionSettingsControllerAction =
 	| { type: "profile-notice"; profileId: number; notice: string }
 	| { type: "profile-error"; profileId: number; message: string }
 	| { type: "apply-started"; submitted: ProfileEdit }
-	| { type: "apply-succeeded"; settings: ConnectionSettings; submitted: ProfileEdit }
+	| { type: "apply-succeeded"; settings: ConnectionSettings; current: ConnectionSettings; submitted: ProfileEdit }
 	| { type: "apply-conflicted"; submitted: ProfileEdit; theirs: Revisioned<ProfileEdit>; message: string }
 	| { type: "apply-failed"; submitted: ProfileEdit; message: string }
 	| { type: "delete-succeeded"; deletedProfileId: number; deletedDisplayName: string }
@@ -202,16 +209,17 @@ function reduceEditor(
 			const saved = action.settings.profiles.find((profile) =>
 				state.selectedProfileId === null ? profile.displayName === name : profile.id === state.selectedProfileId,
 			);
-			if (saved === undefined) return { ...draftEvent(state, { type: "failed", submitted: action.submitted }), error: null };
-			// @approved
-			//  A new Profile had no identity while it saved, so what arrived meanwhile
-			// was the blank edit; the created Profile follows newer copies once selected.
-			const settling = state.selectedProfileId === null ? { ...state, session: { ...state.session, seen: null } } : state;
-			const next = draftEvent(settling, {
-				type: "saved",
-				submitted: action.submitted,
-				saved: { value: editOf(saved), revision: action.settings.revision },
-			});
+			const seen = saved === undefined ? null : profileEditAt(action.current, saved.id);
+			if (saved === undefined || seen === null)
+				return { ...draftEvent(state, { type: "failed", submitted: action.submitted }), error: PROFILE_NOT_FOUND_ERROR };
+			const next = draftEvent(
+				{ ...state, session: { ...state.session, seen } },
+				{
+					type: "saved",
+					submitted: action.submitted,
+					saved: { value: editOf(saved), revision: action.settings.revision },
+				},
+			);
 			return { ...next, selectedProfileId: saved.id, error: null };
 		}
 		case "apply-conflicted": {

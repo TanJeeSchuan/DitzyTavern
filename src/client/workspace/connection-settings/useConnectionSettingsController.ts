@@ -1,5 +1,5 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useReducer, useRef } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
 	loadConnectionPresets,
 	refreshDiscoveryCatalog,
@@ -15,15 +15,14 @@ import {
 	type TestConnectionResult,
 } from "../../connection-settings";
 import {
-	blankEdit,
+	PROFILE_NOT_FOUND_ERROR,
 	createConnectionSettingsControllerState,
 	editIn,
-	editOf,
+	profileEditAt,
 	reduceConnectionSettingsController,
 	testedEditor,
 	type HeaderEditorData,
 	type ConnectionSettingsControllerAction,
-	type ProfileEdit,
 } from "../../connection-settings-state";
 import {
 	connectionSettingsKey as settingsKey,
@@ -46,16 +45,7 @@ function headerOperationsFor(data: HeaderEditorData): ConnectionHeaderOperation[
 //  The command-failure wording shared by every Profile command handler; the
 // conflict variant is passed per command because it names what was preserved.
 const APPLY_CONFLICT_ERROR = "These settings changed elsewhere. Your unsaved draft is preserved.";
-const PROFILE_NOT_FOUND_ERROR = "The selected Profile no longer exists.";
 const LOAD_ERROR = "Connection Settings could not be loaded.";
-
-// @approved
-//  One submission shape per Profile command family, so the shared command
-// mutation can adopt the server's copy for the editor that sent it.
-type ConnectionCommandSubmission =
-	| { type: "apply"; command: ConnectionSettingsCommand; submitted: ProfileEdit }
-	| { type: "delete"; command: Extract<ConnectionSettingsCommand, { type: "delete-profile" }>; deletedDisplayName: string }
-	| { type: "reset-credential"; command: Extract<ConnectionSettingsCommand, { type: "reset-credential" }> };
 
 export type ConnectionSettingsController = {
 	settings: ConnectionSettings | null;
@@ -109,30 +99,16 @@ export type ConnectionSettingsController = {
  */
 export function useConnectionSettingsController(): ConnectionSettingsController {
 	const client = useQueryClient();
-	const [state, dispatch] = useReducer(reduceConnectionSettingsController, undefined, createConnectionSettingsControllerState);
+	const [state, setState] = useState(createConnectionSettingsControllerState);
 	const latest = useRef(state);
-	latest.current = state;
-	// @approved
-	//  Whether each save left the draft saved: clean, with nothing typed while
-	// it was in flight. It is settled ahead of the render, so the save reports it.
-	const saved = useRef(new WeakMap<ProfileEdit, boolean>());
-	const settleApply = (action: ConnectionSettingsControllerAction & { submitted: ProfileEdit }) => {
-		// @approved
-		//  The cache may hold a newer copy of the Profile the draft has not rendered yet; it reaches the draft first.
-		const cached = client.getQueryData<ConnectionSettings>(settingsKey);
-		const profileId = latest.current.selectedProfileId;
-		const current = profileId === null ? undefined : cached?.profiles.find((profile) => profile.id === profileId);
-		if (cached !== undefined && current !== undefined) {
-			const observed = { type: "observed", server: { value: editOf(current), revision: cached.revision } } as const;
-			latest.current = reduceConnectionSettingsController(latest.current, observed);
-			dispatch(observed);
+	const dispatch = useCallback((action: ConnectionSettingsControllerAction) => {
+		const next = reduceConnectionSettingsController(latest.current, action);
+		if (next !== latest.current) {
+			latest.current = next;
+			setState(next);
 		}
-		const session = latest.current.session;
-		const edited = session?.status === "saving" && session.edited;
-		latest.current = reduceConnectionSettingsController(latest.current, action);
-		saved.current.set(action.submitted, action.type === "apply-succeeded" && !edited && latest.current.session?.status === "clean");
-		dispatch(action);
-	};
+		return next;
+	}, []);
 	const { selectedProfileId, session, testResult, pendingDeletionProfileId, notice, error } = state;
 	const { draft, credentialDraft, headerEditorData } = editIn(state);
 	const testModelId = draft.pinnedModels[0] ?? "";
@@ -152,12 +128,12 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 	// @approved
 	//  The open draft follows each settings revision through its revisioned
 	// session: a new Profile against the blank edit, a saved one against its own.
-	const serverProfile = selectedProfileId === null ? undefined : settings?.profiles.find((profile) => profile.id === selectedProfileId);
-	const serverEdit = selectedProfileId === null ? blankEdit : serverProfile === undefined ? null : editOf(serverProfile);
-	if (session !== null && settings !== null && serverEdit !== null) {
-		const action = { type: "observed", server: { value: serverEdit, revision: settings.revision } } as const;
-		if (reduceConnectionSettingsController(state, action) !== state) dispatch(action);
-	}
+	const selectedProfile = settings?.profiles.find((profile) => profile.id === selectedProfileId);
+	useLayoutEffect(() => {
+		if (session === null || settings === null) return;
+		const server = profileEditAt(settings, selectedProfileId);
+		if (server !== null) dispatch({ type: "observed", server });
+	}, [dispatch, selectedProfileId, session, settings]);
 	const loadError = settingsQuery.isError || presetsQuery.isError ? LOAD_ERROR : null;
 	// @approved
 	//  A conflict carries the revision it saw; when the cache already holds a
@@ -167,63 +143,27 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 		return current !== undefined && actualRevision < current.revision;
 	};
 
-	const failCommand = (submission: ConnectionCommandSubmission, message: string) => {
-		if (submission.type === "apply") settleApply({ type: "apply-failed", submitted: submission.submitted, message });
-		else
-			dispatch({
-				type: submission.type === "delete" ? "delete-failed" : "profile-error",
-				profileId: submission.command.profileId,
-				message,
-			});
-	};
 	const command = useMutation({
 		mutationKey: ["connection-settings", "command"],
-		mutationFn: (submission: ConnectionCommandSubmission) => saveConnectionCommand(submission.command),
-		onSuccess: (result, submission) => {
-			if (result.outcome === "conflict") {
-				publishConnectionSettings(client, result.current);
-				if (submission.type === "reset-credential") failCommand(submission, "Credential reset failed.");
-				else if (submission.type === "apply") {
-					const id = submission.command.type === "apply-profile" ? submission.command.profileId : null;
-					const current = result.current.profiles.find((profile) => profile.id === id);
-					const theirs = id === null ? blankEdit : current === undefined ? null : editOf(current);
-					const { submitted } = submission;
-					if (theirs === null) settleApply({ type: "apply-failed", submitted, message: PROFILE_NOT_FOUND_ERROR });
-					else
-						settleApply({
-							type: "apply-conflicted",
-							submitted,
-							theirs: { value: theirs, revision: result.current.revision },
-							message: APPLY_CONFLICT_ERROR,
-						});
-				} else if (!conflictIsStale(result.actualRevision)) failCommand(submission, APPLY_CONFLICT_ERROR);
-				return;
-			}
-			if (result.outcome !== "available") {
-				const message =
-					result.outcome === "invalid" || result.outcome === "unusable"
-						? result.reason
-						: result.outcome === "network"
-							? "The connection could not be reached."
-							: PROFILE_NOT_FOUND_ERROR;
-				failCommand(submission, message);
-				return;
-			}
-			publishConnectionSettings(client, result.value.settings);
-			// @approved
-			//  The save settles with the copy it wrote; a newer one in the cache reaches the draft as an observation.
-			if (submission.type === "apply")
-				settleApply({ type: "apply-succeeded", settings: result.value.settings, submitted: submission.submitted });
-			else if (submission.type === "delete")
-				dispatch({
-					type: "delete-succeeded",
-					deletedProfileId: submission.command.profileId,
-					deletedDisplayName: submission.deletedDisplayName,
-				});
-			else dispatch({ type: "profile-notice", profileId: submission.command.profileId, notice: "Credential reset." });
+		mutationFn: saveConnectionCommand,
+		onSuccess: (result) => {
+			if (result.outcome === "conflict") publishConnectionSettings(client, result.current);
+			if (result.outcome === "available") publishConnectionSettings(client, result.value.settings);
 		},
-		onError: (_error, submission) => failCommand(submission, "Connection settings could not be saved."),
 	});
+	const submit = async (payload: ConnectionSettingsCommand) => {
+		const result = await command.mutateAsync(payload).catch(() => null);
+		if (result?.outcome === "available" || result?.outcome === "conflict") return result;
+		const message =
+			result === null
+				? "Connection settings could not be saved."
+				: result.outcome === "invalid" || result.outcome === "unusable"
+					? result.reason
+					: result.outcome === "network"
+						? "The connection could not be reached."
+						: PROFILE_NOT_FOUND_ERROR;
+		return { outcome: "failed", message } as const;
+	};
 	const test = useMutation({
 		mutationKey: ["connection-settings", "test"],
 		mutationFn: ({ request }: { request: TestConnectionDraftInput; editor: string }) => testConnectionDraft(request),
@@ -293,7 +233,6 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 	const setCredentialDraft = (value: string) => dispatch({ type: "set-credential-draft", value });
 	const setHeaderEditorData = (value: HeaderEditorData) => dispatch({ type: "set-header-editor-data", value });
 
-	const selectedProfile = settings?.profiles.find((profile) => profile.id === selectedProfileId);
 	const pendingDeletionProfile = settings?.profiles.find((profile) => profile.id === pendingDeletionProfileId);
 	const unsavedEndpointUrl =
 		selectedProfile?.modelsUrl.trim() !== draft.modelsUrl.trim() || selectedProfile?.requestUrl.trim() !== draft.requestUrl.trim();
@@ -385,7 +324,11 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 	//  A save sends the revision its draft started from, never the cache's
 	// latest, so a Profile changed elsewhere meanwhile conflicts instead of being overwritten.
 	const applyDraft = async () => {
+		const { session, selectedProfileId } = latest.current;
 		if (settings === null || session === null || (session.status !== "clean" && session.status !== "dirty")) return false;
+		const submitted = editIn(latest.current);
+		const { draft, credentialDraft, headerEditorData } = submitted;
+		const validationError = connectionDraftValidationError(draft, headerEditorData);
 		if (validationError !== null) {
 			dispatch({ type: "set-error", message: validationError });
 			return false;
@@ -397,22 +340,28 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 			dispatch({ type: "set-error", message: "Custom header drafts are invalid." });
 			return false;
 		}
-		const submitted = editIn(state);
-		const expectedRevision = session.base.revision;
+		const payload = { expectedRevision: session.base.revision, profile: draft, headers };
 		dispatch({ type: "apply-started", submitted });
-		const commandPayload: ConnectionSettingsCommand =
+		const result = await submit(
 			selectedProfileId === null
-				? {
-						type: "create-profile",
-						expectedRevision,
-						profile: draft,
-						credential: credentialDraft.length > 0 ? credentialDraft : null,
-						headers,
-					}
-				: { type: "apply-profile", expectedRevision, profileId: selectedProfileId, profile: draft, headers };
-		if (credentialDraft.length > 0) commandPayload.credential = credentialDraft;
-		await command.mutateAsync({ type: "apply", command: commandPayload, submitted }).catch(() => null);
-		return saved.current.get(submitted) === true;
+				? { type: "create-profile", ...payload, credential: credentialDraft || null }
+				: { type: "apply-profile", ...payload, profileId: selectedProfileId, ...(credentialDraft && { credential: credentialDraft }) },
+		);
+		const saving = latest.current.session;
+		if (saving?.status !== "saving" || saving.submitted !== submitted) return false;
+		const current = client.getQueryData<ConnectionSettings>(settingsKey);
+		if (result.outcome === "failed" || current === undefined) {
+			dispatch({ type: "apply-failed", submitted, message: result.outcome === "failed" ? result.message : PROFILE_NOT_FOUND_ERROR });
+			return false;
+		}
+		if (result.outcome === "conflict") {
+			const theirs = profileEditAt(current, selectedProfileId);
+			if (theirs === null) dispatch({ type: "apply-failed", submitted, message: PROFILE_NOT_FOUND_ERROR });
+			else dispatch({ type: "apply-conflicted", submitted, theirs, message: APPLY_CONFLICT_ERROR });
+			return false;
+		}
+		const next = dispatch({ type: "apply-succeeded", submitted, settings: result.value.settings, current });
+		return !saving.edited && next.session?.status === "clean" && next.error === null;
 	};
 	const discardDraft = () => dispatch({ type: "discard-draft" });
 	const keepMine = () => dispatch({ type: "keep-mine" });
@@ -423,20 +372,21 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 	const deletePendingProfile = async () => {
 		if (settings === null || pendingDeletionProfileId === null || !pendingDeletionProfile) return;
 		dispatch({ type: "clear-feedback" });
-		await command.mutateAsync({
-			type: "delete",
-			command: { type: "delete-profile", expectedRevision: settings.revision, profileId: pendingDeletionProfile.id },
-			deletedDisplayName: pendingDeletionProfile.displayName,
-		});
+		const profileId = pendingDeletionProfileId;
+		const result = await submit({ type: "delete-profile", expectedRevision: settings.revision, profileId });
+		if (result.outcome === "available")
+			dispatch({ type: "delete-succeeded", deletedProfileId: profileId, deletedDisplayName: pendingDeletionProfile.displayName });
+		else if (result.outcome === "failed" || !conflictIsStale(result.actualRevision))
+			dispatch({ type: "delete-failed", profileId, message: result.outcome === "failed" ? result.message : APPLY_CONFLICT_ERROR });
 	};
 
 	const resetCredential = async () => {
 		if (settings === null || selectedProfileId === null) return;
 		dispatch({ type: "clear-feedback" });
-		await command.mutateAsync({
-			type: "reset-credential",
-			command: { type: "reset-credential", expectedRevision: settings.revision, profileId: selectedProfileId, confirmed: true },
-		});
+		const profileId = selectedProfileId;
+		const result = await submit({ type: "reset-credential", expectedRevision: settings.revision, profileId, confirmed: true });
+		if (result.outcome === "available") dispatch({ type: "profile-notice", profileId, notice: "Credential reset." });
+		else dispatch({ type: "profile-error", profileId, message: result.outcome === "failed" ? result.message : "Credential reset failed." });
 	};
 
 	return {

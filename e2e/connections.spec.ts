@@ -1,7 +1,7 @@
 import { test, expect, enableDecisionModels, holdRoute } from "./fixtures";
 import { firstCall, isChatModelCall, isDecisionModelCall } from "./protocol";
 
-test("a new connection discovers models and passes a connection test with its saved key", async ({ page, llm }) => {
+test("a new connection can discover models and use its key after Save and leave", async ({ page, llm }) => {
 	await llm.models(["e2e-model"]);
 	await llm.chat({ chunks: ["pong"] });
 	await page.goto("/");
@@ -12,7 +12,9 @@ test("a new connection discovers models and passes a connection test with its sa
 	await page.getByRole("textbox", { name: "Request URL" }).fill("https://local.invalid/v1/");
 	await page.getByRole("textbox", { name: "Models URL" }).fill("https://local.invalid/v1/models");
 	await page.getByRole("textbox", { name: "API key" }).fill("sk-e2e-secret");
-	await page.getByRole("button", { name: "Save" }).click();
+	await page.locator(".primary-panel").getByRole("button", { name: "Connections", exact: true }).click();
+	await page.getByRole("dialog", { name: "Unsaved changes" }).getByRole("button", { name: "Save and leave" }).click();
+	await page.getByRole("button", { name: /^Local model/ }).click();
 	await expect(page.getByRole("textbox", { name: "API key" })).toHaveAttribute("placeholder", "Saved · type to replace");
 
 	await page.getByRole("combobox", { name: "Default model" }).click();
