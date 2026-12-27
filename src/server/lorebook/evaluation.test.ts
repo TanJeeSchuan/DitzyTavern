@@ -7,7 +7,7 @@ import type { Database } from "bun:sqlite";
 import { createCharacterLibraryModule } from "../character-library";
 import { importNativeLorebook } from "./library";
 import { readLorebookAttachmentEligibility } from "./attachments";
-import { evaluateScopedLore } from "./evaluation";
+import { captureScopedLore, evaluateScopedLore } from "./evaluation";
 
 const prompt = emptyPromptChannels();
 
@@ -18,7 +18,7 @@ describe("scoped Lore activation", () => {
 	});
 	afterEach(() => database.close());
 
-	test("inherits Character uses, resolves scope before deduplication, and scans pending text", () => {
+	test("inherits Character uses, resolves scope before deduplication, and scans pending text", async () => {
 		const characters = createCharacterLibraryModule(database);
 		const character = characters.execute({
 			type: "create",
@@ -48,7 +48,8 @@ describe("scoped Lore activation", () => {
 		});
 		const uses = readLorebookAttachmentEligibility(database, chat.id);
 		expect(uses.filter((use) => use.eligible)).toHaveLength(2);
-		const result = evaluateScopedLore({ database, conversationId: chat.id, messages: [], pendingHumanText: "Silver Keep" });
+		const sources = captureScopedLore({ database, conversationId: chat.id, messages: [], pendingHumanText: "Silver Keep" });
+		const result = await evaluateScopedLore(sources, {});
 		expect(result.candidates).toHaveLength(1);
 		expect(result.activation.mode).toBe("semantic");
 		expect(result.activation.evidence).toHaveLength(2);
@@ -73,7 +74,7 @@ describe("scoped Lore activation", () => {
 			},
 		});
 	});
-	test("stores the scan window once while retaining matched and unmatched entry evidence", () => {
+	test("stores the scan window once while retaining matched and unmatched entry evidence", async () => {
 		const book = importNativeLorebook(database, {
 			name: "World",
 			description: "",
@@ -92,7 +93,8 @@ describe("scoped Lore activation", () => {
 			action: { type: "attach-chat", bookId: book.id },
 		});
 		const window = "distinctive-scan-window signal";
-		const { activation, candidates } = evaluateScopedLore({ database, conversationId: chat.id, messages: [], pendingHumanText: window });
+		const sources = captureScopedLore({ database, conversationId: chat.id, messages: [], pendingHumanText: window });
+		const { activation, candidates } = await evaluateScopedLore(sources, {});
 		expect(candidates).toHaveLength(1);
 		expect(activation.evidence).toHaveLength(4);
 		expect(JSON.stringify(activation).split(window)).toHaveLength(2);

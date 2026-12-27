@@ -14,14 +14,14 @@ import { configureDecisionModels } from "../contract/decision-model-test-fixture
 import { importNativePromptPreset, selectConversationPromptPreset } from "../prompt-preset";
 import { loreEntryFixture } from "../lorebook/fixtures";
 import { importNativeLorebook, executeLorebookCommand } from "../lorebook/library";
-import { captureGeneration } from "./generate-capture";
-import { createGenerationPreviewAsync, previewRecordFor } from "./generation-preview";
+import { captureGeneration, withGenerationBoxOperations } from "./generate-capture";
+import { captureGenerationPreview, createGenerationPreviewAsync, previewRecordFor } from "./generation-preview";
 import type { PromptPlan } from "../prompt-compiler";
 import { createConnectionSettingsModule } from "../connection-settings";
 import { GenerationCoordinator } from "../application/generation-coordinator";
 import { gracefullyShutdownGenerations } from "./generation-recovery";
 
-const setup = () => {
+const setup = (semanticTriggers = ["meaning of signal"]) => {
 	const database = openObservedDatabase();
 	initializeConnectionSecretKey({ environment: { CONNECTION_SECRET_KEY: Buffer.from(new Uint8Array(32).fill(5)).toString("base64") } });
 	configureDecisionModels(database);
@@ -46,7 +46,7 @@ const setup = () => {
 				title: "Signal",
 				content: "Captured before the edit.",
 				keywords: ["signal"],
-				semanticTriggers: ["meaning of signal"],
+				semanticTriggers,
 				priority: 1,
 			}),
 		],
@@ -60,6 +60,15 @@ const setup = () => {
 };
 
 const loreText = (plan: PromptPlan): string => plan.blocks.find((block) => block.kind === "lore")?.content ?? "";
+
+const editSignal = ({ database, book }: ReturnType<typeof setup>) =>
+	executeLorebookCommand(database, {
+		type: "save-entry",
+		bookId: book.id,
+		expectedRevision: book.revision,
+		entryId: book.entries[0]!.id,
+		entry: { ...book.entries[0]!, content: "Edited after capture." },
+	});
 
 describe("generation capture coherence", () => {
 	let databases: Database[] = [];
@@ -99,27 +108,60 @@ describe("generation capture coherence", () => {
 			);
 
 			await semanticStarted.promise;
-			executeLorebookCommand(state.database, {
-				type: "save-entry",
-				bookId: state.book.id,
-				expectedRevision: state.book.revision,
-				entryId: state.book.entries[0]!.id,
-				entry: {
-					...state.book.entries[0]!,
-					content: "Edited while Jev was pending.",
-				},
-			});
+			editSignal(state);
 			semanticRelease.resolve();
 
 			const result = await pending;
-			const capturedBook = result.preparation.lore.sources?.books[0]?.book.entries[0]?.content;
-			expect(capturedBook).toBe("Captured before the edit.");
+			expect(result.plan.loreActivation?.evidence).toContainEqual(
+				expect.objectContaining({ entry: expect.objectContaining({ content: "Captured before the edit." }) }),
+			);
 			if (kind !== "sibling") {
 				expect(loreText(result.plan.promptPlan)).toContain("Captured before the edit.");
-				expect(loreText(result.plan.promptPlan)).not.toContain("Edited while Jev was pending.");
+				expect(loreText(result.plan.promptPlan)).not.toContain("Edited after capture.");
 			}
 		});
 	}
+
+	test("a keyword-only Lorebook matches without calling the configured Decision Model", async () => {
+		const state = setup([]);
+		databases.push(state.database);
+		let requests = 0;
+		const { plan } = await captureGeneration(
+			state.database,
+			{ kind: "send", content: "signal" },
+			{
+				conversationId: state.conversationId,
+				connection: null,
+				preparationFetch: async () => {
+					requests++;
+					return new Response(null, { status: 503 });
+				},
+			},
+		);
+		expect(loreText(plan.promptPlan)).toBe("Captured before the edit.");
+		expect(requests).toBe(0);
+	});
+
+	test("an inspected plan keeps its keyword fallback until a Lore edit requires a refresh", async () => {
+		const state = setup();
+		databases.push(state.database);
+		const target = { kind: "send", content: "signal" } as const;
+		const context = { database: state.database, conversationId: state.conversationId, connection: null };
+		const record = await createGenerationPreviewAsync(state.database, {
+			...context,
+			target,
+			preparationFetch: async () => new Response(null, { status: 503 }),
+		});
+		const accept = () =>
+			withGenerationBoxOperations(context, () =>
+				captureGenerationPreview(context, { record, editedPlan: record.capture.plan.promptPlan }, target),
+			);
+		const { plan } = await accept();
+		expect(plan.loreActivation?.mode).toBe("keyword-fallback");
+		expect(loreText(plan.promptPlan)).toBe("Captured before the edit.");
+		editSignal(state);
+		await expect(accept()).rejects.toThrow("The Prompt Plan is stale.");
+	});
 
 	test("shutdown cancels suspended preparation before acceptance", async () => {
 		const state = setup();

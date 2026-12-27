@@ -4,6 +4,7 @@ import { tokenxEstimator } from "../prompt-compiler";
 
 const entry = { enabled: true, semanticTriggers: ["ships arrive"] };
 const settings = {
+	revision: 0,
 	decisionProfileId: 1,
 	decisionModel: "jev-1.13.0",
 	decisionStateTokenLimit: 16000,

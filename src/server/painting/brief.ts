@@ -16,7 +16,7 @@ import { assertGenerationPlan, compileGenerationPlan } from "../generation-plan"
 import { createModelClient, projectModelClientGenerationSettings, type ModelFetch } from "../model-client";
 import { requirePaintPresetRecipe } from "../prompt-preset";
 import { hasEnabledLoreSlot, type PromptPresetSlot } from "../../shared/contract/prompt-preset";
-import { evaluateScopedLore, evaluateScopedLoreAsync, noLoreEvaluation, type ScopedLoreEvaluation } from "../lorebook/evaluation";
+import { captureScopedLore, evaluateScopedLore, noLoreEvaluation, type ScopedLoreEvaluation } from "../lorebook/evaluation";
 import { createAttemptEnvironment } from "../../shared/prompt-macro-engine";
 import { deriveMacroState } from "../prompt-macros";
 import { imageLoader } from "../image";
@@ -68,13 +68,13 @@ export async function* writeBrief(
 			role: authorRoleOf(message, chat.control),
 		}));
 		const lore = hasEnabledLoreSlot(recipe)
-			? evaluateScopedLore({
+			? captureScopedLore({
 					database,
 					conversationId,
 					messages: messages.map((message) => ({ id: message.id, content: message.variant.content })),
 					connectionSettings: options,
 				})
-			: noLoreEvaluation();
+			: null;
 		const scene = [...messages.map((message) => message.variant.content), request.ask].join("\n");
 		const authors = new Set(messages.map((message) => message.author?.participantId));
 		const castAppearance = chat.cast
@@ -122,11 +122,11 @@ export async function* writeBrief(
 				images: promptImageResolutionFor(database, captured.connection, captured.settings),
 			}),
 		);
-	let { lore } = captured;
-	if (lore.activation.mode === "keyword-fallback" && lore.sources !== undefined) {
-		compile(noLoreEvaluation(), captured.context.slice(-1));
-		lore = await evaluateScopedLoreAsync(lore.sources, { fetch: options.fetch, signal });
-	}
+	const lore = await evaluateScopedLore(captured.lore, {
+		fetch: options.fetch,
+		signal,
+		beforeDecision: () => compile(noLoreEvaluation(), captured.context.slice(-1)),
+	});
 	const plan = compile(lore);
 	yield* captured.client.generate({
 		promptPlan: plan.promptPlan,
