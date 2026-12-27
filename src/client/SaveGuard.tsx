@@ -8,7 +8,6 @@ export type SaveGuard = {
 	saving?: boolean;
 	canSave?: boolean;
 	save?: () => Promise<boolean>;
-	waitAfterSave?: () => Promise<void>;
 	discard: () => void;
 };
 type RegisteredGuard = SaveGuard & { readonly scope?: string };
@@ -86,12 +85,11 @@ export function useSaveNavigation(): SaveNavigationController {
 		setLeaveSaving(true);
 		setError(null);
 		try {
-			for (const [index, guard] of dirty.entries()) {
+			for (const guard of dirty) {
 				if (!(await guard.save?.())) {
 					setError(SAVE_ERROR);
 					return;
 				}
-				if (index < dirty.length - 1) await guard.waitAfterSave?.();
 			}
 			setLeave(null);
 			leave.action(commitNavigation);
@@ -149,9 +147,6 @@ export function useSaveGuard(guard: SaveGuard, scopeOverride?: string) {
 		},
 		get canSave() {
 			return live.current.canSave;
-		},
-		get waitAfterSave() {
-			return live.current.waitAfterSave;
 		},
 		get save() {
 			return live.current.save;

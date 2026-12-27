@@ -21,14 +21,12 @@ export function InlineMessageDraftGuard({
 	canSave,
 	save,
 	discard,
-	waitForHistory,
 }: {
 	messageId: number;
 	draft: InlineMessageDraft;
 	canSave: boolean;
 	save: (messageId: number, asNew: boolean) => Promise<boolean>;
 	discard: (messageId: number) => void;
-	waitForHistory: () => Promise<void>;
 }) {
 	useSaveGuard(
 		{
@@ -38,7 +36,6 @@ export function InlineMessageDraftGuard({
 			canSave,
 			save: () => save(messageId, draft.asNew),
 			discard: () => discard(messageId),
-			waitAfterSave: waitForHistory,
 		},
 		inlineDraftScope(messageId),
 	);
@@ -47,12 +44,14 @@ export function InlineMessageDraftGuard({
 
 export function inlineMessageDrafts({
 	story,
+	readCommittedHistory,
 	conversation,
 	isGenerating,
 	dispatchStory,
 	editStoryMessage,
 }: {
 	story: StoryState;
+	readCommittedHistory: () => Promise<StoryState>;
 	conversation: ConversationSummary | null;
 	isGenerating: boolean;
 	dispatchStory: Dispatch<StoryAction>;
@@ -71,31 +70,32 @@ export function inlineMessageDrafts({
 			saving: false,
 		});
 	};
-	const write = (messageId: number, asNew: boolean) => {
-		const draft = story.inlineDrafts.get(messageId);
+	const write = (history: StoryState, messageId: number, asNew: boolean) => {
+		const draft = history.inlineDrafts.get(messageId);
 		if (
 			draft === undefined ||
-			!isStoryReady(story) ||
-			!canWriteMessage(story, messageId) ||
-			(conversation !== null && story.revision < conversation.revision) ||
+			!isStoryReady(history) ||
+			!canWriteMessage(history, messageId) ||
+			(conversation !== null && history.revision < conversation.revision) ||
 			(asNew && isGenerating)
 		)
 			return;
-		const message = story.messages.find((message) => message.id === messageId);
+		const message = history.messages.find((message) => message.id === messageId);
 		const selected = message?.swipes[message.activeSwipe];
 		if (message === undefined || selected?.content == null) return;
 		const generating = conversation?.activeGenerations.some(
-			({ messageId: id, variantId }) => id === messageId && variantId === displayedVariantId(story, message),
+			({ messageId: id, variantId }) => id === messageId && variantId === displayedVariantId(history, message),
 		);
 		if (generating || (draft.text.trim() === "" && !(asNew && draft.text === draft.baseContent) && !hasMoves(message.moves))) return;
-		return { draft, selected, content: selected.content, revision: story.revision };
+		return { draft, selected, content: selected.content, revision: history.revision };
 	};
 	const save = async (messageId: number, asNew: boolean, displayedRevision?: number) => {
-		const current = write(messageId, asNew);
+		const revalidate = displayedRevision === undefined;
+		const history = revalidate ? await readCommittedHistory() : story;
+		const current = write(history, messageId, asNew);
 		if (current === undefined || (displayedRevision !== undefined && displayedRevision !== current.revision)) return false;
 		const { draft, selected, content, revision } = current;
 		const editing = { ...draft, asNew };
-		const revalidate = displayedRevision === undefined;
 		if (selected.id !== draft.variantId) {
 			set(messageId, { ...editing, acknowledged: undefined, conflict: "Changed elsewhere. Select the Swipe you edited before saving." });
 			return false;
@@ -120,7 +120,7 @@ export function inlineMessageDrafts({
 		const value = asNew && draft.text === draft.baseContent ? draft.baseContent : draft.text.trim();
 		let applied = false;
 		try {
-			applied = await editStoryMessage(messageId, draft.variantId, value, asNew, revision);
+			applied = await editStoryMessage(messageId, draft.variantId, value, asNew, history);
 			return applied;
 		} finally {
 			set(messageId, applied ? undefined : editing, saving);
@@ -129,7 +129,7 @@ export function inlineMessageDrafts({
 	return {
 		open,
 		save,
-		canSave: (messageId: number, asNew: boolean) => write(messageId, asNew) !== undefined,
+		canSave: (messageId: number, asNew: boolean) => write(story, messageId, asNew) !== undefined,
 		setText: (messageId: number, text: string) => {
 			const draft = story.inlineDrafts.get(messageId);
 			if (draft !== undefined && !draft.saving && draft.text !== text) set(messageId, { ...draft, text });

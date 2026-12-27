@@ -1,7 +1,7 @@
 import { requestVariantSelection, type SelectionHistory, type VariantSelectionSurface } from "../variant-selection";
 import type { BoxMoves } from "../../shared/contract/box-generation";
 import { runConversationCommand } from "../conversation-command-runner";
-import { classifyVariantSelection, canWriteMessage, displayedVariantId, previewOnMessage, isStoryReady } from "../story";
+import { classifyVariantSelection, canWriteMessage, displayedVariantId, previewOnMessage, isStoryReady, type StoryState } from "../story";
 
 // @approved
 //  The story stage has no command-notice surface: a failed command leaves the
@@ -28,12 +28,13 @@ export function useStoryMessageActions(options: StoryMessageActionsOptions) {
 		setNotice: noPresentation,
 		isCurrent: () => !signal.aborted,
 	};
-	const messageForWrite = (messageId: number, revision: number) => {
-		if (!isStoryReady(story) || story.revision !== revision || !canWriteMessage(story, messageId)) return undefined;
-		const message = story.messages.find((entry) => entry.id === messageId);
+	const messageForWrite = (history: StoryState, messageId: number, displayedRevision?: number) => {
+		if (!isStoryReady(history) || !canWriteMessage(history, messageId)) return undefined;
+		if (displayedRevision !== undefined && history.revision !== displayedRevision) return undefined;
+		const message = history.messages.find((entry) => entry.id === messageId);
 		return message === undefined
 			? undefined
-			: { message, commandSurface: { ...surface, conversationId: story.conversationId, revision: () => revision } };
+			: { message, commandSurface: { ...surface, conversationId: history.conversationId, revision: () => history.revision } };
 	};
 
 	const changeSwipe = async (messageId: number, direction: -1 | 1) => {
@@ -81,8 +82,8 @@ export function useStoryMessageActions(options: StoryMessageActionsOptions) {
 	// @approved
 	//  Saving as new copies the selected Variant, with its edited text, to a new
 	// selected Swipe at the end and leaves the source untouched.
-	const editStoryMessage = async (messageId: number, variantId: number, content: string, asNew: boolean, baseRevision: number) => {
-		const write = messageForWrite(messageId, baseRevision);
+	const editStoryMessage = async (messageId: number, variantId: number, content: string, asNew: boolean, history: StoryState) => {
+		const write = messageForWrite(history, messageId);
 		if (write === undefined) return false;
 		const { message, commandSurface } = write;
 		if (message.swipes[message.activeSwipe]?.id !== variantId) return false;
@@ -103,7 +104,7 @@ export function useStoryMessageActions(options: StoryMessageActionsOptions) {
 	};
 
 	const setMessageMoves = async (messageId: number, moves: BoxMoves, baseRevision: number) => {
-		const write = messageForWrite(messageId, baseRevision);
+		const write = messageForWrite(story, messageId, baseRevision);
 		if (write === undefined) return;
 		const request = { value: moves };
 		dispatchStory({ type: "moves-requested", messageId, request });
@@ -118,7 +119,7 @@ export function useStoryMessageActions(options: StoryMessageActionsOptions) {
 	};
 
 	const deleteStoryMessage = async (messageId: number, baseRevision: number) => {
-		const write = messageForWrite(messageId, baseRevision);
+		const write = messageForWrite(story, messageId, baseRevision);
 		if (write === undefined) return;
 		await runConversationCommand(
 			write.commandSurface,

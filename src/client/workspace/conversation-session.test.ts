@@ -10,6 +10,7 @@ import type { ConversationSummary } from "../conversation";
 
 const { useConversationSession } = await import("./useConversationSession");
 const { useStoryMessageActions } = await import("./useStoryMessageActions");
+const { inlineMessageDrafts } = await import("./inline-message-drafts");
 let originalDocument: PropertyDescriptor | undefined;
 beforeEach(() => {
 	originalDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
@@ -57,7 +58,7 @@ async function harness(handler?: (request: Request) => Promise<Response>, strict
 				story: session.story,
 				dispatchStory: session.dispatchStory,
 				setConversation: session.setConversation,
-				waitForHistory: session.readSelectionHistory,
+				waitForHistory: session.readCommittedHistory,
 				queueSwipeScroll() {},
 				canEnterPreview: true,
 				onEnterPreview: (enter) => enter(),
@@ -1206,6 +1207,47 @@ function readyStory(state: StoryState) {
 	return state;
 }
 
+test("Save and leave checks the next Message against committed history before React renders it", async () => {
+	let revision = 5;
+	const h = await harness(async ({ url, init }) => {
+		if (init?.method === "POST") {
+			const { expectedRevision } = JSON.parse(String(init.body));
+			if (expectedRevision !== revision)
+				return Response.json(
+					{ outcome: "conflict", reason: "stale-revision", expectedRevision, actualRevision: revision, current: summary(1, revision) },
+					{ status: 409 },
+				);
+			revision = 7;
+			return Response.json({ outcome: "applied", conversation: summary(1, 6) });
+		}
+		if (!url.pathname.endsWith("history")) return Response.json(summary(1, revision));
+		const history = page(1, 1, revision);
+		if (revision === 7) {
+			history.messages[0]!.variants[0]!.content = "Draft for 105.";
+			history.messages[1]!.variants[0]!.content = "Changed in another tab.";
+		}
+		return Response.json(history);
+	});
+	await h.hook.act(async () => {
+		for (const { id, swipes } of h.hook.current.story.messages) {
+			h.hook.current.dispatchStory({
+				type: "inline-draft-changed",
+				messageId: id,
+				draft: { variantId: swipes[0]!.id, baseRevision: 5, baseContent: "Before", text: `Draft for ${id}.`, asNew: false, saving: false },
+			});
+		}
+	});
+	const drafts = inlineMessageDrafts({ ...h.hook.current, isGenerating: false });
+	await h.hook.act(async () => {
+		expect(await drafts.save(105, false)).toBe(true);
+		expect(await drafts.save(106, false)).toBe(false);
+	});
+	expect(h.requests.filter(({ init }) => init?.method === "POST")).toHaveLength(1);
+	const draft = h.hook.current.story.inlineDrafts.get(106);
+	expect(draft?.conflict).toContain("Changed elsewhere");
+	expect(draft?.text).toBe("Draft for 106.");
+});
+
 for (const operation of ["edit", "save as new", "Moves"] as const)
 	test(`${operation} refuses to overwrite unseen authority with a stale transcript`, async () => {
 		let revision = 5;
@@ -1233,7 +1275,8 @@ for (const operation of ["edit", "save as new", "Moves"] as const)
 			await flushHook();
 			await h.hook.act(async () => {
 				if (operation === "Moves") await h.hook.current.setMessageMoves(105, {}, 5);
-				else expect(await h.hook.current.editStoryMessage(105, 1000, "Edited", operation === "save as new", 5)).toBe(false);
+				else
+					expect(await h.hook.current.editStoryMessage(105, 1000, "Edited", operation === "save as new", h.hook.current.story)).toBe(false);
 			});
 			expect(
 				h.requests.filter(({ init }) => init?.method === "POST").map(({ init }) => JSON.parse(String(init?.body)).expectedRevision),

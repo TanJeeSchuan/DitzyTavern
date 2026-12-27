@@ -110,13 +110,14 @@ export function StoryStage({
 		story,
 		dispatchStory,
 		setConversation: session.setConversation,
-		waitForHistory: session.readSelectionHistory,
+		waitForHistory: session.readCommittedHistory,
 		queueSwipeScroll: viewport.queueSwipeScroll,
 		canEnterPreview: !assemblyActive,
 		onEnterPreview,
 	});
 	const drafts = inlineMessageDrafts({
 		story,
+		readCommittedHistory: session.readCommittedHistory,
 		conversation,
 		isGenerating: generation.isGenerating,
 		dispatchStory,
@@ -127,7 +128,6 @@ export function StoryStage({
 	// whose text changed. Their handlers keep one identity across renders and
 	// call the latest render's.
 	const latest = useRef({
-		session,
 		generation,
 		viewport,
 		storyActions,
@@ -140,7 +140,6 @@ export function StoryStage({
 		onPaint,
 	});
 	latest.current = {
-		session,
 		generation,
 		viewport,
 		storyActions,
@@ -175,9 +174,6 @@ export function StoryStage({
 			discardDraft: (messageId: number) => latest.current.drafts.discard(messageId),
 			closeDraft: (messageId: number) =>
 				latest.current.requestNavigation(() => latest.current.drafts.discard(messageId), inlineDraftScope(messageId)),
-			waitForHistory: async () => {
-				await latest.current.session.waitForHistory();
-			},
 			fork: (messageId: number) => latest.current.onFork({ through: messageId }),
 			rewind: (messageId: number) => latest.current.onFork({ rewind: messageId }),
 			setMoves: (messageId: number, moves: BoxMoves, revision: number) =>
@@ -214,7 +210,6 @@ export function StoryStage({
 					canSave={drafts.canSave(messageId, draft.asNew)}
 					save={rows.saveDraft}
 					discard={rows.discardDraft}
-					waitForHistory={rows.waitForHistory}
 				/>
 			))}
 			{conversation !== null && conversation.background !== null && (
