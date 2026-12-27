@@ -8,11 +8,14 @@ import {
 import { openObservedDatabase } from "../test-fixtures/conversation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
-import { acceptGeneration, editMacroVariables, readConversationPromptPreset } from "../conversation";
-import { resolveConversationGeneration } from "../conversation";
-import { readMacroWrites } from "../prompt-macros";
-import { drizzle } from "drizzle-orm/bun-sqlite";
-import { readVariantData } from "../conversation";
+import {
+	acceptGeneration,
+	editMacroVariables,
+	readConversationPromptPreset,
+	resolveConversationGeneration,
+	type ConversationDataEntry,
+} from "../conversation";
+import { variantDataCodecs } from "../../shared/variant-data-codecs";
 import { captureGeneration } from "./generate-capture";
 import { capturedAcceptanceFields } from "./generate-capture-projections";
 import { recoverActiveGenerations } from "./generation-recovery";
@@ -24,8 +27,11 @@ describe("Conversation-persistent prompt macro variables", () => {
 		if (preset === undefined) throw new Error("Conversation has no Prompt Preset.");
 		return preset.id;
 	};
-	const macroWritesOf = (variantId: number, presetId: number) =>
-		readMacroWrites(readVariantData(drizzle(database), [variantId], ["macroWrites"]).get(variantId)?.macroWrites ?? [], presetId);
+	const macroWritesOf = (data: readonly ConversationDataEntry[], presetId: number) => {
+		const codec = variantDataCodecs.macroWrites;
+		const record = data.find((entry) => entry.namespace === codec.namespace && entry.key === codec.key(presetId));
+		return record && codec.decode(record.value);
+	};
 
 	beforeEach(() => {
 		database = openObservedDatabase();
@@ -87,7 +93,7 @@ describe("Conversation-persistent prompt macro variables", () => {
 		if (after === undefined) throw new Error("Conversation disappeared.");
 		const generated = after.messages.at(-1)?.variants.find((variant) => variant.selected);
 		if (generated === undefined) throw new Error("Generated Variant disappeared.");
-		expect(macroWritesOf(generated.id, promptPresetId)).toEqual([{ name: "turn", value: "6", operation: "set" }]);
+		expect(macroWritesOf(generated.data, promptPresetId)).toEqual([{ name: "turn", value: "6", operation: "set" }]);
 
 		const second = await captureGeneration(database, { kind: "send", content: "Again" }, { connection: null, conversationId: after.id });
 		expect(second.plan.promptPlan.blocks.map((block) => block.content)).toContain("turn=7");
@@ -110,7 +116,7 @@ describe("Conversation-persistent prompt macro variables", () => {
 		const greetingVariant = snapshot.messages[0]?.variants[0];
 		if (greetingVariant === undefined) throw new Error("Greeting Variant disappeared.");
 		expect(greetingVariant.content).toBe("Hello");
-		expect(macroWritesOf(greetingVariant.id, activePresetId(conversation.id))).toEqual([
+		expect(macroWritesOf(greetingVariant.data, activePresetId(conversation.id))).toEqual([
 			{ name: "greeted", operation: "set", value: "yes" },
 		]);
 		const capture = await captureGeneration(
@@ -149,6 +155,6 @@ describe("Conversation-persistent prompt macro variables", () => {
 		const variant = snapshot.messages.at(-1)?.variants.find((candidate) => candidate.selected);
 		if (variant === undefined) throw new Error("Recovered Variant disappeared.");
 		expect(variant.content).toBe("Partial");
-		expect(macroWritesOf(variant.id, activePresetId(conversation.id))).toEqual([{ name: "recovered", operation: "set", value: "yes" }]);
+		expect(macroWritesOf(variant.data, activePresetId(conversation.id))).toEqual([{ name: "recovered", operation: "set", value: "yes" }]);
 	});
 });

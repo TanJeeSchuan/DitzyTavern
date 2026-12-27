@@ -131,8 +131,6 @@ export const variantDataCodecs = {
 	macroWrites: {
 		namespace: MACRO_DATA_NAMESPACE,
 		key: macroWritesKey,
-		keys: [],
-		keyPrefix: "write:",
 		decode: (serialized: string): MacroVariableWrite[] => {
 			const writes = decodeMacroWrites(serialized);
 			if (writes === undefined) throw new Error(invalidMacroWrites);
@@ -146,8 +144,6 @@ export const variantDataCodecs = {
 		},
 	},
 } as const;
-
-export type VariantDataName = keyof typeof variantDataCodecs;
 
 export const toVariantDataEntry = (codec: { namespace: string; key: string }, value: string): GenerationProvenanceDataEntry => ({
 	namespace: codec.namespace,

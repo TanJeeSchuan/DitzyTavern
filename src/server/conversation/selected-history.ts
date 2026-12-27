@@ -1,20 +1,13 @@
-import { MACRO_DATA_NAMESPACE } from "../../shared/variant-data-codecs";
 import { isActive } from "../database/is-active";
 import { liveVariantContent } from "./generation-checkpoint";
-import { loadMessageRows, toDataEntry } from "./message-rows";
-// @approved
-//  Focused selected-history read model. Generation and Macro Variable
-// consumers need only the selected narrative path; Variant data is read by
-// name through readVariantData. Loading every alternative Variant or
-// arbitrary metadata makes those reads scale with discarded history.
-
+import { loadMessageRows } from "./message-rows";
 import type { Database } from "bun:sqlite";
-import { and, asc, eq, like, max } from "drizzle-orm";
-import { conversationDataTable, messageTable, messageVariantTable, participantTable } from "../database/schema";
+import { and, asc, eq, max } from "drizzle-orm";
+import { messageTable, messageVariantTable, participantTable } from "../database/schema";
 import { findConversation, type ConversationDatabase } from "./internal";
 import { toAuthorStamp, toHistoricalContext } from "./message-read-projection";
 import { runConversationReadTransaction } from "./commands/transaction";
-import type { ConversationDataEntry, AuthorStampSnapshot, HistoricalControlSnapshot, SelectedHistoryReadRequest } from "./types";
+import type { AuthorStampSnapshot, HistoricalControlSnapshot, SelectedHistoryReadRequest } from "./types";
 import { ConversationNotFoundError, InvalidConversationCommandError } from "./errors";
 
 interface SelectedHistoryVariant {
@@ -35,7 +28,6 @@ export interface SelectedHistoryRead {
 	conversationId: number;
 	revision: number;
 	position: number;
-	initialData: ConversationDataEntry[];
 	messages: SelectedHistoryMessage[];
 	target?: SelectedHistoryMessage | undefined;
 }
@@ -43,7 +35,7 @@ export interface SelectedHistoryRead {
 const readSelectedHistoryFromConnection = (
 	db: ConversationDatabase,
 	conversationId: number,
-	request: SelectedHistoryReadRequest,
+	request: SelectedHistoryReadRequest = {},
 ): SelectedHistoryRead | undefined => {
 	const conversation = findConversation(db, conversationId);
 	if (conversation === undefined) return undefined;
@@ -81,26 +73,6 @@ const readSelectedHistoryFromConnection = (
 	}
 	const position = targetRow === undefined ? requestedPosition : Math.min(requestedPosition, targetRow.position - 1);
 
-	const initialConditions = [eq(conversationDataTable.conversation_id, conversationId)];
-	if (request.conversationDataNamespace !== undefined) {
-		initialConditions.push(eq(conversationDataTable.namespace, request.conversationDataNamespace));
-	}
-	if (request.conversationDataKeyPrefix !== undefined) {
-		initialConditions.push(like(conversationDataTable.key, `${request.conversationDataKeyPrefix}%`));
-	}
-	const initialRows =
-		request.conversationData === false
-			? []
-			: db
-					.select({
-						namespace: conversationDataTable.namespace,
-						key: conversationDataTable.key,
-						value: conversationDataTable.value,
-					})
-					.from(conversationDataTable)
-					.where(and(...initialConditions))
-					.all();
-
 	const rows = loadMessageRows(db, conversationId, { ids: request.ids, upToPosition: position });
 	const targetRows = targetRow === undefined ? undefined : loadMessageRows(db, conversationId, { ids: [targetRow.id] });
 	const messageRows = rows.messages;
@@ -137,14 +109,12 @@ const readSelectedHistoryFromConnection = (
 		conversationId,
 		revision: conversation.revision,
 		position,
-		initialData: initialRows.map(toDataEntry),
 		messages: messageRows.map(toMessage),
 	};
 	if (targetRow !== undefined) result.target = toMessage(targetRow);
 	return result;
 };
 
-/** @approved Reads one coherent, bounded selected path and only requested Variant data. */
 export const readSelectedHistory = (
 	database: Database,
 	conversationId: number,
@@ -182,10 +152,7 @@ export const readHistoryThroughVariant = (db: ConversationDatabase, conversation
 		.where(and(eq(messageTable.conversation_id, conversationId), eq(messageVariantTable.id, variantId)))
 		.get();
 	if (!target) throw new InvalidConversationCommandError("This reply was deleted; reopen Paint");
-	const history = readSelectedHistoryFromConnection(db, conversationId, {
-		position: target.messagePosition,
-		conversationDataNamespace: MACRO_DATA_NAMESPACE,
-	});
+	const history = readSelectedHistoryFromConnection(db, conversationId, { position: target.messagePosition });
 	if (!history) throw new ConversationNotFoundError(conversationId);
 	return {
 		...history,

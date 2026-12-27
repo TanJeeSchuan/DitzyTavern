@@ -77,12 +77,9 @@ export interface ConversationDataRead {
 }
 
 export interface SelectedHistoryReadRequest {
-	conversationData?: boolean;
 	ids?: readonly number[];
 	position?: number | undefined;
 	targetMessageId?: number | undefined;
-	conversationDataNamespace?: string | undefined;
-	conversationDataKeyPrefix?: string | undefined;
 }
 
 // @approved

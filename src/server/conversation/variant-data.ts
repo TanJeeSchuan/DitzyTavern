@@ -1,10 +1,9 @@
-import { and, eq, inArray, like, or } from "drizzle-orm";
+import { and, eq, inArray, or } from "drizzle-orm";
 import { messageVariantDataTable } from "../database/schema";
-import { variantDataCodecs, type VariantDataName } from "../../shared/variant-data-codecs";
+import { variantDataCodecs } from "../../shared/variant-data-codecs";
 import type { GenerationProvenance } from "../../shared/contract/generation-provenance";
 import type { LoreActivationRecord } from "../../shared/contract/lore-activation";
 import type { BoxTraces } from "../../shared/contract/box-generation";
-import type { MacroVariableWrite } from "../../shared/contract/macro-variable-write";
 import type { ConversationDatabase } from "./internal";
 import { loadVariantDataRows } from "./message-rows";
 
@@ -13,7 +12,6 @@ export interface VariantDataRecords {
 	provenance?: GenerationProvenance | null;
 	loreActivation?: LoreActivationRecord | null;
 	boxTraces?: BoxTraces;
-	macroWrites?: { key: string; writes: MacroVariableWrite[] }[];
 }
 
 export function readVariantData(
@@ -24,18 +22,13 @@ export function readVariantData(
 	if (names.length === 0) return new Map();
 	const conditions = names.map((name) => {
 		const codec = variantDataCodecs[name];
-		return and(
-			eq(messageVariantDataTable.namespace, codec.namespace),
-			name === "macroWrites"
-				? like(messageVariantDataTable.key, `${variantDataCodecs.macroWrites.keyPrefix}%`)
-				: inArray(messageVariantDataTable.key, [...codec.keys]),
-		);
+		return and(eq(messageVariantDataTable.namespace, codec.namespace), inArray(messageVariantDataTable.key, [...codec.keys]));
 	});
 	const rows = loadVariantDataRows(db, variantIds, or(...conditions));
 	const records = new Map<number, VariantDataRecords>();
 	for (const [id, entries] of rows) {
 		const record: VariantDataRecords = {};
-		const find = (name: Exclude<VariantDataName, "macroWrites">) => {
+		const find = (name: keyof VariantDataRecords) => {
 			const codec = variantDataCodecs[name];
 			return entries.find((entry) => entry.namespace === codec.namespace && entry.key === codec.key);
 		};
@@ -52,10 +45,6 @@ export function readVariantData(
 			const entry = find("boxTraces");
 			if (entry) record.boxTraces = variantDataCodecs.boxTraces.decode(entry.value);
 		}
-		if (names.includes("macroWrites"))
-			record.macroWrites = entries
-				.filter((entry) => entry.namespace === variantDataCodecs.macroWrites.namespace)
-				.map((entry) => ({ key: entry.key, writes: variantDataCodecs.macroWrites.decodeOptional(entry.value) ?? [] }));
 		records.set(id, record);
 	}
 	return records;
