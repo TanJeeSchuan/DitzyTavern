@@ -306,7 +306,7 @@ test("the preparation fingerprint excludes both Memory and Lore Decision Model c
 		target: { kind: "send", content: "A ship arrives." },
 	});
 	expect(snapshot.boxes.some((box) => box.reference === "box:memory")).toBe(true);
-	expect(snapshot.lore.sources?.semanticSettings).toMatchObject({ kind: "ready", decision: { credential: loreCredential } });
+	expect(snapshot.lore?.semanticSettings).toMatchObject({ kind: "ready", decision: { credential: loreCredential } });
 	const fingerprint = generationPreparationFingerprint(snapshot);
 	expect(fingerprint).not.toContain(memoryCredential);
 	expect(fingerprint).not.toContain(loreCredential);

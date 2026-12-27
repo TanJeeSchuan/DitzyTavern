@@ -7,16 +7,13 @@ import { readLorebook } from "./library";
 import { matchLoreEntry, type LoreEntryMatch, type LoreScanMessage } from "./matching";
 import { captureLoreScanWindow, type LoreScanSourceMessage } from "./scan";
 import { readLoreSettings, readLorebookAttachmentEligibility, type LoreAttachmentEligibility } from "./attachments";
-import { captureSemanticSettings, evaluateSemanticLore, type SemanticSettingsSnapshot } from "./semantic";
+import { captureSemanticSettings, evaluateSemanticLore, type SemanticEvaluationOptions, type SemanticSettingsSnapshot } from "./semantic";
 import type { ConnectionSettingsModuleOptions } from "../connection-settings";
-import type { ModelFetch } from "../model-client";
 
 export interface ScopedLoreEvaluation {
 	readonly candidates: readonly PromptLoreEntry[];
 	readonly activation: LoreActivationRecord;
 	readonly allowance: number;
-	/** @approved Reuse captured Lore inputs so asynchronous semantic work cannot observe later edits. */
-	readonly sources?: ScopedLoreSources;
 }
 
 interface ScopedLoreBookSource {
@@ -106,7 +103,7 @@ export interface ScopedLoreSources {
 	semanticSettings: SemanticSettingsSnapshot;
 }
 
-const collectSources = (input: ScopedLoreInput): ScopedLoreSources => {
+export const captureScopedLore = (input: ScopedLoreInput): ScopedLoreSources => {
 	const semanticSettings = captureSemanticSettings(input.database, input.connectionSettings);
 	const settings = readLoreSettings(input.database, input.conversationId);
 	const scanMessages = captureLoreScanWindow({
@@ -139,7 +136,17 @@ const collectSources = (input: ScopedLoreInput): ScopedLoreSources => {
 	};
 };
 
-const assembleEvaluation = (sources: ScopedLoreSources, semantic?: import("./matching").LoreSemanticEvaluation): ScopedLoreEvaluation => {
+export const evaluateScopedLore = async (
+	sources: ScopedLoreSources | null,
+	options: SemanticEvaluationOptions,
+): Promise<ScopedLoreEvaluation> => {
+	if (sources === null) return noLoreEvaluation();
+	const semantic = await evaluateSemanticLore({
+		...options,
+		entries: sources.books.flatMap(({ book }) => book.entries),
+		messages: sources.scanMessages,
+		settings: sources.semanticSettings,
+	});
 	const evidence: GenerationJsonValue[] = [
 		{
 			attachments: sources.eligibleUses.map((use) => ({
@@ -159,13 +166,12 @@ const assembleEvaluation = (sources: ScopedLoreSources, semantic?: import("./mat
 		},
 	];
 	const candidates: PromptLoreEntry[] = [];
-	let hasSemanticTriggers = false;
 	for (const source of sources.books) {
 		const { book, attachmentIds } = source;
+		const attachmentSelection = attachmentSelectionEvidence(source);
 		for (const entry of book.entries) {
-			hasSemanticTriggers ||= entry.enabled && entry.semanticTriggers.length > 0;
 			const matched = matchLoreEntry(entry, sources.scanMessages, semantic);
-			evidence.push(evidenceFor({ book, entry, match: matched, attachmentIds, attachmentSelection: attachmentSelectionEvidence(source) }));
+			evidence.push(evidenceFor({ book, entry, match: matched, attachmentIds, attachmentSelection }));
 			if (!matched.active) continue;
 			candidates.push({
 				content: entry.content,
@@ -178,15 +184,10 @@ const assembleEvaluation = (sources: ScopedLoreSources, semantic?: import("./mat
 			});
 		}
 	}
-	const mode = sources.eligibleUses.some((use) => use.eligible)
-		? hasSemanticTriggers && semantic?.available !== true
-			? "keyword-fallback"
-			: "semantic"
-		: "none";
+	const mode = sources.eligibleUses.some((use) => use.eligible) ? (semantic.available ? "semantic" : "keyword-fallback") : "none";
 	return {
 		candidates,
 		allowance: sources.allowance,
-		sources,
 		activation: {
 			version: 1,
 			mode,
@@ -197,30 +198,6 @@ const assembleEvaluation = (sources: ScopedLoreSources, semantic?: import("./mat
 			manuallyEdited: false,
 		},
 	};
-};
-
-/** @approved Resolve scope and run the deterministic lexical/fallback policy. */
-export const evaluateScopedLore = (input: ScopedLoreInput): ScopedLoreEvaluation => {
-	return assembleEvaluation(collectSources(input), undefined);
-};
-
-/** @approved
- * Async semantic seam used by Generation preparation, over the sources its synchronous pass
- * captured. Semantic matching is performed once for the captured window; any incomplete provider
- * pass is represented as one unavailable result so every entry follows the same keyword fallback policy.
- */
-export const evaluateScopedLoreAsync = async (
-	sources: ScopedLoreSources,
-	options: { fetch?: ModelFetch | undefined; signal?: AbortSignal },
-): Promise<ScopedLoreEvaluation> => {
-	const semantic = await evaluateSemanticLore({
-		entries: sources.books.flatMap(({ book }) => book.entries),
-		messages: sources.scanMessages,
-		settings: sources.semanticSettings,
-		fetch: options.fetch,
-		signal: options.signal,
-	});
-	return assembleEvaluation(sources, semantic);
 };
 
 export const noLoreEvaluation = (): ScopedLoreEvaluation => ({

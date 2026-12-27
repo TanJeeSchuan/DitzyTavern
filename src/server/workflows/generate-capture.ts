@@ -22,7 +22,7 @@ import {
 	type SelectedHistoryRead,
 } from "../conversation";
 import { readConversationPromptPresetRecipeFromConnection, type PromptPresetRecipe } from "../prompt-preset";
-import { evaluateScopedLore, evaluateScopedLoreAsync, noLoreEvaluation, type ScopedLoreEvaluation } from "../lorebook/evaluation";
+import { captureScopedLore, evaluateScopedLore, type ScopedLoreEvaluation, type ScopedLoreSources } from "../lorebook/evaluation";
 import { promptImageResolutionFor } from "./prompt-image-resolution";
 import { generationPreparationFingerprint } from "./generation-preparation-fingerprint";
 import { generationRuntimeFor } from "./generation-runtime";
@@ -71,7 +71,6 @@ interface PreparationFields {
 	readonly recipe: PromptPresetRecipe;
 	readonly connection: ModelClientConnectionSnapshot | null;
 	readonly macroState: ReadonlyMap<string, MacroValue>;
-	readonly lore: ScopedLoreEvaluation;
 	readonly boxWarnings: readonly PromptWarning[];
 	readonly boxImages: BoxImageGrants;
 	readonly seed: string;
@@ -81,10 +80,12 @@ interface PreparationFields {
 
 export interface PreparationSnapshot extends PreparationFields {
 	readonly boxes: BoxInputs;
+	readonly lore: ScopedLoreSources | null;
 }
 
 interface Preparation extends PreparationFields {
 	readonly boxes: BoxResults;
+	readonly lore: ScopedLoreEvaluation;
 	readonly boxRecords: BoxRecords;
 	readonly fingerprint: string;
 }
@@ -319,14 +320,14 @@ function snapshotGenerationInputs(db: ConversationDatabase, input: PrepareGenera
 		pendingHuman === undefined ? undefined : humanMessageText(moves, pendingHuman, human.name, chat, summary.boxes, boxImages, boxWarnings);
 	const scanMessages = rendered.map(({ message, content }) => ({ id: message.id, content }));
 	const lore = hasEnabledLoreSlot(recipe.slots)
-		? evaluateScopedLore({
+		? captureScopedLore({
 				database: input.database,
 				conversationId: input.conversationId,
 				messages: scanMessages,
 				pendingHumanText,
 				connectionSettings: input.connectionSettings,
 			})
-		: noLoreEvaluation();
+		: null;
 	const macroState = new Map(
 		deriveMacroState({
 			initialData: selected.initialData,
@@ -364,7 +365,8 @@ function snapshotGenerationInputs(db: ConversationDatabase, input: PrepareGenera
 				prose,
 			})),
 		}),
-		semanticTriggerRevision: createSemanticTriggerSettingsModule(input.database).get().revision,
+		semanticTriggerRevision:
+			lore === null ? createSemanticTriggerSettingsModule(input.database).get().revision : lore.semanticSettings.revision,
 		formatting: {
 			timeZone: input.formatting?.timeZone,
 			locale: input.formatting?.locale,
@@ -394,18 +396,11 @@ const prepareGenerationInputsAsync = (input: PrepareGenerationInputs): Promise<P
 		// generation start.
 		const snapshot = prepareGenerationInputsSnapshot(input);
 		const fingerprint = generationPreparationFingerprint(snapshot);
-		const { boxes: boxInputs, ...preparation } = snapshot;
-		// @approved
-		//  The semantic pass reads the sources the synchronous pass captured: the
-		// rendered selected history and pending human text, never a second render.
-		const sources = preparation.lore.sources;
-		const needsSemantic = hasEnabledLoreSlot(preparation.recipe.slots) && preparation.lore.activation.mode === "keyword-fallback";
-		const lorePromise =
-			needsSemantic && sources !== undefined
-				? evaluateScopedLoreAsync(sources, { fetch: input.preparationFetch, signal })
-				: Promise.resolve(preparation.lore);
-		const boxesPromise = advanceBoxes(boxInputs, boxServices(input.database, input.preparationFetch, signal));
-		const [lore, boxes] = await Promise.all([lorePromise, boxesPromise]);
+		const { boxes: boxInputs, lore: sources, ...preparation } = snapshot;
+		const [lore, boxes] = await Promise.all([
+			evaluateScopedLore(sources, { fetch: input.preparationFetch, signal }),
+			advanceBoxes(boxInputs, boxServices(input.database, input.preparationFetch, signal)),
+		]);
 		signal.throwIfAborted();
 		const ready: Preparation = {
 			...preparation,

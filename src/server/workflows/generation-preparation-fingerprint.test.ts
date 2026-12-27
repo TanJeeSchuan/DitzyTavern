@@ -34,7 +34,7 @@ const preparationWithSemanticSettings = (semanticSettings: SemanticSettingsSnaps
 		boxes: [],
 		boxWarnings: [],
 		boxImages: new Map(),
-		semanticTriggerRevision: 0,
+		semanticTriggerRevision: semanticSettings.revision,
 		formatting: {},
 		derivation: {
 			human: participant(1, "Writer"),
@@ -47,29 +47,17 @@ const preparationWithSemanticSettings = (semanticSettings: SemanticSettingsSnaps
 		connection: null,
 		macroState: new Map<string, never>(),
 		lore: {
-			candidates: [],
-			activation: {
-				version: 1,
-				mode: "semantic",
-				scan: [],
-				evidence: [],
-				automaticLoreText: "",
-				finalLoreText: "",
-				manuallyEdited: false,
-			},
+			scanMessages: [],
+			eligibleUses: [],
+			books: [],
 			allowance: 2048,
-			sources: {
-				scanMessages: [],
-				eligibleUses: [],
-				books: [],
-				allowance: 2048,
-				semanticSettings,
-			},
+			semanticSettings,
 		},
 	};
 };
 
 const settings = {
+	revision: 0,
 	decisionProfileId: 1,
 	decisionModel: "jev-1.13.0",
 	decisionStateTokenLimit: 16000,

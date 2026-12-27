@@ -13,12 +13,9 @@ import type { ConnectionSettingsModuleOptions } from "../connection-settings";
 import { tokenxEstimator } from "../prompt-compiler";
 import type { LoreScanMessage, LoreSemanticEvaluation } from "./matching";
 import type { Lorebook } from "../../shared/contract/lorebook";
-import type { DecisionSelection } from "../../shared/contract/decision-model";
+import type { SemanticTriggerSettingsPayload } from "../../shared/contract/semantic-trigger-settings";
 
-export type SemanticSettingsSnapshot = DecisionSelection &
-	DecisionSelectionResolution & {
-		readonly triggerThreshold: number;
-	};
+export type SemanticSettingsSnapshot = SemanticTriggerSettingsPayload & DecisionSelectionResolution;
 
 export const captureSemanticSettings = (database: Database, options?: ConnectionSettingsModuleOptions): SemanticSettingsSnapshot => {
 	const settings = createSemanticTriggerSettingsModule(database).get();
@@ -54,13 +51,19 @@ const triggerQuestion = (trigger: string) => ({
 	instructions: { situation: trigger, question: "Does `situation` happen or get discussed in `scene`?" },
 });
 
-export async function evaluateSemanticLore(input: {
-	readonly entries: readonly Pick<Lorebook["entries"][number], "enabled" | "semanticTriggers">[];
-	readonly messages: readonly LoreScanMessage[];
-	readonly settings: SemanticSettingsSnapshot;
+export interface SemanticEvaluationOptions {
 	readonly fetch?: ModelFetch;
 	readonly signal?: AbortSignal;
-}): Promise<LoreSemanticEvaluation> {
+	readonly beforeDecision?: () => void;
+}
+
+export async function evaluateSemanticLore(
+	input: SemanticEvaluationOptions & {
+		readonly entries: readonly Pick<Lorebook["entries"][number], "enabled" | "semanticTriggers">[];
+		readonly messages: readonly LoreScanMessage[];
+		readonly settings: SemanticSettingsSnapshot;
+	},
+): Promise<LoreSemanticEvaluation> {
 	const { settings } = input;
 	const triggers = [
 		...new Set(
@@ -83,6 +86,7 @@ export async function evaluateSemanticLore(input: {
 		case "ready":
 			break;
 	}
+	input.beforeDecision?.();
 	const triggerItems = triggers.map((trigger, index) => ({ id: `trigger_${index}`, question: triggerQuestion(trigger) }));
 	const selection = settings.decision;
 	const measured = triggerItems.map((item) => {
