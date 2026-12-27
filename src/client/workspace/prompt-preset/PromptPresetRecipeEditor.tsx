@@ -5,7 +5,7 @@ import { isSortableOperation } from "@dnd-kit/react/sortable";
 import { ChevronDown, Plus } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { Button } from "@/components/ui/button";
-import { addPromptPresetInstruction, addPromptPresetReference, movePromptPresetBlock } from "../../prompt-preset-library";
+import { addPromptPresetInstruction, addPromptPresetReference } from "../../prompt-preset-library";
 import { isSingleUseReference, type ConversationPromptPreset, type PromptBlockReference } from "../../../shared/contract/prompt-preset";
 import { slotLabel } from "../../prompt-preset-presentation";
 import { boxReference, installedBoxes } from "../../../shared/contract/box";
@@ -86,6 +86,9 @@ const AddBlockMenu = ({
 
 export function PromptPresetRecipeEditor({
 	preset,
+	cacheRisks,
+	historyIndex,
+	onMove,
 	drafts,
 	pending,
 	editingDisabled,
@@ -96,23 +99,14 @@ export function PromptPresetRecipeEditor({
 	onOperation,
 }: {
 	preset: ConversationPromptPreset;
+	cacheRisks: ConversationPromptPreset["slots"];
+	historyIndex: number;
+	onMove: (id: number, index: number) => void;
 	drafts: Record<number, BlockDraft>;
 	pending: boolean;
 	editingDisabled: boolean;
 	problem: string | null;
 } & RecipeOperationHandlers) {
-	const [move, setMove] = useState<{ id: number; index: number } | null>(null);
-	const orderedSlots = [...preset.slots];
-	if (move !== null) {
-		const index = orderedSlots.findIndex((slot) => slot.id === move.id);
-		if (index !== -1) {
-			const [moved] = orderedSlots.splice(index, 1);
-			if (moved !== undefined) orderedSlots.splice(move.index, 0, moved);
-		}
-	}
-	// @approved
-	//  The compiler places history at the first enabled history block.
-	const historyIndex = orderedSlots.findIndex((slot) => slot.reference === "history" && (drafts[slot.id]?.enabled ?? slot.enabled));
 	const [newInstructionEditorId, setNewInstructionEditorId] = useState<number | null>(null);
 	const slotListRef = useRef<HTMLOListElement>(null);
 	const previousSlotCount = useRef(preset.slots.length);
@@ -167,20 +161,18 @@ export function PromptPresetRecipeEditor({
 					//  SAFETY: Every sortable in this provider receives its numeric prompt block ID.
 					const sourceId = source.id as number;
 					if (source.initialIndex === source.index) return;
-					const index = source.index;
-					setMove({ id: sourceId, index });
-					void onOperation(() => movePromptPresetBlock(preset.id, sourceId, index + 1)).finally(() => setMove(null));
+					onMove(sourceId, source.index);
 				}}
 			>
 				<ol ref={slotListRef} className="divide-y divide-border border-b border-border">
-					{orderedSlots.map((slot, index) => (
+					{preset.slots.map((slot, index) => (
 						<PromptPresetRecipeRow
 							key={slot.id}
 							presetId={preset.id}
 							slot={slot}
 							index={index}
-							slotCount={orderedSlots.length}
-							historyIndex={historyIndex}
+							slotCount={preset.slots.length}
+							moveBelowHistoryTo={cacheRisks.includes(slot) ? historyIndex + 1 : undefined}
 							draft={drafts[slot.id]}
 							pending={pending}
 							editingDisabled={editingDisabled}
@@ -192,7 +184,7 @@ export function PromptPresetRecipeEditor({
 							onOperation={onOperation}
 						/>
 					))}
-					{orderedSlots.length === 0 && (
+					{preset.slots.length === 0 && (
 						<li className="py-3">
 							<p className="text-muted-foreground">
 								This recipe assembles no context yet. Add a slot below; the Chat still generates, but only from its own submitted writing.

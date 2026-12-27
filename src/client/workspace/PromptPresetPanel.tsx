@@ -1,8 +1,11 @@
 import { useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import type { ConversationPromptPreset, PromptPresetSummary } from "../../shared/contract/prompt-preset";
+import { isBoxReference } from "../../shared/contract/box";
+import type { ConversationPromptPreset, PromptPresetSummary, ResolvedPromptPresetSlot } from "../../shared/contract/prompt-preset";
 import type { ConversationSummary } from "../conversation";
 import { PanelHeader } from "../PanelHeader";
+import { movePromptPresetBlock } from "../prompt-preset-library";
+import { slotTitle } from "../prompt-preset-presentation";
 import { SaveFooter } from "../SaveFooter";
 import { useNavigationRequest, useSaveGuard } from "../SaveGuard";
 import { PromptPresetLibrarySection } from "./prompt-preset/PromptPresetLibrarySection";
@@ -104,6 +107,7 @@ function PresetEditor({
 }) {
 	const canSave = presets !== undefined && preset !== null && !recipePending;
 	const editor = usePromptPresetEditor({ ...props, preset, recipePending: !canSave });
+	const [move, setMove] = useState<{ id: number; index: number } | null>(null);
 	const navigate = useNavigationRequest();
 	const busy = editor.busy !== null;
 	const pending = busy || recipePending;
@@ -116,6 +120,13 @@ function PresetEditor({
 			<LoadingPresets />
 		);
 	}
+	const moved = move && preset.slots.find((slot) => slot.id === move.id);
+	const slots = move && moved ? preset.slots.filter((slot) => slot !== moved).toSpliced(move.index, 0, moved) : preset.slots;
+	const enabled = (slot: ResolvedPromptPresetSlot) => editor.drafts[slot.id]?.enabled ?? slot.enabled;
+	const historyIndex = slots.findIndex((slot) => slot.reference === "history" && enabled(slot));
+	const cacheRisks = slots.filter(
+		(slot, index) => index < historyIndex && enabled(slot) && (slot.reference === "lore" || isBoxReference(slot.reference)),
+	);
 	return (
 		<>
 			<div className="panel-body flex flex-col gap-6" inert={mutationsDisabled || undefined} aria-disabled={mutationsDisabled}>
@@ -123,6 +134,7 @@ function PresetEditor({
 					<PromptPresetLibrarySection
 						presets={presets}
 						selectedId={preset.id}
+						cacheRisks={cacheRisks.map(slotTitle)}
 						pending={pending}
 						problem={editor.problem}
 						notice={notice}
@@ -135,7 +147,13 @@ function PresetEditor({
 					<p className="font-medium">{preset.name}</p>
 				)}
 				<PromptPresetRecipeEditor
-					preset={preset}
+					preset={{ ...preset, slots }}
+					cacheRisks={cacheRisks}
+					historyIndex={historyIndex}
+					onMove={(id, index) => {
+						setMove({ id, index });
+						void editor.runRecipeOperation(() => movePromptPresetBlock(preset.id, id, index + 1)).finally(() => setMove(null));
+					}}
 					drafts={editor.drafts}
 					pending={pending}
 					editingDisabled={editor.busy === "change" || recipePending}

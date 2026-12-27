@@ -210,7 +210,7 @@ export function PromptPresetRecipeRow({
 	slot,
 	index,
 	slotCount,
-	historyIndex,
+	moveBelowHistoryTo,
 	draft,
 	pending,
 	editingDisabled,
@@ -225,7 +225,7 @@ export function PromptPresetRecipeRow({
 	slot: ResolvedPromptPresetSlot;
 	index: number;
 	slotCount: number;
-	historyIndex: number;
+	moveBelowHistoryTo: number | undefined;
 	draft: BlockDraft | undefined;
 	pending: boolean;
 	editingDisabled: boolean;
@@ -253,9 +253,7 @@ export function PromptPresetRecipeRow({
 	const roleDraft = draft?.kind === "role" ? draft : null;
 	const dirty = draft !== undefined && draftIsDirty(slot, draft);
 	const enabled = draft?.enabled ?? slot.enabled;
-	// @approved
-	//  Lore and Box items are rebuilt for every Generation, so above history they can change the prefix the provider cached.
-	const breaksCache = enabled && index < historyIndex && (slot.reference === "lore" || isBoxReference(slot.reference));
+	const breaksCache = moveBelowHistoryTo !== undefined;
 	const closeAndDiscard = (): void => {
 		onDraftCancel(slot.id);
 		setEditing(false);
@@ -381,7 +379,7 @@ export function PromptPresetRecipeRow({
 									disabled={pending}
 									onClick={() => {
 										setEditing(false);
-										void onOperation(() => movePromptPresetBlock(presetId, slot.id, historyIndex + 1));
+										void onOperation(() => movePromptPresetBlock(presetId, slot.id, moveBelowHistoryTo));
 									}}
 								>
 									Move below Chat history
