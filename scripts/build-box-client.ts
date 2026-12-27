@@ -8,7 +8,7 @@ import { build } from "vite";
 import { hostModules } from "./host-modules";
 
 const linkStylesheet = `await new Promise((resolve, reject) => document.head.append(Object.assign(document.createElement("link"), {
-	rel: "stylesheet", href: new URL("./client.css", import.meta.url).href, onload: resolve, onerror: () => reject(new Error("Its stylesheet did not load.")),
+	rel: "stylesheet", href: new URL("./client.css" + new URL(import.meta.url).search, import.meta.url).href, onload: resolve, onerror: () => reject(new Error("Its stylesheet did not load.")),
 })));`;
 
 // A selector's classes, elements, pseudo-classes and combinators, enough to find it in the source.
@@ -60,8 +60,8 @@ const strays = (rules: readonly Rule[], id: string): string[] =>
 // alone, a built-in's and a plugin's alike: the host modules stay imports the
 // import map resolves, and a dynamic import is inlined, since the server serves
 // no other chunk. A stylesheet the module imports is emitted beside it as
-// `client.css`, and the module links it and waits for it before it resolves,
-// so the host renders no surface of a Box without its styles. Tailwind runs on
+// `client.css`, and the module links it at its own URL's version and waits for
+// it before it resolves, so the host renders no surface of a Box without its styles. Tailwind runs on
 // it, so `@reference "@/index.css"` lets it `@apply` the host's utilities and
 // theme; every selector in it must name one of the Box's own classes. A
 // sandboxed Box has no `client.tsx` and nothing to build.

@@ -611,6 +611,29 @@ test("a plugin's routes are served as the loader built them, its client module a
 	expect(await served("/boxes/unloaded/client.js")).toEqual([404, ""]);
 });
 
+test("a Box's client URL changes when its module or its stylesheet does, and only then", async () => {
+	const plugins = installPlugins({ lantern: { server: "export default {};" } });
+	const dist = join(plugins, "lantern", "dist");
+	mkdirSync(dist);
+	writeFileSync(join(dist, "client.js"), "export default {};");
+	using database = openObservedDatabase();
+	await loadBoxes([builtInBoxes, plugins], database);
+	const app = createBoxRoutes(database);
+	const clientUrl = async () => {
+		const boxes: { id: string; client: string }[] = await (await app.handle(new Request("http://localhost/api/boxes"))).json();
+		return boxes.find(({ id }) => id === "lantern")!.client;
+	};
+	const first = await clientUrl();
+	expect((await app.handle(new Request(`http://localhost${first}`))).status).toBe(200);
+	writeFileSync(join(dist, "client.js"), "export default {};");
+	expect(await clientUrl()).toBe(first);
+	writeFileSync(join(dist, "client.css"), ".lantern { color: red; }");
+	const styled = await clientUrl();
+	expect(styled).not.toBe(first);
+	writeFileSync(join(dist, "client.js"), "export default { lit: true };");
+	expect(await clientUrl()).not.toBe(styled);
+});
+
 const recordField = 'record: { [Symbol.for("TypeBox.Kind")]: "Object", type: "object", properties: {} }';
 const decisionField = 'decision: { summary: "", description: "", off: "", context: "" }';
 const movesField = 'moves: { schema: { [Symbol.for("TypeBox.Kind")]: "Any" }, max: 1, label: () => "" }';

@@ -1,7 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
-import { boxClientSource } from "./box/registry";
+import { boxClientSource, boxClientUrls } from "./box/registry";
 import { activeChatId } from "./conversation";
 import { installedBoxes } from "../shared/contract/box";
 
@@ -18,12 +16,9 @@ const link = (rel: string, href: string, as = "") =>
 const bootReads = (database: Database) => {
 	const boxes = [...installedBoxes().keys()].flatMap((id) => {
 		const source = boxClientSource(id);
-		return source?.kind !== "module"
-			? []
-			: [
-					link("modulepreload", `/boxes/${id}/client.js`),
-					...(existsSync(join(source.folder, "client.css")) ? [link("preload", `/boxes/${id}/client.css`, "style")] : []),
-				];
+		if (source?.kind !== "module") return [];
+		const { module, stylesheet } = boxClientUrls(id, source.folder);
+		return [link("modulepreload", module), ...(stylesheet === undefined ? [] : [link("preload", stylesheet, "style")])];
 	});
 	const chat = activeChatId(database);
 	const reads = [

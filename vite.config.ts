@@ -17,9 +17,9 @@ const hostChunks: Plugin = {
 	name: "host-chunks",
 	apply: "build",
 	buildStart() {
-		for (const [specifier, url] of Object.entries(hostModules)) {
+		for (const [specifier, name] of Object.entries(hostModules)) {
 			const id = specifier.startsWith("@/") ? specifier : `\0host:${specifier}`;
-			this.emitFile({ type: "chunk", id, fileName: url.slice(1), preserveSignature: "strict" });
+			this.emitFile({ type: "chunk", id, name, preserveSignature: "strict" });
 		}
 	},
 	resolveId: (id) => (id.startsWith("\0host:") ? id : undefined),
@@ -31,12 +31,23 @@ const hostChunks: Plugin = {
 	},
 };
 
-/** @approved The page's import map, in the dev server and the build alike; Vite moves it before the first module script. */
+// The build's import map; Vite moves it before the first module script. It
+// names each host chunk by its content hash, so a page never runs a Box on a
+// React that a browser or proxy cached from an earlier build. The dev server
+// resolves a Box client's imports itself.
 const importMap: Plugin = {
 	name: "import-map",
-	transformIndexHtml: () => [
-		{ tag: "script", attrs: { type: "importmap" }, children: JSON.stringify({ imports: hostModules }), injectTo: "head" },
-	],
+	apply: "build",
+	transformIndexHtml: (_, { bundle }) => {
+		const chunks = Object.values(bundle!); // A build always passes its bundle.
+		const imports = Object.fromEntries(
+			Object.entries(hostModules).map(([specifier, name]) => [
+				specifier,
+				`/${chunks.find((chunk) => chunk.type === "chunk" && chunk.isEntry && chunk.name === name)!.fileName}`, // hostChunks emits every one.
+			]),
+		);
+		return [{ tag: "script", attrs: { type: "importmap" }, children: JSON.stringify({ imports }), injectTo: "head" }];
+	},
 };
 
 /** @approved Every built-in Box's client builds into `dist/boxes/<id>` after the host; a sandboxed one has none. */
