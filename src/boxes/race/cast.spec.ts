@@ -65,6 +65,7 @@ test("a Cast Runner's stats copy on seeding and survive Character edits", async 
 	expect(await raceItem(page)).toContain(runner.name);
 	await page.getByRole("button", { name: "Send exact plan" }).click();
 	await expect(story(page).getByText("The field breaks from the gate.", { exact: true })).toBeVisible();
+	await expect(window.getByRole("status")).toContainText("400m");
 
 	// Participant stats persist across races in the same Chat.
 	await window.getByRole("button", { name: "New race" }).click();
