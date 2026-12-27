@@ -21,9 +21,11 @@ test("a drafted block name titles its row before the preset is saved", async ({ 
 	await expect(contents.getByRole("heading", { name: "Tone guide" })).toHaveCount(0);
 });
 
-test("a Lore block above Chat history is labelled until it moves below it", async ({ page }) => {
+test("the preset warns about blocks above Chat history until they move or are disabled", async ({ page }) => {
 	await page.goto("/");
 	await page.getByRole("button", { name: "Prompt Presets" }).click();
+	const warning = page.getByRole("region", { name: "Prompt Preset selection" }).getByRole("button", { name: "Cache risk" });
+	const explanation = page.getByRole("dialog", { name: "Prompt cache warning" });
 	const contents = page.getByRole("region", { name: "Preset contents" });
 	const lore = contents.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Lore", exact: true }) });
 	const editor = page.getByRole("dialog", { name: "Lore" });
@@ -33,6 +35,10 @@ test("a Lore block above Chat history is labelled until it moves below it", asyn
 	await expect(titles.nth(9)).toHaveText("Chat history");
 	await expect(lore.getByText("Breaks cache")).toBeVisible();
 	await expect(memory.getByText("Breaks cache")).toBeVisible();
+	await warning.press("Enter");
+	await expect(explanation).toContainText("Move Lore and Memory below Chat history");
+	await page.keyboard.press("Escape");
+	await expect(warning).toBeFocused();
 
 	await lore.getByRole("button", { name: "Edit Lore" }).click();
 	await editor.getByRole("button", { name: "Move below Chat history" }).click();
@@ -40,6 +46,15 @@ test("a Lore block above Chat history is labelled until it moves below it", asyn
 	await expect(titles.nth(9)).toHaveText("Lore");
 	await expect(lore.getByText("Breaks cache")).toHaveCount(0);
 	await expect(memory.getByText("Breaks cache")).toBeVisible();
+	await warning.click();
+	await expect(explanation).toContainText("Move Memory below Chat history");
+	await page.keyboard.press("Escape");
+	await memory.getByRole("switch", { name: "Disable Memory" }).click();
+	await expect(warning).toHaveCount(0);
+	await memory.getByRole("switch", { name: "Enable Memory" }).click();
+	await expect(warning).toBeVisible();
+	await contents.getByRole("switch", { name: "Disable Chat history" }).click();
+	await expect(warning).toHaveCount(0);
 });
 
 test("text typed during a Prompt Preset save survives its refresh", async ({ page }) => {
