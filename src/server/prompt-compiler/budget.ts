@@ -40,10 +40,7 @@ export interface PromptBudgetInput extends PromptBudgetMeasurementInput {
 	// provider-neutral plan after each whole-history omission.
 	compile: (context: readonly PromptContextEntry[]) => PromptPlan;
 	context: readonly PromptContextEntry[];
-	// @approved
-	//  When omitted, the latest human entry is protected. Callers may pass the
-	// candidate human Message's original index explicitly.
-	protectedHistoryIndex?: number | undefined;
+	protectedHistoryIndex: number | undefined;
 }
 
 export interface PromptBudgetMeasurementInput {
@@ -88,14 +85,9 @@ export function toEstimationTranscript(plan: PromptPlan): string {
 export function budgetPromptPlan(input: PromptBudgetInput) {
 	validateBudgetFields(input.contextLimit, input.responseBudget, input.safetyAllowance);
 
-	const protectedHistoryIndex = input.protectedHistoryIndex ?? findLatestHumanIndex(input.context);
-	if (protectedHistoryIndex !== undefined && (protectedHistoryIndex < 0 || protectedHistoryIndex >= input.context.length)) {
-		throw new Error("The protected Prompt history index is outside the candidate history.");
-	}
-
 	const estimator = input.estimator ?? promptPlanEstimator;
 	const allIndexes = input.context.map((_, index) => index);
-	const removableIndexes = allIndexes.filter((index) => index !== protectedHistoryIndex);
+	const removableIndexes = allIndexes.filter((index) => index !== input.protectedHistoryIndex);
 	const candidateAfterRemoving = (count: number) => {
 		const removed = new Set(removableIndexes.slice(0, count));
 		const promptPlan = count === 0 ? input.plan : input.compile(input.context.filter((_, index) => !removed.has(index)));
@@ -208,13 +200,6 @@ function stableRemovalCount(minimum: number, removable: readonly string[], conte
 	let count = minimum;
 	while (removed < line && count < removable.length) removed += Math.ceil(estimator(removable[count++]!));
 	return removed >= line ? count : minimum;
-}
-
-function findLatestHumanIndex(context: readonly PromptContextEntry[]): number | undefined {
-	for (let index = context.length - 1; index >= 0; index -= 1) {
-		if (context[index]?.role === "human") return index;
-	}
-	return undefined;
 }
 
 function estimateCandidate(estimator: TokenEstimator, plan: PromptPlan): number {

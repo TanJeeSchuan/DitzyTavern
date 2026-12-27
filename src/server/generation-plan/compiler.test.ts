@@ -402,6 +402,33 @@ describe("Generation Plan Compiler", () => {
 		]);
 	});
 
+	test("Lore that fits beside the latest human Message gives way to an assistant prefill", () => {
+		const human = entry("Writer", "Go on.", "human");
+		const prefix = entry("Maren", "p".repeat(400), "model");
+		const lore = "l".repeat(250);
+		const settings = configuredSettings({
+			contextLimit: 650,
+			responseBudget: 10,
+			safetyAllowance: 0,
+			continuationStrategy: "assistant-prefill",
+			continuationPrefillSuffix: " ",
+		});
+		const input = {
+			settings,
+			context: [entry("Writer", "Earlier.", "human"), human, prefix],
+			lore: [{ content: lore }],
+			recipe: [
+				{ reference: "lore", role: "system", enabled: true },
+				{ reference: "history", enabled: true },
+			] as const,
+		};
+		const ordinary = compile(input);
+		expect(ordinary.promptPlan.blocks.map((block) => block.content)).toEqual([lore, human.content]);
+		const prefill = compile({ ...input, intent: continuationIntentFor(settings) });
+		expect(prefill.budget.fits).toBe(true);
+		expect(prefill.promptPlan.blocks.map((block) => block.content)).toEqual([prefix.content]);
+	});
+
 	test("reports an impossible protected prefill prefix as a budget failure", () => {
 		const plan = prefillPlan(200);
 

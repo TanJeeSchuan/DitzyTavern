@@ -28,6 +28,7 @@ const budget = (
 	budgetPromptPlan({
 		plan: planFor(history),
 		context: history,
+		protectedHistoryIndex: history.length - 1,
 		compile: planFor,
 		responseBudget: 1,
 		safetyAllowance: 0,
@@ -49,7 +50,7 @@ describe("Prompt Plan budget", () => {
 		]);
 	});
 
-	test("keeps the latest human entry even when it alone exceeds the budget", () => {
+	test("keeps the protected entry even when it alone exceeds the budget", () => {
 		const estimator = () => 20;
 		const history = [entry("Writer", "protected input", "human")];
 		const result = budget(history, estimator, { contextLimit: 30, responseBudget: 7, safetyAllowance: 5 });
