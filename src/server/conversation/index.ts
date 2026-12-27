@@ -82,7 +82,7 @@ export {
 	readSelectedVariantIdsFromConnection,
 } from "./selected-history";
 export { readConversationData, readConversationDataBatch } from "./read-data";
-export { editMacroVariables, readMacroVariables } from "./macro-variables";
+export { editMacroVariables, readMacroState, readMacroVariables } from "./macro-variables";
 export { stopConversationGeneration, stopConversationGenerations } from "./commands/active-generation";
 export { runConversationReadTransaction } from "./commands/transaction";
 export { findConversation, readActiveCast, readControlAssignment } from "./internal";
@@ -101,8 +101,6 @@ export { readActiveGenerationsForRecovery } from "./generation-details";
 
 export type { GenerationRequestOverrides } from "./types";
 export { DEFAULT_CONVERSATION_GENERATION_SETTINGS } from "./generation-settings";
-
-export { readVariantData } from "./variant-data";
 
 export { forkConversation } from "./commands/fork-conversation";
 export { checkBoxValuesInChats } from "./box-values";

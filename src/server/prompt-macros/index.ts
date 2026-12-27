@@ -1,7 +1,6 @@
 import { variantDataCodecs, MACRO_DATA_NAMESPACE, macroWritesKey } from "../../shared/variant-data-codecs";
 import { isMacroValue, isMacroVariableName, type MacroValue, type MacroVariableWrite } from "../../shared/contract/macro-variable-write";
 import type { ConversationDataEntry } from "../conversation";
-import type { MacroVariable, MacroVariableSource } from "../../shared/contract/macro-variables";
 import { parseGenerationJson } from "../../shared/generation-provenance";
 
 // @approved
@@ -15,9 +14,11 @@ export const macroInitialValuePrefix = (presetId: number): string => `initial:${
 
 export const macroInitialValueKey = (presetId: number, name: string): string => `${macroInitialValuePrefix(presetId)}${encodedName(name)}`;
 
-const parsedInitial = (entry: ConversationDataEntry, presetId: number): { name: string; value: MacroValue } | undefined => {
+type InitialValue = Pick<ConversationDataEntry, "key" | "value">;
+
+const parsedInitial = (entry: InitialValue, presetId: number): { name: string; value: MacroValue } | undefined => {
 	const prefix = macroInitialValuePrefix(presetId);
-	if (entry.namespace !== MACRO_DATA_NAMESPACE || !entry.key.startsWith(prefix)) return undefined;
+	if (!entry.key.startsWith(prefix)) return undefined;
 	let name: string;
 	try {
 		name = decodeURIComponent(entry.key.slice(prefix.length));
@@ -35,92 +36,27 @@ export const macroWritesToData = (presetId: number, writes: readonly MacroVariab
 	return { namespace: MACRO_DATA_NAMESPACE, key: macroWritesKey(presetId), value: variantDataCodecs.macroWrites.encode(writes) };
 };
 
-/** @approved Read only valid initial values for one Conversation and preset. */
-const readMacroInitialValues = (entries: readonly ConversationDataEntry[], presetId: number): Map<string, MacroValue> => {
-	const values = new Map<string, MacroValue>();
-	for (const entry of entries) {
-		const parsed = parsedInitial(entry, presetId);
-		if (parsed !== undefined) values.set(parsed.name, parsed.value);
-	}
-	return values;
-};
-
-type MacroWriteRecord = { key: string; writes: MacroVariableWrite[] };
-
-/** @approved Read ordered resolved writes stored on one Variant for one originating preset. */
-export const readMacroWrites = (records: readonly MacroWriteRecord[], presetId: number): MacroVariableWrite[] =>
-	records.find((record) => record.key === macroWritesKey(presetId))?.writes ?? [];
-
-type SelectedVariant = {
-	selected: boolean;
-	macroWrites: readonly MacroWriteRecord[];
-};
-
-const forEachSelectedWrite = <Variant extends SelectedVariant>(
-	variants: readonly Variant[],
-	presetId: number,
-	visit: (write: MacroVariableWrite, variant: Variant) => void,
-): void => {
-	for (const variant of variants) {
-		if (!variant.selected) continue;
-		for (const write of readMacroWrites(variant.macroWrites, presetId)) visit(write, variant);
-	}
-};
-
-const compareVariableNames = (left: string, right: string): number => (left < right ? -1 : left > right ? 1 : 0);
-
-/** @approved Derive effective state from the baseline and selected narrative path, in Message order. */
-export const deriveMacroState = (input: {
-	initialData: readonly ConversationDataEntry[];
+interface MacroHistory {
 	presetId: number;
-	selectedVariants: readonly SelectedVariant[];
-}): Map<string, MacroValue> => {
-	const values = readMacroInitialValues(input.initialData, input.presetId);
-	forEachSelectedWrite(input.selectedVariants, input.presetId, (write) => {
-		if (write.operation === "delete") values.delete(write.name);
-		else values.set(write.name, write.value);
-	});
-	return values;
-};
+	initialData: readonly InitialValue[];
+	variantIds: readonly number[];
+	writes: ReadonlyMap<number, readonly MacroVariableWrite[]>;
+}
 
-/** @approved Derive effective values while retaining the write that supplied each value. */
-export const deriveMacroVariables = (input: {
-	initialData: readonly ConversationDataEntry[];
-	presetId: number;
-	selectedVariants: readonly {
-		selected: boolean;
-		macroWrites: readonly MacroWriteRecord[];
-		messageId: number;
-		messagePosition: number;
-		variantId: number;
-		variantPosition: number;
-	}[];
-}): MacroVariable[] => {
-	const values = new Map<string, { value: MacroValue; source: MacroVariableSource }>();
-	for (const [name, value] of readMacroInitialValues(input.initialData, input.presetId)) {
-		values.set(name, { value, source: { type: "initial" } });
+export function deriveMacroState<T>(
+	{ presetId, initialData, variantIds, writes }: MacroHistory,
+	resolve: (name: string, value: MacroValue, variantId?: number) => T,
+): Map<string, T> {
+	const values = new Map<string, T>();
+	for (const entry of initialData) {
+		const initial = parsedInitial(entry, presetId);
+		if (initial) values.set(initial.name, resolve(initial.name, initial.value));
 	}
-	forEachSelectedWrite(input.selectedVariants, input.presetId, (write, variant) => {
-		if (write.operation === "delete") {
-			values.delete(write.name);
-			return;
+	for (const id of variantIds) {
+		for (const write of writes.get(id) ?? []) {
+			if (write.operation === "delete") values.delete(write.name);
+			else values.set(write.name, resolve(write.name, write.value, id));
 		}
-		values.set(write.name, {
-			value: write.value,
-			source: {
-				type: "variant",
-				messageId: variant.messageId,
-				messagePosition: variant.messagePosition,
-				variantId: variant.variantId,
-				variantPosition: variant.variantPosition,
-			},
-		});
-	});
-	return [...values.entries()]
-		.sort(([left], [right]) => compareVariableNames(left, right))
-		.map(([name, value]) => ({
-			name,
-			value: value.value,
-			source: value.source,
-		}));
-};
+	}
+	return values;
+}

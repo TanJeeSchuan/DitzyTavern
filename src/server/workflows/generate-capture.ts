@@ -9,8 +9,8 @@ import {
 	promptIntentOf,
 	readConversationGenerationSettingsFromConnection,
 	readConversationSummaryFromConnection,
+	readMacroState,
 	readSelectedHistoryFromConnection,
-	readVariantData,
 	requireSiblingHistoricalControl,
 	requireTerminalTarget,
 	runConversationReadTransaction,
@@ -34,9 +34,7 @@ import type { ModelClientConnectionSnapshot, ModelFetch } from "../model-client"
 import { hasEnabledLoreSlot } from "../../shared/contract/prompt-preset";
 import { createAttemptEnvironment } from "../../shared/prompt-macro-engine";
 import type { GenerationFormattingContext, GenerationTarget } from "../../shared/contract/conversation-schema";
-import { deriveMacroState, macroInitialValuePrefix } from "../prompt-macros";
 import type { MacroValue, MacroVariableWrite } from "../../shared/contract/macro-variable-write";
-import { MACRO_DATA_NAMESPACE } from "../../shared/variant-data-codecs";
 import { boxServices } from "../box/services";
 import type { CaptureRead } from "../box/contract";
 import {
@@ -244,18 +242,14 @@ function snapshotGenerationInputs(db: ConversationDatabase, input: PrepareGenera
 		throw new InvalidConversationCommandError("The Conversation's generation inputs are unavailable.");
 	}
 	const targetCapture = captureTarget(db, input.conversationId, target, settings);
-	const selected = readSelectedHistoryFromConnection(db, input.conversationId, {
-		targetMessageId: targetCapture.historyBound,
-		conversationDataNamespace: MACRO_DATA_NAMESPACE,
-		conversationDataKeyPrefix: macroInitialValuePrefix(recipe.id),
-	});
+	const selected = readSelectedHistoryFromConnection(db, input.conversationId, { targetMessageId: targetCapture.historyBound });
 	if (selected === undefined) throw new ConversationNotFoundError(input.conversationId);
 	const variantIds = selected.messages.flatMap((message) => (message.variant === null ? [] : [message.variant.id]));
 	const boxWarnings: PromptWarning[] = [];
 	const chat = chatBoxes(db, input.conversationId);
 	const boxImages = captureBoxPromptImages(db, chat);
 	const boxes = participatingBoxes(chat, recipe.slots, readBoxLifecycles(db, input.conversationId));
-	const variantData = readVariantData(db, variantIds, ["macroWrites"]);
+	const macroState = readMacroState(db, input.conversationId, recipe.id, variantIds);
 	const folds = readBoxFolds(db, variantIds, summary.boxSetups, boxes);
 	const messageMoves = readMessageMoves(
 		db,
@@ -328,16 +322,6 @@ function snapshotGenerationInputs(db: ConversationDatabase, input: PrepareGenera
 				connectionSettings: input.connectionSettings,
 			})
 		: null;
-	const macroState = new Map(
-		deriveMacroState({
-			initialData: selected.initialData,
-			presetId: recipe.id,
-			selectedVariants: selected.messages.map((message) => ({
-				selected: message.variant !== null,
-				macroWrites: message.variant === null ? [] : (variantData.get(message.variant.id)?.macroWrites ?? []),
-			})),
-		}),
-	);
 	const seed = input.seed ?? seedDefault ?? newVariantSeed();
 	return {
 		target: captured,

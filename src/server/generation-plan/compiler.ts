@@ -156,20 +156,21 @@ export const compileGenerationPlan = (input: CompileGenerationPlanInput): Genera
 	// every other intent protects the latest human entry by default. A prefill
 	// intent without preceding model history has no prefix to continue from,
 	// so the compilation fails clearly instead of misreporting a budget index.
-	const protectedHistoryIndex =
-		intent?.type === "continuation" && intent.strategy === "assistant-prefill" ? input.context.length - 1 : input.protectedHistoryIndex;
-	if (protectedHistoryIndex !== undefined && protectedHistoryIndex < 0) {
+	const prefill = intent?.type === "continuation" && intent.strategy === "assistant-prefill";
+	if (prefill && input.context.length === 0) {
 		throw new Error("An assistant-prefill Continuation requires preceding model history to prefill from.");
 	}
-	const loreProtected =
-		protectedHistoryIndex === undefined ? input.context.findLast(({ role }) => role === "human") : input.context[protectedHistoryIndex];
-	const protectedContext = loreProtected === undefined ? [] : [loreProtected];
+	const protectedHistoryIndex = prefill ? input.context.length - 1 : (input.protectedHistoryIndex ?? latestHumanIndex(input.context));
+	const protectedEntry = protectedHistoryIndex === undefined ? undefined : input.context[protectedHistoryIndex];
+	if (protectedHistoryIndex !== undefined && protectedEntry === undefined) {
+		throw new Error("The protected Prompt history index is outside the candidate history.");
+	}
 	const admissions = admitDynamicBlocks({
 		recipe: input.recipe,
 		lore: candidates,
 		boxes: input.boxes,
 		loreAllowance,
-		protectedContext,
+		protectedContext: protectedEntry === undefined ? [] : [protectedEntry],
 		compile: compileWith,
 		expansions: attempt.state.expansionCache,
 		contextLimit: input.settings.contextLimit,
@@ -197,6 +198,11 @@ export const compileGenerationPlan = (input: CompileGenerationPlanInput): Genera
 		boxTraces: boxBudgetEvidence(input.boxes, admissions.decisions, budgeted.promptPlan),
 		effectiveSettings: effectiveGenerationSettingsFor(input.settings, intent, input.connection),
 	};
+};
+
+const latestHumanIndex = (context: readonly PromptContextEntry[]) => {
+	const index = context.findLastIndex(({ role }) => role === "human");
+	return index === -1 ? undefined : index;
 };
 
 const withLoreBudgetEvidence = (

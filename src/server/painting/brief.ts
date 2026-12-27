@@ -7,7 +7,7 @@ import {
 	readConversationSummaryFromConnection,
 	readConversationGenerationSettingsFromConnection,
 	readHistoryThroughVariant,
-	readVariantData,
+	readMacroState,
 	readPaintPresetSelection,
 	runConversationReadTransaction,
 } from "../conversation";
@@ -18,7 +18,6 @@ import { requirePaintPresetRecipe } from "../prompt-preset";
 import { hasEnabledLoreSlot, type PromptPresetSlot } from "../../shared/contract/prompt-preset";
 import { captureScopedLore, evaluateScopedLore, noLoreEvaluation, type ScopedLoreEvaluation } from "../lorebook/evaluation";
 import { createAttemptEnvironment } from "../../shared/prompt-macro-engine";
-import { deriveMacroState } from "../prompt-macros";
 import { imageLoader } from "../image";
 import { promptImageResolutionFor } from "../workflows/prompt-image-resolution";
 import { castNameMatches } from "../../shared/literal-matching";
@@ -49,16 +48,8 @@ export async function* writeBrief(
 		const profile = connectionSettings.profiles.find((profile) => profile.id === settings.connectionProfileId);
 		if (!profile) throw new InvalidConversationCommandError("Choose a story model and connection before writing a Brief.");
 		const connection = connectionSnapshotOf(connectionSettings, profile);
-		const variantIds = selected.messages.flatMap(({ variant }) => (variant === null ? [] : [variant.id]));
-		const variantData = readVariantData(db, variantIds, ["macroWrites"]);
-		const variables = deriveMacroState({
-			initialData: selected.initialData,
-			presetId: preset.id,
-			selectedVariants: selected.messages.map(({ variant }) => ({
-				selected: variant !== null,
-				macroWrites: variant === null ? [] : (variantData.get(variant.id)?.macroWrites ?? []),
-			})),
-		});
+		const variantIds = history.map(({ variant }) => variant.id);
+		const variables = readMacroState(db, conversationId, preset.id, variantIds);
 		const recipe: PromptPresetSlot[] = preset.slots.map((slot) =>
 			slot.reference === "brief-instruction" ? { ...slot, reference: "instruction", name: "Brief instruction" } : slot,
 		);

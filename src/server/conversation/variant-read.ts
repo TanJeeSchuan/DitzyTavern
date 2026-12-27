@@ -75,7 +75,7 @@ export function readSelectedPassages(
 			.all()
 			.map((row) => row.id);
 	}
-	const read = readSelectedHistory(database, conversationId, { ids, conversationData: false });
+	const read = readSelectedHistory(database, conversationId, { ids });
 	if (read === undefined) return undefined;
 	const active = readActiveVariantIds(database, conversationId);
 	return read.messages.map((message) => ({

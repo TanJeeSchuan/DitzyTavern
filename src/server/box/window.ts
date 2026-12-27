@@ -25,7 +25,7 @@ export const readBoxWindow = <Read>(
 ): Read | undefined =>
 	runConversationReadTransaction(database, (db) => {
 		const summary = readConversationSummaryFromConnection(db, conversationId);
-		const history = summary === undefined ? undefined : readSelectedHistoryFromConnection(db, conversationId, { conversationData: false });
+		const history = summary === undefined ? undefined : readSelectedHistoryFromConnection(db, conversationId);
 		const loaded = summary === undefined ? undefined : chatBox(db, conversationId, id);
 		if (summary === undefined || history === undefined || loaded === undefined) return undefined;
 		const setup = summary.boxSetups[id];

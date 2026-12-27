@@ -9,7 +9,7 @@ import {
 	readActiveGenerationDetails,
 	readConversationGenerationSettings,
 	readConversationSummary,
-	readVariantData,
+	readVariantText,
 	type ConversationGenerationSettings,
 } from "../conversation";
 import { recoverActiveGenerations } from "../workflows/generation-recovery";
@@ -278,10 +278,7 @@ test("an Active Generation interrupted by the checkpoint-delta upgrade still rec
 	initializeDatabase(database);
 	observeConversationWrites(database, () => () => {});
 	expect(recoverActiveGenerations(database)).toMatchObject({ interrupted: 1, removed: 0, failed: 0 });
-	expect(database.query<{ content: string }, []>("SELECT content FROM message_variant WHERE id = 1").get()?.content).toBe(
-		"The tide turns.",
-	);
-	expect(readVariantData(drizzle(database), [1], ["reasoning"]).get(1)?.reasoning).toBe("Watch the pier.");
+	expect(readVariantText(database, 1, 1, 1)).toEqual({ content: "The tide turns.", reasoning: "Watch the pier." });
 });
 
 test("a Generation capture stored before inspection kept its model is cleared rather than inspected without one", async () => {

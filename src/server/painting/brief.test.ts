@@ -41,6 +41,13 @@ const collectBrief = (database: Database, chatId: number, request: BriefRequest,
 	return Array.fromAsync(writeBrief(database, chatId, request, { masterKey: key, fetch }, new AbortController().signal));
 };
 
+const setTone = (database: Database, presetId: number, variantId: number, tone: string) => {
+	const entry = macroWritesToData(presetId, [{ operation: "set", name: "tone", value: tone }])!;
+	database
+		.query("INSERT INTO message_variant_data (message_variant_id, namespace, key, value) VALUES (?, ?, ?, ?)")
+		.run(variantId, entry.namespace, entry.key, entry.value);
+};
+
 const postBrief = (routes: ReturnType<typeof createPaintingRoutes>, chatId: number, body: BriefRequest) =>
 	routes.handle(
 		new Request(`http://localhost/api/conversations/${chatId}/brief`, {
@@ -124,11 +131,12 @@ test("a Brief uses its Paint Preset, the last N selected Messages ending at the 
 					reference: "brief-instruction",
 					enabled: true,
 					role: "assistant",
-					content: "Paint {{self}} in charcoal on {{date}}. {{setvar::temporary::changed}}",
+					content: "Paint {{self}} in {{getvar::tone}} charcoal on {{date}}. {{setvar::temporary::changed}}",
 				},
 				{ reference: "instruction", enabled: true, role: "system", name: "End", content: "Last preset block." },
 			],
 		});
+		setTone(database, preset.id, snapshot.messages[0]!.variants[0]!.id, "warm");
 		const configured = executeConversationCommand(database, {
 			conversationId: chat.id,
 			expectedRevision: chat.revision,
@@ -168,7 +176,7 @@ test("a Brief uses its Paint Preset, the last N selected Messages ending at the 
 			{ role: "system", content: "The lantern is green." },
 			{ role: "assistant", content: "River lantern" },
 			{ role: "assistant", content: "At the bridge" },
-			{ role: "assistant", content: "Paint Writer in charcoal on 14 juin 2026. " },
+			{ role: "assistant", content: "Paint Writer in warm charcoal on 14 juin 2026. " },
 			{ role: "system", content: "Last preset block." },
 			{ role: "user", content: "Focus on {{self}} at the bridge." },
 		]);
@@ -305,16 +313,8 @@ test("a Brief pins its target Variant after a swipe and reads only its own prese
 			expectedRevision: chat.revision,
 			action: { type: "select-prompt-preset", promptPresetId: preset.id },
 		});
-		for (const [variantId, tone] of [
-			[original.id, "warm"],
-			[swiped.id, "cold"],
-		] as const) {
-			const entry = macroWritesToData(preset.id, [{ operation: "set", name: "tone", value: tone }]);
-			if (!entry) throw new Error("Macro fixture missing");
-			database
-				.query("INSERT INTO message_variant_data (message_variant_id, namespace, key, value) VALUES (?, ?, ?, ?)")
-				.run(variantId, entry.namespace, entry.key, entry.value);
-		}
+		setTone(database, preset.id, original.id, "warm");
+		setTone(database, preset.id, swiped.id, "cold");
 		const selection = executeConversationCommand(database, {
 			conversationId: chat.id,
 			expectedRevision: selected.revision,

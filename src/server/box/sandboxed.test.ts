@@ -150,7 +150,7 @@ test("a read's snapshot reads only the Box's own values, takes no other query, a
 				db,
 				conversationId: chat.id,
 				summary: readConversationSummaryFromConnection(db, chat.id)!, // @approved The Chat was just created.
-				history: readSelectedHistoryFromConnection(db, chat.id, { conversationData: false })!,
+				history: readSelectedHistoryFromConnection(db, chat.id)!,
 				setup: undefined,
 				state: undefined, // @approved The Chat was just created.
 			}),

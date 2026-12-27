@@ -1,7 +1,7 @@
 import { generationGate } from "./generation-gate";
-import { MACRO_DATA_NAMESPACE } from "../../shared/variant-data-codecs";
+import { MACRO_DATA_NAMESPACE, variantDataCodecs } from "../../shared/variant-data-codecs";
 import type { Database } from "bun:sqlite";
-import { and, eq, max } from "drizzle-orm";
+import { and, eq, like, max } from "drizzle-orm";
 import {
 	conversationDataTable,
 	conversationPromptPresetTable,
@@ -10,13 +10,13 @@ import {
 	messageTable,
 	promptPresetTable,
 } from "../database/schema";
-import { deriveMacroVariables, macroInitialValuePrefix, macroInitialValueKey, macroWritesToData, readMacroWrites } from "../prompt-macros";
+import { deriveMacroState, macroInitialValuePrefix, macroInitialValueKey, macroWritesToData } from "../prompt-macros";
 import { isMacroValue, isMacroVariableName, type MacroValue, type MacroVariableWrite } from "../../shared/contract/macro-variable-write";
-import type { MacroVariables } from "../../shared/contract/macro-variables";
+import type { MacroVariable, MacroVariables, MacroVariableSource } from "../../shared/contract/macro-variables";
 import type { ConversationSummary } from "./types";
 import { requireConversationRevision, type ConversationDatabase } from "./internal";
 import { readSelectedHistoryFromConnection } from "./selected-history";
-import { readVariantData } from "./variant-data";
+import { loadVariantDataRows } from "./message-rows";
 import { advanceConversationRevision, runConversationReadTransaction, runConversationTransaction } from "./commands/transaction";
 import { InvalidConversationCommandError } from "./errors";
 
@@ -68,6 +68,35 @@ const requireMacroValue = (value: MacroValue | undefined): MacroValue => {
 	return value;
 };
 
+const readMacroWrites = (db: ConversationDatabase, presetId: number, variantIds: readonly number[]) => {
+	const codec = variantDataCodecs.macroWrites;
+	const filter = and(eq(messageVariantDataTable.namespace, codec.namespace), eq(messageVariantDataTable.key, codec.key(presetId)));
+	const writes = new Map<number, MacroVariableWrite[]>();
+	for (const [id, entries] of loadVariantDataRows(db, variantIds, filter)) {
+		const decoded = codec.decodeOptional(entries[0]!.value);
+		if (decoded) writes.set(id, decoded);
+	}
+	return writes;
+};
+
+const readMacroHistory = (db: ConversationDatabase, conversationId: number, presetId: number, variantIds: readonly number[]) => {
+	const initialData = db
+		.select({ key: conversationDataTable.key, value: conversationDataTable.value })
+		.from(conversationDataTable)
+		.where(
+			and(
+				eq(conversationDataTable.conversation_id, conversationId),
+				eq(conversationDataTable.namespace, MACRO_DATA_NAMESPACE),
+				like(conversationDataTable.key, `${macroInitialValuePrefix(presetId)}%`),
+			),
+		)
+		.all();
+	return { presetId, initialData, variantIds, writes: readMacroWrites(db, presetId, variantIds) };
+};
+
+export const readMacroState = (db: ConversationDatabase, conversationId: number, presetId: number, variantIds: readonly number[]) =>
+	deriveMacroState(readMacroHistory(db, conversationId, presetId, variantIds), (_, value) => value);
+
 const readMacroVariablesFromConnection = (
 	db: ConversationDatabase,
 	conversationId: number,
@@ -90,49 +119,28 @@ const readMacroVariablesFromConnection = (
 	if (requestedPreset === undefined) return undefined;
 	const requestedPosition = input.position;
 	if (requestedPosition !== undefined) requireNumber(requestedPosition, "History position");
-	const history = readSelectedHistoryFromConnection(db, conversationId, {
-		position: requestedPosition,
-		conversationDataNamespace: MACRO_DATA_NAMESPACE,
-		conversationDataKeyPrefix: macroInitialValuePrefix(presetId),
-	});
+	const history = readSelectedHistoryFromConnection(db, conversationId, { position: requestedPosition });
 	if (history === undefined) return undefined;
-	const macroWrites = readVariantData(
-		db,
-		history.messages.flatMap((message) => (message.variant === null ? [] : [message.variant.id])),
-		["macroWrites"],
-	);
-	const selectedVariants = history.messages.flatMap((message) =>
-		message.variant === null
-			? []
-			: [
-					{
-						selected: true as const,
-						macroWrites: macroWrites.get(message.variant.id)?.macroWrites ?? [],
-						messageId: message.id,
-						messagePosition: message.position,
-						variantId: message.variant.id,
-						variantPosition: message.variant.position,
-					},
-				],
-	);
-	const targetVariant = selectedVariants.at(-1);
-	const variables = deriveMacroVariables({ initialData: history.initialData, presetId, selectedVariants });
+	const sources = new Map<number, MacroVariableSource>();
+	let target: MacroVariableSource = { type: "initial" };
+	for (const { id, position, variant } of history.messages) {
+		if (!variant) continue;
+		target = { type: "variant", messageId: id, messagePosition: position, variantId: variant.id, variantPosition: variant.position };
+		sources.set(variant.id, target);
+	}
+	const path = readMacroHistory(db, conversationId, presetId, [...sources.keys()]);
+	const variables = deriveMacroState(path, (name, value, variantId): MacroVariable => ({
+		name,
+		value,
+		source: variantId === undefined ? { type: "initial" } : sources.get(variantId)!,
+	}));
 	return {
 		conversationId,
 		promptPresetId: presetId,
 		promptPresetName: requestedPreset.name,
 		position: history.position,
-		target:
-			targetVariant === undefined
-				? { type: "initial" }
-				: {
-						type: "variant",
-						messageId: targetVariant.messageId,
-						messagePosition: targetVariant.messagePosition,
-						variantId: targetVariant.variantId,
-						variantPosition: targetVariant.variantPosition,
-					},
-		variables,
+		target,
+		variables: [...variables.values()].sort((left, right) => (left.name < right.name ? -1 : left.name > right.name ? 1 : 0)),
 	};
 };
 
@@ -214,8 +222,8 @@ export const editMacroVariables = (database: Database, input: EditMacroVariables
 				.where(and(eq(messageVariantTable.message_id, message.id), eq(messageVariantTable.selected, true)))
 				.get();
 			if (variant === undefined) throw new InvalidConversationCommandError("The selected history position has no selected Variant.");
-			const stored = readVariantData(db, [variant.id], ["macroWrites"]).get(variant.id)?.macroWrites ?? [];
-			const entry = macroWritesToData(input.promptPresetId, [...readMacroWrites(stored, input.promptPresetId), write]);
+			const stored = readMacroWrites(db, input.promptPresetId, [variant.id]).get(variant.id) ?? [];
+			const entry = macroWritesToData(input.promptPresetId, [...stored, write]);
 			if (entry === null) throw new InvalidConversationCommandError("A Macro write must become a Variant record.");
 			db.insert(messageVariantDataTable)
 				.values({ message_variant_id: variant.id, ...entry })
