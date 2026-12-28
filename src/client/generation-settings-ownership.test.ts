@@ -110,6 +110,7 @@ function createSession() {
 				instruction: "Continue the narrative.",
 				prefillSuffix: "",
 				imagePlacement: "last",
+				thinkingEffort: null,
 			},
 			surface: {
 				conversationId: conversation.id,

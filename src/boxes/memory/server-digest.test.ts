@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { insertPassage, openObservedDatabase } from "../../server/test-fixtures/conversation";
 import { initializeConnectionSecretKey } from "../../server/connection-secrets";
@@ -142,6 +142,25 @@ describe("Memory's digest", () => {
 		expect(calls.decisions).toEqual([]);
 	});
 
+	test("a rejected extraction stores and logs the provider's reason, bounded and without the connection's secrets", async () => {
+		const logged = spyOn(console, "error").mockImplementation(() => {});
+		try {
+			const story = passage(1, "Maren promised a key.");
+			const reason = { error: { message: "reasoning_effort is not supported", key: "fake-secret", pad: "x".repeat(8_000) } };
+			const slot = await digest(story.variantId, async () => Response.json(reason, { status: 400 }));
+			const message = slot?.error?.message ?? "";
+			expect(message).toContain("The provider request failed with HTTP 400");
+			expect(message).toContain("reasoning_effort is not supported");
+			expect(message).toContain("[REDACTED]");
+			expect(message).not.toContain("fake-secret");
+			expect(message).toHaveLength(4_096);
+			expect(logged.mock.calls.flat().join(" ")).toContain("reasoning_effort is not supported");
+			expect(logged.mock.calls.flat().join(" ")).not.toContain("fake-secret");
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
 	test("drops the oldest preceding Messages until the source fits the extraction context", async () => {
 		const { revision: expectedRevision, ...settings } = readMemorySettings(database);
 		applyMemorySettings(database, {
@@ -271,5 +290,162 @@ describe("Memory's digest", () => {
 			"Writer unrolled [Image: the map].",
 		]);
 		expect(calls.extraction[0]).not.toContain("d".repeat(64));
+	});
+
+	describe("recovering an unusable reply", () => {
+		const text = "Maren promised Writer the brass key.";
+		type Sent = {
+			messages: { role: string; content: string }[];
+			max_tokens: number;
+			reasoning_effort?: string;
+		};
+		// The adapter adds the response schema as a system message of its own.
+		const systemOf = ({ messages }: Sent) => messages.filter(({ role }) => role === "system");
+		const turnsOf = ({ messages }: Sent) => messages.filter(({ role }) => role !== "system");
+		const claiming = (claim: string, excerpt: string, messageId = 1) => ({
+			claim,
+			attribution: "Narrated event",
+			people: ["Maren"],
+			evidence: [{ messageId, excerpt }],
+		});
+		const good = claiming("Maren promised Writer a key.", text);
+		const misquoted = claiming("The key is brass.", "Maren promised Writer a brass key.");
+		const reply = (...candidates: object[]) => completion(JSON.stringify({ candidates }));
+		const recover = async (...replies: (() => Response)[]) => {
+			const sent: Sent[] = [];
+			const story = passage(1, text);
+			expect(story.messageId).toBe(1);
+			const slot = await digest(story.variantId, async (input, init) => {
+				if (String(input).endsWith("/systemone")) return provider(calls)(input, init);
+				sent.push(JSON.parse(String(init?.body)));
+				const next = replies.shift();
+				if (next === undefined) throw new Error("Unexpected extraction request.");
+				return next();
+			});
+			expect(replies).toHaveLength(0);
+			return { sent, claims: slot?.automatic?.claims.map(({ claim }) => claim), error: slot?.error?.message };
+		};
+		const configure = (changes: Partial<Omit<ReturnType<typeof readMemorySettings>, "revision">>) => {
+			const { revision: expectedRevision, ...settings } = readMemorySettings(database);
+			applyMemorySettings(database, { ...settings, expectedRevision, ...changes });
+		};
+
+		test("one correction turn carries the instructions, the model's reply and what was wrong with which candidate", async () => {
+			const { sent, claims } = await recover(
+				() => reply(good, misquoted),
+				() => reply(claiming("The key is brass.", "the brass key")),
+			);
+			expect(claims).toEqual([good.claim, "The key is brass."]);
+			const [first, second] = sent;
+			expect(systemOf(second!)).toEqual(first!.messages);
+			const turns = turnsOf(second!);
+			expect(turns.map(({ role }) => role)).toEqual(["user", "assistant", "user"]);
+			expect(turns[1]!.content).toBe(JSON.stringify({ candidates: [good, misquoted] }));
+			const correction = turns[2]!.content;
+			expect(correction).toContain("Memory candidate 2 cites an excerpt that is not exact captured source text");
+			expect(correction).toContain(JSON.stringify("Maren promised Writer a brass key."));
+			expect(correction).not.toContain("Memory candidate 1 ");
+		});
+
+		test("a correction is held to the exact-quote rule, is asked for once and leaves the valid candidates", async () => {
+			const { claims, error } = await recover(
+				() => reply(good, misquoted),
+				() => reply({ ...misquoted, evidence: [{ messageId: 1, excerpt: "maren promised writer the brass key." }] }),
+			);
+			expect(claims).toEqual([good.claim]);
+			expect(error).toBeUndefined();
+		});
+
+		test.each([
+			["is rejected", () => new Response("no", { status: 400 })],
+			["meets an outage", () => new Response("", { status: 503 })],
+			["is malformed", () => completion("Sorry, here it is:")],
+			["is truncated", () => completion('{"candidates":[', "length")],
+		])("the valid candidates stay when the correction %s", async (_, failed) => {
+			const { claims, error } = await recover(() => reply(good, misquoted), failed);
+			expect(claims).toEqual([good.claim]);
+			expect(error).toBeUndefined();
+		});
+
+		test("one candidate in the wrong format costs only itself, even when its correction fails too", async () => {
+			const numberless = { ...misquoted, evidence: [{ messageId: "the last one", excerpt: "Maren" }] };
+			const { sent, claims, error } = await recover(
+				() => completion(JSON.stringify({ candidates: [good, numberless] })),
+				() => completion("Sorry, here it is:"),
+			);
+			expect({ claims, error }).toEqual({ claims: [good.claim], error: undefined });
+			const correction = sent[1]!.messages.at(-1)!.content;
+			expect(correction).toContain("Memory candidate 2 is not in the format asked for at /evidence/0/messageId");
+			expect(correction).toContain("already kept");
+		});
+
+		test("malformed JSON is corrected whole, and a passage with no usable reply at all fails with the reason", async () => {
+			const recovered = await recover(
+				() => completion(`Here:\n${JSON.stringify({ candidates: [good] })}`),
+				() => reply(good),
+			);
+			expect(recovered.claims).toEqual([good.claim]);
+			const correction = recovered.sent[1]!.messages.at(-1)!.content;
+			expect(correction).toContain("malformed or invalid JSON");
+			expect(correction).toContain("the whole JSON object");
+			expect(correction).not.toContain("already kept");
+		});
+
+		test.each([
+			["malformed", () => completion("{"), "malformed or invalid JSON"],
+			["misquoted", () => reply(misquoted), "not exact captured source text"],
+		])("a passage whose every reply is %s fails after one correction", async (_, unusable, reason) => {
+			const { claims, error } = await recover(unusable, unusable);
+			expect(claims).toBeUndefined();
+			expect(error).toContain("nothing usable, even after one correction");
+			expect(error).toContain(reason);
+		});
+
+		test("a correction that meets an outage with nothing kept is tried again from the start", async () => {
+			const { sent, claims } = await recover(
+				() => completion("{"),
+				() => new Response("", { status: 503 }),
+				() => reply(good),
+			);
+			expect(claims).toEqual([good.claim]);
+			expect(sent.map((body) => turnsOf(body).length)).toEqual([0, 3, 0]);
+		});
+
+		test("candidates that cite only an earlier Message settle the passage empty in one request", async () => {
+			const earlier = passage(1, "Writer asked about the key.");
+			const story = passage(2, text);
+			let requests = 0;
+			const slot = await digest(story.variantId, async () => {
+				requests += 1;
+				return reply(claiming("Writer asked.", "Writer asked about the key.", earlier.messageId));
+			});
+			expect(slot?.automatic).toEqual({ claims: [] });
+			expect(slot?.error).toBeUndefined();
+			expect(requests).toBe(1);
+		});
+
+		test("truncated output is asked for again from scratch with twice the room and low effort", async () => {
+			configure({ contextLimit: 60_000, outputReserve: 8_000, thinkingEffort: "high" });
+			const { sent, claims } = await recover(
+				() => completion('{"candidates":[', "length"),
+				() => reply(good),
+			);
+			expect(claims).toEqual([good.claim]);
+			expect(sent[1]!.messages).toEqual(sent[0]!.messages);
+			expect(sent.map((body) => [body.max_tokens, body.reasoning_effort])).toEqual([
+				[8_000, "high"],
+				[16_000, "low"],
+			]);
+		});
+
+		test("the retry of truncated output stays inside the context limit, sends no effort the setting withholds and happens once", async () => {
+			configure({ contextLimit: 12_000, outputReserve: 8_000, thinkingEffort: null });
+			const truncated = () => completion('{"candidates":[', "length");
+			const { sent, error } = await recover(truncated, truncated);
+			expect(error).toContain("output was truncated");
+			expect(sent[1]!.max_tokens).toBeGreaterThan(8_000);
+			expect(sent[1]!.max_tokens).toBeLessThan(12_000 - 500);
+			expect(sent[1]!.reasoning_effort).toBeUndefined();
+		});
 	});
 });

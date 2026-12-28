@@ -1,5 +1,5 @@
 import { testDirectory } from "../test-fixtures/scratch";
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, test, jest } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { drizzle } from "drizzle-orm/bun-sqlite";
@@ -768,6 +768,35 @@ test("the host stops waiting for a trusted Box's async hook that ignores its sig
 		const pending = run?.(undefined as never, { signal: controller.signal } as never);
 		controller.abort();
 		await expect(pending).rejects.toThrow("did not settle");
+	}
+});
+
+test("the host waits out a digest longer than Memory's 10-minute extraction limit, and still ends one that never settles", async () => {
+	const {
+		boxes: [lantern],
+	} = await discoverBoxes([
+		installPlugins({
+			lantern: {
+				fields: `${recordField}, ${decisionField}`,
+				server: "export default { records: { digest: { window: 0, run: () => new Promise(() => {}) } } };",
+			},
+		}),
+	]);
+	jest.useFakeTimers();
+	try {
+		let ended: string | undefined;
+		// SAFETY: the hook ignores its input and reads nothing from its context.
+		const pending = lantern?.box.records?.digest
+			?.run(undefined as never, { signal: new AbortController().signal } as never)
+			.catch((error: Error) => (ended = error.message));
+		jest.advanceTimersByTime(11 * 60_000);
+		await Promise.resolve();
+		expect(ended).toBeUndefined();
+		jest.advanceTimersByTime(5 * 60_000);
+		await pending;
+		expect(ended).toBe("The lantern Box's records.digest.run did not settle within 900 s.");
+	} finally {
+		jest.useRealTimers();
 	}
 });
 

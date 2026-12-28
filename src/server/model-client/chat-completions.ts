@@ -8,8 +8,15 @@ import { OUTPUT_LIMIT_CHAT_COMPLETIONS_WIRE_KEYS, STRUCTURAL_CHAT_COMPLETIONS_WI
 import type { ModelClient, ModelClientEvent, ModelClientGenerationInput, ModelClientUsage } from "./types";
 import { authenticatedHeaders } from "./authenticated-headers";
 import type { ModelFetch } from "./model-fetch";
-import { createModelAdapter, isModelAdapter } from "./adapter";
-import { ModelClientTransportError, toModelClientTransportError } from "./errors";
+import { createModelAdapter, isModelAdapter, thinkingEffortOptions } from "./adapter";
+import {
+	isRefusedRedirect,
+	ModelClientTransportError,
+	toModelClientTransportError,
+	transientResponse,
+	UNAVAILABLE,
+	type TransientFailure,
+} from "./errors";
 import { formatProviderError } from "./provider-errors";
 import { toMessages, type ImageLoader } from "./chat-messages";
 import { monitorSseActivity } from "./sse-activity";
@@ -77,6 +84,7 @@ async function* generateOpenAICompatibleStream(options: {
 	const settings = options.input.generationSettings;
 	const controller = new AbortController();
 	let cancellation: "cancelled" | "inactivity" | null = null;
+	let connectionLost: TransientFailure | undefined;
 	let inactivityTimer: ReturnType<typeof setTimeout> | undefined;
 	const resetInactivity = () => {
 		if (inactivityTimer !== undefined) clearTimeout(inactivityTimer);
@@ -121,10 +129,16 @@ async function* generateOpenAICompatibleStream(options: {
 		};
 		const body = overriddenBody(init);
 		if (body !== undefined) request.body = body;
-		const response = await options.actualFetch(options.requestUrl, request);
+		const response = await options.actualFetch(options.requestUrl, request).catch((error: Error) => {
+			if (!isRefusedRedirect(error)) connectionLost = UNAVAILABLE;
+			throw error;
+		});
 		await rejectProviderResponse(response, [options.credential, ...Object.values(options.customHeaders)]);
 		return monitorSseActivity(response, {
 			onActivity: resetInactivity,
+			onReadFailure: () => {
+				connectionLost = UNAVAILABLE;
+			},
 			signal: controller.signal,
 		});
 	};
@@ -148,6 +162,7 @@ async function* generateOpenAICompatibleStream(options: {
 			topP: settings.topP ?? undefined,
 			frequencyPenalty: settings.frequencyPenalty ?? undefined,
 			presencePenalty: settings.presencePenalty ?? undefined,
+			providerOptions: thinkingEffortOptions(options.adapter, settings.thinkingEffort),
 			maxOutputTokens: settings.responseBudget,
 			output:
 				options.input.responseSchema === undefined
@@ -194,6 +209,12 @@ async function* generateOpenAICompatibleStream(options: {
 							...Object.values(options.customHeaders),
 						]),
 						"provider",
+						{
+							transient:
+								StreamProviderError.isInstance(part.error) && part.error.isRetryable
+									? { rateLimited: part.error.statusCode === 429 }
+									: connectionLost,
+						},
 					);
 				default:
 					break;
@@ -212,7 +233,10 @@ async function* generateOpenAICompatibleStream(options: {
 		const normalizedFinishReason = normalizeFinishReason(resolvedFinishReason);
 		yield { type: "finished", finishReason: normalizedFinishReason };
 	} catch (error) {
-		throw cancellationFailure(cancellation) ?? (error instanceof ModelClientTransportError ? error : toModelClientTransportError(error));
+		throw (
+			cancellationFailure(cancellation) ??
+			(error instanceof ModelClientTransportError ? error : toModelClientTransportError(error, connectionLost))
+		);
 	} finally {
 		if (inactivityTimer !== undefined) clearTimeout(inactivityTimer);
 		options.input.signal?.removeEventListener("abort", onCallerAbort);
@@ -221,7 +245,9 @@ async function* generateOpenAICompatibleStream(options: {
 
 function cancellationFailure(cancellation: "cancelled" | "inactivity" | null): ModelClientTransportError | undefined {
 	if (cancellation === "inactivity") {
-		return new ModelClientTransportError("The provider stream became inactive before completion.", "inactivity");
+		return new ModelClientTransportError("The provider stream became inactive before completion.", "inactivity", {
+			transient: UNAVAILABLE,
+		});
 	}
 	if (cancellation === "cancelled") {
 		return new ModelClientTransportError("Generation was cancelled.", "cancelled");
@@ -233,7 +259,10 @@ async function rejectProviderResponse(response: Response, secrets: readonly stri
 	if (response.ok) return;
 	const snapshot = await snapshotProviderResponse(response);
 	const responseBody = await readProviderDiagnostic(response, secrets);
-	throw new ModelClientTransportError(formatProviderError(snapshot), "provider", { responseBody });
+	throw new ModelClientTransportError(formatProviderError(snapshot), "provider", {
+		responseBody,
+		transient: transientResponse(response),
+	});
 }
 
 const STRUCTURAL_CHAT_COMPLETIONS_FIELDS = new Set<string>(STRUCTURAL_CHAT_COMPLETIONS_WIRE_KEYS);

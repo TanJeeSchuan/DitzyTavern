@@ -48,6 +48,7 @@ const preview = (conversationId = 7, content = "Expanded"): GenerationPreview =>
 		continuationInstruction: null,
 		continuationPrefillSuffix: null,
 		repeatedImagePlacement: "first",
+		thinkingEffort: null,
 		requestOverrides: {},
 	},
 	budget: { tokenEstimate: 1, responseBudget: 1, safetyAllowance: 1, contextLimit: 10, totalRequiredTokens: 3, budgetFits: true },

@@ -7,6 +7,7 @@ import {
 	useConnectionSettingsQuery,
 	useAsyncEffect,
 	ProfileModelPicker,
+	ThinkingEffortControl,
 	SaveFooter,
 	useSaveGuard,
 	NumberGroup,
@@ -178,6 +179,12 @@ export function MemorySettingsEditor() {
 								emptyLabel="Add a chat connection in Connections to choose a model."
 								label="Extraction model"
 							/>
+						</Field>
+						<Field
+							label="Extraction thinking effort"
+							helper="How much the extraction model thinks before it answers. Thinking counts against the output reserve. Default sends nothing."
+						>
+							<ThinkingEffortControl value={draft.thinkingEffort} onChange={(thinkingEffort) => update({ thinkingEffort })} />
 						</Field>
 						<Field
 							label="Embedding model"

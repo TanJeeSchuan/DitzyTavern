@@ -2,7 +2,8 @@ import type { Database } from "bun:sqlite";
 import { boxMetadata, type BoxDescriptor, type BoxId } from "../../shared/contract/box";
 import { connectionSnapshotOf, createConnectionSettingsModule } from "../connection-settings";
 import { decisionRequest, requestDecisions } from "../decision-model";
-import { collectModelClientGeneration, createModelClient } from "../model-client";
+import { collectModelClientGeneration, createModelClient, ModelClientGenerationError } from "../model-client";
+import { UNAVAILABLE } from "../model-client/errors";
 import type { ModelFetch } from "../model-client/types";
 import type { BoxContext } from "./contract";
 import { resolveBoxDecision } from "./decision-settings";
@@ -39,18 +40,36 @@ export const boxServices =
 			if (profile === undefined) return undefined;
 			const client = createModelClient({ profile, secrets: connections.getProfileSecrets(profileId), fetch });
 			return {
-				complete: ({ model, prompt, contextLimit, responseBudget, signal: limit, onContent, responseSchema }) =>
+				complete: ({
+					model,
+					prompt,
+					turns = [],
+					thinkingEffort = null,
+					contextLimit,
+					responseBudget,
+					signal: limit,
+					onContent,
+					responseSchema,
+				}) =>
 					collectModelClientGeneration(
 						client,
 						{
 							responseSchema,
-							promptPlan: { blocks: [{ kind: "instruction", role: "system", content: prompt }], warnings: [], images: [] },
+							promptPlan: {
+								blocks: [
+									{ kind: "instruction", role: "system", content: prompt },
+									...turns.map((turn) => ({ kind: "message" as const, ...turn })),
+								],
+								warnings: [],
+								images: [],
+							},
 							modelId: model,
 							generationSettings: {
 								temperature: null,
 								topP: null,
 								frequencyPenalty: null,
 								presencePenalty: null,
+								thinkingEffort,
 								contextLimit,
 								responseBudget,
 								requestOverrides: {},
@@ -63,7 +82,13 @@ export const boxServices =
 								if (event.type === "content") onContent?.(event.text);
 							},
 						},
-					),
+					).catch((error: Error) => {
+						// A Box's own time limit is a timeout like the connection's, and not a cancelled job.
+						const timedOut = !signal.aborted && limit?.reason instanceof DOMException && limit.reason.name === "TimeoutError";
+						throw timedOut
+							? new ModelClientGenerationError("inactivity", "The request passed its time limit.", {}, { transient: UNAVAILABLE })
+							: error;
+					}),
 			};
 		},
 		decide: (state, questions, options) => {

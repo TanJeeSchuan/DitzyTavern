@@ -321,6 +321,10 @@ function ProvenanceSettings({ provenance }: { provenance: GenerationProvenance }
 					<dd>{settings.topP ?? "Unset"}</dd>
 				</div>
 				<div>
+					<dt>Thinking effort</dt>
+					<dd className="capitalize">{settings.thinkingEffort ?? "Unset"}</dd>
+				</div>
+				<div>
 					<dt>Response budget</dt>
 					<dd>{settings.responseBudget ?? "Unavailable"}</dd>
 				</div>

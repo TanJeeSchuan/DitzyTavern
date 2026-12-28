@@ -81,6 +81,16 @@ describe("Conversation Generation Settings", () => {
 		expect(readConversationGenerationSettings(database, conversation.id)?.safetyAllowance).toBe(500);
 	});
 
+	test("rejects a stored thinking effort providers do not share", () => {
+		const conversation = createConversationWithHistory(database, { name: "Unknown effort", participants: [] });
+		database
+			.query(
+				"UPDATE conversation_generation_settings SET settings_json = json_set(settings_json, '$.thinkingEffort', 'xhigh') WHERE conversation_id = ?",
+			)
+			.run(conversation.id);
+		expect(() => readConversationGenerationSettings(database, conversation.id)).toThrow("Generation Settings are corrupt");
+	});
+
 	test("returns undefined for a nonexistent Conversation", () => {
 		expect(readConversationGenerationSettings(database, 9999)).toBeUndefined();
 	});
@@ -93,6 +103,7 @@ describe("Conversation Generation Settings", () => {
 			topP: 0.9,
 			frequencyPenalty: -1,
 			presencePenalty: 1.5,
+			thinkingEffort: "medium",
 			contextLimit: 8192,
 			responseBudget: 256,
 			safetyAllowance: 64,

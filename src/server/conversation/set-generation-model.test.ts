@@ -24,6 +24,7 @@ const configuredSettings = (): CanonicalGenerationSettings => ({
 	continuationInstruction: "Keep the voice.",
 	continuationPrefillSuffix: "\n",
 	repeatedImagePlacement: "last",
+	thinkingEffort: "high",
 	requestOverrides: {
 		"chat-completions": { stop: ["\n\nHuman:"] },
 		responses: { max_output_tokens: 64 },

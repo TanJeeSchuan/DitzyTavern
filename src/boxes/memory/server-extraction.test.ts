@@ -18,31 +18,33 @@ const candidate: MemoryCandidate = {
 };
 
 describe("Memory extraction validation", () => {
+	const read = (...candidates: MemoryCandidate[]) => validateMemoryCandidates({ candidates }, [source, ...context], source.messageId);
+	const citing = (...evidence: MemoryCandidate["evidence"]): MemoryCandidate => ({ ...candidate, claim: "Another claim.", evidence });
+	const exactEarlier = { messageId: 9, excerpt: "asked Maren about the lodge key" };
+
 	test("accepts exact selected-source evidence and suppresses duplicate claims", () => {
-		const parsed = { candidates: [candidate, structuredClone(candidate)] };
-		expect(validateMemoryCandidates(parsed, [source], source.messageId)).toEqual([candidate]);
+		expect(read(candidate, structuredClone(candidate))).toEqual({ candidates: [candidate], problems: [] });
 	});
 
-	test("drops individual invalid candidates and keeps the valid ones", () => {
-		const inexact = {
-			...candidate,
-			claim: "Maren gave Writer a key.",
-			evidence: [{ messageId: 10, excerpt: "Maren promised Writer a brass key." }],
-		};
-		expect(validateMemoryCandidates({ candidates: [inexact, candidate] }, [source], source.messageId)).toEqual([candidate]);
-	});
-
-	test("fails when every candidate is invalid", () => {
-		expect(() =>
-			validateMemoryCandidates(
-				{ candidates: [{ ...candidate, evidence: [{ messageId: 10, excerpt: "Maren promised Writer a brass key." }] }] },
-				[source],
-				source.messageId,
-			),
-		).toThrow("not exact captured source text");
-		expect(() => validateMemoryCandidates({ candidates: [{ ...candidate, evidence: [] }] }, [source], source.messageId)).toThrow(
-			"one to three evidence excerpts",
+	test("keeps the valid candidates and names what is wrong with each of the others", () => {
+		const { candidates, problems } = read(
+			citing({ messageId: 10, excerpt: "Maren promised Writer a brass key." }),
+			candidate,
+			citing(),
+			citing({ messageId: 77, excerpt: "Maren promised" }),
 		);
+		expect(candidates).toEqual([candidate]);
+		expect(problems).toEqual([
+			'Memory candidate 1 cites an excerpt that is not exact captured source text: message 10 does not contain "Maren promised Writer a brass key.".',
+			"Memory candidate 3 needs one to three evidence excerpts.",
+			'Memory candidate 4 cites an excerpt that is not exact captured source text: message 77 does not contain "Maren promised".',
+		]);
+	});
+
+	test("drops a candidate that cites only earlier Messages without calling it a problem", () => {
+		expect(read(citing(exactEarlier), citing({ messageId: 9, excerpt: "not what was said" }))).toEqual({ candidates: [], problems: [] });
+		const both = citing(exactEarlier, { messageId: 10, excerpt: "the brass key" });
+		expect(read(both)).toEqual({ candidates: [both], problems: [] });
 	});
 });
 

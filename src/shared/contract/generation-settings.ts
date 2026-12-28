@@ -23,6 +23,13 @@ export const REPEATED_IMAGE_PLACEMENTS = ["first", "last", "every"] as const;
 export const isRepeatedImagePlacement = (value: unknown): value is (typeof REPEATED_IMAGE_PLACEMENTS)[number] =>
 	REPEATED_IMAGE_PLACEMENTS.some((placement) => placement === value);
 
+// How much a reasoning model should think before it writes. Providers name
+// more levels than these three, but not the same ones, and many reject a level
+// they do not know. Null sends nothing, which leaves the provider's default.
+export const THINKING_EFFORTS = ["low", "medium", "high"] as const;
+export const thinkingEffort = Type.Union([Type.Null(), Type.Literal("low"), Type.Literal("medium"), Type.Literal("high")]);
+export type ThinkingEffort = Static<typeof thinkingEffort>;
+
 type LiteralSchemas<Values extends readonly string[]> = { -readonly [K in keyof Values]: TLiteral<Values[K]> };
 // SAFETY: mapping each tuple value to its literal schema preserves its position and value type.
 const repeatedImagePlacementSchemas = REPEATED_IMAGE_PLACEMENTS.map((placement) => Type.Literal(placement)) as LiteralSchemas<
@@ -35,6 +42,7 @@ export const canonicalGenerationSettings = Type.Object({
 	topP: samplingValue,
 	frequencyPenalty: samplingValue,
 	presencePenalty: samplingValue,
+	thinkingEffort,
 	contextLimit: Type.Integer({ minimum: 1 }),
 	responseBudget: Type.Integer({ minimum: 1 }),
 	safetyAllowance: Type.Integer({ minimum: 0 }),

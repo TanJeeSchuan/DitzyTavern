@@ -8,7 +8,6 @@ import { authenticatedHeaders } from "./authenticated-headers";
 import { DecisionModelError, decisionRequest, requestDecisions, resolveDecisionProfile } from "../decision-model";
 import { createModelAdapter, isModelAdapter } from "./adapter";
 import type { ModelFetch } from "./model-fetch";
-import { ModelFetchTimeoutError } from "./model-fetch";
 import { readProviderDiagnostic, redactProviderDiagnostic } from "./diagnostics";
 import { formatProviderError, providerErrorFields, snapshotProviderError } from "./provider-errors";
 import { providerDiagnosticError, type ProviderErrorLike } from "../../shared/contract/provider-response";
@@ -52,7 +51,7 @@ export async function testConnection(input: TestConnectionInput, options: TestCo
 			return { outcome: "success", message: "Connection succeeded. The Decision Model answered the test question." };
 		} catch (error) {
 			return failure(
-				error instanceof ModelFetchTimeoutError ? "timeout" : error instanceof DecisionModelError ? error.kind : "endpoint",
+				error instanceof DecisionModelError ? error.kind : "endpoint",
 				error instanceof Error ? error.message : "The Decision Model test failed.",
 			);
 		}

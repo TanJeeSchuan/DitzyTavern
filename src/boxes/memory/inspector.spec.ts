@@ -18,10 +18,10 @@ test("Memory inspector, settings and participant identity stay available while M
 	await expect(page.getByRole("complementary", { name: "Memories" }).getByRole("button", { name: "Remember this Message" })).toBeDisabled();
 
 	await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Memory", exact: true }).click();
-	await page.getByRole("spinbutton", { name: "Context limit", exact: true }).fill("4096");
+	await page.getByRole("spinbutton", { name: "Context limit", exact: true }).fill("40960");
 	await page.getByRole("button", { name: "Save", exact: true }).click();
 	await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
-	expect((await (await request.get("/api/boxes/memory/settings")).json()).contextLimit).toBe(4096);
+	expect((await (await request.get("/api/boxes/memory/settings")).json()).contextLimit).toBe(40960);
 	await page.getByRole("button", { name: "Close Memory", exact: true }).click();
 
 	await page.getByRole("button", { name: "Cast", exact: true }).click();
@@ -39,7 +39,7 @@ test("Memory inspector, settings and participant identity stay available while M
 	await tools.getByRole("button", { name: "Memories", exact: true }).click();
 	await page.getByRole("button", { name: "More Memory actions" }).click();
 	await page.getByRole("menuitem", { name: "Memory Settings" }).click();
-	await expect(page.getByRole("spinbutton", { name: "Context limit", exact: true })).toHaveValue("4096");
+	await expect(page.getByRole("spinbutton", { name: "Context limit", exact: true })).toHaveValue("40960");
 });
 
 test("Memory traces render in previews, active Generations and saved details even after disabling the Box", async ({ page, llm }) => {
@@ -71,6 +71,20 @@ test("Memory traces render in previews, active Generations and saved details eve
 
 const openMemorySettings = (page: Page) =>
 	page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Memory", exact: true }).click();
+
+test("extraction starts at low thinking effort, and a saved level is still chosen after a reload", async ({ page, request }) => {
+	const saved = async () => (await (await request.get("/api/boxes/memory/settings")).json()).thinkingEffort;
+	await page.goto("/");
+	await openMemorySettings(page);
+	const effort = page.getByRole("radiogroup", { name: "Thinking effort" });
+	await expect(effort.getByRole("radio", { name: "Low" })).toBeChecked();
+	await effort.getByRole("radio", { name: "Default" }).click();
+	await page.getByRole("button", { name: "Save", exact: true }).click();
+	await expect.poll(saved).toBe(null);
+	await page.reload();
+	await openMemorySettings(page);
+	await expect(effort.getByRole("radio", { name: "Default" })).toBeChecked();
+});
 
 test("an emptied Memory Allowance is not saved as zero, and a typed zero is", async ({ page }) => {
 	await page.goto("/");
@@ -105,15 +119,15 @@ test.describe("Memory Settings saved elsewhere", () => {
 			data: { ...settings, outputReserve: elsewhere, expectedRevision: revision },
 		});
 		expect(saved.ok()).toBe(true);
-		await limit.fill("4096");
+		await limit.fill("40960");
 		await page.getByRole("button", { name: "Save", exact: true }).click();
 		await expect(page.getByText("Memory Settings changed elsewhere.")).toBeVisible();
 		await expect(reserve).toHaveValue(String(elsewhere));
-		await limit.fill("4096");
+		await limit.fill("40960");
 		await page.getByRole("button", { name: "Save", exact: true }).click();
 		await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
 		const after = await (await request.get("/api/boxes/memory/settings")).json();
-		expect([after.contextLimit, after.outputReserve]).toEqual([4096, elsewhere]);
+		expect([after.contextLimit, after.outputReserve]).toEqual([40960, elsewhere]);
 	});
 });
 

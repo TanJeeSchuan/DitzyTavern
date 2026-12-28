@@ -67,6 +67,7 @@ describe("Generation detail transport", () => {
 							continuationInstruction: null,
 							continuationPrefillSuffix: null,
 							repeatedImagePlacement: "last",
+							thinkingEffort: null,
 							requestOverrides: { credential: "credential-do-not-expose" },
 						},
 						usage: null,

@@ -45,6 +45,7 @@ const imageContent = Type.Array(
 );
 const chatCompletionMessage = Type.Object({ role: Type.String(), content: Type.Union([Type.String(), imageContent]) });
 export const chatCompletionCallBody = Type.Object({
+	reasoning_effort: Type.Optional(Type.String()),
 	model: Type.String(),
 	// @approved
 	// Test Connection uses generateText, which omits `stream`; a Generation

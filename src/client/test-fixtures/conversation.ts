@@ -93,6 +93,7 @@ export const generationSettings = (overrides: Partial<ConversationGenerationSett
 	continuationInstruction: "Continue the narrative naturally without repeating the previous text.",
 	continuationPrefillSuffix: "",
 	repeatedImagePlacement: "last",
+	thinkingEffort: null,
 	requestOverrides: { "chat-completions": {}, responses: {}, "anthropic-messages": {} },
 	...overrides,
 });

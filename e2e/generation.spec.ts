@@ -1,4 +1,4 @@
-import { test, expect, send, story } from "./fixtures";
+import { activeChatUrl, command, test, expect, send, story } from "./fixtures";
 import { firstCall, isChatModelCall, messageText } from "./protocol";
 
 test("a sent message streams the scripted reply and survives a reload", async ({ page, llm }) => {
@@ -22,6 +22,48 @@ test("stopping mid-stream keeps the partial reply", async ({ page, llm }) => {
 	await expect(page.getByRole("button", { name: "Generate Variant" })).toBeVisible();
 	await page.reload();
 	await expect(story(page).getByText("The tide turns against the pier.")).toBeVisible();
+});
+
+test("a Chat's Thinking Effort is sent once chosen, until a Request Override of the same field replaces it", async ({
+	page,
+	request,
+	llm,
+}) => {
+	await llm.chat({ chunks: ["First reply."] }, { chunks: ["Second reply."] });
+	const sentEfforts = async () => (await llm.log()).calls.filter(isChatModelCall).map(({ body }) => body.reasoning_effort);
+	const openSettings = () =>
+		page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Generation", exact: true }).click();
+	const effort = page.getByRole("radiogroup", { name: "Thinking effort" });
+	await page.goto("/");
+	await openSettings();
+	await expect(effort.getByRole("radio", { name: "Default" })).toBeChecked();
+	await effort.getByRole("radio", { name: "Low" }).click();
+	await page.getByRole("button", { name: "Save", exact: true }).click();
+	await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+	await page.getByRole("button", { name: "Close Generation Settings", exact: true }).click();
+	await send(page, "Go on.");
+	await expect(story(page).getByText("First reply.")).toBeVisible();
+	const reply = story(page).locator("article", { hasText: "First reply." });
+	await reply.hover();
+	await reply.getByRole("button", { name: "Details", exact: true }).click();
+	const details = page.getByRole("complementary", { name: "Generation details" });
+	await expect(details.getByRole("definition").filter({ hasText: /^low$/ })).toBeVisible();
+
+	const url = await activeChatUrl(request);
+	const { connectionProfileId: _profile, ...settings } = await (await request.get(`${url}/generation-settings`)).json();
+	await command(request, url, {
+		type: "update-generation-settings",
+		settings: { ...settings, requestOverrides: { ...settings.requestOverrides, "chat-completions": { reasoning_effort: "xhigh" } } },
+	});
+	await page.reload();
+	await openSettings();
+	await expect(effort.getByRole("radio", { name: "Low" })).toBeChecked();
+	await page.getByRole("button", { name: /^Request Overrides/ }).click();
+	await expect(page.getByText("These keys replace the Thinking effort setting, which is not sent: reasoning_effort.")).toBeVisible();
+	await page.goto("/");
+	await send(page, "Finish.");
+	await expect(story(page).getByText("Second reply.")).toBeVisible();
+	expect(await sentEfforts()).toEqual(["low", "xhigh"]);
 });
 
 test("a new swipe generates an alternative next to the original", async ({ page, llm }) => {

@@ -196,10 +196,13 @@ test("decide answers a digest with entries, once per call, and a refused answer 
 		again: "decide may be called once per digest.",
 	});
 	expect(asked).toEqual([[{ passage: "p" }, { mood: { type: "choice" } }]]);
-	const refused = digestContext(() => Promise.reject(new Error("Decision Model request failed with HTTP 500.")));
+	const outage = new Error("Decision Model request failed with HTTP 500.");
+	const refused = digestContext(() => Promise.reject(outage));
 	await expect(box.records?.digest?.run(digestWindow, refused)).rejects.toThrow(
 		"The probe Box's records.digest.run threw Error: Decision Model request failed with HTTP 500.",
 	);
+	// The digest queue reads whether to retry from the host's own error, which the guest only copies.
+	await expect(box.records?.digest?.run(digestWindow, refused)).rejects.toMatchObject({ cause: outage });
 });
 
 test("a decide pending when its job is cancelled rejects in the guest, and its late answer is dropped", async () => {

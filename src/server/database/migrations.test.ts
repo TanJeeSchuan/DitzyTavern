@@ -9,6 +9,7 @@ import {
 	readActiveGenerationDetails,
 	readConversationGenerationSettings,
 	readConversationSummary,
+	readVariantDetails,
 	readVariantText,
 	type ConversationGenerationSettings,
 } from "../conversation";
@@ -200,6 +201,7 @@ test("0045 preserves each Chat's Generation Settings when migrating the stored c
 		topP: 0.875,
 		frequencyPenalty: -0.5,
 		presencePenalty: 1.25,
+		thinkingEffort: null,
 		contextLimit: 16384,
 		responseBudget: 640,
 		safetyAllowance: 0,
@@ -262,6 +264,96 @@ test("0045 preserves each Chat's Generation Settings when migrating the stored c
 	initializeDatabase(database);
 	for (const [id, settings] of chats) expect(readConversationGenerationSettings(database, id)).toEqual(settings);
 	expect(database.query("PRAGMA foreign_key_check").all()).toEqual([]);
+});
+
+test("0048 gives saved settings and provenance a thinking effort without changing what they hold", async () => {
+	using database = await databaseAtMigration(47);
+	const settings: Omit<ConversationGenerationSettings, "connectionProfileId" | "thinkingEffort"> = {
+		modelId: "story-model",
+		contextLimit: 200_000,
+		responseBudget: 9_000,
+		temperature: 0.7,
+		topP: null,
+		frequencyPenalty: null,
+		presencePenalty: null,
+		safetyAllowance: 500,
+		siblingGenerationLimit: 4,
+		continuationStrategy: "instruction",
+		continuationInstruction: "Continue.",
+		continuationPrefillSuffix: "",
+		repeatedImagePlacement: "first",
+		requestOverrides: { "chat-completions": { reasoning_effort: "high" }, responses: {}, "anthropic-messages": {} },
+	};
+	const provenance = (status: string | null) =>
+		JSON.stringify({
+			connectionProfileId: null,
+			connectionSettingsRevision: null,
+			modelBackend: null,
+			adapter: null,
+			modelId: "story-model",
+			generationSettings: {
+				temperature: 0.7,
+				topP: null,
+				frequencyPenalty: null,
+				presencePenalty: null,
+				contextLimit: 200_000,
+				responseBudget: 9_000,
+				safetyAllowance: 500,
+				siblingGenerationLimit: null,
+				continuationStrategy: null,
+				continuationInstruction: null,
+				continuationPrefillSuffix: null,
+				repeatedImagePlacement: "first",
+			},
+			usage: null,
+			finishReason: null,
+			status,
+			interruptionCause: null,
+		});
+	const memory = {
+		extractionProfileId: null,
+		extractionModel: "",
+		contextLimit: 64_000,
+		outputReserve: 14_080,
+		safetyAllowance: 500,
+		retainProbabilityMinimum: 0.6,
+		recallRelevanceMinimum: 1.5,
+		embeddingProfileId: null,
+		embeddingModel: "",
+	};
+	database.exec(`
+			INSERT INTO conversation (id, name, creation_time, last_message_time) VALUES (1, 'Upgrade', '2026-12-20', '2026-12-20');
+			INSERT INTO participant (id, conversation_id, name, position) VALUES (1, 1, 'Writer', 1), (2, 1, 'Maren', 2);
+			INSERT INTO messages (id, conversation_id, position, timestamp) VALUES (1, 1, 0, '2026-12-20'), (2, 1, 1, '2026-12-20');
+			INSERT INTO message_variant (id, message_id, position, content, timestamp, selected) VALUES
+				(1, 1, 0, 'Told before.', '2026-12-20', 1), (2, 2, 0, '', '2026-12-20', 1);
+		`);
+	database
+		.query("INSERT INTO conversation_generation_settings (conversation_id, settings_json) VALUES (1, ?)")
+		.run(JSON.stringify(settings));
+	database
+		.query("INSERT INTO message_variant_data (message_variant_id, namespace, key, value) VALUES (1, 'generation', 'provenance', ?)")
+		.run(provenance("complete"));
+	database
+		.query(
+			`INSERT INTO active_generation (id, conversation_id, message_id, variant_id, human_participant_id, model_participant_id, captured_model_name, started_at,
+				provenance_namespace, provenance_key, provenance_value) VALUES (1, 1, 2, 2, 1, 2, 'Maren', '2026-12-20', 'generation', 'provenance', ?)`,
+		)
+		.run(provenance(null));
+	database.query("INSERT INTO generation_checkpoint VALUES (1, 1, ?, 0, ?, '', '2026-12-20')").run("Cut short.".length, "Cut short.");
+	database
+		.query("INSERT INTO library_data (namespace, key, value, revision) VALUES ('box:memory', 'settings', ?, 3)")
+		.run(JSON.stringify(memory));
+
+	initializeDatabase(database);
+	expect(readConversationGenerationSettings(database, 1)).toEqual({ ...settings, connectionProfileId: null, thinkingEffort: null });
+	expect(readMemorySettings(database)).toEqual({ ...memory, thinkingEffort: "low", revision: 3 });
+	// Each fixture Message holds the one Variant that shares its id.
+	const provenanceOf = (id: number) => readVariantDetails(database, 1, id, id)?.provenance;
+	expect(provenanceOf(1)).toMatchObject({ generationSettings: { temperature: 0.7, contextLimit: 200_000, thinkingEffort: null } });
+	observeConversationWrites(database, () => () => {});
+	expect(recoverActiveGenerations(database)).toMatchObject({ interrupted: 1, failed: 0 });
+	expect(provenanceOf(2)).toMatchObject({ status: "interrupted", generationSettings: { responseBudget: 9_000, thinkingEffort: null } });
 });
 
 test("an Active Generation interrupted by the checkpoint-delta upgrade still recovers its output", async () => {

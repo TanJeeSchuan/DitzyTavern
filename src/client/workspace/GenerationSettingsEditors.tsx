@@ -23,6 +23,7 @@ import {
 	type SamplingDrafts,
 	type SamplingField,
 } from "../generation-settings-draft";
+import { thinkingEffortOverrides } from "../../shared/generation-overrides";
 import type { TransmittingNamespace } from "./useGenerationSettingsDraft";
 
 const TOKEN_BUDGET_FIELDS = ["contextLimit", "responseBudget", "safetyAllowance"] as const;
@@ -352,6 +353,7 @@ function OverridesNamespaceEditor({
 	const parsed = parseOverridesDraft(draft);
 	const overrides = parsed.status === "valid" ? parsed.value : {};
 	const colliding = collidingSamplingOverrideKeys(overrides);
+	const replacingEffort = thinkingEffortOverrides(overrides);
 	const managed = managedOverrideKeys(namespace, overrides);
 	return (
 		<div className="overrides-namespace">
@@ -377,6 +379,11 @@ function OverridesNamespaceEditor({
 			{transmitting && colliding.length > 0 && (
 				<small className="overrides-notice" role="note">
 					These keys override the Sampling fields with the same names when the request is built: {colliding.join(", ")}.
+				</small>
+			)}
+			{transmitting && replacingEffort.length > 0 && (
+				<small className="overrides-notice" role="note">
+					These keys replace the Thinking effort setting, which is not sent: {replacingEffort.join(", ")}.
 				</small>
 			)}
 			{managed.structural.map((key) => (

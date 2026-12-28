@@ -52,6 +52,8 @@ export const describeImages = async (
 		signal,
 		generationSettings: {
 			...DEFAULT_CONVERSATION_GENERATION_SETTINGS,
+			// A description is short. This leaves a reasoning model room to think within the output limit small vision models accept.
+			responseBudget: 4_096,
 			requestOverrides: {},
 		},
 	});

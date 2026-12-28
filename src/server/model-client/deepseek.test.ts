@@ -21,6 +21,7 @@ const generationSettings = {
 	topP: null,
 	frequencyPenalty: null,
 	presencePenalty: null,
+	thinkingEffort: null,
 	contextLimit: 32768,
 	responseBudget: 64,
 	// The Model Client input receives the Request Overrides already narrowed

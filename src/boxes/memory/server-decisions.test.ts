@@ -164,6 +164,25 @@ test("a schema-constrained completion hands onContent each chunk as it arrives, 
 	expect(chunks).toEqual(["Let me ", "think ", "first"]);
 });
 
+test("a completion past the Box's own time limit is a transient timeout, and one its job cancelled is not", async () => {
+	prepareExtraction();
+	const failure = async (job: AbortSignal, limit: AbortSignal) => {
+		const { llm } = boxServices(
+			database,
+			(_url, init) => new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal?.reason))),
+			job,
+		)("memory", { kind: "off" });
+		return await llm(readMemorySettings(database).extractionProfileId!)!
+			.complete({ model: "writer", prompt: "Extract.", contextLimit: 4096, responseBudget: 512, signal: limit })
+			.catch((error: Error) => error);
+	};
+	expect(await failure(new AbortController().signal, AbortSignal.timeout(5))).toMatchObject({ transient: { rateLimited: false } });
+	const job = new AbortController();
+	const cancelled = failure(job.signal, AbortSignal.timeout(60_000));
+	job.abort();
+	expect(await cancelled).toMatchObject({ kind: "cancelled", transient: undefined });
+});
+
 test.each([
 	{
 		status: 422,

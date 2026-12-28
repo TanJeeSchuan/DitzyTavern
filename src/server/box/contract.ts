@@ -4,16 +4,20 @@ import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import type { AnyElysia } from "elysia";
 import type { BoxDescriptor } from "../../shared/contract/box-descriptor";
 import type { BoxValue } from "../../shared/contract/box-value";
+import type { ThinkingEffort } from "../../shared/contract/generation-settings";
 import type { GenerationJsonValue } from "../../shared/contract/json-value";
 import type { ConversationSummary, SelectedHistoryRead } from "../conversation";
 import type { DecisionJson, DecisionQuestions, requestDecisions } from "../decision-model";
 import type { RecordSlot } from "./records";
 import type { EmbeddingConfiguration } from "./embedding";
 
-/** @approved One completion from a chat Connection Profile: `prompt` is the system message, `signal` adds a limit to the Box's own, and `onContent` sees each streamed chunk and may throw to stop it. */
+/** @approved One completion from a chat Connection Profile: `prompt` is the system message, `thinkingEffort` is the provider's default when null or absent, `signal` adds a limit to the Box's own, and `onContent` sees each streamed chunk and may throw to stop it. */
 type BoxCompletion = {
 	readonly model: string;
 	readonly prompt: string;
+	/** Turns after `prompt`, in order: the model's own earlier reply and what the Box answers it. */
+	readonly turns?: readonly { readonly role: "model" | "human"; readonly content: string }[];
+	readonly thinkingEffort?: ThinkingEffort;
 	readonly contextLimit: number;
 	readonly responseBudget: number;
 	readonly signal?: AbortSignal;

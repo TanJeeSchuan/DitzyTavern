@@ -25,6 +25,7 @@ async function observe(source: readonly string[]) {
 		onActivity: () => {
 			activityCount += 1;
 		},
+		onReadFailure: () => {},
 		signal: new AbortController().signal,
 	});
 	expect(await monitored.text()).toBe(source.join(""));
@@ -94,6 +95,7 @@ describe("SSE activity monitor", () => {
 		const controller = new AbortController();
 		monitorSseActivity(new Response(source), {
 			onActivity: () => {},
+			onReadFailure: () => {},
 			signal: controller.signal,
 		});
 
@@ -115,7 +117,11 @@ describe("SSE activity monitor", () => {
 					controller.signal.addEventListener("abort", () => stream.error(controller.signal.reason), { once: true });
 				},
 			});
-			const monitored = monitorSseActivity(new Response(source), { onActivity: () => {}, signal: controller.signal });
+			const monitored = monitorSseActivity(new Response(source), {
+				onActivity: () => {},
+				onReadFailure: () => {},
+				signal: controller.signal,
+			});
 			const read = monitored.body!.getReader().read();
 
 			controller.abort();

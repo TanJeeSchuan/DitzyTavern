@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import type { Database } from "bun:sqlite";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { boxRecordSchema, boxReference, type BoxId } from "../../shared/contract/box";
@@ -13,6 +14,9 @@ import {
 	runConversationReadTransaction,
 } from "../conversation";
 import { sha256 } from "../hash";
+import { DecisionModelError } from "../decision-model";
+import { ModelClientGenerationError } from "../model-client";
+import type { TransientFailure } from "../model-client/errors";
 import type { ModelFetch } from "../model-client/types";
 import { resolveBoxDecision } from "./decision-settings";
 import {
@@ -43,9 +47,10 @@ import { settledWithin } from "./settled";
 // Variant and Box has at most one current job, and only the current job's
 // result lands: a newer job replaces it and aborts it. A catch-up run queues
 // one Box's selected Variants without a record behind live work and reports
-// its progress to the Box's window. A failed digest writes its error to the
-// record slot; live work skips text that already failed, and a catch-up run
-// retries it. A delegating Box's tagged passages run its delegate in the
+// its progress to the Box's window. A digest that meets a transient failure of
+// its model or Decision Model is tried again a few times, holding no worker
+// while it waits. Any other failed digest writes its error to the record slot;
+// live work skips text that already failed, and a catch-up run retries it. A delegating Box's tagged passages run its delegate in the
 // same queue, under the same landing rules, one at a time per Chat and Box in
 // passage order, so each sees the record of every earlier passage that ran.
 // Jobs live in memory: work lost on restart is picked up when the passage is
@@ -74,6 +79,8 @@ interface DigestJob {
 	readonly source: string;
 	readonly catchUp: CatchUpRun | null;
 	readonly controller: AbortController;
+	/** Attempts that ended in a transient failure and were tried again. */
+	retries: number;
 }
 
 interface DigestQueue {
@@ -93,8 +100,40 @@ interface DigestQueue {
 	readonly workers: Set<Promise<void>>;
 	/** @approved The jobs those workers run, so a Chat and Box's next delegate job waits for the one running. */
 	readonly running: Set<DigestJob>;
+	/** Digests waiting out a transient failure. Each is still current, so it can be dropped, but holds no worker. */
+	readonly backingOff: Map<DigestJob, TransientFailure>;
+	/** Resolves after `ms`, or rejects once `signal` aborts. */
+	readonly wait: (ms: number, signal: AbortSignal) => Promise<void>;
 	stopped: boolean;
 }
+
+// A digest that meets a transient failure is tried again after 5, 10, 20 and
+// 40 s, each up to half as long again so jobs that failed together spread
+// out: past a per-minute rate limit in all. A longer `Retry-After` replaces
+// the wait; one past the limit fails the digest instead of parking it.
+const MAX_RETRIES = 4;
+const RETRY_BASE_MS = 5_000;
+const RETRY_AFTER_LIMIT_MS = 10 * 60_000;
+const retryWait = (retries: number, { retryAfterMs = 0 }: TransientFailure): number | undefined =>
+	retries >= MAX_RETRIES || retryAfterMs > RETRY_AFTER_LIMIT_MS
+		? undefined
+		: Math.max(RETRY_BASE_MS * 2 ** retries, retryAfterMs) * (1 + Math.random() / 2);
+
+type HostServiceError = ModelClientGenerationError | DecisionModelError;
+const isHostServiceError = (error: ErrorOptions["cause"]): error is HostServiceError =>
+	error instanceof ModelClientGenerationError || error instanceof DecisionModelError;
+/** The host service failure a digest ended on, thrown as it was or as the cause of the Box's own error. */
+const hostServiceError = (error: Error): HostServiceError | undefined => [error, error.cause].find(isHostServiceError);
+
+/** The most of a failure's text a record slot keeps, the provider's own included. */
+const DIGEST_ERROR_LENGTH = 4_096;
+// The provider's response is already bounded and stripped of the connection's
+// credential and header values; `message` alone holds only its status.
+const failureText = (error: Error): string => {
+	const service = hostServiceError(error);
+	const response = service instanceof ModelClientGenerationError ? service.responseBody?.trim() : undefined;
+	return (response ? `${error.message}\n${response}` : error.message).slice(0, DIGEST_ERROR_LENGTH);
+};
 
 const WORKERS = 2;
 const queues = new WeakMap<Database, DigestQueue>();
@@ -210,6 +249,24 @@ const delegateRecord = async (database: Database, queue: DigestQueue, job: Diges
 /** @approved The default deadline for a delegate's `delegate.apply`, well past what a reducer of one batch takes. */
 const DELEGATE_APPLY_MS = 10_000;
 
+// The job stays current while it waits, so its catch-up run still counts it as
+// remaining, a newer job for the passage replaces it, and dropping it ends the
+// wait. It then goes ahead of the work queued behind it.
+const backOff = (database: Database, queue: DigestQueue, job: DigestJob, failure: TransientFailure, ms: number): void => {
+	job.retries += 1;
+	queue.backingOff.set(job, failure);
+	void queue
+		.wait(ms, job.controller.signal)
+		.then(
+			() => (job.catchUp === null ? queue.live : queue.catchUp).unshift(job),
+			() => undefined,
+		)
+		.finally(() => {
+			queue.backingOff.delete(job);
+			pump(database, queue);
+		});
+};
+
 const runJob = async (database: Database, queue: DigestQueue, job: DigestJob): Promise<void> => {
 	const { signal } = job.controller;
 	const loaded = boxAt(job.box, job.version);
@@ -235,29 +292,35 @@ const runJob = async (database: Database, queue: DigestQueue, job: DigestJob): P
 		);
 		if (record !== undefined && lands())
 			writeAutomaticRecord(drizzle(database), loaded.descriptor, job.instance, job.variantId, record, job.source);
-	} catch (error) {
+	} catch (thrown) {
 		if (signal.aborted) return;
+		const error = thrown instanceof Error ? thrown : new Error(String(thrown));
+		const label = `${job.box} ${job.kind}`;
+		const place = `Chat ${job.conversationId} · Message ${job.messageId} · Variant ${job.variantId}`;
+		const transient = hostServiceError(error)?.transient;
+		const wait = transient === undefined ? undefined : retryWait(job.retries, transient);
+		if (transient !== undefined && wait !== undefined && lands()) {
+			console.warn(`[box-digest] ${label} retries in ${Math.ceil(wait / 1000)} s · ${place}: ${failureText(error)}`);
+			backOff(database, queue, job, transient, wait);
+			return;
+		}
 		// @approved
 		//  A plain Error is a failure the Box chose to report: its message and
 		//  any cause are the whole story. Anything else is unexpected and keeps
 		//  its stack.
-		const reported = error instanceof Error && error.name === "Error";
+		const reported = error.name === "Error" || isHostServiceError(error);
 		console.error(
-			`[box-digest] ${job.box} ${job.kind} failed · Chat ${job.conversationId} · Message ${job.messageId} · Variant ${job.variantId}:`,
-			reported ? `${error.message}${error.cause === undefined ? "" : `\n${String(error.cause)}`}` : error,
+			`[box-digest] ${label} failed · ${place}:`,
+			reported
+				? `${failureText(error)}${error.cause === undefined || isHostServiceError(error.cause) ? "" : `\n${String(error.cause)}`}`
+				: error,
 		);
 		if (!lands()) return;
 		if (loaded !== undefined)
-			writeDigestError(
-				drizzle(database),
-				loaded.descriptor,
-				job.instance,
-				job.variantId,
-				job.source,
-				error instanceof Error ? error.message : String(error),
-			);
+			writeDigestError(drizzle(database), loaded.descriptor, job.instance, job.variantId, job.source, failureText(error));
 		if (job.catchUp !== null) job.catchUp.failed += 1;
 	} finally {
+		if (queue.backingOff.has(job)) return;
 		if (queue.current.get(job.key) === job) queue.current.delete(job.key);
 		leaveCatchUp(queue, job);
 	}
@@ -270,10 +333,15 @@ const runJob = async (database: Database, queue: DigestQueue, job: DigestJob): P
 // Digests and other lanes go on around it.
 const sameLane = (job: DigestJob) => (other: DigestJob) =>
 	other !== job && other.kind === "delegate" && other.conversationId === job.conversationId && other.box === job.box;
+// While a Box's digest waits out a rate limit, its untried digests wait too:
+// they would spend their own attempts on the same limit.
+const rateLimited = (queue: DigestQueue, job: DigestJob): boolean =>
+	job.retries === 0 && [...queue.backingOff].some(([other, failure]) => failure.rateLimited && other.box === job.box);
 const waits = (queue: DigestQueue, job: DigestJob): boolean =>
-	job.kind === "delegate" &&
-	([...queue.running].some(sameLane(job)) ||
-		[...queue.current.values()].some((other) => sameLane(job)(other) && other.position < job.position));
+	rateLimited(queue, job) ||
+	(job.kind === "delegate" &&
+		([...queue.running].some(sameLane(job)) ||
+			[...queue.current.values()].some((other) => sameLane(job)(other) && other.position < job.position)));
 
 const nextJob = (queue: DigestQueue): DigestJob | undefined => {
 	for (const pending of [queue.live, queue.catchUp]) {
@@ -303,7 +371,7 @@ const pump = (database: Database, queue: DigestQueue): void => {
 
 export function startBoxDigests(
 	database: Database,
-	options: { fetch?: ModelFetch | undefined; applyMs?: number } = {},
+	options: { fetch?: ModelFetch | undefined; applyMs?: number; wait?: DigestQueue["wait"] } = {},
 ): () => Promise<void> {
 	const queue: DigestQueue = {
 		fetch: options.fetch,
@@ -316,6 +384,8 @@ export function startBoxDigests(
 		catchUps: new Map(),
 		workers: new Set(),
 		running: new Set(),
+		backingOff: new Map(),
+		wait: options.wait ?? ((ms, signal) => delay(ms, undefined, { signal })),
 		stopped: false,
 	};
 	queues.set(database, queue);
@@ -422,6 +492,7 @@ const prepareLive = (
 			source,
 			catchUp: null,
 			controller: new AbortController(),
+			retries: 0,
 		});
 	}
 	return jobs;
@@ -552,6 +623,7 @@ export function startBoxCatchUp(database: Database, conversationId: number, box:
 			source: sha256(variant.content),
 			catchUp: run,
 			controller: new AbortController(),
+			retries: 0,
 		});
 	}
 	queue.announce();

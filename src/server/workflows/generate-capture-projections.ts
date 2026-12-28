@@ -13,6 +13,7 @@ const generationProvenanceEntry = (plan: GenerationPlan, connection: ModelClient
 		topP: plan.effectiveSettings.topP,
 		frequencyPenalty: plan.effectiveSettings.frequencyPenalty,
 		presencePenalty: plan.effectiveSettings.presencePenalty,
+		thinkingEffort: plan.effectiveSettings.thinkingEffort,
 		contextLimit: plan.effectiveSettings.contextLimit,
 		responseBudget: plan.effectiveSettings.responseBudget,
 		safetyAllowance: plan.effectiveSettings.safetyAllowance,
