@@ -43,15 +43,34 @@
 	height: 0.9rem;
 }
 
+@property --room-hue {
+	syntax: "<number>";
+	inherits: false;
+	initial-value: 31;
+}
+
 .ambient-field {
 	position: fixed;
 	inset: -18%;
 	pointer-events: none;
 	background:
-		radial-gradient(circle at 12% 18%, oklch(from var(--ambient-one) l calc(c * 0.78) h), transparent 28%),
-		radial-gradient(circle at 86% 74%, oklch(from var(--ambient-two) l calc(c * 0.78) h), transparent 31%),
-		radial-gradient(circle at 66% 8%, oklch(from var(--ambient-three) l calc(c * 0.78) h), transparent 25%);
+		radial-gradient(
+			circle at 12% 18%,
+			light-dark(oklch(0.79 0.065 var(--room-hue) / 55%), oklch(0.41 0.07 var(--room-hue) / 48%)),
+			transparent 28%
+		),
+		radial-gradient(
+			circle at 86% 74%,
+			light-dark(oklch(0.83 0.045 calc(var(--room-hue) + 30) / 48%), oklch(0.35 0.045 calc(var(--room-hue) + 30) / 38%)),
+			transparent 31%
+		),
+		radial-gradient(
+			circle at 66% 8%,
+			light-dark(oklch(0.79 0.035 calc(var(--room-hue) - 40) / 35%), oklch(0.33 0.04 calc(var(--room-hue) - 40) / 28%)),
+			transparent 25%
+		);
 	opacity: 0.78;
+	transition: --room-hue 900ms ease;
 }
 
 .navigation-rail,
@@ -104,6 +123,11 @@
 	border-top: 1px solid var(--border);
 }
 
+/* The story's own things first, then what drives the model. */
+.navigation-rail:not(.rail-drawer *) .rail-button:nth-child(5) {
+	margin-top: 0.9rem;
+}
+
 .navigation-rail > .rail-button:last-child {
 	margin-top: auto;
 }
@@ -144,6 +168,22 @@
 	.rail-button:hover:not(:disabled) {
 		background: var(--accent-soft);
 		color: var(--accent-foreground);
+	}
+}
+
+/* While the writer reads back, the tools step into the background until they are wanted. */
+.rail-actions,
+.navigation-rail > .rail-button,
+.story-header-tools {
+	transition: opacity 400ms ease;
+}
+
+.workspace:has(.composer[data-receded="true"]):not(:has(.primary-panel[data-open="true"], .details-panel[data-open="true"]))
+	:is(.navigation-rail, .story-header-tools):not(:hover, :focus-within) {
+	&:is(.story-header-tools),
+	& > .rail-actions,
+	& > .rail-button {
+		opacity: 0.55;
 	}
 }
 

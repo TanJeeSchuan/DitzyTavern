@@ -55,10 +55,9 @@
 	--destructive: light-dark(oklch(0.56 0.18 25), oklch(0.7 0.16 25));
 	--shadow: light-dark(oklch(0.36 0.035 35 / 14%), oklch(0.06 0.01 35 / 42%));
 	--shadow-soft: light-dark(oklch(0.36 0.035 35 / 8%), oklch(0.06 0.01 35 / 24%));
-	--scrim: light-dark(oklch(0.3 0.03 35 / 30%), oklch(0.06 0.01 35 / 62%));
 	--ambient-one: light-dark(oklch(0.79 0.08 29 / 52%), oklch(0.41 0.09 28 / 44%));
 	--ambient-two: light-dark(oklch(0.83 0.055 86 / 48%), oklch(0.35 0.055 78 / 36%));
-	--ambient-three: light-dark(oklch(0.79 0.045 158 / 35%), oklch(0.33 0.05 158 / 26%));
+	--scrim: light-dark(oklch(0.3 0.03 35 / 30%), oklch(0.06 0.01 35 / 62%));
 	--toggle-on: light-dark(oklch(0.62 0.072 153), oklch(0.63 0.062 153));
 	--toggle-on-text: light-dark(oklch(0.42 0.06 153), oklch(0.92 0.028 155));
 	--toggle-track: light-dark(oklch(0.955 0.018 153), oklch(0.225 0.022 152));
