@@ -146,7 +146,7 @@ export function ComposerControlSelectors({
 					type="button"
 					variant="ghost"
 					size="icon-sm"
-					className="pointer-coarse:h-8"
+					className="text-muted-foreground pointer-coarse:h-8"
 					aria-label={label}
 					title={label}
 					disabled={disabled}
@@ -156,13 +156,13 @@ export function ComposerControlSelectors({
 				</Button>
 			))}
 			{seatSelect("human", "Writing as", <UserRound aria-hidden="true" />)}
+			{seatSelect("model", "Responding as", <Sparkles aria-hidden="true" />, "replies")}
 			<ModelSelector
 				conversation={conversation}
 				disabled={disabled}
 				disabledReason={disabledReason}
 				onConversationChange={onConversationChange}
 			/>
-			{seatSelect("model", "Responding as", <Sparkles aria-hidden="true" />, "replies")}
 			{notice !== null && (
 				<p className="composer-control-note is-error" role="alert">
 					{notice}

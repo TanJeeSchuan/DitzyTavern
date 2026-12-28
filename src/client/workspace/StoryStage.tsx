@@ -439,7 +439,7 @@ export function StoryStage({
 									type="button"
 									variant="ghost"
 									size="icon-sm"
-									className="pointer-coarse:h-8"
+									className="text-muted-foreground pointer-coarse:h-8"
 									aria-label="Paint"
 									title={composerPaintDisabledReason ?? (finalVariantId === null ? "Load the final Message to paint." : "Paint")}
 									disabled={generationRunning || assemblyActive || previewMode || finalVariantId === null}
