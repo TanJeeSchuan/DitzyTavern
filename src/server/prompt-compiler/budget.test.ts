@@ -146,32 +146,49 @@ describe("Prompt Plan budget", () => {
 
 	test("counts as kept only Messages that trimming then keeps, whatever joins the prompt within the reserve", () => {
 		const estimator: TokenEstimator = (transcript) => (transcript.match(/x/g) ?? []).length;
-		const history = Array.from({ length: 40 }, (_, index) =>
-			entry("Maren", "x".repeat(5 + ((index * 7) % 11)), index % 2 ? "human" : "model"),
-		);
-		for (const contextLimit of [100, 180, 260, 340, 420, 1_000]) {
-			const reserve = 40;
-			const kept = keptHistoryCount({ plan: planFor(history), contextLimit, responseBudget: 10, safetyAllowance: 0, estimator, reserve });
+		const limits = { responseBudget: 100, safetyAllowance: 0, estimator };
+		const keptAndSent = (
+			costs: readonly number[],
+			contextLimit: number,
+			reserve: number,
+			joined: number,
+			protectedHistoryIndex: number,
+		) => {
+			const history = costs.map((cost) => entry("Maren", "x".repeat(cost), "model"));
 			const withBlock = (context: readonly PromptContextEntry[]) => {
 				const plan = planFor(context);
-				return { ...plan, blocks: [{ kind: "lore" as const, role: "system" as const, content: "x".repeat(reserve) }, ...plan.blocks] };
+				return { ...plan, blocks: [{ kind: "lore" as const, role: "system" as const, content: "x".repeat(joined) }, ...plan.blocks] };
 			};
-			const sent = budgetPromptPlan({
+			const { omittedContext } = budgetPromptPlan({
+				...limits,
 				plan: withBlock(history),
 				context: history,
-				protectedHistoryIndex: history.length - 1,
+				protectedHistoryIndex,
 				compile: withBlock,
 				contextLimit,
-				responseBudget: 10,
-				safetyAllowance: 0,
-				estimator,
 			});
-			const actual = history.length - sent.omittedContext.length;
-			expect(kept).toBeLessThanOrEqual(actual);
-			// Not a uselessly low promise: at most the grid step and one Message short of what is sent.
-			expect(
-				history.slice(history.length - actual, history.length - kept).reduce((sum, { content }) => sum + content.length, 0),
-			).toBeLessThanOrEqual(2 * Math.ceil(contextLimit / 8) + 15);
+			const firstSent = history.findLastIndex((item) => omittedContext.includes(item)) + 1;
+			return [
+				keptHistoryCount({ ...limits, plan: planFor(history), contextLimit, reserve, protectedHistoryIndex }),
+				history.length - firstSent,
+			] as const;
+		};
+		// Removing the first Message is enough, but the stable cut then rounds up past the second.
+		expect(keptAndSent([600, 400, 300], 1_000, 40, 40, 2)).toEqual([1, 1]);
+
+		let seed = 7;
+		const random = (below: number) => (seed = (seed * 48_271) % 2_147_483_647) % below;
+		for (let round = 0; round < 400; round++) {
+			const costs = Array.from({ length: 1 + random(14) }, () => 1 + random(random(4) === 0 ? 700 : 90));
+			const [contextLimit, reserve, protectedIndex] = [
+				200 + random(1_200),
+				random(120),
+				costs.length - 1 - random(Math.min(3, costs.length)),
+			];
+			const [kept, sent] = keptAndSent(costs, contextLimit, reserve, random(reserve + 1), protectedIndex);
+			expect(kept).toBeLessThanOrEqual(sent);
+			// With the reserve full the two make the same cut, so the promise is never needlessly low.
+			expect(keptAndSent(costs, contextLimit, reserve, reserve, protectedIndex)[1]).toBe(kept);
 		}
 	});
 });

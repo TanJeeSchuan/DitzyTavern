@@ -27,7 +27,7 @@ import { promptImageResolutionFor } from "./prompt-image-resolution";
 import { generationPreparationFingerprint } from "./generation-preparation-fingerprint";
 import { generationRuntimeFor } from "./generation-runtime";
 import { createSemanticTriggerSettingsModule } from "../lorebook/semantic-settings";
-import { compileGenerationPlan, continuationIntentFor, type GenerationPlan } from "../generation-plan";
+import { compileGenerationPlan, continuationIntentFor, latestHumanIndex, type GenerationPlan } from "../generation-plan";
 import { compilePrompt, keptHistoryCount, type PromptContextEntry, type PromptWarning, type TokenEstimator } from "../prompt-compiler";
 import type { ConnectionSettingsModuleOptions } from "../connection-settings";
 import type { ModelClientConnectionSnapshot, ModelFetch } from "../model-client";
@@ -253,15 +253,16 @@ const BOX_BLOCK_RESERVE = 4_096;
 
 /** How many of the newest selected Messages the prompt is sure to send. It is compiled without Lore or Boxes, which are not known yet, and leaves room for both. */
 const sureHistoryCount = (
-	{ database, tokenEstimator }: PrepareGenerationInputs,
+	{ database, target, tokenEstimator }: PrepareGenerationInputs,
 	loreAllowance: number,
 	fields: Omit<PreparationFields, "semanticTriggerRevision" | "boxWarnings" | "seed" | "target">,
 ): number => {
 	const { derivation, recipe, connection, settings, boxImages, pendingHumanText } = fields;
+	const context = writingContext(fields);
 	const plan = compilePrompt({
 		human: derivation.human,
 		model: derivation.model,
-		context: writingContext(fields),
+		context,
 		recipe: recipe.slots,
 		boxes: {},
 		lore: [],
@@ -269,7 +270,14 @@ const sureHistoryCount = (
 		images: { ...promptImageResolutionFor(database, connection, settings), boxGrants: boxImages },
 		systemPlacement: connection?.systemPlacement ?? "none",
 	});
-	const kept = keptHistoryCount({ ...settings, plan, reserve: loreAllowance + BOX_BLOCK_RESERVE, estimator: tokenEstimator });
+	const prefill = target.kind === "continuation" && settings.continuationStrategy === "assistant-prefill";
+	const kept = keptHistoryCount({
+		...settings,
+		plan,
+		reserve: loreAllowance + BOX_BLOCK_RESERVE,
+		protectedHistoryIndex: prefill ? context.length - 1 : latestHumanIndex(context),
+		estimator: tokenEstimator,
+	});
 	return Math.max(0, kept - (pendingHumanText === undefined ? 0 : 1));
 };
 

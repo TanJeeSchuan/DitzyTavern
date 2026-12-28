@@ -1,6 +1,7 @@
 import { sliceByTokens } from "tokenx";
 import {
 	effectiveRecord,
+	largestFittingBatch,
 	packDecisions,
 	decisionRequest,
 	readActiveVariantIds,
@@ -14,7 +15,7 @@ import {
 } from "@/box-sdk/server";
 import { automaticStatus, isStale, projectImageAnchors, type SlotStatus } from "@/box-sdk/shared";
 import type { MemoryActivationRecord, MemoryRecallCandidateRecord, MemoryRecord } from "./contract";
-import { compareMemoryCandidates, renderMemoryClaim } from "./shared";
+import { compareMemoryCandidates, renderMemoryClaim, renderRecalledClaim } from "./shared";
 import { isExcludedAuthor, readMemoryChatSettings, readMemoryLabelState } from "./server-chat";
 import { memoryRecordFingerprint } from "./server-sources";
 import { readMemorySettings } from "./server-settings";
@@ -169,38 +170,53 @@ const standingCriteria = {
 /** Leaving out a claim that stands costs the story more than sending a stale one, whose Message number shows its age. */
 const DROP_PROBABILITY_MINIMUM = 0.75;
 
-/** Asks which finalists a later finalist repeats or makes untrue, and marks those. Stored Memories are unchanged. */
-const settleFinalists = async (finalists: readonly RecallCandidate[], decide: BoxContext["decide"]): Promise<RecallCandidate[]> => {
-	const told = [...finalists].sort((left, right) => left.sourcePosition - right.sourcePosition || left.claimIndex - right.claimIndex);
-	if (told.length < 2) return told;
-	const claims = told.map(({ claim, attribution }, index) => ({ number: index + 1, claim, attribution }));
-	const answers = await decide(
-		{ claims },
-		Object.fromEntries(
-			claims.slice(0, -1).map((claim) => [
-				`claim_${claim.number}`,
-				{
-					type: "choice",
-					instructions: {
-						claim,
-						question: "`claims` are in story order, and a higher `number` is later. Does `claim` still stand beside the later ones?",
-					},
-					criteria: standingCriteria,
+const inStoryOrder = (candidates: readonly RecallCandidate[]) =>
+	[...candidates].sort((left, right) => left.sourcePosition - right.sourcePosition || left.claimIndex - right.claimIndex);
+
+const standingRequest = (selection: MemoryRecallSnapshot["selection"], candidates: readonly RecallCandidate[]) => {
+	const claims = inStoryOrder(candidates).map(({ claim, attribution }, index) => ({ number: index + 1, claim, attribution }));
+	const questions = Object.fromEntries(
+		claims.slice(0, -1).map((claim) => [
+			`claim_${claim.number}`,
+			{
+				type: "choice",
+				instructions: {
+					claim,
+					question: "`claims` are in story order, and a higher `number` is later. Does `claim` still stand beside the later ones?",
 				},
-			]),
-		),
+				criteria: standingCriteria,
+			},
+		]),
 	);
-	return told.map((candidate, index) => {
+	return { state: { claims }, ...decisionRequest(selection, { claims }, questions) };
+};
+
+/** Asks which finalists a later finalist repeats or makes untrue, and marks those. Stored Memories are unchanged. It compares as many of the best as one request holds; the rest stand. */
+const settleFinalists = async (
+	finalists: readonly RecallCandidate[],
+	selection: MemoryRecallSnapshot["selection"],
+	decide: BoxContext["decide"],
+): Promise<RecallCandidate[]> => {
+	const compared = largestFittingBatch(finalists, (batch) => standingRequest(selection, batch))?.items ?? [];
+	if (compared.length < 2) return [...finalists];
+	const { state, questions } = standingRequest(selection, compared);
+	const answers = await decide(state, questions);
+	const told = inStoryOrder(compared);
+	const settled = told.map((candidate, index) => {
 		if (index === told.length - 1) return candidate;
 		const answer = answers.get(`claim_${index + 1}`);
 		if (answer?.type !== "choice") throw new Error("Decision Model returned a missing or malformed Memory comparison.");
 		const dropped = (["repeated", "outdated"] as const).find((verdict) => (answer.probabilities[verdict] ?? 0) >= DROP_PROBABILITY_MINIMUM);
 		return dropped === undefined ? candidate : { ...candidate, admission: dropped };
 	});
+	return [...settled, ...finalists.slice(compared.length)];
 };
 
-/** The claims to recall, best first, then the rest in relevance order, each with why it was left out. */
-const selectMemories = async (judged: readonly RecallCandidate[], decide: BoxContext["decide"]): Promise<RecallCandidate[]> => {
+/** The claims to recall, best first, then the rest in relevance order, each with why it was left out. A claim the allowance has no room for is still offered, so the host records that, but takes no other claim's place. */
+const selectMemories = async (
+	judged: readonly RecallCandidate[],
+	{ allowance, selection, decide }: { allowance: number; selection: MemoryRecallSnapshot["selection"]; decide: BoxContext["decide"] },
+): Promise<RecallCandidate[]> => {
 	const seen = new Set<string>();
 	const ranked = [...judged].sort(compareMemoryCandidates).map((candidate): RecallCandidate => {
 		if (candidate.admission !== "admitted") return candidate;
@@ -209,20 +225,26 @@ const selectMemories = async (judged: readonly RecallCandidate[], decide: BoxCon
 		seen.add(text);
 		return candidate;
 	});
+	const cost = (candidate: RecallCandidate) => tokenxEstimator(renderRecalledClaim(candidate));
 	const relevant = ranked.filter(({ admission }) => admission === "admitted");
-	const settled = (await settleFinalists(relevant.slice(0, FINALISTS), decide)).sort(compareMemoryCandidates);
-	const standing = settled.filter(({ admission }) => admission === "admitted");
-	return [
-		...standing.slice(0, RECALLED_CLAIMS),
-		...[
-			...settled.filter(({ admission }) => admission !== "admitted"),
-			...[...standing.slice(RECALLED_CLAIMS), ...relevant.slice(FINALISTS)].map((candidate) => ({
-				...candidate,
-				admission: "not-selected" as const,
-			})),
-			...ranked.filter(({ admission }) => admission !== "admitted"),
-		].sort(compareMemoryCandidates),
-	];
+	const finalists: RecallCandidate[] = [];
+	const others: RecallCandidate[] = ranked.filter(({ admission }) => admission !== "admitted");
+	for (const candidate of relevant) {
+		if (finalists.length === FINALISTS) others.push({ ...candidate, admission: "not-selected" });
+		else (cost(candidate) > allowance ? others : finalists).push(candidate);
+	}
+	const recalled: RecallCandidate[] = [];
+	let room = allowance;
+	for (const candidate of (await settleFinalists(finalists, selection, decide)).sort(compareMemoryCandidates)) {
+		if (candidate.admission !== "admitted") others.push(candidate);
+		else if (recalled.length === RECALLED_CLAIMS) others.push({ ...candidate, admission: "not-selected" });
+		else if (cost(candidate) > room) others.push(candidate);
+		else {
+			room -= cost(candidate);
+			recalled.push(candidate);
+		}
+	}
+	return [...recalled, ...others.sort(compareMemoryCandidates)];
 };
 
 const activationState = (input: {
@@ -350,6 +372,9 @@ export const evaluateMemoryRecallSnapshot = async (snapshot: MemoryRecallSnapsho
 	}
 	const { scene, relevanceMinimum } = activation;
 	const judged = await judgeMemoryRecallCandidates({ claims, scene, relevanceMinimum, selection, decide: ctx.decide });
-	const candidates = (await selectMemories(judged, ctx.decide)).slice(0, TRACED_CANDIDATES);
+	const candidates = (await selectMemories(judged, { allowance: activation.allowance, selection, decide: ctx.decide })).slice(
+		0,
+		TRACED_CANDIDATES,
+	);
 	return { ...activation, judgedCount: judged.length, candidates };
 };

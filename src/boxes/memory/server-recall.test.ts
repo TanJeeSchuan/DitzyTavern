@@ -278,6 +278,37 @@ describe("Memory recall in Generation preparation", () => {
 		);
 	});
 
+	test("a claim too large for the Memory Allowance takes no place from the ones that fit", async () => {
+		const long = Array.from({ length: 13 }, (_, index) => `Clue ${index} ${"about the brass key ".repeat(30)}.`);
+		const { id } = chatOf([...long, "The key is brass."]);
+		setMemoryAllowance(database, id, { expectedRevision: readMemoryChatSettings(database, id).revision, allowance: 60 });
+		const app = createConversationRoutes(database, {
+			masterKey: key,
+			fetch: recallFetch(recallCounts(), undefined, { score: ({ claim }) => (claim === "The key is brass." ? 2 : 3) }),
+		});
+		const trace = memoryTrace(await previewSend(app, id))!;
+		expect(trace.finalText).toBe(`[Message 14] ${renderMemoryClaim({ claim: "The key is brass.", attribution: "Narrated event" })}`);
+		expect(trace.items.filter(({ admission }) => admission === "oversized")).toHaveLength(13);
+	});
+
+	test("compares only as many claims as a small Decision Model's state holds, and still recalls the rest", async () => {
+		const claims = Array.from({ length: 12 }, (_, index) => `Clue ${index} ${"about the brass key ".repeat(40)}.`);
+		const { id } = chatOf(claims);
+		setMemoryAllowance(database, id, { expectedRevision: readMemoryChatSettings(database, id).revision, allowance: 20_000 });
+		const { revision, ...selection } = readBoxDecisionSettings(database, "memory");
+		applyBoxDecisionSettings(database, "memory", {
+			type: "apply",
+			expectedRevision: revision,
+			...selection,
+			decisionStateTokenLimit: 1000,
+		});
+		const { counts, recalled } = await recall(id, {});
+		const compared = counts.requests.at(-1)!.state.claims!.length;
+		expect(compared).toBeGreaterThan(1);
+		expect(compared).toBeLessThan(12);
+		expect(recalled).toHaveLength(8);
+	});
+
 	test("spends no place on a claim remembered twice in the same words", async () => {
 		const { id } = chatOf(["The key is brass.", "The key is brass.", ...Array.from({ length: 7 }, (_, index) => `Clue ${index}.`)]);
 		const { recalled, trace } = await recall(id, {});
