@@ -261,7 +261,7 @@
 	position: fixed;
 	z-index: 100;
 	right: 1rem;
-	top: 1rem;
+	top: 5.25rem;
 	display: grid;
 	gap: 0.5rem;
 	width: min(24rem, calc(100vw - 2rem));
@@ -315,12 +315,6 @@
 	flex-wrap: wrap;
 	gap: 0.4rem;
 	margin-top: 0.2rem;
-}
-
-@media (max-width: 720px) {
-	.toast-viewport {
-		top: 4.75rem;
-	}
 }
 
 .control-change-toast[data-state="open"] {

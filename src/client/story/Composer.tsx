@@ -68,6 +68,15 @@ export function Composer({
 	// @approved
 	// Disabling or swapping the focused control drops focus without a blur event, so read focus again when they change.
 	useEffect(() => setFocused(formRef.current?.contains(document.activeElement) ?? false), [isGenerating, canWrite, stopPending]);
+	// The story keeps clear of the composer however tall its draft grows; a receded composer keeps its height, so receding moves nothing.
+	useLayoutEffect(() => {
+		const form = formRef.current;
+		const stage = form?.closest<HTMLElement>(".story-stage");
+		if (!form || !stage) return;
+		const observer = new ResizeObserver(() => stage.style.setProperty("--composer-height", `${form.offsetHeight}px`));
+		observer.observe(form);
+		return () => observer.disconnect();
+	}, []);
 	const value = useSyncExternalStore(draft.subscribe, draft.get);
 	const isReceded = !useSyncExternalStore(atLatest.subscribe, atLatest.get) && !focused && !isGenerating;
 
@@ -83,7 +92,7 @@ export function Composer({
 			>
 				<PenLine aria-hidden="true" />
 				Write
-				{writerName !== undefined && <small>as {writerName}</small>}
+				{writerName !== undefined && <small className="max-sm:sr-only">as {writerName}</small>}
 			</button>
 			<form
 				ref={formRef}

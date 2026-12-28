@@ -150,7 +150,7 @@ body > .details-panel > .panel-body {
 	}
 
 	.story-content {
-		padding: 2.2rem 1.15rem 12.5rem;
+		padding: 2.2rem 1.15rem calc(var(--composer-height, 9.5rem) + 2.5rem);
 	}
 
 	.message-author {

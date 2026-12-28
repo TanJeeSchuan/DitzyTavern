@@ -4,7 +4,7 @@
 
 .story-message {
 	position: relative;
-	margin-bottom: 3.6rem;
+	margin-bottom: 1.5rem;
 	outline: none;
 }
 
@@ -13,12 +13,17 @@
 	outline-offset: 0.45rem;
 }
 
+/* A tap focuses the Message to show its actions, which are the feedback; the ring is for the keyboard. */
+.story-message[data-selected="true"]:focus-visible {
+	outline: none;
+}
+
 .story-message[data-latest="true"] {
 	margin-bottom: 0;
 }
 
 .story-message[data-latest="true"]:has(+ [data-requested="true"]) {
-	margin-bottom: 3.6rem;
+	margin-bottom: 1.5rem;
 }
 
 .message-header {
@@ -136,7 +141,7 @@
 	.advanced-actions {
 		grid-column: 1 / -1;
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(3.9rem, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(3.1rem, 1fr));
 		min-height: 0;
 		overflow: hidden;
 		/* @approved The padding keeps focus rings inside the clip; the margins cancel it. */
