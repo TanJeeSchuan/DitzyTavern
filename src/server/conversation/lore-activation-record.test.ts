@@ -65,24 +65,6 @@ describe("permanent Lore Activation Records", () => {
 		expect(readVariantDetails(database, created.id, message.id, variant.id)?.loreActivation).toEqual(evidence);
 	});
 
-	test("rejects generic writes to the server-owned namespace", () => {
-		const created = pairChat(database, "Lore namespace", { prompt });
-
-		expect(() =>
-			executeConversationCommand(database, {
-				conversationId: created.id,
-				expectedRevision: created.revision,
-				action: {
-					type: "put-data",
-					scope: { type: "conversation" },
-					namespace: "lore-activation",
-					key: "record",
-					value: "{}",
-				},
-			}),
-		).toThrow("server-owned provenance");
-	});
-
 	test("rejects corrupt active and persisted Lore Activation Records", () => {
 		const created = pairChat(database, "Corrupt lore details", { prompt });
 
@@ -109,12 +91,7 @@ describe("permanent Lore Activation Records", () => {
 		});
 		const message = readTestConversationSnapshot(database, created.id)!.messages.at(-1)!;
 		const variant = message.variants.at(-1)!;
-		database.run("UPDATE message_variant_data SET value = ? WHERE message_variant_id = ? AND namespace = ? AND key = ?", [
-			'{"version":1}',
-			variant.id,
-			"lore-activation",
-			"record",
-		]);
+		database.run("UPDATE generation_trace SET value = ? WHERE message_variant_id = ? AND source = 'lore'", ['{"version":1}', variant.id]);
 		expect(() => readVariantDetails(database, created.id, message.id, variant.id)).toThrow(
 			"Persisted Lore Activation Record does not match the canonical schema.",
 		);

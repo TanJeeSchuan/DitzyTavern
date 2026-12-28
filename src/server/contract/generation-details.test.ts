@@ -149,10 +149,7 @@ describe("Generation detail transport", () => {
 				expect(readVariantDetails(module, conversation.id, message.id, variant.id)?.provenance?.status).toBe("length-limited");
 
 				const detailsUrl = `http://localhost/api/conversations/${conversation.id}/messages/${message.id}/variants`;
-				database.run(
-					"INSERT INTO message_variant_data (message_variant_id, namespace, key, value) VALUES (?, 'lore-activation', 'record', '{}')",
-					[variant.id],
-				);
+				database.run("INSERT INTO generation_trace (message_variant_id, source, value) VALUES (?, 'lore', '{}')", [variant.id]);
 				const corruptDetails = await app.handle(new Request(`${detailsUrl}/${variant.id}/details`));
 				expect(corruptDetails.status).toBe(422);
 				expect(await corruptDetails.json()).toEqual({

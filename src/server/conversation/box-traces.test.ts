@@ -21,9 +21,9 @@ import type { BoxTraces } from "../../shared/contract/box-generation";
 const prompt = shortReplyPrompt({ scenario: "A quiet room." });
 
 // @approved
-//  A captured Box's trace as the host keeps it; the host never reads `trace`.
+//  The trace of a Box that is no longer loaded, which the host keeps and returns as written.
 const traces = (messageId: number, variantId: number, finalText = "Maren still has the key."): BoxTraces => ({
-	"box:memory": {
+	"box:kettle": {
 		trace: { scene: "Maren asks for the key.", sources: [{ messageId, variantId }] },
 		allowance: 1024,
 		items: [{ text: "Maren keeps the brass key.", admission: "admitted" }],
@@ -57,7 +57,7 @@ const acceptedInput = (conversation: ReturnType<typeof createChat>, boxTraces: B
 	capturedHumanName: "Writer",
 	capturedModelName: "Maren",
 	promptPlan: {
-		blocks: [{ kind: "box:memory" as const, role: "system" as const, content: boxTraces["box:memory"]!.finalText }],
+		blocks: [{ kind: "box:kettle" as const, role: "system" as const, content: boxTraces["box:kettle"]!.finalText }],
 		warnings: [],
 		images: [],
 	},
@@ -118,20 +118,12 @@ describe("permanent Box traces", () => {
 		const historicalDetails = () => readVariantDetails(database, created.id, generated.id, generatedVariant.id);
 		expect(historicalDetails()?.boxTraces).toEqual(captured);
 
-		database.run("UPDATE message_variant_data SET value = ? WHERE message_variant_id = ? AND namespace = ? AND key = ?", [
-			"{",
-			generatedVariant.id,
-			"generation-box",
-			"traces",
-		]);
+		const corrupt = (value: string) =>
+			database.run("UPDATE generation_trace SET value = ? WHERE message_variant_id = ?", [value, generatedVariant.id]);
+		corrupt("{");
 		expect(historicalDetails).toThrow("Persisted Box traces are not valid JSON.");
 
-		database.run("UPDATE message_variant_data SET value = ? WHERE message_variant_id = ? AND namespace = ? AND key = ?", [
-			"[]",
-			generatedVariant.id,
-			"generation-box",
-			"traces",
-		]);
+		corrupt("[]");
 		expect(historicalDetails).toThrow("Persisted Box traces do not match their schema.");
 	});
 
@@ -213,25 +205,38 @@ describe("permanent Box traces", () => {
 		expect(database.query("PRAGMA foreign_key_check").all()).toEqual([]);
 	});
 
-	test("reject generic writes to Box trace provenance and report corrupt active records", () => {
+	test("lose a trace its Box's schema no longer accepts, and keep the budget evidence beside it", () => {
+		const created = createChat(database);
+		const { "box:kettle": unloaded } = traces(1, 1);
+		const accepted = acceptGeneration(
+			database,
+			acceptedInput(created, { "box:kettle": unloaded!, "box:memory": { ...unloaded!, trace: { from: "an earlier Memory" } } }),
+			{ kind: "send", expectedRevision: created.revision, content: "Ask about the key." },
+		);
+		const { trace: _trace, ...evidence } = unloaded!;
+		const expected: BoxTraces = { "box:kettle": unloaded!, "box:memory": evidence };
+		expect(readActiveGenerationDetails(database, created.id, accepted.generationId)?.boxTraces).toEqual(expected);
+		resolveConversationGeneration(database, {
+			conversationId: created.id,
+			generationId: accepted.generationId,
+			timestamp: "2026-09-23T00:02:00.000Z",
+			content: "Maren pockets the key.",
+		});
+		expect(readVariantDetails(database, created.id, accepted.messageId, accepted.provisionalVariantId)?.boxTraces).toEqual(expected);
+	});
+
+	test("report corrupt active records", () => {
 		const created = createChat(database);
 		const source = created.messages[0]!;
 		const captured = traces(source.id, source.variants[0]!.id);
 
-		expect(() =>
-			executeConversationCommand(database, {
-				conversationId: created.id,
-				expectedRevision: created.revision,
-				action: { type: "put-data", scope: { type: "conversation" }, namespace: "generation-box", key: "traces", value: "{}" },
-			}),
-		).toThrow("server-owned provenance");
 		const accepted = acceptGeneration(database, acceptedInput(created, captured), {
 			kind: "send",
 			expectedRevision: created.revision,
 			content: "Ask about the key.",
 		});
 		database.run("UPDATE active_generation SET box_traces_json = ? WHERE id = ?", [
-			JSON.stringify({ "box:memory": { trace: {} } }),
+			JSON.stringify({ "box:kettle": { trace: {} } }),
 			accepted.generationId,
 		]);
 		expect(() => readActiveGenerationDetails(database, created.id, accepted.generationId)).toThrow(

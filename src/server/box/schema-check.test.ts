@@ -50,11 +50,6 @@ beforeEach(() => {
 	`);
 	const insert = database.query("INSERT INTO message_variant_data (message_variant_id, namespace, key, value) VALUES (1, ?, ?, ?)");
 	insert.run("box:lamp", "record:a", JSON.stringify({ automatic: { brightness: 3 }, writer: { brightness: 5 }, source: "hash" }));
-	insert.run(
-		"generation-box",
-		"traces",
-		JSON.stringify({ "box:lamp": { ...entry, trace: { brightness: 3 } }, "box:other": { ...entry, trace: { kept: true } } }),
-	);
 });
 
 afterEach(() => database.close());
@@ -64,10 +59,6 @@ test("a changed Box's values are upgraded, its derived values dropped, and what 
 	expect(value("SELECT value FROM conversation_data WHERE key = 'setup'")).toBe('{"lit":true}');
 	expect(value("SELECT value FROM messages_data")).toBe('[{"flick":"up"},{"flick":"down"},{"twist":1}]');
 	expect(JSON.parse(value("SELECT value FROM message_variant_data WHERE key = 'record:a'")!)).toEqual({ writer: { brightness: 5 } });
-	expect(JSON.parse(value("SELECT value FROM message_variant_data WHERE key = 'traces'")!)).toEqual({
-		"box:lamp": entry,
-		"box:other": { ...entry, trace: { kept: true } },
-	});
 	expect(database.query("SELECT revision FROM conversation").get()).toEqual({ revision: 1 });
 	expect(database.query("SELECT * FROM box_schema").all()).toEqual([]);
 });

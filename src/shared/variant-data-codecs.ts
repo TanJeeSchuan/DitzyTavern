@@ -20,7 +20,7 @@ class LoreActivationRecordParseError extends Error {
 }
 
 /** @approved Decode persisted JSON without turning malformed or invalid records into an absent record. */
-const parseLoreActivationRecord = (serialized: string): LoreActivationRecord | null => {
+export const parseLoreActivationRecord = (serialized: string): LoreActivationRecord | null => {
 	let parsed: unknown;
 	try {
 		parsed = JSON.parse(serialized);
@@ -46,7 +46,7 @@ class BoxTracesParseError extends Error {
 	}
 }
 
-const parseBoxTraces = (serialized: string): BoxTraces => {
+export const parseBoxTraces = (serialized: string): BoxTraces => {
 	let parsed: unknown;
 	try {
 		parsed = JSON.parse(serialized);
@@ -71,10 +71,6 @@ export const GENERATION_DATA_KEYS = {
 	interruptionCause: "interruption-cause",
 } as const;
 
-export const LORE_ACTIVATION_NAMESPACE = "lore-activation";
-const LORE_ACTIVATION_KEY = "record";
-export const BOX_TRACES_NAMESPACE = "generation-box";
-export const BOX_TRACES_KEY = "traces";
 export const MACRO_DATA_NAMESPACE = "prompt-macro";
 export const macroWritesKey = (presetId: number): string => `write:${presetId}`;
 
@@ -115,18 +111,6 @@ export const variantDataCodecs = {
 		namespace: GENERATION_DATA_NAMESPACE,
 		key: GENERATION_DATA_KEYS.intent,
 		encode: (value: GenerationJsonValue) => JSON.stringify(value),
-	},
-	loreActivation: {
-		namespace: LORE_ACTIVATION_NAMESPACE,
-		key: LORE_ACTIVATION_KEY,
-		keys: [LORE_ACTIVATION_KEY],
-		decode: parseLoreActivationRecord,
-	},
-	boxTraces: {
-		namespace: BOX_TRACES_NAMESPACE,
-		key: BOX_TRACES_KEY,
-		keys: [BOX_TRACES_KEY],
-		decode: parseBoxTraces,
 	},
 	macroWrites: {
 		namespace: MACRO_DATA_NAMESPACE,

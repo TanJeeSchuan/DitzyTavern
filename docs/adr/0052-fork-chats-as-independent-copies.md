@@ -10,9 +10,11 @@ Each Chat carries an optional Fork link: the Chat it was forked from and the Mes
 
 ## Row References in Box data
 
-Box values are opaque to the host, but some hold row ids: Memory evidence cites Messages, Memory labels key identities by Participant, and Race slots name Participants. The box-sdk provides `MessageId`, `VariantId` and `ParticipantId` schemas, and `ParticipantKey` for record keys, each an integer or digit-string schema carrying a Row Reference annotation. A Box uses them wherever its setup, Moves, record, trace or stored Chat or Participant value holds an id. The descriptor declares a schema for each Chat and Participant value key, as it already does for setup, Moves and records.
+Box values are opaque to the host, but some hold row ids: Memory evidence cites Messages, Memory labels key identities by Participant, and Race slots name Participants. The box-sdk provides `MessageId`, `VariantId` and `ParticipantId` schemas, and `ParticipantKey` for record keys, each an integer or digit-string schema carrying a Row Reference annotation. A Box uses them wherever its setup, Moves, record or stored Chat or Participant value holds an id. The descriptor declares a schema for each Chat and Participant value key, as it already does for setup, Moves and records.
 
-The Fork builds an old-to-new id map for each row kind. It copies each Box value by walking it against its schema and replacing every annotated id. A Row Reference to a row the Fork did not copy fails the Fork with an error naming the Box and the path, except in traces, which describe a past attempt and keep it unchanged. Ids are never reused, so an unchanged id can never name another row. A Box value with no declared schema fails the Fork too. The data of a Box that is not loaded is not copied, and the Fork's result names those Boxes; a plugin's data is lost to Forks while it is uninstalled.
+The Fork builds an old-to-new id map for each row kind. It copies each Box value by walking it against its schema and replacing every annotated id. A Row Reference to a row the Fork did not copy fails the Fork with an error naming the Box and the path. A Box value with no declared schema fails the Fork too. The data of a Box that is not loaded is not copied, and the Fork's result names those Boxes; a plugin's data is lost to Forks while it is uninstalled.
+
+A Fork does not copy Generation traces, the evidence of how a reply's Lore and Box content were chosen. They describe an attempt made in the source Chat, which still shows them, and copying them once made nine tenths of a large database.
 
 ## Considered Options
 

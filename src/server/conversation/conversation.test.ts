@@ -281,8 +281,6 @@ describe("Conversation module", () => {
 		const evidence = [
 			{ namespace: "painting", key: "illustration", value: "{}" },
 			{ namespace: "generation", key: "provenance", value: "{}" },
-			{ namespace: "lore-activation", key: "record", value: "{}" },
-			{ namespace: "generation-box", key: "traces", value: "{}" },
 		];
 		const db = drizzle(database);
 		db.insert(messageVariantDataTable)
