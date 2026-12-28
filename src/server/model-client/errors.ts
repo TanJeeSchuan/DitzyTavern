@@ -44,7 +44,10 @@ export class ModelClientTransportError extends Error {
 	}
 }
 
-export function toModelClientTransportError(error: ErrorOptions["cause"], transient?: TransientFailure): ModelClientTransportError {
+export function toModelClientTransportError(
+	error: ErrorOptions["cause"],
+	transient: TransientFailure | undefined,
+): ModelClientTransportError {
 	let message = "The provider request failed.";
 	if (error instanceof Error) {
 		if (error.name === "AbortError") {

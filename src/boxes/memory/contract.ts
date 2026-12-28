@@ -115,21 +115,19 @@ export type ConversationMemoryAllowance = Static<typeof conversationMemoryAllowa
 export const memoryChatSettings = Type.Omit(conversationMemoryAllowance, ["revision"]);
 export const memoryLabels = Type.Object({ identities: memoryIdentities, merges: memoryLabelMerges });
 
-export const memoryExtractionResponse = Type.Object(
+export const memoryExtractionCandidate = Type.Object(
 	{
-		candidates: Type.Array(
-			Type.Object(
-				{
-					claim: Type.String(),
-					attribution: Type.String(),
-					people: Type.Array(Type.String()),
-					evidence: Type.Array(Type.Object({ messageId: Type.Integer(), excerpt: Type.String() }, { additionalProperties: false })),
-				},
-				{ additionalProperties: false },
-			),
-			{ maxItems: 16 },
-		),
+		claim: Type.String(),
+		attribution: Type.String(),
+		people: Type.Array(Type.String()),
+		evidence: Type.Array(Type.Object({ messageId: Type.Integer(), excerpt: Type.String() }, { additionalProperties: false })),
 	},
+	{ additionalProperties: false },
+);
+/** A reply as it is read: each candidate is then checked alone, so a malformed one costs only itself. */
+export const memoryExtractionReply = Type.Object({ candidates: Type.Array(Type.Unknown()) });
+export const memoryExtractionResponse = Type.Object(
+	{ candidates: Type.Array(memoryExtractionCandidate, { maxItems: 16 }) },
 	{ additionalProperties: false },
 );
 export type MemoryExtractionResponse = Static<typeof memoryExtractionResponse>;

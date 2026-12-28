@@ -367,6 +367,18 @@ describe("Memory's digest", () => {
 			expect(error).toBeUndefined();
 		});
 
+		test("one candidate in the wrong format costs only itself, even when its correction fails too", async () => {
+			const numberless = { ...misquoted, evidence: [{ messageId: "the last one", excerpt: "Maren" }] };
+			const { sent, claims, error } = await recover(
+				() => completion(JSON.stringify({ candidates: [good, numberless] })),
+				() => completion("Sorry, here it is:"),
+			);
+			expect({ claims, error }).toEqual({ claims: [good.claim], error: undefined });
+			const correction = sent[1]!.messages.at(-1)!.content;
+			expect(correction).toContain("Memory candidate 2 is not in the format asked for at /evidence/0/messageId");
+			expect(correction).toContain("already kept");
+		});
+
 		test("malformed JSON is corrected whole, and a passage with no usable reply at all fails with the reason", async () => {
 			const recovered = await recover(
 				() => completion(`Here:\n${JSON.stringify({ candidates: [good] })}`),

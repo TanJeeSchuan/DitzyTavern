@@ -10,7 +10,7 @@ import {
 	type DigestWindow,
 } from "@/box-sdk/server";
 import { projectImageAnchors, type ThinkingEffort } from "@/box-sdk/shared";
-import { memoryChatSettings, memoryExtractionResponse, memoryLabels } from "./contract";
+import { memoryChatSettings, memoryExtractionCandidate, memoryExtractionReply, memoryExtractionResponse, memoryLabels } from "./contract";
 import type { CapturedMemoryMessage, MemoryCandidate, MemoryCandidateJudgment, MemoryExtractionResponse, MemoryRecord } from "./contract";
 import { renderMemoryClaim } from "./shared";
 import { readMemoryEmbedding, readMemorySettings } from "./server-settings";
@@ -88,6 +88,8 @@ const candidateProblem = (candidate: Candidate, messages: ReadonlyMap<number, st
 	return null;
 };
 
+/** A candidate that does not match the format, with where and why. */
+type UnreadableCandidate = { readonly unreadable: string };
 /** What one reply holds: its valid candidates, and what is wrong with each one the model could correct. */
 type MemoryReply = { readonly candidates: readonly MemoryCandidate[]; readonly problems: readonly string[] };
 
@@ -95,7 +97,7 @@ type MemoryReply = { readonly candidates: readonly MemoryCandidate[]; readonly p
 // that Message's own extraction owns the fact, and asking for a citation of
 // this one would invite a forged excerpt.
 export function validateMemoryCandidates(
-	response: MemoryExtractionResponse,
+	response: { readonly candidates: readonly (Candidate | UnreadableCandidate)[] },
 	allowedMessages: readonly CapturedMemoryMessage[],
 	sourceMessageId: number,
 ): MemoryReply {
@@ -105,6 +107,10 @@ export function validateMemoryCandidates(
 	const candidates: MemoryCandidate[] = [];
 	const problems: string[] = [];
 	for (const [index, candidate] of response.candidates.entries()) {
+		if ("unreadable" in candidate) {
+			problems.push(`Memory candidate ${index + 1} is not in the format asked for${candidate.unreadable}.`);
+			continue;
+		}
 		if (ownedEarlier(candidate)) continue;
 		const problem = candidateProblem(candidate, messages, sourceMessageId);
 		if (problem !== null) problems.push(`Memory candidate ${index + 1} ${problem}.`);
@@ -122,15 +128,25 @@ export function validateMemoryCandidates(
 const distinctCandidates = (candidates: readonly MemoryCandidate[]): MemoryCandidate[] =>
 	candidates.filter((candidate, index) => candidates.findIndex((other) => JSON.stringify(other) === JSON.stringify(candidate)) === index);
 
-/** One reply read, or why it is not the JSON object asked for. */
+const schemaProblem = (error: Error): string =>
+	`${error instanceof AssertError && error.error !== undefined ? ` at ${error.error.path || "/"}` : ""}: ${error.message}`;
+
+/** One reply read, or why it is not the JSON object asked for. Each candidate is read alone, so a malformed one costs only itself. */
 const readReply = (content: string, messages: readonly CapturedMemoryMessage[], sourceMessageId: number) => {
 	try {
-		const response = Value.Parse(memoryExtractionResponse, JSON.parse(content));
-		return { malformed: false, ...validateMemoryCandidates(response, messages, sourceMessageId) };
+		const candidates = Value.Parse(memoryExtractionReply, JSON.parse(content))
+			.candidates.slice(0, MAX_CANDIDATES)
+			.map((candidate): Candidate | UnreadableCandidate => {
+				try {
+					return Value.Parse(memoryExtractionCandidate, candidate);
+				} catch (error) {
+					return { unreadable: schemaProblem(error instanceof Error ? error : new Error(String(error))) };
+				}
+			});
+		return { malformed: false, ...validateMemoryCandidates({ candidates }, messages, sourceMessageId) };
 	} catch (error) {
-		const at = error instanceof AssertError && error.error !== undefined ? ` at ${error.error.path || "/"}` : "";
-		const problem = `Memory extraction returned malformed or invalid JSON${at}: ${error instanceof Error ? error.message : String(error)}.`;
-		return { malformed: true, candidates: [], problems: [problem] };
+		const reason = schemaProblem(error instanceof Error ? error : new Error(String(error)));
+		return { malformed: true, candidates: [], problems: [`Memory extraction returned malformed or invalid JSON${reason}.`] };
 	}
 };
 
