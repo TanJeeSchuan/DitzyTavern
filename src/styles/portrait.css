@@ -14,13 +14,13 @@
 .portrait[data-size="small"] {
 	width: 1.55rem;
 	height: 1.55rem;
-	font-size: 0.62rem;
+	font-size: 0.75rem;
 }
 
 .portrait[data-size="medium"] {
 	width: 2.25rem;
 	height: 2.25rem;
-	font-size: 0.78rem;
+	font-size: 0.8rem;
 }
 
 .portrait[data-size="large"] {

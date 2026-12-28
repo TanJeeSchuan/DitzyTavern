@@ -37,7 +37,7 @@
 	border-radius: 0.6rem;
 	background: transparent;
 	color: var(--text-muted);
-	font-size: 0.73rem;
+	font-size: 0.75rem;
 	font-weight: 610;
 	transition:
 		color 120ms ease,
@@ -95,7 +95,7 @@
 	border-radius: 0.75rem;
 	background: transparent;
 	color: var(--text-muted);
-	font-size: 0.72rem;
+	font-size: 0.75rem;
 	font-variant-numeric: tabular-nums;
 	transition:
 		color 120ms ease,
@@ -134,7 +134,7 @@
 
 .message-editor > span {
 	color: var(--text-muted);
-	font-size: 0.72rem;
+	font-size: 0.75rem;
 	font-weight: 630;
 }
 

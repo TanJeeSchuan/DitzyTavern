@@ -58,7 +58,7 @@
 	box-shadow: 0 0.6rem 1.6rem var(--shadow);
 	color: var(--foreground);
 	font-family: var(--font-control);
-	font-size: 0.85rem;
+	font-size: 0.875rem;
 	font-weight: 620;
 	transform-origin: bottom right;
 	transition:

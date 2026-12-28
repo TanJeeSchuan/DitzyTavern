@@ -80,7 +80,7 @@
 .prose-editor-error {
 	margin-top: 0.3rem;
 	color: var(--destructive);
-	font-size: 0.74rem;
+	font-size: 0.75rem;
 }
 
 /* The chip keeps the line's font so its zero-width ::before strut, centered like every
@@ -119,7 +119,7 @@
 .image-chip span {
 	overflow: hidden;
 	font-family: var(--font-control);
-	font-size: 0.78rem;
+	font-size: 0.8rem;
 	font-weight: 560;
 	line-height: 1.3;
 	text-overflow: ellipsis;
@@ -144,7 +144,7 @@
 	border-radius: 0.75rem;
 	background: var(--surface-muted);
 	color: var(--foreground);
-	font-size: 0.84rem;
+	font-size: 0.875rem;
 	line-height: 1.45;
 }
 

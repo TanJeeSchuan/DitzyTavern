@@ -103,12 +103,12 @@ function ChatLoreSettings({ scanDepth, allowance, pending, onSave }: ChatLoreSet
 
 function ChatLoreLoading() {
 	return (
-		<section className="flex flex-col gap-2" aria-label="In this chat" aria-busy="true">
+		<section className="flex flex-col gap-2" aria-label="In this Chat" aria-busy="true">
 			<p className="sr-only" role="status">
 				Loading Chat Lore settings…
 			</p>
 			<div className="flex items-center justify-between">
-				<h2 className="text-sm font-semibold">In this chat</h2>
+				<h2 className="text-sm font-semibold">In this Chat</h2>
 				<div className="h-5 w-40 animate-pulse rounded bg-muted/50" />
 			</div>
 			{["first", "second"].map((key) => (

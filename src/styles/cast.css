@@ -96,7 +96,7 @@
 
 .control-select-suffix {
 	color: var(--text-muted);
-	font-size: 0.78rem;
+	font-size: 0.8rem;
 	font-weight: 500;
 }
 
@@ -115,7 +115,7 @@
 	border-radius: 0.8rem;
 	background: transparent;
 	color: var(--text-muted);
-	font-size: 0.78rem;
+	font-size: 0.8rem;
 	transition:
 		background-color 150ms ease,
 		color 150ms ease;
@@ -192,7 +192,7 @@
 	border-radius: 999px;
 	background: var(--surface-muted);
 	color: var(--text-muted);
-	font-size: 0.65rem;
+	font-size: 0.75rem;
 }
 
 .model-pin-button svg {
@@ -204,7 +204,7 @@
 .model-selector-note {
 	margin: 0.4rem;
 	color: var(--text-muted);
-	font-size: 0.7rem;
+	font-size: 0.75rem;
 	line-height: 1.4;
 }
 
@@ -217,7 +217,7 @@
 	grid-column: 1 / -1;
 	margin: 0;
 	color: var(--text-muted);
-	font-size: 0.72rem;
+	font-size: 0.75rem;
 	line-height: 1.4;
 }
 

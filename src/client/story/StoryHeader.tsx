@@ -8,8 +8,8 @@ import { BoxBoundary, BoxIcon } from "../box-windows/BoxBoundary";
 import { boxClients, boxPresent } from "../box-windows/registry";
 import type { ConversationSummary } from "../conversation";
 
-const headerItemLook = "max-w-56 rounded-xl text-[0.78rem] font-semibold text-muted-foreground tabular-nums";
-const offHeaderItemLook = "max-w-56 rounded-xl text-[0.78rem] font-normal text-[var(--text-faint)] tabular-nums opacity-75";
+const headerItemLook = "max-w-56 rounded-xl text-[0.8rem] font-semibold text-muted-foreground tabular-nums";
+const offHeaderItemLook = "max-w-56 rounded-xl text-[0.8rem] font-normal text-[var(--text-faint)] tabular-nums opacity-75";
 
 function HeaderItem({
 	conversation,

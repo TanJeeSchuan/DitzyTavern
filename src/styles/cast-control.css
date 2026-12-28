@@ -7,7 +7,7 @@
 	border: 1px solid var(--border);
 	border-radius: 0.8rem;
 	background: var(--surface-raised);
-	font-size: 0.78rem;
+	font-size: 0.8rem;
 	font-weight: 640;
 	transition:
 		background-color 150ms ease,

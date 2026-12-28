@@ -19,6 +19,7 @@
 	--color-card: var(--surface);
 	--color-foreground: var(--foreground);
 	--color-background: var(--background);
+	--radius-control: 0.6rem;
 	--radius-sm: 0.5rem;
 	--radius-md: 0.75rem;
 	--radius-lg: 1rem;

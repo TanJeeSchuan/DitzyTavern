@@ -27,7 +27,7 @@
 	border-radius: 0.8rem;
 	background: var(--surface);
 	box-shadow: 0 0.7rem 2rem var(--shadow-soft);
-	font-size: 0.76rem;
+	font-size: 0.75rem;
 	transform: translateX(-50%);
 }
 

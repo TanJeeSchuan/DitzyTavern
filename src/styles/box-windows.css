@@ -94,7 +94,7 @@
 .box-window-bar h2 {
 	margin: 0;
 	font-family: var(--font-control);
-	font-size: 0.85rem;
+	font-size: 0.875rem;
 	font-weight: 650;
 }
 
@@ -133,7 +133,7 @@
 	background: var(--surface-raised);
 	box-shadow: 0 0.5rem 1.2rem var(--shadow-soft);
 	color: var(--foreground);
-	font-size: 0.72rem;
+	font-size: 0.75rem;
 	font-weight: 620;
 	opacity: 0;
 	pointer-events: none;
@@ -196,7 +196,7 @@
 
 .box-timeline h3 {
 	margin: 0;
-	font-size: 0.85rem;
+	font-size: 0.875rem;
 }
 
 .box-timeline ol {
@@ -243,7 +243,7 @@
 	align-items: center;
 	gap: 0.4rem;
 	color: var(--text-muted);
-	font-size: 0.78rem;
+	font-size: 0.8rem;
 }
 
 .box-timeline-read {
@@ -252,7 +252,7 @@
 	justify-content: space-between;
 	gap: 0.5rem;
 	color: var(--text-muted);
-	font-size: 0.78rem;
+	font-size: 0.8rem;
 }
 
 .box-timeline-summary {
@@ -349,10 +349,8 @@
 .box-manager h3 {
 	margin: 0;
 	color: var(--text-muted);
-	font-size: 0.72rem;
+	font-size: 0.75rem;
 	font-weight: 640;
-	letter-spacing: 0.06em;
-	text-transform: uppercase;
 }
 
 .box-manager ul {
@@ -410,12 +408,17 @@
 	gap: 0.1rem;
 }
 
+.box-manager-copy {
+	font-size: 0.875rem;
+}
+
 .box-manager-copy strong {
 	font-weight: 600;
 }
 
 .box-manager-name {
 	justify-self: start;
+	min-height: 1.5rem;
 	padding: 0;
 	border: 0;
 	background: none;

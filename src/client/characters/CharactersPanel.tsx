@@ -224,7 +224,7 @@ export function CharactersPanel({
 			<section className="flex flex-col gap-3" aria-labelledby="cast-title">
 				<div className="flex items-center justify-between gap-2">
 					<h2 id="cast-title" className="text-sm font-semibold">
-						In this chat
+						In this Chat
 					</h2>
 					<AddParticipantMenu
 						entries={pickerEntries}
@@ -276,7 +276,7 @@ export function CharactersPanel({
 										className="min-w-0 flex-1 text-left outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
 										onClick={() => setView({ kind: "participant", id: participant.id, fresh: false })}
 									>
-										<span className="block truncate text-[0.9rem] font-semibold tracking-[-0.01em]">{participant.duplicateLabel}</span>
+										<span className="block truncate text-sm font-semibold tracking-[-0.01em]">{participant.duplicateLabel}</span>
 										{(seat !== null || preview !== "") && (
 											<span className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
 												{seat !== null && (
@@ -342,7 +342,7 @@ export function CharactersPanel({
 									className="min-w-0 flex-1 text-left outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
 									onClick={() => setView({ kind: "character", id: entry.character.id, fresh: false })}
 								>
-									<span className="flex items-center gap-1.5 truncate text-[0.9rem] font-semibold tracking-[-0.01em]">
+									<span className="flex items-center gap-1.5 truncate text-sm font-semibold tracking-[-0.01em]">
 										{entry.label}
 										{entry.character.pinned && <Pin aria-label="Pinned" className="size-3 shrink-0 fill-current text-muted-foreground" />}
 									</span>

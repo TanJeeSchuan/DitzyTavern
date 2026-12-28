@@ -126,7 +126,7 @@ export function ProfileModelPicker({
 						<span className={selectedProfile ? "min-w-0 truncate" : "text-muted-foreground"}>
 							{selectedProfile ? (
 								<>
-									{selectedProfile.displayName} · <span className="font-mono text-[0.78rem]">{selected?.modelId}</span>
+									{selectedProfile.displayName} · <span className="font-mono text-[0.8rem]">{selected?.modelId}</span>
 								</>
 							) : selected !== null && selected.connectionProfileId !== null ? (
 								"Unavailable connection"
