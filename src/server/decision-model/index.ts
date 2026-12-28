@@ -11,8 +11,9 @@ import { resolveRequestUrl } from "../../shared/connection-url";
 import { createConnectionSettingsModule, type ConnectionSettingsModuleOptions } from "../connection-settings";
 import type { ConnectionProfileDraft, ConnectionProfileSecretSnapshot } from "../connection-settings/types";
 import { authenticatedHeaders } from "../model-client/authenticated-headers";
+import { isRefusedRedirect, transientResponse, UNAVAILABLE, type TransientFailure } from "../model-client/errors";
 import { readProviderDiagnostic } from "../model-client/diagnostics";
-import { fetchWithTimeout, readBoundedResponse, type ModelFetch } from "../model-client/model-fetch";
+import { fetchWithTimeout, ModelFetchTimeoutError, readBoundedResponse, type ModelFetch } from "../model-client/model-fetch";
 import { tokenxEstimator } from "../prompt-compiler";
 import { InvalidSettingsError } from "../revisioned-settings";
 import { drizzle } from "drizzle-orm/bun-sqlite";
@@ -20,8 +21,9 @@ import { readProfileApiFormat } from "../connection-settings/persistence";
 
 export class DecisionModelError extends Error {
 	constructor(
-		readonly kind: "authentication" | "endpoint" | "malformed-response",
+		readonly kind: "authentication" | "endpoint" | "timeout" | "malformed-response",
 		message: string,
+		readonly transient?: TransientFailure,
 	) {
 		super(message);
 	}
@@ -239,7 +241,10 @@ export async function requestDecisions(input: {
 			if (truncated) throw new DecisionModelError("malformed-response", "Decision Model response exceeded 256 KiB.");
 			return { response, text: new TextDecoder().decode(bytes) };
 		},
-	);
+	).catch((error: Error) => {
+		if (error instanceof DecisionModelError || input.signal?.aborted === true || isRefusedRedirect(error)) throw error;
+		throw new DecisionModelError(error instanceof ModelFetchTimeoutError ? "timeout" : "endpoint", error.message, UNAVAILABLE);
+	});
 	input.trace?.("Decision Model response", {
 		elapsed: `${((Date.now() - startedAt) / 1000).toFixed(1)} s`,
 		status: String(response.status),
@@ -249,6 +254,7 @@ export async function requestDecisions(input: {
 		throw new DecisionModelError(
 			response.status === 401 || response.status === 403 ? "authentication" : "endpoint",
 			`Decision Model request failed with HTTP ${response.status}.${text ? `\n${text}` : ""}`,
+			transientResponse(response),
 		);
 	}
 	let decoded: unknown;

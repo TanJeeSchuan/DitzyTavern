@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { blankConnectionProfileDraft } from "../../shared/contract/connection-settings";
 import { sseReply } from "../contract/prompt-preset-test-fixtures";
 import type { ConnectionProfile } from "../connection-settings/types";
-import { collectModelClientGeneration, createModelClient } from ".";
+import { collectModelClientGeneration, createModelClient, ModelClientGenerationError, type ModelFetch } from ".";
 
 const profile: ConnectionProfile = {
 	...blankConnectionProfileDraft,
@@ -246,5 +246,78 @@ describe("OpenAI Compatible Model Client", () => {
 				{ role: "assistant", content: `Previous model text.${suffix}` },
 			]);
 		}
+	});
+});
+
+describe("transient failures", () => {
+	const failure = async (fetch: ModelFetch, timeoutMs: number | null = null) => {
+		let requests = 0;
+		const client = createModelClient({
+			profile: { ...profile, timeoutMs },
+			secrets: null,
+			fetch: (input, init) => {
+				requests += 1;
+				return fetch(input, init);
+			},
+		});
+		const error = await collectModelClientGeneration(client, {
+			promptPlan: { blocks: [{ kind: "system-instruction", role: "system", content: "Answer." }], warnings: [], images: [] },
+			modelId: "writer",
+			generationSettings: settings,
+		}).catch((error: Error) => error);
+		if (!(error instanceof ModelClientGenerationError)) throw new Error("The request should have failed.");
+		expect(requests).toBe(1);
+		return error.transient;
+	};
+	const answering =
+		(status: number, headers: Record<string, string> = {}): ModelFetch =>
+		async () =>
+			new Response("{}", { status, headers });
+
+	test("a rate limit, a provider fault and a request timeout are transient, and a rejected request is not", async () => {
+		expect(await failure(answering(429, { "retry-after": "7" }))).toEqual({ rateLimited: true, retryAfterMs: 7_000 });
+		expect(await failure(answering(503))).toEqual({ rateLimited: false });
+		expect(await failure(answering(408))).toEqual({ rateLimited: false });
+		for (const status of [400, 401, 403, 404, 422]) expect(await failure(answering(status, { "retry-after": "7" }))).toBeUndefined();
+	});
+
+	test("Retry-After as a date is the wait until it, and never negative", async () => {
+		const at = (ms: number) => ({ "retry-after": new Date(Date.now() + ms).toUTCString() });
+		const ahead = (await failure(answering(503, at(60_000))))?.retryAfterMs;
+		expect(ahead).toBeGreaterThan(50_000);
+		expect(ahead).toBeLessThanOrEqual(60_000);
+		expect((await failure(answering(503, at(-60_000))))?.retryAfterMs).toBe(0);
+		expect((await failure(answering(503, { "retry-after": "soon" })))?.retryAfterMs).toBeUndefined();
+	});
+
+	test("a connection that is refused or lost mid-reply is transient, and a refused redirect is not", async () => {
+		const refused =
+			(code: string): ModelFetch =>
+			() =>
+				Promise.reject(Object.assign(new TypeError("Unable to connect."), { code }));
+		expect(await failure(refused("ECONNREFUSED"))).toEqual({ rateLimited: false });
+		expect(await failure(refused("UnexpectedRedirect"))).toBeUndefined();
+		const lost = new ReadableStream({
+			pull(controller) {
+				controller.error(new Error("socket hang up"));
+			},
+		});
+		expect(await failure(async () => new Response(lost, { headers: { "content-type": "text/event-stream" } }))).toEqual({
+			rateLimited: false,
+		});
+	});
+
+	test("an error the provider streams is transient by the status it names", async () => {
+		const streamed = (code: string) =>
+			failure(async () => sseReply([{ content: "Part" }], { finish: { error: { message: "Upstream said no.", type: "error", code } } }));
+		expect(await streamed("429")).toEqual({ rateLimited: true });
+		expect(await streamed("502")).toEqual({ rateLimited: false });
+		expect(await streamed("400")).toBeUndefined();
+	});
+
+	test("a stream that goes quiet past the profile's timeout is transient", async () => {
+		const silent: ModelFetch = (_input, init) =>
+			new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal?.reason)));
+		expect(await failure(silent, 5)).toEqual({ rateLimited: false });
 	});
 });

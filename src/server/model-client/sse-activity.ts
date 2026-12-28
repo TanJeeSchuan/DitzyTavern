@@ -7,6 +7,8 @@ import { providerActivityChoice, providerActivityFrame } from "../../shared/cont
 
 export interface SseActivityMonitorOptions {
 	readonly onActivity: () => void;
+	/** The connection failed before the response ended. */
+	readonly onReadFailure: () => void;
 	readonly signal: AbortSignal;
 }
 
@@ -47,6 +49,7 @@ export function monitorSseActivity(response: Response, options: SseActivityMonit
 				parser.feed(decoder.decode(next.value, { stream: true }));
 				controller.enqueue(next.value);
 			} catch (error) {
+				options.onReadFailure();
 				controller.error(error);
 				return;
 			}

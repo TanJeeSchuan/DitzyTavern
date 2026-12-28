@@ -526,6 +526,7 @@ export const sandboxedBox = async (id: BoxId, source: string) => {
 			let wake: Promise<void> | undefined;
 			let woken = () => {};
 			let settlementError: Error | undefined;
+			let decideError: Error | undefined;
 			const answer = (settle: (pending: QuickJSDeferredPromise) => void) => {
 				const pending = deferred;
 				deferred = undefined;
@@ -572,7 +573,8 @@ export const sandboxedBox = async (id: BoxId, source: string) => {
 								text.dispose();
 							});
 						} catch (error) {
-							reject(error instanceof Error ? error : new Error(String(error)));
+							decideError = error instanceof Error ? error : new Error(String(error));
+							reject(decideError);
 						}
 					})();
 					return handle;
@@ -588,7 +590,10 @@ export const sandboxedBox = async (id: BoxId, source: string) => {
 				ctx.signal.throwIfAborted();
 				return value;
 			} catch (error) {
-				throw error instanceof Error ? worded("records.digest.run", error) : error;
+				const failure = error instanceof Error ? worded("records.digest.run", error) : new Error(String(error));
+				// The guest rethrows a copy, so the failed `decide` goes along as the cause: the digest queue reads its type.
+				if (decideError !== undefined) failure.cause = decideError;
+				throw failure;
 			} finally {
 				ctx.signal.removeEventListener("abort", cancel);
 				invocation.abort();

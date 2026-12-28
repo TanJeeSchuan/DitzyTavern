@@ -1,16 +1,24 @@
 import { scheduler } from "node:timers/promises";
+import type { TransientFailure } from "./errors";
 import type { ModelClient, ModelClientEvent, ModelClientFailureKind, ModelClientGenerationInput, ModelClientUsage } from "./types";
 
 export class ModelClientGenerationError extends Error {
 	readonly kind: ModelClientFailureKind;
 	readonly partial: Partial<CollectedModelClientGeneration>;
 	readonly responseBody?: string;
+	readonly transient: TransientFailure | undefined;
 
-	constructor(kind: ModelClientFailureKind, message: string, partial: Partial<CollectedModelClientGeneration> = {}, responseBody?: string) {
+	constructor(
+		kind: ModelClientFailureKind,
+		message: string,
+		partial: Partial<CollectedModelClientGeneration> = {},
+		{ responseBody, transient }: { readonly responseBody?: string | undefined; readonly transient?: TransientFailure | undefined } = {},
+	) {
 		super(sanitizeGenerationMessage(message));
 		this.name = "ModelClientGenerationError";
 		this.kind = kind;
 		this.partial = partial;
+		this.transient = transient;
 		if (responseBody !== undefined) {
 			Object.defineProperty(this, "responseBody", { value: responseBody });
 		}
@@ -92,11 +100,8 @@ export async function collectModelClientGeneration(
 		if (finished !== null) {
 			partial.finishReason = finished.finishReason;
 		}
-		if (error instanceof ModelClientGenerationError) {
-			throw new ModelClientGenerationError(error.kind, error.message, partial, error.responseBody);
-		}
-		if (error instanceof Error && isModelClientFailure(error)) {
-			throw new ModelClientGenerationError(error.kind, error.message, partial, error.responseBody);
+		if (error instanceof ModelClientGenerationError || (error instanceof Error && isModelClientFailure(error))) {
+			throw new ModelClientGenerationError(error.kind, error.message, partial, error);
 		}
 		throw error;
 	}
@@ -109,7 +114,9 @@ export async function collectModelClientGeneration(
 	};
 }
 
-function isModelClientFailure(error: Error): error is Error & { kind: ModelClientFailureKind; responseBody?: string } {
+function isModelClientFailure(
+	error: Error,
+): error is Error & { kind: ModelClientFailureKind; responseBody?: string; transient?: TransientFailure } {
 	// @approved
 	//  SAFETY: Model Client transport errors extend Error and carry one of the
 	// closed failure kinds before this predicate is called.

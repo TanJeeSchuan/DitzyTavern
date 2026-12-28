@@ -50,9 +50,9 @@ const decisionResponse = (request: StubDecisionRequest): Response => {
 // @approved
 //  A controllable Decision Model stub: every request parks until the test
 //  releases it, so worker ordering, progress and cancellation are observable.
-//  A request released with `fail` answers HTTP 500.
+//  A request released with a `failure` answers with it.
 const heldDecisionFetch = () => {
-	const releases: ((fail: boolean) => void)[] = [];
+	const releases: ((failure: Response | undefined) => void)[] = [];
 	const contents: string[] = [];
 	const signals: (AbortSignal | null | undefined)[] = [];
 	return {
@@ -61,16 +61,18 @@ const heldDecisionFetch = () => {
 				const request: StubDecisionRequest = JSON.parse(String(init?.body));
 				contents.push(String(init?.body));
 				signals.push(init?.signal);
-				releases.push((fail) => resolve(fail ? new Response("", { status: 500 }) : decisionResponse(request)));
+				releases.push((failure) => resolve(failure ?? decisionResponse(request)));
 			})) satisfies ModelFetch,
-		release: (fail = false) => {
-			releases.shift()?.(fail);
+		release: (failure?: Response) => {
+			releases.shift()?.(failure);
 		},
 		pending: () => releases.length,
 		contents: () => contents,
 		signals: () => signals,
 	};
 };
+
+const rejected = () => new Response("", { status: 422 });
 
 let database: Database;
 let stopDigests: (() => Promise<void>) | undefined;
@@ -99,15 +101,39 @@ const enableDecision = () => configureDecisionModels(database, masterKey);
 
 const waitFor = (condition: () => boolean) => settled(condition, 400, 1);
 
+// The queue's backoff without a clock: each wait parks until the test elapses it, and ends when its job is dropped.
+const heldBackoff = () => {
+	const waits: { readonly ms: number; readonly elapse: () => void }[] = [];
+	return {
+		waits,
+		wait: (ms: number, signal: AbortSignal) =>
+			new Promise<void>((resolve, reject) => {
+				const parked = {
+					ms,
+					elapse: () => {
+						waits.splice(waits.indexOf(parked), 1);
+						resolve();
+					},
+				};
+				waits.push(parked);
+				signal.addEventListener("abort", () => {
+					waits.splice(waits.indexOf(parked), 1);
+					reject(signal.reason);
+				});
+			}),
+	};
+};
+
 const heldClock = (first: string, ...rest: string[]) => {
 	const chat = createChat();
 	const passages = [addPassage(chat.id, 1, first), ...rest.map((text, index) => addPassage(chat.id, index + 2, text))] as const;
 	const clock = insertBox(database, chat.id, "world-clock");
 	enableDecision();
 	const stub = heldDecisionFetch();
-	stopDigests = startBoxDigests(database, { fetch: stub.fetch });
+	const backoff = heldBackoff();
+	stopDigests = startBoxDigests(database, { fetch: stub.fetch, wait: backoff.wait });
 	const slot = (id: number) => readRecordSlots(drizzle(database), "world-clock", worldClockRecord, clock, [id]).get(id);
-	return { chat, passages, clock, stub, slot, stop: stopDigests };
+	return { chat, passages, clock, stub, backoff, slot, stop: stopDigests };
 };
 
 test("catch-up digests every selected Variant without a record and reports its progress", async () => {
@@ -266,9 +292,9 @@ test("a failed digest keeps its error, live work skips that text, and catch-up r
 
 	prepareBoxDigests(database, { conversationId: chat.id, touchedVariantIds: [passage], removedVariantIds: [] })();
 	await waitFor(() => stub.pending() === 1);
-	stub.release(true);
+	stub.release(rejected());
 	await waitFor(() => slot(passage)?.error !== undefined);
-	expect(slot(passage)?.error?.message).toBe("Decision Model request failed with HTTP 500.");
+	expect(slot(passage)?.error?.message).toBe("Decision Model request failed with HTTP 422.");
 
 	// @approved
 	//  Had live work queued the failed text again, catch-up would find it
@@ -293,7 +319,7 @@ test("digesting one passage retries text whose digest failed and leaves digested
 
 	prepareBoxDigests(database, { conversationId: chat.id, touchedVariantIds: [passage], removedVariantIds: [] })();
 	await waitFor(() => stub.pending() === 1);
-	stub.release(true);
+	stub.release(rejected());
 	await waitFor(() => slot(passage)?.error !== undefined);
 	queueBoxDigest(database, chat.id, "world-clock", { variantId: passage });
 	await waitFor(() => stub.pending() === 1);
@@ -309,11 +335,132 @@ test("a catch-up run reports how many of its passages failed", async () => {
 
 	startBoxCatchUp(database, chat.id, "world-clock");
 	await waitFor(() => stub.pending() === 2);
-	stub.release(true);
+	stub.release(rejected());
 	await waitFor(() => readBoxCatchUp(database, chat.id, "world-clock")?.remaining === 1);
 	expect(readBoxCatchUp(database, chat.id, "world-clock")).toEqual({ total: 2, remaining: 1, failed: 1 });
 	stub.release();
 	await waitFor(() => readBoxCatchUp(database, chat.id, "world-clock") === null);
+});
+
+const unavailable = () => new Response("", { status: 503 });
+
+test("a digest that meets a transient failure is tried again without holding a worker, and its catch-up run counts it as remaining", async () => {
+	const { chat, stub, backoff, passages, slot } = heldClock("The storm breaks.", "Snow drifts.", "Rain falls.");
+
+	startBoxCatchUp(database, chat.id, "world-clock");
+	await waitFor(() => stub.pending() === 2);
+	stub.release(unavailable());
+	await waitFor(() => stub.pending() === 2 && stub.contents().length === 3);
+	expect(stub.contents()[2]).toContain("Rain falls.");
+	expect(backoff.waits).toHaveLength(1);
+	expect(slot(passages[0])).toBeUndefined();
+	stub.release();
+	stub.release();
+	await waitFor(() => readBoxCatchUp(database, chat.id, "world-clock")?.remaining === 1);
+	expect(readBoxCatchUp(database, chat.id, "world-clock")).toEqual({ total: 3, remaining: 1, failed: 0 });
+
+	backoff.waits[0]!.elapse();
+	await waitFor(() => stub.pending() === 1);
+	expect(stub.contents()[3]).toContain("The storm breaks.");
+	stub.release();
+	await waitFor(() => readBoxCatchUp(database, chat.id, "world-clock") === null);
+	expect(slot(passages[0])?.automatic?.weather).toBe("storm");
+});
+
+test("each retry waits longer, never less than its backoff, and the last failure is stored", async () => {
+	const { chat, stub, backoff, passages, slot } = heldClock("The storm breaks over the tower.");
+
+	startBoxCatchUp(database, chat.id, "world-clock");
+	for (const least of [5_000, 10_000, 20_000, 40_000]) {
+		await waitFor(() => stub.pending() === 1);
+		stub.release(unavailable());
+		await waitFor(() => backoff.waits.length === 1);
+		const { ms, elapse } = backoff.waits[0]!;
+		expect(ms).toBeGreaterThanOrEqual(least);
+		expect(ms).toBeLessThanOrEqual(least * 1.5);
+		elapse();
+	}
+	await waitFor(() => stub.pending() === 1);
+	stub.release(unavailable());
+	await waitFor(() => slot(passages[0])?.error !== undefined);
+	expect(slot(passages[0])?.error?.message).toBe("Decision Model request failed with HTTP 503.");
+	expect(stub.contents()).toHaveLength(5);
+	expect(backoff.waits).toEqual([]);
+	expect(readBoxCatchUp(database, chat.id, "world-clock")).toBeNull();
+});
+
+test.each([400, 401, 403, 422])("HTTP %i fails the digest on its first attempt", async (status) => {
+	const { chat, stub, backoff, passages, slot } = heldClock("The storm breaks over the tower.");
+	queueBoxDigest(database, chat.id, "world-clock", { variantId: passages[0] });
+	await waitFor(() => stub.pending() === 1);
+	stub.release(new Response("", { status }));
+	await waitFor(() => slot(passages[0])?.error !== undefined);
+	expect(backoff.waits).toEqual([]);
+	expect(stub.contents()).toHaveLength(1);
+});
+
+test("a retry waits as long as Retry-After asks, and one past the limit fails instead of waiting", async () => {
+	const { chat, stub, backoff, passages, slot } = heldClock("The storm breaks over the tower.");
+	const limited = (seconds: string) => new Response("", { status: 429, headers: { "retry-after": seconds } });
+	queueBoxDigest(database, chat.id, "world-clock", { variantId: passages[0] });
+	await waitFor(() => stub.pending() === 1);
+	stub.release(limited("90"));
+	await waitFor(() => backoff.waits.length === 1);
+	expect(backoff.waits[0]!.ms).toBeGreaterThanOrEqual(90_000);
+	backoff.waits[0]!.elapse();
+	await waitFor(() => stub.pending() === 1);
+	stub.release(limited("86400"));
+	await waitFor(() => slot(passages[0])?.error !== undefined);
+	expect(backoff.waits).toEqual([]);
+});
+
+test("a rate limit holds the Box's untried digests until the limited one is tried again, and an outage does not", async () => {
+	const { chat, stub, backoff } = heldClock("One.", "Two.", "Three.", "Four.");
+	startBoxCatchUp(database, chat.id, "world-clock");
+	await waitFor(() => stub.pending() === 2);
+	stub.release(new Response("", { status: 429 }));
+	await waitFor(() => backoff.waits.length === 1);
+	stub.release();
+	await waitFor(() => readBoxCatchUp(database, chat.id, "world-clock")?.remaining === 3);
+	await Bun.sleep(5);
+	expect(stub.contents()).toHaveLength(2);
+	backoff.waits[0]!.elapse();
+	await waitFor(() => stub.pending() === 2);
+	const [again, next] = stub.contents().slice(2);
+	expect(again).not.toContain("Two.");
+	expect(next).toContain("Three.");
+	stub.release(unavailable());
+	await waitFor(() => stub.contents().length === 5);
+	expect(backoff.waits).toHaveLength(1);
+});
+
+test("a retry waiting its turn is dropped when its text changes, its run is cancelled or the queue stops", async () => {
+	const { chat, stub, backoff, passages, slot, stop } = heldClock("The storm breaks over the tower.");
+	const parked = async () => {
+		await waitFor(() => stub.pending() === 1);
+		stub.release(unavailable());
+		await waitFor(() => backoff.waits.length === 1);
+	};
+	startBoxCatchUp(database, chat.id, "world-clock");
+	await parked();
+	cancelBoxCatchUp(database, chat.id, "world-clock");
+	expect(backoff.waits).toEqual([]);
+	expect(readBoxCatchUp(database, chat.id, "world-clock")).toBeNull();
+
+	queueBoxDigest(database, chat.id, "world-clock", { variantId: passages[0] });
+	await parked();
+	database.run("UPDATE message_variant SET content = 'Snow drifts.' WHERE id = ?", [passages[0]]);
+	prepareBoxDigests(database, { conversationId: chat.id, touchedVariantIds: [passages[0]], removedVariantIds: [] })();
+	expect(backoff.waits).toEqual([]);
+	await waitFor(() => stub.pending() === 1);
+	expect(stub.contents().at(-1)).toContain("Snow drifts.");
+
+	await parked();
+	await stop();
+	expect(backoff.waits).toEqual([]);
+	await Bun.sleep(5);
+	expect(stub.contents()).toHaveLength(3);
+	expect(slot(passages[0])).toBeUndefined();
 });
 
 test("a digest reads its passages' Message ids, the Cast and its own Chat values but none of the host's", async () => {
