@@ -1,3 +1,4 @@
+import { isDecisionFormat } from "../../../shared/contract/connection-settings";
 import type { ConversationDatabase } from "../internal";
 import { readProfileApiFormat } from "../../connection-settings/persistence";
 import { updateConversationModelSelection } from "../generation-settings";
@@ -23,7 +24,7 @@ export function setGenerationModel(db: ConversationDatabase, input: SetGeneratio
 	if (apiFormat === "images") throw new InvalidConversationCommandError("An Images connection cannot write Messages. Choose a chat model.");
 	if (apiFormat === "embeddings")
 		throw new InvalidConversationCommandError("An Embeddings connection cannot write Messages. Choose a chat model.");
-	if (apiFormat === "system-one")
-		throw new InvalidConversationCommandError("A System One connection cannot write Messages. Choose a chat model.");
+	if (isDecisionFormat(apiFormat))
+		throw new InvalidConversationCommandError("A Decision Model connection cannot write Messages. Choose a chat model.");
 	updateConversationModelSelection(db, input.conversationId, { connectionProfileId: input.connectionProfileId, modelId });
 }

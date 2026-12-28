@@ -8,6 +8,7 @@ test("Decision Model requests refuse credentialed redirects", async () => {
 		questions: { ping: { type: "noul", text: "Ready?" } },
 		selection: {
 			profileName: "Decision",
+			format: "system-one",
 			model: "jev",
 			stateTokenLimit: 16000,
 			endpoint: "https://decision.test/systemone",

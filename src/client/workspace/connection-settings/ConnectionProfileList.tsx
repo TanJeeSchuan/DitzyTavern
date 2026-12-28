@@ -1,3 +1,4 @@
+import { isDecisionFormat, sameRole } from "../../../shared/contract/connection-settings";
 import type { ModelSelectionSettings } from "../../../shared/contract/model-selection";
 import { ChevronRight, Copy, Ellipsis, Plus, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -175,13 +176,13 @@ export function ConnectionProfileList({
 				<p>Judge Semantic Triggers and read passages for {listOf(boxes, "and")}. Each role chooses its own model.</p>
 				<ProfileRows
 					label="Decision Model connections"
-					profiles={settings.profiles.filter((profile) => profile.apiFormat === "system-one")}
+					profiles={settings.profiles.filter((profile) => isDecisionFormat(profile.apiFormat))}
 					controller={controller}
 					describe={(profile) => hostOf(profile.requestUrl)}
 					badge={() => null}
 					empty={
 						<EmptyProfiles title="No Decision Models yet">
-							Add a System One endpoint, then select it in {listOf(roles, "or")}.
+							Add a Decision Model endpoint, then select it in {listOf(roles, "or")}.
 						</EmptyProfiles>
 					}
 				/>
@@ -255,7 +256,7 @@ export function ConnectionProfileList({
 					<DialogHeader>
 						<DialogTitle>Delete {pending?.displayName}?</DialogTitle>
 						<DialogDescription>
-							{pending?.apiFormat === "system-one"
+							{pending !== undefined && isDecisionFormat(pending.apiFormat)
 								? `${listOf(roles, "and")} using it will need another Decision Model.`
 								: pending?.apiFormat === "images"
 									? "Painting needs another Image Model connection."
@@ -419,7 +420,7 @@ function PresetMenu({
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="end" className="w-64">
 				{controller.presets
-					.filter((preset) => preset.profile.apiFormat === apiFormat)
+					.filter((preset) => sameRole(preset.profile.apiFormat, apiFormat))
 					.map((preset) => (
 						<DropdownMenuItem key={preset.id} className="flex-col items-start gap-0.5" onSelect={() => controller.choosePreset(preset)}>
 							<span className="font-medium">{preset.label}</span>

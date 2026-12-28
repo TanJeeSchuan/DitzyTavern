@@ -64,8 +64,22 @@ export const connectionPresets: readonly ConnectionPresetPayload[] = [
 	{
 		id: "system-one",
 		label: "System One endpoint",
-		description: "A blank profile for local or proxied endpoints. A URL ending in /decisions uses OpenAI’s Decisions format.",
+		description: "A blank System One profile for local or proxied endpoints.",
 		profile: { ...blankConnectionProfileDraft, apiFormat: "system-one", timeoutMs: 15_000 },
+	},
+	{
+		id: "openai-decisions",
+		label: "OpenAI Decisions",
+		description: "OpenAI, or a gateway that serves its Decisions format.",
+		profile: {
+			...blankConnectionProfileDraft,
+			displayName: "OpenAI Decisions",
+			apiFormat: "openai-decisions",
+			requestUrl: "https://api.openai.com/v1/",
+			modelsUrl: "https://api.openai.com/v1/models",
+			timeoutMs: 15_000,
+			pinnedModels: ["gpt-6-luna"],
+		},
 	},
 	{
 		id: "deepseek",

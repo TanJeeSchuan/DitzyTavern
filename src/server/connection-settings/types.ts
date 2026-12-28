@@ -11,7 +11,7 @@ import type {
 // representations can no longer drift apart.
 type ConnectionApiFormat = ConnectionProfileDraftPayload["apiFormat"];
 
-export type ChatApiFormat = Exclude<ConnectionApiFormat, "embeddings" | "system-one" | "images">;
+export type ChatApiFormat = Exclude<ConnectionApiFormat, "embeddings" | "system-one" | "openai-decisions" | "images">;
 export type SystemPlacement = ConnectionProfileDraftPayload["systemPlacement"];
 
 export type ConnectionHeaderOperation = ConnectionHeaderOperationPayload;

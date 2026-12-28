@@ -9,6 +9,7 @@ const requestPaths = {
 	"anthropic-messages": "messages",
 	embeddings: "embeddings",
 	"system-one": "systemone",
+	"openai-decisions": "decisions",
 } satisfies Record<Exclude<ApiFormat, "images">, string>;
 
 export function resolveRequestUrl(

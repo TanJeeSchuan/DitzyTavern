@@ -4,6 +4,7 @@ import { decisionRequest, requestDecisions, type DecisionQuestions } from "./ind
 
 const selection = {
 	profileName: "Gateway",
+	format: "openai-decisions" as const,
 	model: "jev",
 	stateTokenLimit: 16_000,
 	endpoint: "https://gateway.test/v1/decisions",
@@ -45,12 +46,12 @@ const answers: Record<string, GenerationJsonValue>[] = [
 		],
 	},
 ];
-const ask = async (reply: Response, state: GenerationJsonValue = { scene: "Rain." }) => {
+const ask = async (reply: Response, state: GenerationJsonValue = { scene: "Rain." }, asked = questions) => {
 	let sent: { url: string; body: GenerationJsonValue } | undefined;
-	const { request } = decisionRequest(selection, state, questions);
+	const { request } = decisionRequest(selection, state, asked);
 	const result = await requestDecisions({
 		request,
-		questions,
+		questions: asked,
 		selection,
 		fetch: async (url, init) => {
 			sent = { url: String(url), body: JSON.parse(String(init?.body)) };
@@ -60,18 +61,18 @@ const ask = async (reply: Response, state: GenerationJsonValue = { scene: "Rain.
 	return { sent: sent!, result };
 };
 
-test("a URL ending in /decisions is asked in OpenAI's format, and its answers read as System One's", async () => {
+test("an OpenAI Decisions connection is asked in that format, and its answers read as System One's", async () => {
 	const { sent, result } = await ask(Response.json({ answers, model: "jev", usage: { input_tokens: 9 } }));
 	expect(sent).toEqual({
 		url: "https://gateway.test/v1/decisions",
 		body: {
 			model: "jev",
-			input: [{ role: "user", content: [{ type: "input_json", data: { scene: "Rain." } }] }],
+			input: '{"scene":"Rain."}',
 			questions: [
 				{
 					name: "q0",
 					type: "score",
-					instructions: [{ type: "input_json", data: { memory: "The key is brass." } }],
+					instructions: '{"memory":"The key is brass."}',
 					levels: [
 						{ label: "0", description: "Irrelevant" },
 						{ label: "1", description: "Useful" },
@@ -98,8 +99,24 @@ test("a URL ending in /decisions is asked in OpenAI's format, and its answers re
 	expect(score?.type === "score" && score.score).toBeCloseTo(1.6);
 });
 
-test("a text state is sent as text", async () => {
-	expect((await ask(Response.json({ answers }), "ping")).sent.body).toMatchObject({ input: "ping" });
+test("a text state is sent as it is, and a question without instructions still has the field", async () => {
+	const { instructions: _instructions, ...bare } = questions.storm!;
+	const { sent } = await ask(Response.json({ answers }), "ping", { ...questions, storm: bare });
+	expect(sent.body).toMatchObject({ input: "ping", questions: [{}, {}, { name: "q2", instructions: "" }] });
+});
+
+test("a System One connection keeps its format at a URL ending in /decisions, as OpenRouter's does", async () => {
+	const { request } = decisionRequest(selection, "ping", { storm: questions.storm! });
+	const result = await requestDecisions({
+		request,
+		questions: { storm: questions.storm! },
+		selection: { ...selection, format: "system-one" },
+		fetch: async (_url, init) => {
+			expect(String(init?.body)).toBe(request);
+			return Response.json({ answers: { storm: { type: "noul", noul: 0.5 } } });
+		},
+	});
+	expect(result.get("storm")).toEqual({ type: "noul", noul: 0.5 });
 });
 
 test.each([

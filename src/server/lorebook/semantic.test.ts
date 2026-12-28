@@ -12,6 +12,7 @@ const settings = {
 	kind: "ready",
 	decision: {
 		profileName: "Decision test",
+		format: "system-one",
 		model: "jev-1.13.0",
 		stateTokenLimit: 16000,
 		endpoint: "http://decision.test/v1/systemone",

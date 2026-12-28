@@ -9,6 +9,7 @@ import {
 	type DecisionAnswer,
 	type DecisionSelection,
 } from "../../shared/contract/decision-model";
+import { isDecisionFormat, type DecisionApiFormat } from "../../shared/contract/connection-settings";
 import { resolveRequestUrl } from "../../shared/connection-url";
 import { createConnectionSettingsModule, type ConnectionSettingsModuleOptions } from "../connection-settings";
 import type { ConnectionProfileDraft, ConnectionProfileSecretSnapshot } from "../connection-settings/types";
@@ -20,7 +21,7 @@ import { tokenxEstimator } from "../prompt-compiler";
 import { InvalidSettingsError } from "../revisioned-settings";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { readProfileApiFormat } from "../connection-settings/persistence";
-import { fromOpenAiDecisions, speaksOpenAiDecisions, toOpenAiDecisions } from "./openai-decisions";
+import { fromOpenAiDecisions, toOpenAiDecisions } from "./openai-decisions";
 
 export class DecisionModelError extends Error {
 	constructor(
@@ -34,6 +35,7 @@ export class DecisionModelError extends Error {
 
 export interface ResolvedDecisionModel {
 	readonly profileName: string;
+	readonly format: DecisionApiFormat;
 	readonly model: string;
 	readonly stateTokenLimit: number;
 	readonly endpoint: string;
@@ -60,7 +62,8 @@ export const validateDecisionSelection = (database: Database, selection: Decisio
 	const apiFormat = readProfileApiFormat(drizzle(database), selection.decisionProfileId);
 	if (apiFormat === undefined)
 		throw new InvalidSettingsError("The selected Decision Model Connection Profile no longer exists. Choose an available profile.");
-	if (apiFormat !== "system-one") throw new InvalidSettingsError("Choose a System One connection for the Decision Model.");
+	if (!isDecisionFormat(apiFormat))
+		throw new InvalidSettingsError("Choose a System One or OpenAI Decisions connection for the Decision Model.");
 	if (!model) throw new InvalidSettingsError("Choose a Decision Model for the selected Connection Profile.");
 	return selection.decisionProfileId;
 };
@@ -71,11 +74,12 @@ export const resolveDecisionProfile = (
 	stateTokenLimit: number,
 	secrets: ConnectionProfileSecretSnapshot | null,
 ): ResolvedDecisionModel => {
-	if (profile.apiFormat !== "system-one") throw new Error("Choose a System One connection for the Decision Model.");
+	if (!isDecisionFormat(profile.apiFormat)) throw new Error("Choose a System One or OpenAI Decisions connection for the Decision Model.");
 	const { timeoutMs } = profile;
-	if (timeoutMs === null || timeoutMs <= 0) throw new Error("A System One connection needs a positive timeout.");
+	if (timeoutMs === null || timeoutMs <= 0) throw new Error("A Decision Model connection needs a positive timeout.");
 	return {
 		profileName: profile.displayName,
+		format: profile.apiFormat,
 		model,
 		stateTokenLimit,
 		endpoint: resolveRequestUrl(profile.requestUrl, profile.apiFormat),
@@ -222,7 +226,7 @@ export async function requestDecisions(input: {
 	signal?: AbortSignal;
 	trace?: DecisionTrace;
 }): Promise<ReadonlyMap<string, DecisionAnswer>> {
-	const openAi = speaksOpenAiDecisions(input.selection.endpoint);
+	const openAi = input.selection.format === "openai-decisions";
 	// SAFETY: `decisionRequest` wrote the request from exactly these fields.
 	const body = openAi ? toOpenAiDecisions(JSON.parse(input.request) as Parameters<typeof toOpenAiDecisions>[0]) : input.request;
 	input.trace?.("Decision Model request", { body: prettyJson(body) });

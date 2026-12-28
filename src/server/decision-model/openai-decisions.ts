@@ -3,14 +3,12 @@ import { decisionText, type DecisionAnswer, type OpenAiDecisionsResponse } from 
 import type { DecisionJson, DecisionQuestions } from "./index";
 
 // OpenAI's Decisions format, which gateways also serve Jev over. It asks the
-// same three kinds of question as System One under other names. Questions are
-// named by their place, since ids may hold characters a gateway refuses.
+// same three kinds of question as System One under other names. Everything goes
+// as text, JSON included, because gateways refuse its JSON parts for models
+// other than OpenAI's. Questions are named by their place, since ids may hold
+// characters a gateway refuses.
 
-export const speaksOpenAiDecisions = (endpoint: string): boolean => new URL(endpoint).pathname.endsWith("/decisions");
-
-const isText = (value: DecisionJson | undefined): value is string => Value.Check(decisionText, value);
-const content = (value: DecisionJson | undefined) => (isText(value) ? value : [{ type: "input_json", data: value }]);
-const described = (value: DecisionJson) => (isText(value) ? value : JSON.stringify(value));
+const text = (value: DecisionJson | undefined): string => (Value.Check(decisionText, value) ? value : (JSON.stringify(value) ?? ""));
 
 export const toOpenAiDecisions = ({
 	model,
@@ -23,9 +21,9 @@ export const toOpenAiDecisions = ({
 }): string =>
 	JSON.stringify({
 		model,
-		input: isText(state) ? state : [{ role: "user", content: content(state) }],
+		input: text(state),
 		questions: Object.values(questions).map(({ type, instructions, criteria = {} }, index) => {
-			const question = { name: `q${index}`, instructions: content(instructions) };
+			const question = { name: `q${index}`, instructions: text(instructions) };
 			switch (type) {
 				case "noul":
 					return { ...question, type: "predicate" };
@@ -33,13 +31,13 @@ export const toOpenAiDecisions = ({
 					return {
 						...question,
 						type,
-						choices: Object.entries(criteria).map(([value, description]) => ({ value, description: described(description) })),
+						choices: Object.entries(criteria).map(([value, description]) => ({ value, description: text(description) })),
 					};
 				case "score":
 					return {
 						...question,
 						type,
-						levels: Object.entries(criteria).map(([label, description]) => ({ label, description: described(description) })),
+						levels: Object.entries(criteria).map(([label, description]) => ({ label, description: text(description) })),
 					};
 				default:
 					throw new Error(`OpenAI's Decisions format has no ${type} question.`);
