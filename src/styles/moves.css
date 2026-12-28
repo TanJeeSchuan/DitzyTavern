@@ -56,8 +56,10 @@
 	cursor: pointer;
 }
 
-.move-chip button:hover:not(:disabled) {
-	color: var(--foreground);
+@media (hover: hover) {
+	.move-chip button:hover:not(:disabled) {
+		color: var(--foreground);
+	}
 }
 
 .move-chip svg {

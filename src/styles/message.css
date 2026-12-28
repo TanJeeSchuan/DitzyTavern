@@ -101,16 +101,24 @@
 		visibility 150ms ease;
 }
 
-.story-message:hover .message-meta,
 .story-message:focus-within .message-meta,
 .story-message[data-selected="true"] .message-meta,
-.story-message:hover .advanced-actions,
 .story-message:focus-within .advanced-actions,
 .story-message[data-selected="true"] .advanced-actions {
 	opacity: 1;
 	visibility: visible;
 	pointer-events: auto;
 	transform: translateY(0);
+}
+
+@media (hover: hover) {
+	.story-message:hover .message-meta,
+	.story-message:hover .advanced-actions {
+		opacity: 1;
+		visibility: visible;
+		pointer-events: auto;
+		transform: translateY(0);
+	}
 }
 
 .not-in-cast {

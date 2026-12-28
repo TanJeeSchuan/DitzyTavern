@@ -14,8 +14,10 @@
 		transform 150ms ease;
 }
 
-.cast-control:hover {
-	background: var(--surface-muted);
+@media (hover: hover) {
+	.cast-control:hover {
+		background: var(--surface-muted);
+	}
 }
 
 .cast-control:active {

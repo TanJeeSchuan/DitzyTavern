@@ -115,8 +115,10 @@
 	transition: color 150ms ease;
 }
 
-.workspace-empty-settings:hover {
-	color: var(--foreground);
+@media (hover: hover) {
+	.workspace-empty-settings:hover {
+		color: var(--foreground);
+	}
 }
 
 .workspace-loading {

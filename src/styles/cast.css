@@ -43,16 +43,26 @@
 	transition: opacity 150ms ease;
 }
 
-.control-select-trigger:hover > svg:last-child,
 .control-select-trigger:focus-visible > svg:last-child,
 .control-select-trigger[data-state="open"] > svg:last-child {
 	opacity: 1;
 }
 
-.control-select-trigger:hover:not(:disabled),
+@media (hover: hover) {
+	.control-select-trigger:hover > svg:last-child {
+		opacity: 1;
+	}
+}
+
 .control-select-trigger:focus-visible,
 .control-select-trigger[data-state="open"] {
 	background: var(--surface-muted);
+}
+
+@media (hover: hover) {
+	.control-select-trigger:hover:not(:disabled) {
+		background: var(--surface-muted);
+	}
 }
 
 .control-select-trigger:focus-visible {
@@ -136,9 +146,14 @@
 	border-radius: 0.45rem;
 }
 
-.model-selector-option:hover,
 .model-selector-option:focus-within {
 	background: var(--accent-softer);
+}
+
+@media (hover: hover) {
+	.model-selector-option:hover {
+		background: var(--accent-softer);
+	}
 }
 
 .model-pin-button {
@@ -156,9 +171,14 @@
 	}
 }
 
-.model-pin-button:hover,
 .model-pin-button:focus-visible {
 	color: var(--accent);
+}
+
+@media (hover: hover) {
+	.model-pin-button:hover {
+		color: var(--accent);
+	}
 }
 
 .model-pin-button[data-active="true"] {

@@ -26,8 +26,10 @@
 	transition: border-color 140ms ease;
 }
 
-.box-dock-tab:hover {
-	border-color: color-mix(in oklch, var(--accent) 45%, var(--border-strong));
+@media (hover: hover) {
+	.box-dock-tab:hover {
+		border-color: color-mix(in oklch, var(--accent) 45%, var(--border-strong));
+	}
 }
 
 .box-dock-tab svg {
@@ -141,16 +143,28 @@
 		transform 120ms ease;
 }
 
-.box-window-action:hover .box-window-action-label,
 .box-window-action:focus-visible .box-window-action-label {
 	opacity: 1;
 	transform: translateY(0);
 }
 
-.box-window-action:hover,
+@media (hover: hover) {
+	.box-window-action:hover .box-window-action-label {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
 .box-window-action:focus-visible {
 	background: var(--surface);
 	color: var(--foreground);
+}
+
+@media (hover: hover) {
+	.box-window-action:hover {
+		background: var(--surface);
+		color: var(--foreground);
+	}
 }
 
 .box-window-action svg {
@@ -267,10 +281,15 @@
 	transition: opacity 150ms ease;
 }
 
-.box-timeline li:hover .box-timeline-actions,
 .box-timeline li:focus-within .box-timeline-actions,
 .box-timeline-editor .box-timeline-actions {
 	opacity: 1;
+}
+
+@media (hover: hover) {
+	.box-timeline li:hover .box-timeline-actions {
+		opacity: 1;
+	}
 }
 
 .box-timeline-editor {
@@ -352,9 +371,14 @@
 	border-radius: 0.7rem;
 }
 
-.box-manager li:hover,
 .box-manager li:focus-within {
 	background: var(--surface-muted);
+}
+
+@media (hover: hover) {
+	.box-manager li:hover {
+		background: var(--surface-muted);
+	}
 }
 
 .box-manager-icon {
@@ -407,8 +431,10 @@
 	}
 }
 
-.box-manager-name:hover {
-	color: var(--accent);
+@media (hover: hover) {
+	.box-manager-name:hover {
+		color: var(--accent);
+	}
 }
 
 .box-manager-name:focus-visible {
@@ -428,15 +454,26 @@
 	white-space: nowrap;
 }
 
+@media (pointer: coarse) {
+	.box-manager li .box-manager-actions {
+		opacity: 1;
+	}
+}
+
 /* A row's actions stay reachable by keyboard: focus within the row reveals them. */
 .box-manager-actions {
 	opacity: 0;
 	transition: opacity 120ms ease;
 }
 
-.box-manager li:hover .box-manager-actions,
 .box-manager li:focus-within .box-manager-actions {
 	opacity: 1;
+}
+
+@media (hover: hover) {
+	.box-manager li:hover .box-manager-actions {
+		opacity: 1;
+	}
 }
 
 @media (hover: none) {
@@ -478,9 +515,11 @@
 	stroke-width: 1.8;
 }
 
-.box-lens-mark:hover {
-	color: var(--foreground);
-	text-decoration: underline;
+@media (hover: hover) {
+	.box-lens-mark:hover {
+		color: var(--foreground);
+		text-decoration: underline;
+	}
 }
 
 .box-lens-mark:focus-visible {

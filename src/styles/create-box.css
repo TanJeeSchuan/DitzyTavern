@@ -34,8 +34,10 @@
 	text-align: left;
 }
 
-.create-box-saved button:hover {
-	background: var(--surface-muted);
+@media (hover: hover) {
+	.create-box-saved button:hover {
+		background: var(--surface-muted);
+	}
 }
 
 .create-box-saved button:focus-visible {
@@ -170,9 +172,11 @@
 	list-style: none;
 }
 
-.create-box-tool summary:hover,
-.create-box-tool.is-run:hover {
-	background: var(--surface-muted);
+@media (hover: hover) {
+	.create-box-tool summary:hover,
+	.create-box-tool.is-run:hover {
+		background: var(--surface-muted);
+	}
 }
 
 .create-box-tool summary:focus-visible,
@@ -290,10 +294,16 @@
 	font-family: var(--create-box-mono);
 }
 
-.create-box-commands button:hover,
 .create-box-commands button:focus-visible {
 	background: var(--accent-softer);
 	outline: 0;
+}
+
+@media (hover: hover) {
+	.create-box-commands button:hover {
+		background: var(--accent-softer);
+		outline: 0;
+	}
 }
 
 .create-box-scenario {

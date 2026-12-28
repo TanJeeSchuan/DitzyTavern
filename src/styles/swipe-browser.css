@@ -107,9 +107,11 @@
 	background: var(--accent-softer);
 }
 
-.swipe-list .swipe-card:hover {
-	border-color: var(--border-strong);
-	background: var(--surface-muted);
+@media (hover: hover) {
+	.swipe-list .swipe-card:hover {
+		border-color: var(--border-strong);
+		background: var(--surface-muted);
+	}
 }
 
 .swipe-list .swipe-card:focus-visible {

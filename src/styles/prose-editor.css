@@ -50,10 +50,16 @@
 		color 150ms ease;
 }
 
-.prose-editor-add:hover:not(:disabled),
 .prose-editor-add:focus-visible {
 	background: var(--accent-soft);
 	color: var(--foreground);
+}
+
+@media (hover: hover) {
+	.prose-editor-add:hover:not(:disabled) {
+		background: var(--accent-soft);
+		color: var(--foreground);
+	}
 }
 
 .prose-editor-add:focus-visible {

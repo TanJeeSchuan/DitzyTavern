@@ -51,10 +51,16 @@
 		background-color 160ms ease;
 }
 
-.import-file-button:hover,
 .import-file-button:focus-visible {
 	border-color: var(--focus);
 	background: var(--surface-raised);
+}
+
+@media (hover: hover) {
+	.import-file-button:hover {
+		border-color: var(--focus);
+		background: var(--surface-raised);
+	}
 }
 
 .import-file-button strong {
@@ -514,8 +520,10 @@
 	font-size: 0.78rem;
 }
 
-.import-message-entry:hover {
-	background: var(--surface-muted);
+@media (hover: hover) {
+	.import-message-entry:hover {
+		background: var(--surface-muted);
+	}
 }
 
 .import-message-entry input {
@@ -797,8 +805,10 @@
 	font-weight: 640;
 }
 
-.chat-fork-source:hover strong {
-	text-decoration: underline;
+@media (hover: hover) {
+	.chat-fork-source:hover strong {
+		text-decoration: underline;
+	}
 }
 
 .chat-fork-source svg {

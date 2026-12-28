@@ -130,12 +130,13 @@ export const StoryMessageView = memo(function StoryMessageView({
 		focusEditor.current = true;
 		onOpenDraft(message.id, selected, historyRevision);
 	};
-	const movePrevious = () => {
-		setSwipeDirection("previous");
+	//  Arrow keys repeat quickly, so a Swipe changed by keyboard does not slide.
+	const movePrevious = (slide = true) => {
+		setSwipeDirection(slide ? "previous" : undefined);
 		onMoveSwipe(message.id, -1);
 	};
-	const moveNext = () => {
-		setSwipeDirection("next");
+	const moveNext = (slide = true) => {
+		setSwipeDirection(slide ? "next" : undefined);
 		if (atLastSwipe) onSibling?.(message.id);
 		else onMoveSwipe(message.id, 1);
 	};
@@ -207,11 +208,11 @@ export const StoryMessageView = memo(function StoryMessageView({
 				if (event.target !== event.currentTarget || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
 				if (event.key === "ArrowLeft" && !previousSwipeDisabled) {
 					event.preventDefault();
-					movePrevious();
+					movePrevious(false);
 				}
 				if (event.key === "ArrowRight" && !nextSwipeDisabled) {
 					event.preventDefault();
-					moveNext();
+					moveNext(false);
 				}
 			}}
 			onTouchStart={startTouch}
@@ -391,7 +392,13 @@ export const StoryMessageView = memo(function StoryMessageView({
 					)}
 				</div>
 				<div className="swipe-controls" aria-label="Swipe controls">
-					<button className="icon-button" type="button" onClick={movePrevious} disabled={previousSwipeDisabled} aria-label="Previous Swipe">
+					<button
+						className="icon-button"
+						type="button"
+						onClick={() => movePrevious()}
+						disabled={previousSwipeDisabled}
+						aria-label="Previous Swipe"
+					>
 						<ChevronLeft aria-hidden="true" />
 					</button>
 					<button
@@ -422,7 +429,7 @@ export const StoryMessageView = memo(function StoryMessageView({
 					<button
 						className="icon-button"
 						type="button"
-						onClick={moveNext}
+						onClick={() => moveNext()}
 						disabled={nextSwipeDisabled}
 						aria-label={atLastSwipe ? "New Swipe" : "Next Swipe"}
 					>

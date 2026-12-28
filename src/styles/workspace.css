@@ -134,18 +134,27 @@
 	stroke-width: 1.8;
 }
 
-.rail-button:hover:not(:disabled),
 .rail-button:focus-visible,
 .rail-button[aria-pressed="true"] {
 	background: var(--accent-soft);
 	color: var(--accent-foreground);
 }
 
+@media (hover: hover) {
+	.rail-button:hover:not(:disabled) {
+		background: var(--accent-soft);
+		color: var(--accent-foreground);
+	}
+}
+
 .rail-button:active:not(:disabled),
 .icon-button:active:not(:disabled),
 .primary-button:active:not(:disabled),
 .secondary-button:active:not(:disabled),
-.send-button:active:not(:disabled) {
+.send-button:active:not(:disabled),
+.edit-action:active:not(:disabled, [aria-disabled="true"]),
+.swipe-count:active:not(:disabled, [aria-disabled="true"]),
+.composer-pill:active {
 	transform: translateY(1px);
 }
 
@@ -171,10 +180,16 @@
 		transform 140ms ease;
 }
 
-.rail-button:hover:not([data-tooltip-suppressed="true"]) .rail-label,
 .rail-button:focus-visible .rail-label {
 	opacity: 1;
 	transform: translate(0, -50%);
+}
+
+@media (hover: hover) {
+	.rail-button:hover:not([data-tooltip-suppressed="true"]) .rail-label {
+		opacity: 1;
+		transform: translate(0, -50%);
+	}
 }
 
 .rail-drawer-overlay {
@@ -269,8 +284,8 @@
 	opacity: 0;
 	pointer-events: none;
 	transition:
-		opacity 220ms ease,
-		transform 300ms cubic-bezier(0.16, 1, 0.3, 1);
+		opacity 120ms ease-out,
+		transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .primary-panel {
@@ -292,6 +307,7 @@
 	opacity: 1;
 	pointer-events: auto;
 	transform: translateX(0);
+	transition-duration: 180ms, 260ms;
 }
 
 .panel-header {
@@ -329,10 +345,16 @@
 		transform 150ms ease;
 }
 
-.icon-button:hover:not(:disabled),
 .icon-button:focus-visible {
 	background: var(--surface-muted);
 	color: var(--foreground);
+}
+
+@media (hover: hover) {
+	.icon-button:hover:not(:disabled) {
+		background: var(--surface-muted);
+		color: var(--foreground);
+	}
 }
 
 .macro-variables-panel {
@@ -577,9 +599,11 @@
 	color: var(--primary-foreground);
 }
 
-.primary-button:hover:not(:disabled) {
-	border-color: var(--primary-hover);
-	background: var(--primary-hover);
+@media (hover: hover) {
+	.primary-button:hover:not(:disabled) {
+		border-color: var(--primary-hover);
+		background: var(--primary-hover);
+	}
 }
 
 .secondary-button {
@@ -588,8 +612,10 @@
 	color: var(--foreground);
 }
 
-.secondary-button:hover:not(:disabled) {
-	background: var(--surface-muted);
+@media (hover: hover) {
+	.secondary-button:hover:not(:disabled) {
+		background: var(--surface-muted);
+	}
 }
 
 .editor-section {

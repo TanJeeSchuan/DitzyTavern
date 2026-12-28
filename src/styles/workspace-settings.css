@@ -321,7 +321,7 @@
 	animation: generation-toast-in 160ms ease-out;
 }
 .control-change-toast[data-state="closed"] {
-	animation: generation-toast-out 160ms ease-in;
+	animation: generation-toast-out 120ms ease-out;
 }
 
 .generation-error-toast .workspace-toast-heading svg {
@@ -333,7 +333,7 @@
 }
 
 .generation-error-toast[data-state="closed"] {
-	animation: generation-toast-out 120ms ease-in;
+	animation: generation-toast-out 120ms ease-out;
 }
 
 @keyframes generation-toast-in {

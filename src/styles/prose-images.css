@@ -14,8 +14,10 @@
 		box-shadow 150ms ease;
 }
 
-.prose-image:hover {
-	border-color: color-mix(in oklch, var(--accent) 45%, var(--border-strong));
+@media (hover: hover) {
+	.prose-image:hover {
+		border-color: color-mix(in oklch, var(--accent) 45%, var(--border-strong));
+	}
 }
 
 .prose-image:focus-visible {
@@ -65,8 +67,10 @@
 	height: var(--illustration-actions-height);
 }
 
-.illustration-row:has(.illustration-picture > button:hover) {
-	border-color: color-mix(in oklch, var(--accent) 45%, var(--border-strong));
+@media (hover: hover) {
+	.illustration-row:has(.illustration-picture > button:hover) {
+		border-color: color-mix(in oklch, var(--accent) 45%, var(--border-strong));
+	}
 }
 
 .illustration-row:has(.illustration-picture > button:focus-visible) {
