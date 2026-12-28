@@ -12,6 +12,7 @@
 // supplied it to the selected Model Client adapter — never that a remote
 // provider honored it.
 
+import { thinkingEffortOverrides } from "../../shared/generation-overrides";
 import {
 	budgetPromptPlan,
 	compilePrompt,
@@ -91,6 +92,10 @@ const effectiveGenerationSettingsFor = (
 	topP: settings.topP,
 	frequencyPenalty: settings.frequencyPenalty,
 	presencePenalty: settings.presencePenalty,
+	thinkingEffort:
+		connection !== null && thinkingEffortOverrides(settings.requestOverrides[connection.apiFormat]).length > 0
+			? null
+			: settings.thinkingEffort,
 	contextLimit: settings.contextLimit,
 	responseBudget: settings.responseBudget,
 	safetyAllowance: settings.safetyAllowance,

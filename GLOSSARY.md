@@ -95,8 +95,12 @@ A Chat's single block of writer-authored text and Image References that enters e
 _Avoid_: Author's Note when naming DitzyTavern's concept, chat memo, Macro Variable
 
 **Generation Settings**:
-The Conversation-owned configuration a new Generation starts from: model selection, sampling parameters, budget fields, Continuation strategy, and Request Overrides. Endpoints, credentials, and transport details belong to Connection Profiles instead.
+The Conversation-owned configuration a new Generation starts from: model selection, sampling parameters, Thinking Effort, budget fields, Continuation strategy, and Request Overrides. Endpoints, credentials, and transport details belong to Connection Profiles instead.
 _Avoid_: connection settings, generation config, Model Settings
+
+**Thinking Effort**:
+How much a reasoning model is asked to think before it writes: low, medium or high, or the provider default, which sends nothing. A Chat's Generation Settings hold one, and Memory extraction has its own. A Request Override of a provider's own thinking field replaces it.
+_Avoid_: reasoning level, thinking budget
 
 **Stream Inactivity Timeout**:
 The Connection Profile's maximum quiet interval for one Generation attempt; null or zero disables it. A stream quieter than this is aborted with the `inactivity` failure kind. It is never a total Generation duration.

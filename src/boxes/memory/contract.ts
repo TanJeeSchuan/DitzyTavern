@@ -1,5 +1,14 @@
 import { Type, type Static } from "@sinclair/typebox";
-import { boxCatchUp, boxSlotStatus, invalidOutcome, numericWire, MessageId, VariantId, ParticipantKey } from "@/box-sdk/shared";
+import {
+	boxCatchUp,
+	boxSlotStatus,
+	invalidOutcome,
+	numericWire,
+	thinkingEffort,
+	MessageId,
+	VariantId,
+	ParticipantKey,
+} from "@/box-sdk/shared";
 
 // @approved
 //  A Writer override reaches storage through `set-box-record`, so the record
@@ -141,6 +150,7 @@ export const memoryAllowanceCommandErrors = Type.Union([conversationMemoryAllowa
 export const memorySettingsValue = Type.Object({
 	extractionProfileId: Type.Union([Type.Integer(), Type.Null()]),
 	extractionModel: Type.String(),
+	thinkingEffort,
 	contextLimit: Type.Integer(),
 	outputReserve: Type.Integer(),
 	safetyAllowance: Type.Integer(),

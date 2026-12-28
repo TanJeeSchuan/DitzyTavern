@@ -12,4 +12,5 @@ export { parseImageReferences, projectImageAnchors } from "../shared/image-refer
 export { proseOutsideThoughts, stripThoughts } from "../shared/thought-markup";
 export { codeAgentActivity, type CodeAgentActivity } from "../shared/contract/code-agent";
 export { MessageId, VariantId, ParticipantId, ParticipantKey } from "../shared/contract/box-row-reference";
+export { thinkingEffort, type ThinkingEffort } from "../shared/contract/generation-settings";
 export { promptChannels, type PromptChannels } from "../shared/contract/prompt-schema";

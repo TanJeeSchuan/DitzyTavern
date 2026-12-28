@@ -1,3 +1,5 @@
+import type { GenerationJsonObject } from "./contract/json-value";
+
 // @approved
 //  Closed override key families shared by the server merge and the client
 // notices. Both sides must agree on which keys the Chat Completions request
@@ -14,6 +16,15 @@ export const FIRST_CLASS_SAMPLING_WIRE_KEYS = [
 	"frequency_penalty",
 	"presence_penalty",
 ] as const satisfies readonly string[];
+
+// The fields providers read thinking effort from: OpenAI-compatible endpoints
+// and DeepSeek take `reasoning_effort`, OpenRouter `reasoning`, and DeepSeek
+// and others switch thinking with `thinking`. An override of any of them
+// replaces the Thinking Effort setting, which is then not sent at all, so a
+// request never carries two answers.
+const THINKING_EFFORT_WIRE_KEYS = ["reasoning_effort", "reasoning", "thinking"] as const satisfies readonly string[];
+export const thinkingEffortOverrides = (overrides: GenerationJsonObject): string[] =>
+	THINKING_EFFORT_WIRE_KEYS.filter((key) => key in overrides);
 
 // @approved
 //  Request-structure fields the Chat Completions merge skips because the app

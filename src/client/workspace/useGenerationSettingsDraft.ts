@@ -64,6 +64,7 @@ export interface GenerationSettingsDraftValues {
 	instruction: string;
 	prefillSuffix: ContinuationPrefillSuffix;
 	imagePlacement: ConversationGenerationSettings["repeatedImagePlacement"];
+	thinkingEffort: ConversationGenerationSettings["thinkingEffort"];
 }
 
 export interface SaveGenerationSettingsDraftOptions {
@@ -120,6 +121,7 @@ function applyDraftsToGenerationSettings(
 		continuationInstruction: drafts.instruction,
 		continuationPrefillSuffix: drafts.prefillSuffix,
 		repeatedImagePlacement: drafts.imagePlacement,
+		thinkingEffort: drafts.thinkingEffort,
 		requestOverrides: drafts.overrides,
 	};
 }
@@ -129,6 +131,7 @@ interface GenerationSettingsFields {
 	strategy: ConversationGenerationSettings["continuationStrategy"];
 	prefillSuffix: ContinuationPrefillSuffix;
 	imagePlacement: ConversationGenerationSettings["repeatedImagePlacement"];
+	thinkingEffort: ConversationGenerationSettings["thinkingEffort"];
 	samplingDrafts: SamplingDrafts;
 	budgetDrafts: BudgetDrafts;
 	overridesDrafts: OverridesDrafts;
@@ -139,6 +142,7 @@ const fieldsFromSettings = (settings: ConversationGenerationSettings): Generatio
 	strategy: settings.continuationStrategy,
 	prefillSuffix: settings.continuationPrefillSuffix,
 	imagePlacement: settings.repeatedImagePlacement,
+	thinkingEffort: settings.thinkingEffort,
 	samplingDrafts: samplingDraftsFromSettings(settings),
 	budgetDrafts: budgetDraftsFromSettings(settings),
 	overridesDrafts: settings.requestOverrides,
@@ -149,6 +153,7 @@ const EMPTY_FIELDS: GenerationSettingsFields = {
 	strategy: "instruction",
 	prefillSuffix: "",
 	imagePlacement: "last",
+	thinkingEffort: null,
 	samplingDrafts: makeEmptySamplingDrafts(),
 	budgetDrafts: makeEmptyBudgetDrafts(),
 	overridesDrafts: makeEmptyOverridesDrafts(),
@@ -168,6 +173,7 @@ const draftValues = (fields: GenerationSettingsFields): GenerationSettingsDraftV
 		instruction: fields.instruction,
 		prefillSuffix: fields.prefillSuffix,
 		imagePlacement: fields.imagePlacement,
+		thinkingEffort: fields.thinkingEffort,
 	};
 };
 
@@ -250,7 +256,7 @@ export function useGenerationSettingsDraft({ conversation, onConversationChange,
 				: { outcome: "conflict", theirs: revisioned(theirs.settings, Math.max(theirs.revision, current.revision)) };
 		},
 	});
-	const { instruction, strategy, prefillSuffix, imagePlacement, samplingDrafts, budgetDrafts, overridesDrafts } =
+	const { instruction, strategy, prefillSuffix, imagePlacement, thinkingEffort, samplingDrafts, budgetDrafts, overridesDrafts } =
 		editor.value ?? EMPTY_FIELDS;
 	const selectedProfile = connectionProfiles?.find((profile) => profile.id === settings?.connectionProfileId);
 	const transmittingNamespace: TransmittingNamespace =
@@ -277,6 +283,7 @@ export function useGenerationSettingsDraft({ conversation, onConversationChange,
 	const updateStrategy = (value: GenerationSettingsFields["strategy"]) => edit(() => ({ strategy: value }));
 	const updatePrefillSuffix = (value: ContinuationPrefillSuffix) => edit(() => ({ prefillSuffix: value }));
 	const updateImagePlacement = (value: GenerationSettingsFields["imagePlacement"]) => edit(() => ({ imagePlacement: value }));
+	const updateThinkingEffort = (value: GenerationSettingsFields["thinkingEffort"]) => edit(() => ({ thinkingEffort: value }));
 
 	const status: GenerationSettingsDraftStatus =
 		settings === null ? (query.isError ? "load-error" : "loading") : editor.saving ? "saving" : "ready";
@@ -307,6 +314,8 @@ export function useGenerationSettingsDraft({ conversation, onConversationChange,
 		setPrefillSuffix: updatePrefillSuffix,
 		imagePlacement,
 		setImagePlacement: updateImagePlacement,
+		thinkingEffort,
+		setThinkingEffort: updateThinkingEffort,
 		samplingDrafts,
 		updateSampling,
 		budgetDrafts,

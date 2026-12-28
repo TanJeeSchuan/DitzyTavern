@@ -15,6 +15,7 @@ const apply = (fields: Record<string, boolean | number | string | null>) =>
 			expectedRevision: 0,
 			extractionProfileId: null,
 			extractionModel: "",
+			thinkingEffort: "low",
 			contextLimit: 16384,
 			outputReserve: 2048,
 			safetyAllowance: 500,

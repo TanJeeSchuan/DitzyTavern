@@ -1,6 +1,6 @@
 import { terminalOutcome } from "./generation-phase";
 import { Type, type Static, type TSchema } from "@sinclair/typebox";
-import { canonicalGenerationSettings, type GenerationSettingsField } from "./generation-settings";
+import { canonicalGenerationSettings, thinkingEffort, type GenerationSettingsField } from "./generation-settings";
 import { generationFinishReason, generationUsage } from "./generation-events";
 
 // Generation provenance is deliberately a small positive allow-list: it may
@@ -24,6 +24,7 @@ const provenanceSettingsSchemas = {
 	topP: nullable(Type.Number()),
 	frequencyPenalty: nullable(Type.Number()),
 	presencePenalty: nullable(Type.Number()),
+	thinkingEffort,
 	contextLimit: nullable(Type.Integer()),
 	responseBudget: nullable(Type.Integer()),
 	safetyAllowance: nullable(Type.Integer()),

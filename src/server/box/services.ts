@@ -39,7 +39,7 @@ export const boxServices =
 			if (profile === undefined) return undefined;
 			const client = createModelClient({ profile, secrets: connections.getProfileSecrets(profileId), fetch });
 			return {
-				complete: ({ model, prompt, contextLimit, responseBudget, signal: limit, onContent, responseSchema }) =>
+				complete: ({ model, prompt, thinkingEffort = null, contextLimit, responseBudget, signal: limit, onContent, responseSchema }) =>
 					collectModelClientGeneration(
 						client,
 						{
@@ -51,6 +51,7 @@ export const boxServices =
 								topP: null,
 								frequencyPenalty: null,
 								presencePenalty: null,
+								thinkingEffort,
 								contextLimit,
 								responseBudget,
 								requestOverrides: {},

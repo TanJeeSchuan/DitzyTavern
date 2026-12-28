@@ -260,6 +260,7 @@ describe("Generation Plan Compiler", () => {
 			topP: null,
 			frequencyPenalty: null,
 			presencePenalty: null,
+			thinkingEffort: null,
 			contextLimit: 100_000,
 			responseBudget: 1024,
 			safetyAllowance: 500,
@@ -274,6 +275,25 @@ describe("Generation Plan Compiler", () => {
 		expect(plan.budget.breakdown.contextLimit).toBe(100_000);
 		expect(plan.budget.breakdown.responseBudget).toBe(1024);
 		expect(plan.budget.breakdown.safetyAllowance).toBe(500);
+	});
+
+	test("a Request Override of any thinking field replaces the Thinking Effort setting, and only when its namespace is sent", () => {
+		const effective = (chatCompletions: CanonicalGenerationSettings["requestOverrides"]["chat-completions"], responses = {}) =>
+			compile({
+				settings: configuredSettings({
+					thinkingEffort: "low",
+					requestOverrides: { "chat-completions": chatCompletions, responses, "anthropic-messages": {} },
+				}),
+				intent: undefined,
+			}).effectiveSettings;
+		expect(effective({ temperature: 1 }).thinkingEffort).toBe("low");
+		expect(effective({}, { reasoning: { effort: "high" } }).thinkingEffort).toBe("low");
+		const overrides: CanonicalGenerationSettings["requestOverrides"]["chat-completions"][] = [
+			{ reasoning_effort: "high" },
+			{ reasoning: { max_tokens: 2000 } },
+			{ thinking: { type: "disabled" } },
+		];
+		for (const override of overrides) expect(effective(override)).toMatchObject({ thinkingEffort: null, requestOverrides: override });
 	});
 
 	test("compiles the Sibling plan with the sibling intent and no Continuation operand", () => {

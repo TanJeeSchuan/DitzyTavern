@@ -25,6 +25,7 @@ const settings = {
 	topP: null,
 	frequencyPenalty: null,
 	presencePenalty: null,
+	thinkingEffort: null,
 	contextLimit: 100,
 	responseBudget: 42,
 	requestOverrides: {},

@@ -35,6 +35,7 @@ export { ProfileModelPicker } from "../client/ProfileModelPicker";
 export { SaveFooter } from "../client/SaveFooter";
 export { useSaveGuard } from "../client/SaveGuard";
 export { NumberGroup, NumberRow } from "../client/workspace/NumberControls";
+export { ThinkingEffortControl } from "../client/workspace/ThinkingEffortControl";
 export { CONVERSATION_UNREACHABLE_NOTICE, runConversationCommand } from "../client/conversation-command-runner";
 export { cancelBoxCatchUp, digestBoxPassage, startBoxCatchUp, type BoxDigest } from "../client/box-digest";
 export type { BoxClientDefinition, BoxInspectorProps } from "../client/box-windows/registry";

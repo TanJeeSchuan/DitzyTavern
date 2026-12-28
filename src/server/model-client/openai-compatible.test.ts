@@ -22,6 +22,7 @@ const settings = {
 	topP: null,
 	frequencyPenalty: null,
 	presencePenalty: null,
+	thinkingEffort: null,
 	contextLimit: 100,
 	responseBudget: 42,
 	// The Model Client input receives the Request Overrides already narrowed

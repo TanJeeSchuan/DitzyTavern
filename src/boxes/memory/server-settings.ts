@@ -13,6 +13,7 @@ const KEY = "settings";
 const defaults: MemorySettingsValue = {
 	extractionProfileId: null,
 	extractionModel: "",
+	thinkingEffort: "low",
 	contextLimit: 16384,
 	outputReserve: 2048,
 	safetyAllowance: 500,

@@ -7,6 +7,7 @@ import { InvalidConversationCommandError } from "./errors";
 import {
 	canonicalGenerationSettings,
 	isRepeatedImagePlacement,
+	THINKING_EFFORTS,
 	type CanonicalGenerationSettings,
 	type GenerationSettingsField,
 } from "../../shared/contract/generation-settings";
@@ -23,6 +24,7 @@ export const DEFAULT_CONVERSATION_GENERATION_SETTINGS: ConversationGenerationSet
 	topP: null,
 	frequencyPenalty: null,
 	presencePenalty: null,
+	thinkingEffort: null,
 	contextLimit: 32768,
 	responseBudget: 1024,
 	safetyAllowance: 500,
@@ -108,6 +110,12 @@ const normalizeSettingsField: SettingsFieldNormalizer = {
 	topP: (value) => requireSampling("topP", value),
 	frequencyPenalty: (value) => requireSampling("frequencyPenalty", value),
 	presencePenalty: (value) => requireSampling("presencePenalty", value),
+	thinkingEffort: (value) => {
+		if (value !== null && !THINKING_EFFORTS.includes(value)) {
+			throw new InvalidConversationCommandError("Thinking effort must be the provider default, low, medium or high.");
+		}
+		return value;
+	},
 	contextLimit: (value) => requirePositiveWholeNumber("Context limit", value),
 	responseBudget: (value) => requirePositiveWholeNumber("Response budget", value),
 	safetyAllowance: (value) => {
@@ -159,6 +167,7 @@ const normalizeGenerationSettings = (draft: CanonicalGenerationSettings): Canoni
 	topP: normalizeSettingsField.topP(draft.topP),
 	frequencyPenalty: normalizeSettingsField.frequencyPenalty(draft.frequencyPenalty),
 	presencePenalty: normalizeSettingsField.presencePenalty(draft.presencePenalty),
+	thinkingEffort: normalizeSettingsField.thinkingEffort(draft.thinkingEffort),
 	contextLimit: normalizeSettingsField.contextLimit(draft.contextLimit),
 	responseBudget: normalizeSettingsField.responseBudget(draft.responseBudget),
 	safetyAllowance: normalizeSettingsField.safetyAllowance(draft.safetyAllowance),

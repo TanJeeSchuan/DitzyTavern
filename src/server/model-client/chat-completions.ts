@@ -8,7 +8,7 @@ import { OUTPUT_LIMIT_CHAT_COMPLETIONS_WIRE_KEYS, STRUCTURAL_CHAT_COMPLETIONS_WI
 import type { ModelClient, ModelClientEvent, ModelClientGenerationInput, ModelClientUsage } from "./types";
 import { authenticatedHeaders } from "./authenticated-headers";
 import type { ModelFetch } from "./model-fetch";
-import { createModelAdapter, isModelAdapter } from "./adapter";
+import { createModelAdapter, isModelAdapter, thinkingEffortOptions } from "./adapter";
 import {
 	isRefusedRedirect,
 	ModelClientTransportError,
@@ -162,6 +162,7 @@ async function* generateOpenAICompatibleStream(options: {
 			topP: settings.topP ?? undefined,
 			frequencyPenalty: settings.frequencyPenalty ?? undefined,
 			presencePenalty: settings.presencePenalty ?? undefined,
+			providerOptions: thinkingEffortOptions(options.adapter, settings.thinkingEffort),
 			maxOutputTokens: settings.responseBudget,
 			output:
 				options.input.responseSchema === undefined

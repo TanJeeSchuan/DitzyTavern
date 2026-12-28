@@ -164,6 +164,7 @@ const extractCandidates = async (
 		.complete({
 			model: memory.extractionModel,
 			prompt: promptOf(budgetedContext),
+			thinkingEffort: memory.thinkingEffort,
 			contextLimit: memory.contextLimit,
 			responseBudget: memory.outputReserve,
 			signal: deadline,

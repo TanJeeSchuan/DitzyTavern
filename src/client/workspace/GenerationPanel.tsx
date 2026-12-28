@@ -15,6 +15,7 @@ import {
 	type SamplingField,
 } from "../generation-settings-draft";
 import { BudgetEditor, SamplingEditor, SiblingGenerationEditor } from "./GenerationSettingsEditors";
+import { ThinkingEffortControl } from "./ThinkingEffortControl";
 import type { GenerationSettingsDraftStatus, TransmittingNamespace } from "./useGenerationSettingsDraft";
 import { SaveFooter } from "../SaveFooter";
 import { useSaveGuard } from "../SaveGuard";
@@ -32,6 +33,8 @@ export type GenerationPanelDraft = {
 	setPrefillSuffix: (value: ContinuationPrefillSuffix) => void;
 	imagePlacement: ConversationGenerationSettings["repeatedImagePlacement"];
 	setImagePlacement: (value: ConversationGenerationSettings["repeatedImagePlacement"]) => void;
+	thinkingEffort: ConversationGenerationSettings["thinkingEffort"];
+	setThinkingEffort: (value: ConversationGenerationSettings["thinkingEffort"]) => void;
 	updateInstruction: (value: string) => void;
 	canSave: boolean;
 	dirty: boolean;
@@ -84,6 +87,8 @@ function GenerationSettings({
 		setPrefillSuffix,
 		imagePlacement,
 		setImagePlacement,
+		thinkingEffort,
+		setThinkingEffort,
 		updateInstruction,
 		canSave,
 		dirty,
@@ -137,6 +142,15 @@ function GenerationSettings({
 						</p>
 
 						<SamplingEditor drafts={samplingDrafts} onChange={updateSampling} />
+
+						<section aria-labelledby="thinking-effort-title">
+							<h3 id="thinking-effort-title">Thinking effort</h3>
+							<p>How much a reasoning model thinks before it writes. Thinking counts against the Response budget.</p>
+							<ThinkingEffortControl value={thinkingEffort} onChange={setThinkingEffort} />
+							<small className="text-xs text-muted-foreground">
+								A model that does not support a level may refuse the request. Provider default sends nothing.
+							</small>
+						</section>
 
 						<BudgetEditor drafts={budgetDrafts} onChange={updateBudget} loreAllowance={loreAllowance} />
 

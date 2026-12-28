@@ -20,6 +20,7 @@ const testGenerationSettings = {
 	topP: null,
 	frequencyPenalty: null,
 	presencePenalty: null,
+	thinkingEffort: null,
 	contextLimit: 100,
 	responseBudget: 16,
 	requestOverrides: {},

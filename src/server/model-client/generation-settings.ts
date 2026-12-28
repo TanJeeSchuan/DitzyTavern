@@ -20,7 +20,14 @@ import type { EffectiveGenerationSettings } from "../generation-plan";
 // typecheck here.
 export type ModelClientGenerationSettings = Pick<
 	EffectiveGenerationSettings,
-	"temperature" | "topP" | "frequencyPenalty" | "presencePenalty" | "contextLimit" | "responseBudget" | "requestOverrides"
+	| "temperature"
+	| "topP"
+	| "frequencyPenalty"
+	| "presencePenalty"
+	| "thinkingEffort"
+	| "contextLimit"
+	| "responseBudget"
+	| "requestOverrides"
 >;
 
 // @approved
@@ -33,6 +40,7 @@ export const projectModelClientGenerationSettings = (effective: EffectiveGenerat
 	topP: effective.topP,
 	frequencyPenalty: effective.frequencyPenalty,
 	presencePenalty: effective.presencePenalty,
+	thinkingEffort: effective.thinkingEffort,
 	contextLimit: effective.contextLimit,
 	responseBudget: effective.responseBudget,
 	requestOverrides: effective.requestOverrides,
