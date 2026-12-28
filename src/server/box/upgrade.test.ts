@@ -7,7 +7,6 @@ import {
 	forkConversation,
 	readConversationSummary,
 	resolveConversationGeneration,
-	readVariantDetails,
 	type ConversationAction,
 } from "../conversation";
 import {
@@ -531,7 +530,6 @@ for (const deleteHistory of [false, true])
 		const data = database.query("INSERT INTO message_variant_data (message_variant_id, namespace, key, value) VALUES (?, ?, ?, ?)");
 		data.run(selected, "box:phone", "record:other-box", '{"automatic":{"kept":true}}');
 		data.run(selected, "box:tally", "other-key", "kept");
-		data.run(selected, "generation-box", "traces", '{"box:tally":{"trace":{"kept":true},"items":[],"automaticText":"","finalText":""}}');
 		database.query("INSERT INTO library_data (namespace, key, value) VALUES ('box:tally', 'shared', 'kept')").run();
 		database
 			.query("INSERT INTO participant_data (participant_id, namespace, key, value) VALUES (?, 'box:tally', 'odds', '{}')")
@@ -620,7 +618,9 @@ for (const deleteHistory of [false, true])
 			{ namespace: "box:memory", key: "record:other", value: '{"automatic":{"kept":true}}' },
 			...(deleteHistory ? [] : [{ namespace: "box:tally", key: `record:${oldInstance}`, value: '{"automatic":{"coins":4}}' }]),
 		]);
-		expect(readVariantDetails(database, chat.id, accepted.messageId, accepted.provisionalVariantId)?.boxTraces).toEqual(traces);
+		expect(
+			database.query("SELECT source, value FROM generation_trace WHERE message_variant_id = ?").all(accepted.provisionalVariantId),
+		).toEqual([{ source: "box:tally", value: JSON.stringify(traces["box:tally"]) }]);
 		expect(database.query("SELECT content FROM message_variant WHERE id = ?").get(accepted.provisionalVariantId)).toEqual({
 			content: "The tip lands.",
 		});

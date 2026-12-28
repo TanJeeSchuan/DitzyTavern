@@ -574,11 +574,9 @@ describe("Memory recall in Generation preparation", () => {
 		const saved = await details();
 		expect(saved).toMatchObject({ boxTraces: { "box:memory": { automaticText: memoryText, finalText: editedMemoryText } } });
 		const stored = database
-			.query<{ value: string }, [number]>(
-				"SELECT value FROM message_variant_data WHERE message_variant_id = ? AND namespace = 'generation-box' AND key = 'traces'",
-			)
+			.query<{ value: string }, [number]>("SELECT value FROM generation_trace WHERE message_variant_id = ? AND source = 'box:memory'")
 			.get(variant.id)!;
-		const persisted = JSON.parse(stored.value)["box:memory"].trace;
+		const persisted = JSON.parse(stored.value).trace;
 		expect(persisted.candidates).toHaveLength(1);
 		for (const field of ["claim", "attribution", "people", "evidence"]) expect(persisted.candidates[0]).not.toHaveProperty(field);
 		correct(database, conversation.id, source.variantId, [extraction]);

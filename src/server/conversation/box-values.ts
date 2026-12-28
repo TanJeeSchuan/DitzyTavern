@@ -1,19 +1,16 @@
 import type { Database } from "bun:sqlite";
 import { Type, type TSchema } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
-import { and, eq, inArray, like, or, sql } from "drizzle-orm";
-import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
+import { and, eq, getTableColumns, inArray, like, sql } from "drizzle-orm";
 import { boxReference } from "../../shared/contract/box";
 import { boxValue } from "../../shared/contract/box-value";
 import type { GenerationJsonValue } from "../../shared/contract/json-value";
-import { BOX_TRACES_KEY, BOX_TRACES_NAMESPACE } from "../../shared/variant-data-codecs";
 import type { CheckedBox, StoredBoxValue } from "../box/contract";
 import { isHostChatKey } from "../box/setup";
 import {
 	activeGenerationTable,
 	conversationDataTable,
 	conversationTable,
-	generationReplayTable,
 	messageDataTable,
 	messageTable,
 	messageVariantDataTable,
@@ -42,7 +39,7 @@ const isObject = (value: GenerationJsonValue | undefined): value is { [key: stri
 // row is compared with, and its result must be JSON as well as pass, as
 // every hook output must. An async upgrade upgrades nothing, and its
 // rejection is caught here so it cannot escape the hook boundary.
-const settle = ({ box }: CheckedBox, schema: TSchema, stored: StoredBoxValue): GenerationJsonValue | undefined => {
+export const settleBoxValue = (box: CheckedBox["box"], schema: TSchema, stored: StoredBoxValue): GenerationJsonValue | undefined => {
 	if (Value.Check(schema, stored.value)) return stored.value;
 	if (box.upgrade === undefined) return undefined;
 	try {
@@ -54,11 +51,28 @@ const settle = ({ box }: CheckedBox, schema: TSchema, stored: StoredBoxValue): G
 	}
 };
 
+/** Every record slot one Box holds on the Variants of `messageIds`, whatever instance wrote it. */
+export const readChatRecordRows = (db: Pick<ConversationDatabase, "select">, namespace: string, messageIds: readonly number[]) =>
+	messageIds.length === 0
+		? []
+		: db
+				.select({ ...getTableColumns(messageVariantDataTable) })
+				.from(messageVariantDataTable)
+				.innerJoin(messageVariantTable, eq(messageVariantTable.id, messageVariantDataTable.message_variant_id))
+				.where(
+					and(
+						inArray(messageVariantTable.message_id, [...messageIds]),
+						eq(messageVariantDataTable.namespace, namespace),
+						like(messageVariantDataTable.key, "record:%"),
+					),
+				)
+				.all();
+
 // @approved
 //  Checks one Box's stored values in one Chat against its current schemas.
-// A failing value the Box upgrades is rewritten. A failing automatic record
-// or trace is derived, so it is deleted: a catch-up digests the passage
-// again, and the Generation keeps its budget evidence without the trace.
+// A failing value the Box upgrades is rewritten. A failing automatic record is
+// derived, so it is deleted: a catch-up digests the passage again. A trace is
+// checked when it is read, not here.
 // Anything else a person wrote, so it is held, its place returned, unless
 // `clear` deletes it. A Chat whose values changed advances its revision.
 const checkChat = (db: ConversationDatabase, conversationId: number, checked: CheckedBox, clear: boolean) => {
@@ -94,7 +108,7 @@ const checkChat = (db: ConversationDatabase, conversationId: number, checked: Ch
 		const place = setup ? `Chat ${conversationId} setup` : `Chat ${conversationId} value ${row.key}`;
 		const stored: StoredBoxValue | undefined =
 			value === undefined ? undefined : setup ? { kind: "setup", value } : { kind: "chat", key: row.key, value };
-		const next = authored(stored && settle(checked, schema, stored), place);
+		const next = authored(stored && settleBoxValue(box, schema, stored), place);
 		if (setup && next === undefined) setupCleared = true;
 		store(value, next, (written) =>
 			written === undefined
@@ -128,7 +142,7 @@ const checkChat = (db: ConversationDatabase, conversationId: number, checked: Ch
 		const place = `Participant ${row.participant_id} value ${row.key}`;
 		store(
 			value,
-			authored(value === undefined ? undefined : settle(checked, schema, { kind: "participant", key: row.key, value }), place),
+			authored(value === undefined ? undefined : settleBoxValue(box, schema, { kind: "participant", key: row.key, value }), place),
 			(next) =>
 				next === undefined
 					? db.delete(participantDataTable).where(eq(participantDataTable.id, row.id)).run()
@@ -165,7 +179,7 @@ const checkChat = (db: ConversationDatabase, conversationId: number, checked: Ch
 			// @approved
 			//  Each Move stands alone: passing and upgraded Moves are written, and
 			// only the rejected ones are held, or dropped by a clear.
-			const settled = value.map((move) => settle(checked, moves.schema, { kind: "move", value: move }));
+			const settled = value.map((move) => settleBoxValue(box, moves.schema, { kind: "move", value: move }));
 			const kept: GenerationJsonValue[] = value.flatMap((move, index) => {
 				const next = settled[index];
 				return next === undefined ? (clear ? [] : [move]) : [next];
@@ -179,48 +193,17 @@ const checkChat = (db: ConversationDatabase, conversationId: number, checked: Ch
 		}
 	}
 
-	const variants =
-		messages.length === 0
-			? []
-			: db
-					.select({ id: messageVariantTable.id })
-					.from(messageVariantTable)
-					.where(inArray(messageVariantTable.message_id, messages))
-					.all()
-					.map(({ id }) => id);
-	// @approved
-	//  Trace rows run to megabytes per Chat, so only those naming the Box are read.
-	const named = (column: SQLiteColumn) => sql`instr(${column}, ${JSON.stringify(namespace)}) > 0`;
-	const variantRows =
-		variants.length === 0
-			? []
-			: db
-					.select()
-					.from(messageVariantDataTable)
-					.where(
-						and(
-							inArray(messageVariantDataTable.message_variant_id, variants),
-							or(
-								and(eq(messageVariantDataTable.namespace, namespace), like(messageVariantDataTable.key, "record:%")),
-								and(
-									eq(messageVariantDataTable.namespace, BOX_TRACES_NAMESPACE),
-									eq(messageVariantDataTable.key, BOX_TRACES_KEY),
-									named(messageVariantDataTable.value),
-								),
-							),
-						),
-					)
-					.all();
+	const variantRows = readChatRecordRows(db, namespace, messages);
 	const writeVariantRow = (row: (typeof variantRows)[number]) => (next: string | undefined) => {
 		if (next === undefined) db.delete(messageVariantDataTable).where(eq(messageVariantDataTable.id, row.id)).run();
 		else db.update(messageVariantDataTable).set({ value: next }).where(eq(messageVariantDataTable.id, row.id)).run();
 	};
 	if (record !== undefined)
-		for (const row of variantRows.filter((row) => row.namespace === namespace && row.key.startsWith("record:"))) {
+		for (const row of variantRows) {
 			const slot = parsed(row.value);
 			const place = `Variant ${row.message_variant_id} record`;
 			const part = (key: "automatic" | "writer") =>
-				isObject(slot) && slot[key] !== undefined ? settle(checked, record, { kind: "record", value: slot[key] }) : undefined;
+				isObject(slot) && slot[key] !== undefined ? settleBoxValue(box, record, { kind: "record", value: slot[key] }) : undefined;
 			if (!isObject(slot)) {
 				store(slot, authored(undefined, place), writeVariantRow(row));
 				continue;
@@ -244,39 +227,6 @@ const checkChat = (db: ConversationDatabase, conversationId: number, checked: Ch
 		}
 
 	// @approved
-	//  A trace is derived evidence, so one that fails and does not upgrade is
-	// dropped from its Box's entry, wherever a Generation keeps its traces.
-	const traceOf = (text: string): string | undefined => {
-		const traces = parsed(text);
-		const entry = isObject(traces) ? traces[namespace] : undefined;
-		if (!isObject(traces) || !isObject(entry) || entry.trace === undefined) return undefined;
-		const trace = box.advance?.trace === undefined ? undefined : settle(checked, box.advance.trace, { kind: "trace", value: entry.trace });
-		const next = JSON.stringify({ ...traces, [namespace]: { ...entry, trace } });
-		return next === JSON.stringify(traces) ? undefined : next;
-	};
-	for (const row of variantRows.filter((row) => row.namespace === BOX_TRACES_NAMESPACE && row.key === BOX_TRACES_KEY)) {
-		const fixed = traceOf(row.value);
-		if (fixed !== undefined) {
-			writeVariantRow(row)(fixed);
-			changed = true;
-		}
-	}
-	for (const table of [activeGenerationTable, generationReplayTable]) {
-		const rows = db
-			.select({ id: table.id, traces: table.box_traces_json })
-			.from(table)
-			.where(and(eq(table.conversation_id, conversationId), named(table.box_traces_json)))
-			.all();
-		for (const row of rows) {
-			const fixed = traceOf(row.traces);
-			if (fixed !== undefined) {
-				db.update(table).set({ box_traces_json: fixed }).where(eq(table.id, row.id)).run();
-				changed = true;
-			}
-		}
-	}
-
-	// @approved
 	//  An interrupted Generation's pending record is an automatic record that
 	// recovery writes to its Variant after the load, so it is upgraded or
 	// dropped here too.
@@ -297,7 +247,7 @@ const checkChat = (db: ConversationDatabase, conversationId: number, checked: Ch
 		const records = parsed(row.records);
 		const entry = isObject(records) ? records[checked.id] : undefined;
 		if (!isObject(records) || !isObject(entry) || entry.record === undefined || record === undefined) continue;
-		const settled = settle(checked, record, { kind: "record", value: entry.record });
+		const settled = settleBoxValue(box, record, { kind: "record", value: entry.record });
 		const next = JSON.stringify(
 			Object.fromEntries(
 				Object.entries({ ...records, [checked.id]: settled === undefined ? undefined : { ...entry, record: settled } }).filter(

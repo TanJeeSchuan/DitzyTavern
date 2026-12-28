@@ -1,4 +1,4 @@
-import { BOX_TRACES_NAMESPACE, LORE_ACTIVATION_NAMESPACE, PAINTING_NAMESPACE } from "./variant-data-codecs";
+import { PAINTING_NAMESPACE } from "./variant-data-codecs";
 // @approved
 //  The Conversation-scoped data namespaces that Import provenance owns. A
 // committed import writes its receipt, warnings, source identity, and
@@ -20,12 +20,7 @@ export const IMPORT_NAMESPACE = "import.sillytavern";
 export const ARCHIVE_NAMESPACE = "archive";
 
 const importOwnedDataNamespaces = [IMPORT_NAMESPACE, ARCHIVE_NAMESPACE] as const;
-const serverOwnedDataNamespaces = [
-	...importOwnedDataNamespaces,
-	LORE_ACTIVATION_NAMESPACE,
-	BOX_TRACES_NAMESPACE,
-	PAINTING_NAMESPACE,
-] as const;
+const serverOwnedDataNamespaces = [...importOwnedDataNamespaces, PAINTING_NAMESPACE] as const;
 
 // @approved
 //  True for every namespace whose Conversation-scoped data is import-owned.

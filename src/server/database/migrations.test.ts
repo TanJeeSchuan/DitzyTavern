@@ -527,10 +527,14 @@ test("Memory traces, settings and cached vectors from before recall stopped embe
 	store(2, { "box:memory": { items: [], automaticText: "", finalText: "", trace: { ...trace, state: "unconfigured", candidates: [] } } });
 	store(3, { "box:world-clock": clock });
 	initializeDatabase(database);
-	const [kept, unconfigured, other] = database
-		.query<{ value: string }, []>("SELECT value FROM message_variant_data ORDER BY message_variant_id")
-		.all()
-		.map(({ value }) => JSON.parse(value));
+	const stored = (variantId: number) =>
+		Object.fromEntries(
+			database
+				.query<{ source: string; value: string }, [number]>("SELECT source, value FROM generation_trace WHERE message_variant_id = ?")
+				.all(variantId)
+				.map(({ source, value }) => [source, JSON.parse(value)]),
+		);
+	const kept = stored(1);
 	const migrated = Value.Parse(memoryActivationRecord, kept["box:memory"].trace);
 	expect(migrated).toMatchObject({ state: "partial", inHistoryCount: 0, judgedCount: 1, scene: "A scene.", decisionConfigured: true });
 	expect(migrated.candidates.map(({ identity, admission }) => [identity, admission])).toEqual([
@@ -539,11 +543,47 @@ test("Memory traces, settings and cached vectors from before recall stopped embe
 	]);
 	expect(JSON.stringify(kept)).not.toMatch(/semantic|embedding|recentRank/);
 	expect(kept["box:world-clock"]).toEqual(clock);
-	expect(Value.Parse(memoryActivationRecord, unconfigured["box:memory"].trace)).toMatchObject({ state: "empty", candidates: [] });
-	expect(other).toEqual({ "box:world-clock": clock });
+	expect(Value.Parse(memoryActivationRecord, stored(2)["box:memory"].trace)).toMatchObject({ state: "empty", candidates: [] });
+	expect(stored(3)).toEqual({ "box:world-clock": clock });
 	expect(database.query("SELECT value, revision FROM library_data WHERE namespace = 'box:memory'").get()).toEqual({
 		value: '{"extractionModel":"mini"}',
 		revision: 4,
 	});
 	expect(database.query("SELECT count(*) AS n FROM embedding_cache").get()).toEqual({ n: 0 });
+});
+
+test("0050 keeps each trace with the reply it was written for, and drops the copies Forks made", async () => {
+	using database = await databaseAtMigration(49);
+	database.exec(`
+			INSERT INTO conversation (id, name, creation_time, last_message_time) VALUES (1, 'Source', '2026-12-28', '2026-12-28'), (2, 'Fork', '2026-12-28', '2026-12-28');
+			INSERT INTO messages (id, conversation_id, position, timestamp) VALUES (1, 1, 1, '2026-12-28'), (2, 2, 1, '2026-12-28'), (3, 2, 2, '2026-12-28');
+			INSERT INTO message_variant (id, message_id, position, content, timestamp, selected) VALUES
+				(1, 1, 1, 'Told once.', '2026-12-28T01:00:00.000Z', 1),
+				(2, 2, 1, 'Told once.', '2026-12-28T01:00:00.000Z', 1),
+				(3, 2, 2, 'Told once.', '2026-12-28T02:00:00.000Z', 0),
+				(4, 3, 1, 'Told in the fork.', '2026-12-28T03:00:00.000Z', 1);
+		`);
+	const insert = database.query("INSERT INTO message_variant_data (message_variant_id, namespace, key, value) VALUES (?, ?, ?, ?)");
+	const box = { items: [], automaticText: "Noon", finalText: "Noon" };
+	for (const id of [1, 2, 3, 4]) {
+		insert.run(id, "generation-box", "traces", JSON.stringify({ "box:world-clock": box, "box:memory": box }));
+		insert.run(id, "lore-activation", "record", `{"variant":${id}}`);
+		insert.run(id, "generation", "reasoning", "kept");
+	}
+	initializeDatabase(database);
+	const traces = database.query<{ id: number; source: string; value: string }, []>(
+		"SELECT message_variant_id AS id, source, value FROM generation_trace ORDER BY id, source",
+	);
+	// Variant 2 is the Fork's copy of 1. Variant 3 was swiped in the Fork, so only its text matches.
+	expect(traces.all().map(({ id, source, value }) => [id, source, JSON.parse(value)])).toEqual(
+		[1, 3, 4].flatMap((id) => [
+			[id, "box:memory", box],
+			[id, "box:world-clock", box],
+			[id, "lore", { variant: id }],
+		]),
+	);
+	expect(database.query("SELECT DISTINCT namespace FROM message_variant_data").all()).toEqual([{ namespace: "generation" }]);
+	database.run("PRAGMA foreign_keys = ON");
+	database.run("DELETE FROM message_variant WHERE id = 4");
+	expect(traces.all().some(({ id }) => id === 4)).toBe(false);
 });

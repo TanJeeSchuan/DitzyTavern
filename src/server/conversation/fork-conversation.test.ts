@@ -20,9 +20,9 @@ import {
 	deleteConversation,
 	forkConversation,
 	readMacroVariables,
+	readVariantDetails,
 } from ".";
 import type { Database } from "bun:sqlite";
-import { Value } from "@sinclair/typebox/value";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { importChatFixture } from "../test-fixtures/chat-import";
@@ -33,8 +33,6 @@ import { ARCHIVE_NAMESPACE, IMPORT_NAMESPACE } from "../../shared/import-data";
 import { builtInBoxes } from "../box/registry";
 import { loadTestBoxes } from "../test-fixtures/boxes";
 import { writeBoxFiles } from "../test-fixtures/versioned-box";
-import { memoryRecord, memoryActivationRecord } from "../../boxes/memory/contract";
-import { memoryRecordFingerprint, readMemorySources } from "../../boxes/memory/server-sources";
 import { advanceRace } from "../../boxes/race/logic-engine";
 import { fillRaceField, initialRaceSetup } from "../../boxes/race/shared-data";
 import { createBoxWindowRoutes } from "../contract/box-window";
@@ -272,95 +270,19 @@ test("a Memory record citing a Message beyond the fork point rolls back the fork
 	expect(database.query<{ count: number }, []>("SELECT count(*) AS count FROM conversation").get()!.count).toBe(1);
 });
 
-test("Memory traces remap copied IDs and retain IDs of trimmed Variants", () => {
+test("a Fork leaves its source's Generation traces behind", () => {
 	const { source, message } = createSource();
-	const variants = database.query<{ id: number }, [number]>("SELECT id FROM message_variant WHERE message_id = ?").all(message.id);
-	const variant = variants[0]!;
-	database
-		.query("INSERT INTO message_variant (message_id, position, content, timestamp, selected) VALUES (?, 2, 'Alternative', '2026-01-01', 0)")
-		.run(message.id);
-	const trimmed = database
-		.query<{ id: number }, [number]>("SELECT id FROM message_variant WHERE message_id = ? AND selected = 0")
-		.get(message.id)!;
-	const candidate = {
-		identity: "c",
-		messageId: message.id,
-		variantId: trimmed.id,
-		writer: false,
-		sourceChanged: false,
-		claimIndex: 0,
-		sourcePosition: 1,
-		relevance: null,
-		relevanceScore: null,
-		admission: "admitted",
-	};
-	const record = Value.Parse(memoryRecord, {
-		claims: [
-			{
-				claim: "Fact",
-				attribution: "Writer",
-				people: [],
-				evidence: [{ messageId: message.id, excerpt: "Fact" }],
-				judgment: { support: "supported", attribution: "correct", usefulness: "retain", probabilities: {}, confidence: {} },
-			},
-		],
-	});
-	const instance = database
-		.query<{ value: string }, [number]>(
-			"SELECT value FROM conversation_data WHERE conversation_id = ? AND namespace = 'box:memory' AND key = 'instance'",
-		)
-		.get(source.id)!.value;
-	database
-		.query("INSERT INTO message_variant_data (message_variant_id, namespace, key, value) VALUES (?, 'box:memory', ?, ?)")
-		.run(variant.id, `record:${instance}`, JSON.stringify({ writer: record }));
-	const recalled = { ...candidate, variantId: variant.id, identity: `${message.id}:${variant.id}:0:${memoryRecordFingerprint(record)}` };
-	const trace = {
-		state: "ready",
-		allowance: 10,
-		eligibleSourceCount: 1,
-		readyRecordCount: 1,
-		inHistoryCount: 0,
-		judgedCount: 0,
-		decisionProfileName: null,
-		decisionModel: "",
-		decisionConfigured: false,
-		relevanceMinimum: 0,
-		pendingSourceCount: 0,
-		failedSourceCount: 0,
-		sourceSnapshotFingerprint: "",
-		scanMessageIds: [message.id],
-		scanTruncated: false,
-		scene: "",
-		candidates: [candidate, recalled],
-	};
-	database
-		.query("INSERT INTO message_variant_data (message_variant_id, namespace, key, value) VALUES (?, 'generation-box', 'traces', ?)")
-		.run(variant.id, JSON.stringify({ "box:memory": { trace, items: [], automaticText: "", finalText: "" } }));
-	const fork = forkAt(source.id, { through: message.id }, { trimVariants: true });
-	const copied = database.query<{ id: number }, [number]>("SELECT id FROM messages WHERE conversation_id = ?").get(fork.conversation.id)!;
-	const row = database
-		.query<{ value: string }, [number]>(
-			"SELECT d.value FROM message_variant_data d JOIN message_variant v ON v.id = d.message_variant_id JOIN messages m ON m.id = v.message_id WHERE m.conversation_id = ? AND d.namespace = 'generation-box'",
+	const variant = database.query<{ id: number }, [number]>("SELECT id FROM message_variant WHERE message_id = ?").get(message.id)!;
+	const trace = JSON.stringify({ items: [], automaticText: "", finalText: "" });
+	database.query("INSERT INTO generation_trace (message_variant_id, source, value) VALUES (?, 'box:memory', ?)").run(variant.id, trace);
+	const fork = forkAt(source.id, { through: message.id });
+	const copied = database
+		.query<{ message: number; variant: number }, [number]>(
+			"SELECT m.id AS message, v.id AS variant FROM messages m JOIN message_variant v ON v.message_id = m.id WHERE m.conversation_id = ?",
 		)
 		.get(fork.conversation.id)!;
-	const saved = JSON.parse(row.value)["box:memory"].trace;
-	expect(saved.scanMessageIds).toEqual([copied.id]);
-	expect(saved.candidates[0].messageId).toBe(copied.id);
-	expect(saved.candidates[0].variantId).toBe(trimmed.id);
-	const copiedTrace = Value.Parse(memoryActivationRecord, saved);
-	const copiedClaim = copiedTrace.candidates[1]!;
-	expect(copiedClaim.variantId).not.toBe(variant.id);
-	const resolved = readMemorySources(database, fork.conversation.id, {
-		messageIds: [copied.id],
-		variantIds: [copiedClaim.variantId, trimmed.id],
-	});
-	expect(resolved.records).toMatchObject([
-		{
-			variantId: copiedClaim.variantId,
-			fingerprint: copiedClaim.identity.split(":").at(-1),
-			claims: [{ claim: "Fact", evidence: [{ messageId: copied.id, excerpt: "Fact" }] }],
-		},
-	]);
+	expect(readVariantDetails(database, fork.conversation.id, copied.message, copied.variant)?.boxTraces).toEqual({});
+	expect(readVariantDetails(database, source.id, message.id, variant.id)?.boxTraces).toEqual({ "box:memory": JSON.parse(trace) });
 });
 
 test("World Clock and Macro State stop at the fork point", async () => {
@@ -470,19 +392,6 @@ test("editing a fork leaves the source unchanged", () => {
 			.query<{ content: string }, [number]>("SELECT content FROM message_variant WHERE message_id = ? AND selected = 1")
 			.get(message.id)!.content,
 	).toBe("Rewrite me");
-});
-
-test("a trace without its Box schema fails without creating a fork", () => {
-	const { source, message } = createSource();
-	const variant = database.query<{ id: number }, [number]>("SELECT id FROM message_variant WHERE message_id = ?").get(message.id)!;
-	database
-		.query("INSERT INTO message_variant_data (message_variant_id, namespace, key, value) VALUES (?, 'generation-box', 'traces', ?)")
-		.run(
-			variant.id,
-			JSON.stringify({ "box:author-note": { trace: { messageId: message.id }, items: [], automaticText: "", finalText: "" } }),
-		);
-	expect(() => forkAt(source.id, { through: message.id })).toThrow(/author-note.*no schema.*trace/);
-	expect(database.query<{ count: number }, []>("SELECT count(*) AS count FROM conversation").get()!.count).toBe(1);
 });
 
 test("a record citing a trimmed Variant fails with the Box and path", async () => {

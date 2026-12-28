@@ -14,7 +14,7 @@ import type { CheckedBox } from "./contract";
 // nothing to check. A schema's kind is a symbol key JSON drops, so it is
 // written in, or two custom kinds would fingerprint alike.
 const withKinds = (_key: string, node: TSchema) => (KindGuard.IsSchema(node) ? { "~kind": node[Kind], ...node } : node);
-const schemaFingerprint = ({ descriptor, box }: CheckedBox) =>
+const schemaFingerprint = ({ descriptor }: CheckedBox) =>
 	sha256(
 		JSON.stringify(
 			{
@@ -22,7 +22,6 @@ const schemaFingerprint = ({ descriptor, box }: CheckedBox) =>
 				values: descriptor.values,
 				record: descriptor.record,
 				moves: descriptor.moves && { schema: descriptor.moves.schema, max: descriptor.moves.max },
-				trace: box.advance?.trace,
 			},
 			withKinds,
 		),

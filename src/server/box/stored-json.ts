@@ -11,7 +11,7 @@ export function parseStoredBoxJson<T extends TSchema>(value: string, schema: T, 
 	return checkStoredBoxValue(parsed, schema, place);
 }
 
-export function checkStoredBoxValue<T extends TSchema>(value: GenerationJsonValue, schema: T, place: string): Static<T> {
+function checkStoredBoxValue<T extends TSchema>(value: GenerationJsonValue, schema: T, place: string): Static<T> {
 	if (!Value.Check(schema, value)) throw new Error(`Stored Box value at ${place} does not match its schema.`);
 	return value;
 }

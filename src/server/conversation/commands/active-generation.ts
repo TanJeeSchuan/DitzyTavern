@@ -6,7 +6,8 @@ import { readBoxVersions } from "../../box/version-pin";
 import { boxReference } from "../../../shared/contract/box";
 import { recordKey } from "../../box/records";
 import { GENERATION_DATA_NAMESPACE, GENERATION_DATA_KEYS } from "../../../shared/variant-data-codecs";
-import { variantDataCodecs, toVariantDataEntry } from "../../../shared/variant-data-codecs";
+import { parseBoxTraces, parseLoreActivationRecord, variantDataCodecs, toVariantDataEntry } from "../../../shared/variant-data-codecs";
+import { writeGenerationTraces } from "../generation-traces";
 import type { Database } from "bun:sqlite";
 import { and, asc, desc, eq } from "drizzle-orm";
 import {
@@ -139,30 +140,17 @@ const terminalMacroData = (active: ActiveGenerationRow): ConversationDataEntry[]
 	return data === null ? [] : [data];
 };
 
-const terminalLoreActivationData = (active: ActiveGenerationRow): ConversationDataEntry[] => {
-	let value;
+const terminalTraces = (active: ActiveGenerationRow) => {
 	try {
-		value = variantDataCodecs.loreActivation.decode(active.lore_activation_json);
+		return {
+			loreActivation: parseLoreActivationRecord(active.lore_activation_json),
+			boxTraces: parseBoxTraces(active.box_traces_json),
+		};
 	} catch (error) {
 		throw new InvalidConversationCommandError(
-			error instanceof Error ? error.message : "The Active Generation has invalid persisted Lore Activation evidence.",
+			error instanceof Error ? error.message : "The Active Generation has invalid persisted traces.",
 		);
 	}
-	if (value === null) return [];
-	return [toVariantDataEntry(variantDataCodecs.loreActivation, active.lore_activation_json)];
-};
-
-const terminalBoxTracesData = (active: ActiveGenerationRow): ConversationDataEntry[] => {
-	let value;
-	try {
-		value = variantDataCodecs.boxTraces.decode(active.box_traces_json);
-	} catch (error) {
-		throw new InvalidConversationCommandError(
-			error instanceof Error ? error.message : "The Active Generation has invalid persisted Box traces.",
-		);
-	}
-	if (Object.keys(value).length === 0) return [];
-	return [toVariantDataEntry(variantDataCodecs.boxTraces, active.box_traces_json)];
 };
 
 // @approved
@@ -194,8 +182,6 @@ function commitDurableTerminalGenerationInTransaction(
 	const provenance = terminalProvenance(active, input.suppliedData);
 	const data = [
 		...terminalMacroData(active),
-		...terminalLoreActivationData(active),
-		...terminalBoxTracesData(active),
 		...(provenance === undefined ? [] : [provenance]),
 		...(input.reasoning ? [toVariantDataEntry(variantDataCodecs.reasoning, input.reasoning)] : []),
 		...input.suppliedData,
@@ -219,6 +205,7 @@ function commitDurableTerminalGenerationInTransaction(
 			.values(data.map((entry) => ({ ...entry, message_variant_id: variant.id })))
 			.run();
 	}
+	writeGenerationTraces(db, variant.id, terminalTraces(active));
 	retainTerminalInspection(db, active, input.suppliedData, input.content, input.reasoning);
 	db.delete(activeGenerationTable).where(eq(activeGenerationTable.id, active.id)).run();
 }

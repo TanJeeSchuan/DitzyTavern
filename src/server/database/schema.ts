@@ -676,6 +676,23 @@ export const messageVariantDataTable = sqliteTable(
 	(table) => [uniqueIndex("message_variant_data_owner_key_unique").on(table.message_variant_id, table.namespace, table.key)],
 );
 
+// How each Generated Variant's Lore and Boxes were chosen, one row for the Lore
+// Activation Record and one per Box. Only Generation details read it. It has
+// its own table because traces outweigh the rest of a Variant's data many times
+// over, and reading that data would otherwise pass over them. A Fork copies none.
+export const generationTraceTable = sqliteTable(
+	"generation_trace",
+	{
+		message_variant_id: int()
+			.notNull()
+			.references(() => messageVariantTable.id, { onDelete: "cascade" }),
+		/** `lore`, or the Box's reference. */
+		source: text().notNull(),
+		value: text().notNull(),
+	},
+	(table) => [primaryKey({ columns: [table.message_variant_id, table.source] })],
+);
+
 // @approved
 //  Generic Conversation artifact metadata: one row per owned filesystem
 // artifact. The row commits atomically with its Conversation through the

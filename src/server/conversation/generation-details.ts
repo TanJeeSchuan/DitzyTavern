@@ -1,5 +1,6 @@
 import { readVariantData } from "./variant-data";
-import { variantDataCodecs } from "../../shared/variant-data-codecs";
+import { currentBoxTraces, readGenerationTraces } from "./generation-traces";
+import { parseBoxTraces, parseLoreActivationRecord } from "../../shared/variant-data-codecs";
 // @approved
 //  Deliberate Generation detail reads. These are kept out of the ordinary
 // Conversation snapshot/history paths so active prompt text is retained only
@@ -55,7 +56,7 @@ export function readActiveGenerationDetails(
 	//  Migration 0035 clears captures while retaining their active/replay rows.
 	if (captured === undefined) return undefined;
 	const capture = decodeGenerationCapture(captured.capture);
-	const loreActivation = variantDataCodecs.loreActivation.decode(row.lore_activation_json);
+	const loreActivation = parseLoreActivationRecord(row.lore_activation_json);
 	return {
 		conversationId,
 		generationId: row.id,
@@ -71,7 +72,7 @@ export function readActiveGenerationDetails(
 		modelId: capture.modelId,
 		promptPlan: capture.promptPlan,
 		loreActivation,
-		boxTraces: variantDataCodecs.boxTraces.decode(row.box_traces_json),
+		boxTraces: currentBoxTraces(db, conversationId, parseBoxTraces(row.box_traces_json)),
 		budget: capture.promptInspection,
 		checkpoint: {
 			content: row.checkpoint_content,
@@ -101,8 +102,7 @@ export function readVariantDetails(
 		.where(and(eq(messageVariantTable.id, variantId), eq(messageVariantTable.message_id, messageId)))
 		.get();
 	if (variant === undefined) return undefined;
-	const data = readVariantData(db, [variantId], ["provenance", "loreActivation", "boxTraces"]).get(variantId);
-	const loreActivation = data?.loreActivation ?? null;
+	const data = readVariantData(db, [variantId], ["provenance"]).get(variantId);
 	const castIds =
 		message.author_participant_id === null
 			? new Set<number>()
@@ -116,8 +116,7 @@ export function readVariantDetails(
 		author: toAuthorStamp(message, castIds),
 		historicalContext: toHistoricalContext(message),
 		provenance: data?.provenance ?? null,
-		loreActivation,
-		boxTraces: data?.boxTraces ?? {},
+		...readGenerationTraces(db, conversationId, variantId),
 	};
 }
 

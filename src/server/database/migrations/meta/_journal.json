@@ -351,6 +351,13 @@
       "when": 1798450159918,
       "tag": "0049_drop_memory_embeddings",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "6",
+      "when": 1798451018382,
+      "tag": "0050_generation_traces",
+      "breakpoints": true
     }
   ]
 }
