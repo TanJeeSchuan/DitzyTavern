@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { Type, type TSchema } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
-import { and, eq, inArray, like, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, inArray, like, sql } from "drizzle-orm";
 import { boxReference } from "../../shared/contract/box";
 import { boxValue } from "../../shared/contract/box-value";
 import type { GenerationJsonValue } from "../../shared/contract/json-value";
@@ -50,6 +50,23 @@ export const settleBoxValue = (box: CheckedBox["box"], schema: TSchema, stored: 
 		return undefined;
 	}
 };
+
+/** Every record slot one Box holds on the Variants of `messageIds`, whatever instance wrote it. */
+export const readChatRecordRows = (db: Pick<ConversationDatabase, "select">, namespace: string, messageIds: readonly number[]) =>
+	messageIds.length === 0
+		? []
+		: db
+				.select({ ...getTableColumns(messageVariantDataTable) })
+				.from(messageVariantDataTable)
+				.innerJoin(messageVariantTable, eq(messageVariantTable.id, messageVariantDataTable.message_variant_id))
+				.where(
+					and(
+						inArray(messageVariantTable.message_id, [...messageIds]),
+						eq(messageVariantDataTable.namespace, namespace),
+						like(messageVariantDataTable.key, "record:%"),
+					),
+				)
+				.all();
 
 // @approved
 //  Checks one Box's stored values in one Chat against its current schemas.
@@ -176,29 +193,7 @@ const checkChat = (db: ConversationDatabase, conversationId: number, checked: Ch
 		}
 	}
 
-	const variants =
-		messages.length === 0
-			? []
-			: db
-					.select({ id: messageVariantTable.id })
-					.from(messageVariantTable)
-					.where(inArray(messageVariantTable.message_id, messages))
-					.all()
-					.map(({ id }) => id);
-	const variantRows =
-		variants.length === 0
-			? []
-			: db
-					.select()
-					.from(messageVariantDataTable)
-					.where(
-						and(
-							inArray(messageVariantDataTable.message_variant_id, variants),
-							eq(messageVariantDataTable.namespace, namespace),
-							like(messageVariantDataTable.key, "record:%"),
-						),
-					)
-					.all();
+	const variantRows = readChatRecordRows(db, namespace, messages);
 	const writeVariantRow = (row: (typeof variantRows)[number]) => (next: string | undefined) => {
 		if (next === undefined) db.delete(messageVariantDataTable).where(eq(messageVariantDataTable.id, row.id)).run();
 		else db.update(messageVariantDataTable).set({ value: next }).where(eq(messageVariantDataTable.id, row.id)).run();

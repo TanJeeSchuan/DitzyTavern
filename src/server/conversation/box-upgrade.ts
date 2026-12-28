@@ -1,7 +1,7 @@
 /* eslint-disable anti-slop/no-runtime-typeof -- The check reads stored Box values as whatever JSON they hold and walks TypeBox schemas. */
 import { KindGuard, Type, type TSchema } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
-import { and, eq, inArray, like } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { drizzle, type BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { boxReference, type BoxDescriptor, type BoxId } from "../../shared/contract/box";
 import type { BoxValue } from "../../shared/contract/box-value";
@@ -22,6 +22,7 @@ import type { LoadedBox } from "../box/registry";
 import { holdsRowReferences } from "../box/row-references";
 import { boxSetupRefusal, isHostChatKey } from "../box/setup";
 import { sha256 } from "../hash";
+import { readChatRecordRows } from "./box-values";
 
 const parsed = (text: string): BoxValue | undefined => {
 	try {
@@ -110,30 +111,7 @@ export const upgradeRefusals = (
 		.where(eq(messageTable.conversation_id, conversationId))
 		.all()
 		.map(({ id }) => id);
-	const variants =
-		messages.length === 0
-			? []
-			: db
-					.select({ id: messageVariantTable.id })
-					.from(messageVariantTable)
-					.where(inArray(messageVariantTable.message_id, messages))
-					.all()
-					.map(({ id }) => id);
-
-	const slots =
-		variants.length === 0
-			? []
-			: db
-					.select()
-					.from(messageVariantDataTable)
-					.where(
-						and(
-							inArray(messageVariantDataTable.message_variant_id, variants),
-							eq(messageVariantDataTable.namespace, namespace),
-							like(messageVariantDataTable.key, "record:%"),
-						),
-					)
-					.all();
+	const slots = readChatRecordRows(db, namespace, messages);
 	if (slots.length > 0 && descriptor.record === undefined)
 		refusals.push(`The Chat holds ${slots.length} record slots, and this version declares no record.`);
 	else
