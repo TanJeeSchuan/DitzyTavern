@@ -31,6 +31,7 @@ const model: CompilePromptDefinition = {
 const configuredSettings = (overrides: Partial<CanonicalGenerationSettings> = {}): CanonicalGenerationSettings => ({
 	...defaultGenerationSettings,
 	contextLimit: 100_000,
+	responseBudget: 1024,
 	continuationInstruction: "Carry the scene forward.",
 	repeatedImagePlacement: "last",
 	requestOverrides: {

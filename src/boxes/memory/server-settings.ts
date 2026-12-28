@@ -14,8 +14,10 @@ const defaults: MemorySettingsValue = {
 	extractionProfileId: null,
 	extractionModel: "",
 	thinkingEffort: "low",
-	contextLimit: 16384,
-	outputReserve: 2048,
+	// The prompt stays under about 15,000 tokens whatever the limit, so the rest
+	// is room for thinking, for a retry with twice the reserve, and costs nothing unused.
+	contextLimit: 65_536,
+	outputReserve: 16_384,
 	safetyAllowance: 500,
 	retainProbabilityMinimum: 0.6,
 	recallRelevanceMinimum: 1.5,

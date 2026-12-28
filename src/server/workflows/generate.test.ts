@@ -154,7 +154,7 @@ describe("Generation runtime behavior", () => {
 			block: "example-dialogue",
 			macro: "{{user}}",
 		});
-		expect(capture.plan.budget.breakdown.responseBudget).toBe(1_024);
+		expect(capture.plan.budget.breakdown.responseBudget).toBe(16_384);
 		expect(capture.plan.budget.breakdown.safetyAllowance).toBe(500);
 		expect(capture.plan.budget.fits).toBe(true);
 		expect(capture.plan.omittedContext).toEqual([]);
@@ -187,8 +187,8 @@ describe("Generation runtime behavior", () => {
 
 		expect(receivedInput?.promptPlan).toEqual(expectedPlan);
 		expect(receivedInput?.generationSettings).toMatchObject({
-			contextLimit: 32_768,
-			responseBudget: 1_024,
+			contextLimit: 65_536,
+			responseBudget: 16_384,
 		});
 		expect(receivedInput?.connection).toBeNull();
 		expect(receivedEvents).toEqual([

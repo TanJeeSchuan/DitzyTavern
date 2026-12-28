@@ -81,7 +81,7 @@ test("a Brief refuses an oversized target before sending it to the Decision Mode
 		executeConversationCommand(database, {
 			conversationId: chat.id,
 			expectedRevision: attached.revision,
-			action: { type: "update-generation-settings", settings: { ...defaultGenerationSettings, contextLimit: 4096 } },
+			action: { type: "update-generation-settings", settings: { ...defaultGenerationSettings, contextLimit: 4096, responseBudget: 1024 } },
 		});
 		const short = insertPassage(database, chat.id, {
 			position: 1,

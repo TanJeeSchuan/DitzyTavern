@@ -25,8 +25,13 @@ export const DEFAULT_CONVERSATION_GENERATION_SETTINGS: ConversationGenerationSet
 	frequencyPenalty: null,
 	presencePenalty: null,
 	thinkingEffort: null,
-	contextLimit: 32768,
-	responseBudget: 1024,
+	// A reasoning model spends thousands of tokens thinking before it writes,
+	// and they count against the response budget. 16,384 leaves room for that
+	// and is still an output limit current hosted models accept. It is reserved
+	// out of the context limit, which leaves about 48,000 tokens of prompt: a
+	// longer history than before, but a bound on what each Send can cost.
+	contextLimit: 65_536,
+	responseBudget: 16_384,
 	safetyAllowance: 500,
 	siblingGenerationLimit: 4,
 	continuationStrategy: "instruction",
