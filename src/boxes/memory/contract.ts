@@ -112,6 +112,7 @@ export type ConversationMemoryAllowance = Static<typeof conversationMemoryAllowa
 export const memoryChatSettings = Type.Omit(conversationMemoryAllowance, ["revision"]);
 export const memoryLabels = Type.Object({ identities: memoryIdentities, merges: memoryLabelMerges });
 
+export const MAX_EXTRACTION_CONCURRENCY = 32;
 /** The most claims extraction keeps from one passage. */
 export const MAX_CANDIDATES = 16;
 export const memoryExtractionCandidate = Type.Object(
@@ -151,6 +152,8 @@ export const memorySettingsValue = Type.Object({
 	contextLimit: Type.Integer(),
 	outputReserve: Type.Integer(),
 	safetyAllowance: Type.Integer(),
+	/** The most Messages extracted at once. */
+	concurrency: Type.Integer(),
 	retainProbabilityMinimum: Type.Number(),
 	recallRelevanceMinimum: Type.Number(),
 });

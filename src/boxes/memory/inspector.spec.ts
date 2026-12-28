@@ -72,6 +72,22 @@ test("Memory traces render in previews, active Generations and saved details eve
 const openMemorySettings = (page: Page) =>
 	page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Memory", exact: true }).click();
 
+test("the number of Messages remembered at once is saved, and one past the limit is refused", async ({ page, request }) => {
+	const saved = async () => (await (await request.get("/api/boxes/memory/settings")).json()).concurrency;
+	await page.goto("/");
+	await openMemorySettings(page);
+	const atOnce = page.getByRole("spinbutton", { name: "Messages at once", exact: true });
+	await expect(atOnce).toHaveValue("4");
+	await atOnce.fill("12");
+	await page.getByRole("button", { name: "Save", exact: true }).click();
+	await expect.poll(saved).toBe(12);
+	const { revision, ...settings } = await (await request.get("/api/boxes/memory/settings")).json();
+	const refused = await request.post("/api/boxes/memory/settings/commands", {
+		data: { ...settings, concurrency: 33, expectedRevision: revision },
+	});
+	expect(refused.status()).toBe(422);
+});
+
 test("extraction starts at low thinking effort, and a saved level is still chosen after a reload", async ({ page, request }) => {
 	const saved = async () => (await (await request.get("/api/boxes/memory/settings")).json()).thinkingEffort;
 	await page.goto("/");

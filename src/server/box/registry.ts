@@ -115,6 +115,7 @@ const checkedHooks = (id: BoxId, descriptor: BoxDescriptor, box: BoxServerModule
 	const digest = records?.digest;
 	const checkedDigest = digest && {
 		window: digest.window,
+		...(digest.concurrency && { concurrency: digest.concurrency.bind(digest) }),
 		run: async (window: DigestWindow, ctx: DigestContext) => checked("records.digest.run", await digest.run(window, ctx)),
 	};
 	// @approved

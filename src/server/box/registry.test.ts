@@ -719,6 +719,12 @@ for (const [hook, outcome, server, fields = ""] of [
 		`records: { digest: { window: 0, async run() ${ranOn("records.digest.run", "box.records.digest")} } }`,
 		`${recordField}, ${decisionField}`,
 	],
+	[
+		"records.digest.concurrency",
+		"ran on its own object.",
+		`records: { digest: { window: 0, run: async () => ({}), concurrency() ${ranOn("records.digest.concurrency", "box.records.digest")} } }`,
+		`${recordField}, ${decisionField}`,
+	],
 	["advance.run", "ran on its own object.", `advance: { async run() ${ranOn("advance.run", "box.advance")} }`],
 	[
 		"advance.fingerprint",
@@ -745,6 +751,7 @@ for (const [hook, outcome, server, fields = ""] of [
 			box?.routes?.(none, none);
 			box?.exports?.greet?.({ name: "Ann" }, none);
 			box?.records?.fold?.(none, none, none);
+			box?.records?.digest?.concurrency?.(none);
 			await box?.records?.digest?.run(none, context);
 		};
 		await expect(call()).rejects.toThrow(`The lantern Box's ${hook} ${outcome}`);

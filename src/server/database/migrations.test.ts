@@ -345,7 +345,7 @@ test("0048 gives saved settings and provenance a thinking effort without changin
 
 	initializeDatabase(database);
 	expect(readConversationGenerationSettings(database, 1)).toEqual({ ...settings, connectionProfileId: null, thinkingEffort: null });
-	expect(readMemorySettings(database)).toEqual({ ...memory, thinkingEffort: "low", revision: 3 });
+	expect(readMemorySettings(database)).toEqual({ ...memory, thinkingEffort: "low", concurrency: 4, revision: 3 });
 	// Each fixture Message holds the one Variant that shares its id.
 	const provenanceOf = (id: number) => readVariantDetails(database, 1, id, id)?.provenance;
 	expect(provenanceOf(1)).toMatchObject({ generationSettings: { temperature: 0.7, contextLimit: 200_000, thinkingEffort: null } });
@@ -546,7 +546,7 @@ test("Memory traces, settings and cached vectors from before recall stopped embe
 	expect(Value.Parse(memoryActivationRecord, stored(2)["box:memory"].trace)).toMatchObject({ state: "empty", candidates: [] });
 	expect(stored(3)).toEqual({ "box:world-clock": clock });
 	expect(database.query("SELECT value, revision FROM library_data WHERE namespace = 'box:memory'").get()).toEqual({
-		value: '{"extractionModel":"mini"}',
+		value: '{"extractionModel":"mini","concurrency":4}',
 		revision: 4,
 	});
 	expect(database.query("SELECT count(*) AS n FROM embedding_cache").get()).toEqual({ n: 0 });

@@ -43,7 +43,8 @@ import { settledWithin } from "./settled";
 
 // @approved
 //  The host digest queue (ADR-0050). Selected passages are digested in the
-// background by at most two workers; Generations never wait for them. Each
+// background, each Box's as many at once as it asks for and its provider
+// bears; Generations never wait for them. Each
 // Variant and Box has at most one current job, and only the current job's
 // result lands: a newer job replaces it and aborts it. A catch-up run queues
 // one Box's selected Variants without a record behind live work and reports
@@ -81,6 +82,8 @@ interface DigestJob {
 	readonly controller: AbortController;
 	/** Attempts that ended in a transient failure and were tried again. */
 	retries: number;
+	/** Where this attempt falls among all the attempts the queue has started. */
+	started: number;
 }
 
 interface DigestQueue {
@@ -102,6 +105,10 @@ interface DigestQueue {
 	readonly running: Set<DigestJob>;
 	/** Digests waiting out a transient failure. Each is still current, so it can be dropped, but holds no worker. */
 	readonly backingOff: Map<DigestJob, TransientFailure>;
+	/** The Boxes a rate limit slowed, until they are back at the number they ask for. */
+	readonly slowed: Map<BoxId, SlowedBox>;
+	/** How many attempts the queue has started. */
+	started: number;
 	/** Resolves after `ms`, or rejects once `signal` aborts. */
 	readonly wait: (ms: number, signal: AbortSignal) => Promise<void>;
 	stopped: boolean;
@@ -135,7 +142,48 @@ const failureText = (error: Error): string => {
 	return (response ? `${error.message}\n${response}` : error.message).slice(0, DIGEST_ERROR_LENGTH);
 };
 
-const WORKERS = 2;
+/** How many passages a Box that states no number has worked on at once. */
+const DEFAULT_CONCURRENCY = 2;
+const MAX_CONCURRENCY = 64;
+
+interface SlowedBox {
+	readonly limit: number;
+	/** Attempts started up to here ran at the earlier number: their rate limits are the one already answered, and their landing says nothing of this number. */
+	readonly since: number;
+	/** Digests that landed since the limit last changed. */
+	readonly landed: number;
+}
+
+/** The number a Box asks for. A Box that throws or answers nonsense gets the default. */
+const askedConcurrency = (database: Database, { box, version }: DigestJob): number => {
+	try {
+		const asked = boxAt(box, version)?.box.records?.digest?.concurrency?.(database);
+		return Number.isSafeInteger(asked) ? Math.min(Math.max(asked!, 1), MAX_CONCURRENCY) : DEFAULT_CONCURRENCY;
+	} catch {
+		return DEFAULT_CONCURRENCY;
+	}
+};
+const concurrencyOf = (database: Database, queue: DigestQueue, job: DigestJob): number =>
+	Math.min(askedConcurrency(database, job), queue.slowed.get(job.box)?.limit ?? MAX_CONCURRENCY);
+
+// A rate limit halves how many of the Box's digests run at once. Those already
+// running then usually meet the same limit, and count as that one. As many
+// digests landing as the number allows raise it by one again.
+const slowDown = (database: Database, queue: DigestQueue, job: DigestJob): void => {
+	if (job.started <= (queue.slowed.get(job.box)?.since ?? 0)) return;
+	const limit = Math.max(1, Math.floor(concurrencyOf(database, queue, job) / 2));
+	queue.slowed.set(job.box, { limit, since: queue.started, landed: 0 });
+};
+const speedUp = (database: Database, queue: DigestQueue, job: DigestJob): void => {
+	const { box } = job;
+	const slowed = queue.slowed.get(box);
+	if (slowed === undefined || job.started <= slowed.since) return;
+	const landed = slowed.landed + 1;
+	if (landed < slowed.limit) queue.slowed.set(box, { ...slowed, landed });
+	else if (slowed.limit + 1 >= askedConcurrency(database, job)) queue.slowed.delete(box);
+	else queue.slowed.set(box, { ...slowed, limit: slowed.limit + 1, landed: 0 });
+};
+
 const queues = new WeakMap<Database, DigestQueue>();
 const keyOf = (variantId: number, box: BoxId) => `${variantId}:${box}`;
 const catchUpKey = (conversationId: number, box: BoxId) => `${conversationId}:${box}`;
@@ -290,14 +338,17 @@ const runJob = async (database: Database, queue: DigestQueue, job: DigestJob): P
 		const record = await withBoxOperations([loaded], () =>
 			job.kind === "digest" ? digestRecord(database, queue, job, loaded) : delegateRecord(database, queue, job, loaded),
 		);
-		if (record !== undefined && lands())
+		if (record !== undefined && lands()) {
 			writeAutomaticRecord(drizzle(database), loaded.descriptor, job.instance, job.variantId, record, job.source);
+			speedUp(database, queue, job);
+		}
 	} catch (thrown) {
 		if (signal.aborted) return;
 		const error = thrown instanceof Error ? thrown : new Error(String(thrown));
 		const label = `${job.box} ${job.kind}`;
 		const place = `Chat ${job.conversationId} · Message ${job.messageId} · Variant ${job.variantId}`;
 		const transient = hostServiceError(error)?.transient;
+		if (transient?.rateLimited === true) slowDown(database, queue, job);
 		const wait = transient === undefined ? undefined : retryWait(job.retries, transient);
 		if (transient !== undefined && wait !== undefined && lands()) {
 			console.warn(`[box-digest] ${label} retries in ${Math.ceil(wait / 1000)} s · ${place}: ${failureText(error)}`);
@@ -343,12 +394,19 @@ const waits = (queue: DigestQueue, job: DigestJob): boolean =>
 		([...queue.running].some(sameLane(job)) ||
 			[...queue.current.values()].some((other) => sameLane(job)(other) && other.position < job.position)));
 
-const nextJob = (queue: DigestQueue): DigestJob | undefined => {
+const nextJob = (database: Database, queue: DigestQueue): DigestJob | undefined => {
+	const running = Map.groupBy(queue.running, ({ box }) => box);
+	const full = new Map<BoxId, boolean>();
+	const isFull = (job: DigestJob) => {
+		const known = full.get(job.box) ?? (running.get(job.box)?.length ?? 0) >= concurrencyOf(database, queue, job);
+		full.set(job.box, known);
+		return known;
+	};
 	for (const pending of [queue.live, queue.catchUp]) {
 		for (let index = 0; index < pending.length;) {
 			const job = pending[index]!; // @approved The loop bound keeps the index inside.
 			if (queue.current.get(job.key) !== job) pending.splice(index, 1);
-			else if (waits(queue, job)) index += 1;
+			else if (isFull(job) || waits(queue, job)) index += 1;
 			else return pending.splice(index, 1)[0];
 		}
 	}
@@ -356,9 +414,10 @@ const nextJob = (queue: DigestQueue): DigestJob | undefined => {
 };
 
 const pump = (database: Database, queue: DigestQueue): void => {
-	while (!queue.stopped && queue.workers.size < WORKERS) {
-		const job = nextJob(queue);
+	while (!queue.stopped) {
+		const job = nextJob(database, queue);
 		if (job === undefined) return;
+		job.started = ++queue.started;
 		queue.running.add(job);
 		const worker = runJob(database, queue, job).finally(() => {
 			queue.running.delete(job);
@@ -385,6 +444,8 @@ export function startBoxDigests(
 		workers: new Set(),
 		running: new Set(),
 		backingOff: new Map(),
+		slowed: new Map(),
+		started: 0,
 		wait: options.wait ?? ((ms, signal) => delay(ms, undefined, { signal })),
 		stopped: false,
 	};
@@ -493,6 +554,7 @@ const prepareLive = (
 			catchUp: null,
 			controller: new AbortController(),
 			retries: 0,
+			started: 0,
 		});
 	}
 	return jobs;
@@ -624,6 +686,7 @@ export function startBoxCatchUp(database: Database, conversationId: number, box:
 			catchUp: run,
 			controller: new AbortController(),
 			retries: 0,
+			started: 0,
 		});
 	}
 	queue.announce();
