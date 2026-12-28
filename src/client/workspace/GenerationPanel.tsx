@@ -1,3 +1,4 @@
+import { formatFacts } from "../../shared/api-formats";
 import { useEffect, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { AppSelect } from "@/components/ui/select";
@@ -6,7 +7,6 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { ConversationGenerationSettings, ContinuationPrefillSuffix, ConversationSummary } from "../conversation";
 import { getLorebookAttachmentState } from "../lorebook-library";
 import {
-	OVERRIDES_NAMESPACE_LABELS,
 	requestOverridesSummary,
 	type BudgetDrafts,
 	type BudgetField,
@@ -134,9 +134,7 @@ function GenerationSettings({
 						<p className="flex flex-col gap-0.5 text-xs text-muted-foreground">
 							<span className="text-sm font-semibold text-foreground">
 								{settings.modelId}
-								{namespace !== null && (
-									<span className="font-normal text-muted-foreground"> · {OVERRIDES_NAMESPACE_LABELS[namespace]}</span>
-								)}
+								{namespace !== null && <span className="font-normal text-muted-foreground"> · {formatFacts(namespace).label}</span>}
 							</span>
 							Change the model from the composer.
 						</p>

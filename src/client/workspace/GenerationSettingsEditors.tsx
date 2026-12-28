@@ -1,3 +1,4 @@
+import { formatFacts } from "../../shared/api-formats";
 import { JsonEditor, type JsonData, type Theme } from "json-edit-react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -9,7 +10,6 @@ import {
 	managedOverrideKeys,
 	OVERRIDES_DRAFT_ERROR,
 	OVERRIDES_NAMESPACES,
-	OVERRIDES_NAMESPACE_LABELS,
 	parseBudgetDraft,
 	parseOverridesDraft,
 	parseSamplingDraft,
@@ -358,7 +358,7 @@ function OverridesNamespaceEditor({
 	return (
 		<div className="overrides-namespace">
 			<div className="overrides-namespace-heading">
-				<h4>{OVERRIDES_NAMESPACE_LABELS[namespace]}</h4>
+				<h4>{formatFacts(namespace).label}</h4>
 				<span data-transmitting={transmitting}>{transmitting ? "Sent" : "Not sent"}</span>
 			</div>
 			<div className="overrides-namespace-editor">

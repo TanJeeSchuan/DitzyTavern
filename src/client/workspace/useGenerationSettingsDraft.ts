@@ -1,4 +1,4 @@
-import { isDecisionFormat } from "../../shared/contract/connection-settings";
+import { provides } from "../../shared/api-formats";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { type JsonData } from "json-edit-react";
@@ -263,10 +263,7 @@ export function useGenerationSettingsDraft({ conversation, onConversationChange,
 	const transmittingNamespace: TransmittingNamespace =
 		settings === null || connectionProfiles === undefined
 			? { status: "loading" }
-			: selectedProfile === undefined ||
-				  selectedProfile.apiFormat === "images" ||
-				  selectedProfile.apiFormat === "embeddings" ||
-				  isDecisionFormat(selectedProfile.apiFormat)
+			: selectedProfile === undefined || !provides(selectedProfile.apiFormat, "chat")
 				? { status: "no-active-profile" }
 				: { status: "known", namespace: selectedProfile.apiFormat };
 

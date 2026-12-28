@@ -22,9 +22,9 @@ describe("shared Connection Profile validation", () => {
 	});
 
 	test.each([
-		{ apiFormat: "system-one" as const, message: "A System One connection needs a positive timeout." },
-		{ apiFormat: "openai-decisions" as const, message: "An OpenAI Decisions connection needs a positive timeout." },
-		{ apiFormat: "embeddings" as const, message: "An Embeddings connection needs a positive timeout." },
+		{ apiFormat: "system-one" as const, message: "System One connections need a positive timeout." },
+		{ apiFormat: "openai-decisions" as const, message: "OpenAI Decisions connections need a positive timeout." },
+		{ apiFormat: "embeddings" as const, message: "Embeddings connections need a positive timeout." },
 	])("names the $apiFormat connection that lacks a timeout", ({ apiFormat, message }) => {
 		expect(sharedConnectionProfileDraftValidationError({ ...validDraft(), apiFormat, timeoutMs: null })).toBe(message);
 	});

@@ -113,6 +113,10 @@ _Avoid_: configuration snapshot, raw Generation Settings
 The provider-neutral, ordered writing context compiled for one Generation attempt, including its named prompt blocks, selected Conversation history, and Generation intent.
 _Avoid_: compiled prompt, provider messages, request payload
 
+**Ability**:
+What a Connection Profile's models can do: chat, embeddings, images or decisions. It follows from the API Format, and several formats can provide one Ability. A feature that needs a model asks for the Ability; only the code that sends the request depends on the format.
+_Avoid_: connection type, endpoint type, role
+
 **System Placement**:
 A Connection Profile's rule for laying out a Prompt Plan's system blocks. Strict sends one leading run of system messages: system blocks before history move to the front, and a system block after any other message keeps its place and is sent as a human message, marked demoted. None sends the recipe's order and roles exactly.
 _Avoid_: prompt post-processing, system squashing

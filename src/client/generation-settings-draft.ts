@@ -1,3 +1,4 @@
+import { formatFacts, formatsFor } from "../shared/api-formats";
 import type { JsonData } from "json-edit-react";
 import {
 	FIRST_CLASS_SAMPLING_WIRE_KEYS,
@@ -123,15 +124,7 @@ export function resolveSamplingValues(drafts: SamplingDrafts): SamplingValues | 
 // overrides authored for another API Format.
 export type OverridesNamespace = keyof ConversationGenerationSettings["requestOverrides"];
 
-export const OVERRIDES_NAMESPACE_LABELS = {
-	"chat-completions": "Chat Completions",
-	responses: "Responses",
-	"anthropic-messages": "Anthropic Messages",
-} as const;
-
-export const OVERRIDES_NAMESPACES = /* @approved SAFETY: these keys come from the closed field declaration above. */ Object.keys(
-	OVERRIDES_NAMESPACE_LABELS,
-) as OverridesNamespace[];
+export const OVERRIDES_NAMESPACES: readonly OverridesNamespace[] = formatsFor("chat");
 export type OverridesDrafts = Record<OverridesNamespace, JsonData>;
 
 export function makeEmptyOverridesDrafts() {
@@ -193,7 +186,7 @@ export function requestOverridesSummary(drafts: OverridesDrafts, transmittingNam
 	if (overrides === null) return "Fix invalid values";
 	if (transmittingNamespace === null) return "Nothing sent without a selected API Format";
 	const count = Object.keys(overrides[transmittingNamespace]).length;
-	const label = OVERRIDES_NAMESPACE_LABELS[transmittingNamespace];
+	const label = formatFacts(transmittingNamespace).label;
 	return count === 0 ? `No custom fields for ${label}` : `${count} custom field${count === 1 ? "" : "s"} sent to ${label}`;
 }
 

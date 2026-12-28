@@ -1,4 +1,4 @@
-import { isDecisionFormat, sameRole } from "../../../shared/contract/connection-settings";
+import { abilityOf, provides, type Ability } from "../../../shared/api-formats";
 import type { ModelSelectionSettings } from "../../../shared/contract/model-selection";
 import { ChevronRight, Copy, Ellipsis, Plus, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -11,7 +11,7 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { CONNECTION_ADAPTER_LABELS, isEmbeddingsProfile, type ConnectionProfile, type ConnectionSettings } from "../../connection-settings";
+import { CONNECTION_ADAPTER_LABELS, type ConnectionProfile, type ConnectionSettings } from "../../connection-settings";
 import type { SemanticTriggerSettingsPayload } from "../../../shared/contract/semantic-trigger-settings";
 import {
 	DEFAULT_BOX_DELEGATE,
@@ -73,6 +73,13 @@ export function ConnectionProfileList({
 }) {
 	const boxes = boxDecisions.map(({ label }) => label);
 	const roles = ["Semantic Triggers", ...boxes];
+	const profilesFor = (ability: Ability) => settings.profiles.filter((profile) => provides(profile.apiFormat, ability));
+	const afterDeletion = {
+		chat: "Chats using it will need another connection before they can generate.",
+		embeddings: "Tasks using this endpoint stop until you choose another embedding model.",
+		images: "Painting needs another Image Model connection.",
+		decisions: `${listOf(roles, "and")} using it will need another Decision Model.`,
+	} satisfies Record<Ability, string>;
 	const pending = controller.pendingDeletionProfile;
 	const feedback = controller.error ? (
 		<p className="text-xs text-destructive" role="alert">
@@ -85,19 +92,19 @@ export function ConnectionProfileList({
 			</p>
 		)
 	);
-	const embeddingsPreset = controller.presets.find((preset) => preset.profile.apiFormat === "embeddings");
+	const embeddingsPreset = controller.presets.find((preset) => provides(preset.profile.apiFormat, "embeddings"));
 	return (
 		<div className="grid grid-cols-1 gap-8">
 			{pending === undefined && feedback}
 			<section aria-labelledby="connections-title">
 				<div className="flex items-center justify-between gap-3">
 					<h3 id="connections-title">Chat models</h3>
-					<PresetMenu controller={controller} apiFormat="chat-completions" label="Add chat connection" />
+					<PresetMenu controller={controller} ability="chat" label="Add chat connection" />
 				</div>
 				<p>Write Messages and run Box tasks.</p>
 				<ProfileRows
 					label="Chat connections"
-					profiles={settings.profiles.filter((profile) => profile.apiFormat === "chat-completions")}
+					profiles={profilesFor("chat")}
 					controller={controller}
 					describe={(profile) => CONNECTION_ADAPTER_LABELS[profile.adapter]}
 					badge={(profile) => (profile.id === activeProfileId ? "This chat" : null)}
@@ -120,12 +127,12 @@ export function ConnectionProfileList({
 			<section aria-labelledby="image-models-title">
 				<div className="flex items-center justify-between gap-3">
 					<h3 id="image-models-title">Image Models</h3>
-					<PresetMenu controller={controller} apiFormat="images" label="Add Images connection" />
+					<PresetMenu controller={controller} ability="images" label="Add Images connection" />
 				</div>
 				<p>Paint Illustrations from a Brief.</p>
 				<ProfileRows
 					label="Images connections"
-					profiles={settings.profiles.filter((profile) => profile.apiFormat === "images")}
+					profiles={profilesFor("images")}
 					controller={controller}
 					describe={(profile) => CONNECTION_ADAPTER_LABELS[profile.adapter]}
 					badge={() => null}
@@ -160,7 +167,7 @@ export function ConnectionProfileList({
 				<p>Find related text. Each Box selects its embedding model in its settings.</p>
 				<ProfileRows
 					label="Embeddings endpoints"
-					profiles={settings.profiles.filter(isEmbeddingsProfile)}
+					profiles={profilesFor("embeddings")}
 					controller={controller}
 					describe={(profile) => hostOf(profile.requestUrl)}
 					badge={() => null}
@@ -171,12 +178,12 @@ export function ConnectionProfileList({
 			<section aria-labelledby="decisions-title">
 				<div className="flex items-center justify-between gap-3">
 					<h3 id="decisions-title">Decision Models</h3>
-					<PresetMenu controller={controller} apiFormat="system-one" label="Add Decision Model connection" />
+					<PresetMenu controller={controller} ability="decisions" label="Add Decision Model connection" />
 				</div>
 				<p>Judge Semantic Triggers and read passages for {listOf(boxes, "and")}. Each role chooses its own model.</p>
 				<ProfileRows
 					label="Decision Model connections"
-					profiles={settings.profiles.filter((profile) => isDecisionFormat(profile.apiFormat))}
+					profiles={profilesFor("decisions")}
 					controller={controller}
 					describe={(profile) => hostOf(profile.requestUrl)}
 					badge={() => null}
@@ -255,15 +262,7 @@ export function ConnectionProfileList({
 				<DialogContent showCloseButton={false} className="sm:max-w-sm">
 					<DialogHeader>
 						<DialogTitle>Delete {pending?.displayName}?</DialogTitle>
-						<DialogDescription>
-							{pending !== undefined && isDecisionFormat(pending.apiFormat)
-								? `${listOf(roles, "and")} using it will need another Decision Model.`
-								: pending?.apiFormat === "images"
-									? "Painting needs another Image Model connection."
-									: pending?.apiFormat === "embeddings"
-										? "Tasks using this endpoint stop until you choose another embedding model."
-										: "Chats using it will need another connection before they can generate."}
-						</DialogDescription>
+						<DialogDescription>{pending !== undefined && afterDeletion[abilityOf(pending.apiFormat)]}</DialogDescription>
 					</DialogHeader>
 					{feedback}
 					<DialogFooter>
@@ -402,15 +401,7 @@ function DecisionSummary<S>({
 
 const hostOf = (url: string) => (URL.canParse(url) ? new URL(url).host : url);
 
-function PresetMenu({
-	controller,
-	apiFormat,
-	label,
-}: {
-	controller: ConnectionSettingsController;
-	apiFormat: ConnectionProfile["apiFormat"];
-	label: string;
-}) {
+function PresetMenu({ controller, ability, label }: { controller: ConnectionSettingsController; ability: Ability; label: string }) {
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger asChild>
@@ -420,7 +411,7 @@ function PresetMenu({
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="end" className="w-64">
 				{controller.presets
-					.filter((preset) => sameRole(preset.profile.apiFormat, apiFormat))
+					.filter((preset) => provides(preset.profile.apiFormat, ability))
 					.map((preset) => (
 						<DropdownMenuItem key={preset.id} className="flex-col items-start gap-0.5" onSelect={() => controller.choosePreset(preset)}>
 							<span className="font-medium">{preset.label}</span>

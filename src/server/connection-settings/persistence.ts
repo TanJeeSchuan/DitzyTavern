@@ -1,3 +1,4 @@
+import { provides, type Ability } from "../../shared/api-formats";
 import { Value } from "@sinclair/typebox/value";
 import { connectionProfile } from "../../shared/contract/connection-settings";
 import type { Database } from "bun:sqlite";
@@ -29,6 +30,12 @@ export function connect(database: Database): ConnectionSettingsDb {
 export const readProfileApiFormat = (db: ConnectionSettingsDb, id: number): ConnectionProfileRow["api_format"] | undefined =>
 	db.select({ apiFormat: connectionProfileTable.api_format }).from(connectionProfileTable).where(eq(connectionProfileTable.id, id)).get()
 		?.apiFormat;
+
+/** Whether a saved connection's models can do `ability`; a deleted one's cannot. */
+export const profileProvides = (db: ConnectionSettingsDb, id: number, ability: Ability): boolean => {
+	const format = readProfileApiFormat(db, id);
+	return format !== undefined && provides(format, ability);
+};
 
 /** @approved The singleton row is seeded by migration, so a read never writes; a missing row is a corrupt database. */
 export function readSettingsRow(db: ConnectionSettingsDb): ConnectionSettingsRow {

@@ -1,3 +1,4 @@
+import { formatsFor } from "../../shared/api-formats";
 import type { Database } from "bun:sqlite";
 import { and, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
@@ -48,7 +49,7 @@ export const readEmbeddingConfiguration = (
 				: db
 						.select()
 						.from(connectionProfileTable)
-						.where(and(eq(connectionProfileTable.id, profileId), eq(connectionProfileTable.api_format, "embeddings")))
+						.where(and(eq(connectionProfileTable.id, profileId), inArray(connectionProfileTable.api_format, formatsFor("embeddings"))))
 						.get();
 		if (profile === undefined || profile.timeout_ms === null || model.length === 0) return undefined;
 		const secret = db

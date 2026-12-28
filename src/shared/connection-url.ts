@@ -1,16 +1,7 @@
+import { formatFacts, type ApiFormat } from "./api-formats";
 import type { ConnectionProfileDraftPayload } from "./contract/connection-settings";
 
-type ApiFormat = ConnectionProfileDraftPayload["apiFormat"];
 type ImageRequest = { adapter: ConnectionProfileDraftPayload["adapter"]; references: boolean };
-
-const requestPaths = {
-	"chat-completions": "chat/completions",
-	responses: "responses",
-	"anthropic-messages": "messages",
-	embeddings: "embeddings",
-	"system-one": "systemone",
-	"openai-decisions": "decisions",
-} satisfies Record<Exclude<ApiFormat, "images">, string>;
 
 export function resolveRequestUrl(
 	requestUrl: string,
@@ -25,15 +16,10 @@ export function resolveRequestUrl(
 		throw new Error("The request URL must not contain user information or a fragment.");
 	}
 	if (parsed.pathname.endsWith("/")) {
-		const path =
-			apiFormat === "images"
-				? imageRequest.adapter === "openrouter"
-					? "images"
-					: imageRequest.references
-						? "images/edits"
-						: "images/generations"
-				: requestPaths[apiFormat];
-		parsed.pathname = `${parsed.pathname}${path}`;
+		// OpenRouter takes every Images request at one path.
+		const images =
+			apiFormat !== "images" || imageRequest.adapter === "openrouter" ? "" : imageRequest.references ? "/edits" : "/generations";
+		parsed.pathname += `${formatFacts(apiFormat).path}${images}`;
 	}
 	return parsed.toString();
 }

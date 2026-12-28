@@ -1,4 +1,5 @@
-import { isDecisionFormat, type ConnectionProfileDraftPayload } from "./contract/connection-settings";
+import { abilityFacts, formatFacts, offeredFormats } from "./api-formats";
+import { type ConnectionProfileDraftPayload } from "./contract/connection-settings";
 
 const HTTP_TOKEN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 
@@ -54,18 +55,11 @@ export function sharedConnectionHeaderNamesValidationError(names: readonly strin
 }
 
 export function sharedConnectionProfileDraftValidationError(draft: ConnectionProfileDraftPayload): string | null {
-	if (
-		draft.apiFormat !== "chat-completions" &&
-		draft.apiFormat !== "embeddings" &&
-		!isDecisionFormat(draft.apiFormat) &&
-		draft.apiFormat !== "images"
-	) {
-		return "Only the Chat Completions, Images, Embeddings, System One and OpenAI Decisions API Formats are available.";
-	}
-	if (draft.apiFormat !== "chat-completions" && !(draft.timeoutMs !== null && draft.timeoutMs > 0)) {
-		return `${draft.apiFormat === "embeddings" ? "An Embeddings" : draft.apiFormat === "images" ? "An Images" : draft.apiFormat === "system-one" ? "A System One" : "An OpenAI Decisions"} connection needs a positive timeout.`;
-	}
-	if (draft.apiFormat === "images" && draft.adapter === "deepseek") return "Images needs the OpenRouter or OpenAI-compatible adapter.";
+	const { ability, label, offered } = formatFacts(draft.apiFormat);
+	if (!offered) return `Only these API Formats are available: ${offeredFormats.map((format) => formatFacts(format).label).join(", ")}.`;
+	if (!abilityFacts(ability).mayWaitForever && !(draft.timeoutMs !== null && draft.timeoutMs > 0))
+		return `${label} connections need a positive timeout.`;
+	if (ability === "images" && draft.adapter === "deepseek") return "Images needs the OpenRouter or OpenAI-compatible adapter.";
 	return (
 		connectionProfileUrlValidationError(draft.requestUrl, "request URL") ??
 		connectionProfileUrlValidationError(draft.modelsUrl, "Models URL") ??

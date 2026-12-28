@@ -1,4 +1,4 @@
-import { isDecisionFormat } from "../../../shared/contract/connection-settings";
+import { formatFacts, provides } from "../../../shared/api-formats";
 import type { ConversationDatabase } from "../internal";
 import { readProfileApiFormat } from "../../connection-settings/persistence";
 import { updateConversationModelSelection } from "../generation-settings";
@@ -21,10 +21,7 @@ export function setGenerationModel(db: ConversationDatabase, input: SetGeneratio
 	if (modelId.length === 0) throw new InvalidConversationCommandError("A model ID is required.");
 	const apiFormat = readProfileApiFormat(db, input.connectionProfileId);
 	if (apiFormat === undefined) throw new InvalidConversationCommandError("The selected Connection Profile is unavailable.");
-	if (apiFormat === "images") throw new InvalidConversationCommandError("An Images connection cannot write Messages. Choose a chat model.");
-	if (apiFormat === "embeddings")
-		throw new InvalidConversationCommandError("An Embeddings connection cannot write Messages. Choose a chat model.");
-	if (isDecisionFormat(apiFormat))
-		throw new InvalidConversationCommandError("A Decision Model connection cannot write Messages. Choose a chat model.");
+	if (!provides(apiFormat, "chat"))
+		throw new InvalidConversationCommandError(`${formatFacts(apiFormat).label} connections cannot write Messages. Choose a chat model.`);
 	updateConversationModelSelection(db, input.conversationId, { connectionProfileId: input.connectionProfileId, modelId });
 }

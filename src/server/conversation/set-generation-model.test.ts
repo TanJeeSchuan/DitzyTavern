@@ -121,7 +121,7 @@ describe("set-generation-model", () => {
 				expectedRevision: conversation.revision,
 				action: { type: "set-generation-model", connectionProfileId: profileId, modelId: "painter" },
 			}),
-		).toThrow("Images connection cannot write Messages");
+		).toThrow("Images connections cannot write Messages");
 		expect(readConversationGenerationSettings(database, conversation.id)).toEqual(before);
 	});
 });

@@ -1,5 +1,4 @@
 import { Type, type Static } from "@sinclair/typebox";
-import type { ConnectionProfilePayload } from "./connection-settings";
 import { invalidOutcome, revisionConflict } from "./outcomes";
 
 export const modelSelection = Type.Object({ profileId: Type.Union([Type.Integer(), Type.Null()]), model: Type.String() });
@@ -17,8 +16,3 @@ export const modelSelectionCommandResponse = {
 export type ModelSelection = Static<typeof modelSelection>;
 export type ModelSelectionSettings = Static<typeof modelSelectionSettings>;
 export type ModelSelectionCommand = Static<typeof modelSelectionCommand>;
-
-export const modelSelectionConnectionLabels = { images: "Images", "chat-completions": "Chat Completions" } satisfies Partial<
-	Record<ConnectionProfilePayload["apiFormat"], string>
->;
-export type ModelSelectionApiFormat = keyof typeof modelSelectionConnectionLabels;

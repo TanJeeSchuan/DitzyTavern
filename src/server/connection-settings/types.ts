@@ -1,18 +1,16 @@
+import type { FormatFor } from "../../shared/api-formats";
 import type {
 	ConnectionHeaderOperationPayload,
 	ConnectionProfileDraftPayload,
 	ConnectionProfilePayload,
 	ConnectionSettingsPayload,
-	DecisionApiFormat,
 } from "../../shared/contract/connection-settings";
 
 // @approved
 //  The shared wire contract is the canonical declaration of every Connection
 // Settings shape; the server-side types below derive from it so the two
 // representations can no longer drift apart.
-type ConnectionApiFormat = ConnectionProfileDraftPayload["apiFormat"];
-
-export type ChatApiFormat = Exclude<ConnectionApiFormat, "embeddings" | "images" | DecisionApiFormat>;
+export type ChatApiFormat = FormatFor<"chat">;
 export type SystemPlacement = ConnectionProfileDraftPayload["systemPlacement"];
 
 export type ConnectionHeaderOperation = ConnectionHeaderOperationPayload;

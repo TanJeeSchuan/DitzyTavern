@@ -9,7 +9,7 @@ import {
 	type DecisionAnswer,
 	type DecisionSelection,
 } from "../../shared/contract/decision-model";
-import { isDecisionFormat, type DecisionApiFormat } from "../../shared/contract/connection-settings";
+import { provides, type FormatFor } from "../../shared/api-formats";
 import { resolveRequestUrl } from "../../shared/connection-url";
 import { createConnectionSettingsModule, type ConnectionSettingsModuleOptions } from "../connection-settings";
 import type { ConnectionProfileDraft, ConnectionProfileSecretSnapshot } from "../connection-settings/types";
@@ -35,7 +35,7 @@ export class DecisionModelError extends Error {
 
 export interface ResolvedDecisionModel {
 	readonly profileName: string;
-	readonly format: DecisionApiFormat;
+	readonly format: FormatFor<"decisions">;
 	readonly model: string;
 	readonly stateTokenLimit: number;
 	readonly endpoint: string;
@@ -62,8 +62,7 @@ export const validateDecisionSelection = (database: Database, selection: Decisio
 	const apiFormat = readProfileApiFormat(drizzle(database), selection.decisionProfileId);
 	if (apiFormat === undefined)
 		throw new InvalidSettingsError("The selected Decision Model Connection Profile no longer exists. Choose an available profile.");
-	if (!isDecisionFormat(apiFormat))
-		throw new InvalidSettingsError("Choose a System One or OpenAI Decisions connection for the Decision Model.");
+	if (!provides(apiFormat, "decisions")) throw new InvalidSettingsError("Choose a Decision Model connection.");
 	if (!model) throw new InvalidSettingsError("Choose a Decision Model for the selected Connection Profile.");
 	return selection.decisionProfileId;
 };
@@ -74,7 +73,7 @@ export const resolveDecisionProfile = (
 	stateTokenLimit: number,
 	secrets: ConnectionProfileSecretSnapshot | null,
 ): ResolvedDecisionModel => {
-	if (!isDecisionFormat(profile.apiFormat)) throw new Error("Choose a System One or OpenAI Decisions connection for the Decision Model.");
+	if (!provides(profile.apiFormat, "decisions")) throw new Error("Choose a Decision Model connection.");
 	const { timeoutMs } = profile;
 	if (timeoutMs === null || timeoutMs <= 0) throw new Error("A Decision Model connection needs a positive timeout.");
 	return {

@@ -1,4 +1,4 @@
-import { sameRole } from "../shared/contract/connection-settings";
+import { provides, type Ability } from "../shared/api-formats";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandInput, CommandList, CommandGroup, CommandItem } from "@/components/ui/command";
 import { ChevronsUpDown, ImageOff, Star } from "lucide-react";
@@ -14,7 +14,7 @@ export interface ProfileModelChoice {
 }
 
 export function ProfileModelPicker({
-	apiFormat = "chat-completions",
+	ability = "chat",
 	selected,
 	onSelect,
 	disabled = false,
@@ -23,7 +23,7 @@ export function ProfileModelPicker({
 	label = "Model",
 	children,
 }: {
-	apiFormat?: ConnectionProfile["apiFormat"];
+	ability?: Ability;
 	selected: ProfileModelChoice | null;
 	onSelect: (profile: ConnectionProfile, modelId: string) => Promise<void> | void;
 	disabled?: boolean;
@@ -40,10 +40,7 @@ export function ProfileModelPicker({
 	const [pending, setPending] = useState(false);
 	const [notice, setNotice] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
-	const profiles = useMemo(
-		() => (settings?.profiles ?? []).filter((profile) => sameRole(profile.apiFormat, apiFormat)),
-		[settings, apiFormat],
-	);
+	const profiles = useMemo(() => (settings?.profiles ?? []).filter((profile) => provides(profile.apiFormat, ability)), [settings, ability]);
 	const groups = useMemo(() => orderProfileModelGroups(profiles, query), [profiles, query]);
 	const busy = disabled || pending;
 	const selectedProfile = settings?.profiles.find((profile) => profile.id === selected?.connectionProfileId);
@@ -180,7 +177,7 @@ export function ProfileModelPicker({
 														<span className="sr-only">Current model</span>
 													)}
 												</CommandItem>
-												{apiFormat === "chat-completions" && (
+												{ability === "chat" && (
 													<button
 														type="button"
 														className="model-pin-button"
