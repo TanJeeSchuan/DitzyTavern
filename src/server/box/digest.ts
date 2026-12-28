@@ -125,6 +125,16 @@ const isHostServiceError = (error: ErrorOptions["cause"]): error is HostServiceE
 /** The host service failure a digest ended on, thrown as it was or as the cause of the Box's own error. */
 const hostServiceError = (error: Error): HostServiceError | undefined => [error, error.cause].find(isHostServiceError);
 
+/** The most of a failure's text a record slot keeps, the provider's own included. */
+const DIGEST_ERROR_LENGTH = 4_096;
+// The provider's response is already bounded and stripped of the connection's
+// credential and header values; `message` alone holds only its status.
+const failureText = (error: Error): string => {
+	const service = hostServiceError(error);
+	const response = service instanceof ModelClientGenerationError ? service.responseBody?.trim() : undefined;
+	return (response ? `${error.message}\n${response}` : error.message).slice(0, DIGEST_ERROR_LENGTH);
+};
+
 const WORKERS = 2;
 const queues = new WeakMap<Database, DigestQueue>();
 const keyOf = (variantId: number, box: BoxId) => `${variantId}:${box}`;
@@ -290,7 +300,7 @@ const runJob = async (database: Database, queue: DigestQueue, job: DigestJob): P
 		const transient = hostServiceError(error)?.transient;
 		const wait = transient === undefined ? undefined : retryWait(job.retries, transient);
 		if (transient !== undefined && wait !== undefined && lands()) {
-			console.warn(`[box-digest] ${label} retries in ${Math.ceil(wait / 1000)} s · ${place}: ${error.message}`);
+			console.warn(`[box-digest] ${label} retries in ${Math.ceil(wait / 1000)} s · ${place}: ${failureText(error)}`);
 			backOff(database, queue, job, transient, wait);
 			return;
 		}
@@ -302,12 +312,12 @@ const runJob = async (database: Database, queue: DigestQueue, job: DigestJob): P
 		console.error(
 			`[box-digest] ${label} failed · ${place}:`,
 			reported
-				? `${error.message}${error.cause === undefined || isHostServiceError(error.cause) ? "" : `\n${String(error.cause)}`}`
+				? `${failureText(error)}${error.cause === undefined || isHostServiceError(error.cause) ? "" : `\n${String(error.cause)}`}`
 				: error,
 		);
 		if (!lands()) return;
 		if (loaded !== undefined)
-			writeDigestError(drizzle(database), loaded.descriptor, job.instance, job.variantId, job.source, error.message);
+			writeDigestError(drizzle(database), loaded.descriptor, job.instance, job.variantId, job.source, failureText(error));
 		if (job.catchUp !== null) job.catchUp.failed += 1;
 	} finally {
 		if (queue.backingOff.has(job)) return;

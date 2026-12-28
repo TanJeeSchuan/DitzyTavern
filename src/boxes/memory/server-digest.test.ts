@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { insertPassage, openObservedDatabase } from "../../server/test-fixtures/conversation";
 import { initializeConnectionSecretKey } from "../../server/connection-secrets";
@@ -140,6 +140,25 @@ describe("Memory's digest", () => {
 		expect(record?.automatic).toBeUndefined();
 		expect(record?.error?.message).toContain("did not finish successfully");
 		expect(calls.decisions).toEqual([]);
+	});
+
+	test("a rejected extraction stores and logs the provider's reason, bounded and without the connection's secrets", async () => {
+		const logged = spyOn(console, "error").mockImplementation(() => {});
+		try {
+			const story = passage(1, "Maren promised a key.");
+			const reason = { error: { message: "reasoning_effort is not supported", key: "fake-secret", pad: "x".repeat(8_000) } };
+			const slot = await digest(story.variantId, async () => Response.json(reason, { status: 400 }));
+			const message = slot?.error?.message ?? "";
+			expect(message).toContain("The provider request failed with HTTP 400");
+			expect(message).toContain("reasoning_effort is not supported");
+			expect(message).toContain("[REDACTED]");
+			expect(message).not.toContain("fake-secret");
+			expect(message).toHaveLength(4_096);
+			expect(logged.mock.calls.flat().join(" ")).toContain("reasoning_effort is not supported");
+			expect(logged.mock.calls.flat().join(" ")).not.toContain("fake-secret");
+		} finally {
+			logged.mockRestore();
+		}
 	});
 
 	test("drops the oldest preceding Messages until the source fits the extraction context", async () => {
