@@ -1,4 +1,4 @@
-import { isDecisionFormat } from "../../shared/contract/connection-settings";
+import { provides } from "../../shared/api-formats";
 import type { Database } from "bun:sqlite";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import {
@@ -62,7 +62,7 @@ export interface ConnectionSettingsModuleOptions {
  * their provenance cannot disagree about the selected Profile or revision.
  */
 export function connectionSnapshotOf(settings: ConnectionSettingsSnapshot, profile: ConnectionProfile): ModelClientConnectionSnapshot {
-	if (profile.apiFormat === "images" || profile.apiFormat === "embeddings" || isDecisionFormat(profile.apiFormat))
+	if (!provides(profile.apiFormat, "chat"))
 		throw new Error(`${profile.displayName} is not a chat connection. Choose a chat model instead.`);
 	return {
 		profileId: profile.id,
@@ -168,7 +168,7 @@ export function createConnectionSettingsModule(
 				}
 
 				writePinnedModels(db, inserted.id, profile.pinnedModels);
-				if (profile.apiFormat === "chat-completions")
+				if (provides(profile.apiFormat, "chat"))
 					db.update(conversationGenerationSettingsTable)
 						.set({ connection_profile_id: inserted.id })
 						.where(isNull(conversationGenerationSettingsTable.connection_profile_id))

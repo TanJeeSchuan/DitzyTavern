@@ -1,5 +1,6 @@
+import { formatsFor } from "../../shared/api-formats";
 import type { Database } from "bun:sqlite";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, inArray } from "drizzle-orm";
 import { DEFAULT_CONVERSATION_GENERATION_SETTINGS, insertConversationGenerationSettings } from "./generation-settings";
 import {
 	artifactTable,
@@ -299,7 +300,7 @@ export function createConversation(database: Database, input: ConversationCreati
 		const defaultProfile = db
 			.select({ id: connectionProfileTable.id })
 			.from(connectionProfileTable)
-			.where(eq(connectionProfileTable.api_format, "chat-completions"))
+			.where(inArray(connectionProfileTable.api_format, formatsFor("chat")))
 			.orderBy(asc(connectionProfileTable.id))
 			.get();
 		const defaultModel =

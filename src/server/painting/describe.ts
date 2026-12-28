@@ -1,3 +1,4 @@
+import { provides } from "../../shared/api-formats";
 import { DEFAULT_CONVERSATION_GENERATION_SETTINGS } from "../conversation";
 import type { Database } from "bun:sqlite";
 import { createConnectionSettingsModule, type ConnectionSettingsModuleOptions } from "../connection-settings";
@@ -19,7 +20,7 @@ export const describeImages = async (
 	const { profileId, model } = readDescribingModelSettings(database);
 	const connections = createConnectionSettingsModule(database, options);
 	const profile = connections.get().profiles.find((profile) => profile.id === profileId);
-	if (profile?.apiFormat !== "chat-completions" || !model)
+	if (profile === undefined || !provides(profile.apiFormat, "chat") || !model)
 		throw new InvalidSettingsError("Choose a describing model in Connection Settings.");
 	if (profile.textOnlyModels.includes(model)) throw new InvalidSettingsError("Choose a describing model that accepts Images");
 	const lookup = imageLookup(database);

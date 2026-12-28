@@ -40,3 +40,13 @@ for (const { id, kind, panel } of plugins)
 		await page.goto("/");
 		await expect(coins).toHaveText("1");
 	});
+
+test("a Box's model picker offers the models of the API Format the Box names", async ({ page, llm }) => {
+	await llm.installBox("tip-jar");
+	await llm.restart("graceful");
+	await page.goto("/");
+	await insertBox(page, "Tip Jar");
+	await page.getByRole("button", { name: "Tip Jar", exact: true }).click();
+	await page.getByRole("dialog", { name: "Tip Jar" }).getByRole("button", { name: "Jar model: Choose a model" }).click();
+	await expect(page.getByRole("option")).toHaveText(["e2e-embedding"]);
+});

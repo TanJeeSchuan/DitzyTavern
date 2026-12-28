@@ -1,26 +1,21 @@
+import { abilityFacts, type Ability } from "../shared/api-formats";
 import type { Database } from "bun:sqlite";
 import { drizzle } from "drizzle-orm/bun-sqlite";
-import {
-	modelSelectionConnectionLabels,
-	type ModelSelectionApiFormat,
-	modelSelection,
-	type ModelSelectionCommand,
-	type ModelSelection,
-} from "../shared/contract/model-selection";
+import { modelSelection, type ModelSelectionCommand, type ModelSelection } from "../shared/contract/model-selection";
 import { putNamespacedLibraryValue, readNamespacedLibraryValue } from "./box/stored-value";
-import { readProfileApiFormat } from "./connection-settings/persistence";
+import { profileProvides } from "./connection-settings/persistence";
 import { InvalidSettingsError } from "./revisioned-settings";
 import { guardRevision } from "./revision";
 
 export const createModelSelectionSettings = ({
 	namespace,
 	key,
-	apiFormat,
+	ability,
 	label,
 }: {
 	namespace: string;
 	key: string;
-	apiFormat: ModelSelectionApiFormat;
+	ability: Ability;
 	label: string;
 }) => {
 	const unselected: ModelSelection = { profileId: null, model: "" };
@@ -28,8 +23,8 @@ export const createModelSelectionSettings = ({
 	const apply = (database: Database, { expectedRevision, profileId, model }: ModelSelectionCommand) =>
 		database
 			.transaction(() => {
-				if (profileId !== null && readProfileApiFormat(drizzle(database), profileId) !== apiFormat)
-					throw new InvalidSettingsError(`Choose a ${modelSelectionConnectionLabels[apiFormat]} connection for the ${label}.`);
+				if (profileId !== null && !profileProvides(drizzle(database), profileId, ability))
+					throw new InvalidSettingsError(`Choose ${abilityFacts(ability).connection} for the ${label}.`);
 				if (profileId !== null && !model.trim()) throw new InvalidSettingsError(`Choose a ${label}.`);
 				putNamespacedLibraryValue(
 					drizzle(database),

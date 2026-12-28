@@ -1,3 +1,4 @@
+import { provides } from "../../shared/api-formats";
 import type { Database } from "bun:sqlite";
 import { Value } from "@sinclair/typebox/value";
 import type { Static } from "@sinclair/typebox";
@@ -115,7 +116,7 @@ export const createPaintingModule = (database: Database, options: ConnectionSett
 		const { profileId, model } = readImageModelSettings(database);
 		const connections = createConnectionSettingsModule(database, options);
 		const profile = connections.get().profiles.find((profile) => profile.id === profileId);
-		if (profile === undefined || profile.apiFormat !== "images" || !model)
+		if (profile === undefined || !provides(profile.apiFormat, "images") || !model)
 			throw new InvalidConversationCommandError("Choose an Image Model in Connections before painting.");
 		const secrets = connections.getProfileSecrets(profile.id);
 		const controller = new AbortController();

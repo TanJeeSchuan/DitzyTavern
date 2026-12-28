@@ -266,7 +266,7 @@ export function PaintPanel({
 			</div>
 			<footer className="panel-action-footer grid gap-2">
 				<ProfileModelPicker
-					apiFormat="images"
+					ability="images"
 					side="top"
 					label="Image Model"
 					emptyLabel="Add an Images connection in Connections."

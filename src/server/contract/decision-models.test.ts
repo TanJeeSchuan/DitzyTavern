@@ -283,7 +283,9 @@ test("a Box's Decision Model selection refuses a chat connection", () => {
 		decisionModel: "clef",
 		decisionStateTokenLimit: 2000,
 	});
-	expect(() => applyBoxDecisionSettings(database, "memory", command(insert("chat-completions")))).toThrow("System One");
+	expect(() => applyBoxDecisionSettings(database, "memory", command(insert("chat-completions")))).toThrow(
+		"Choose a Decision Model connection.",
+	);
 	expect(applyBoxDecisionSettings(database, "memory", command(insert("system-one")))).toMatchObject({
 		decisionModel: "clef",
 		decisionStateTokenLimit: 2000,

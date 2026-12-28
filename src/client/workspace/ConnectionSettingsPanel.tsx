@@ -135,7 +135,7 @@ function Settings({
 			<ModelSelectionSettingsEditor
 				label="Describing model"
 				description="Describes pictures in Appearance throughout the app."
-				apiFormat="chat-completions"
+				ability="chat"
 				editor={describingModel}
 				onBack={() => setOpen(null)}
 			/>
@@ -145,7 +145,7 @@ function Settings({
 			<ModelSelectionSettingsEditor
 				label="Image Model"
 				description="Paints Illustrations in every Chat."
-				apiFormat="images"
+				ability="images"
 				editor={imageModel}
 				onBack={() => setOpen(null)}
 			/>
@@ -190,7 +190,7 @@ function Settings({
 				title={label}
 				description={decision.description}
 				pickerLabel={`${label} Decision Model`}
-				pickerHelper="System One connections only."
+				pickerHelper="Decision Model connections only."
 				stateDescription={decision.context}
 				onBack={() => setOpen(null)}
 			/>

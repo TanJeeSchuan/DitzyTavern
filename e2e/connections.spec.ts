@@ -126,6 +126,7 @@ test("an OpenAI Decisions connection can be chosen as Memory's Decision Model", 
 	await expect(page.getByRole("textbox", { name: "API key" })).toHaveAttribute("placeholder", "Saved · type to replace");
 	await page.getByRole("button", { name: "Connections", exact: true }).last().click();
 	await page.getByRole("region", { name: "Memory" }).getByRole("button").first().click();
+	await expect(page.getByText("Decision Model connections only.", { exact: true })).toBeVisible();
 	await page.getByRole("button", { name: "Memory Decision Model: Choose a model", exact: true }).click();
 	await page.getByRole("option", { name: /gpt-6-luna/ }).click();
 	await page.getByRole("button", { name: "Save", exact: true }).click();

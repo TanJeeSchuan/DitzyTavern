@@ -1,4 +1,4 @@
-import { isDecisionFormat } from "../../../shared/contract/connection-settings";
+import { abilityFacts, abilityOf, formatFacts, offeredFormats } from "../../../shared/api-formats";
 import { useState } from "react";
 import { ChevronDown, ChevronLeft, CircleCheck, CircleX, Zap } from "lucide-react";
 import { AppSelect } from "@/components/ui/select";
@@ -13,13 +13,7 @@ import { HeaderEditor } from "./HeaderEditor";
 import { ModelCombobox } from "./ModelCombobox";
 import type { ConnectionSettingsController } from "./useConnectionSettingsController";
 
-const API_FORMATS = [
-	{ value: "chat-completions", label: "Chat Completions" },
-	{ value: "embeddings", label: "Embeddings" },
-	{ value: "images", label: "Images" },
-	{ value: "system-one", label: "System One" },
-	{ value: "openai-decisions", label: "OpenAI Decisions" },
-] as const;
+const API_FORMATS = offeredFormats.map((value) => ({ value, label: formatFacts(value).label }));
 
 export function ConnectionProfileEditor({ controller }: { controller: ConnectionSettingsController }) {
 	const navigate = useNavigationRequest();
@@ -45,8 +39,9 @@ export function ConnectionProfileEditor({ controller }: { controller: Connection
 	const updateDraft = (patch: Partial<ConnectionProfileDraft>) => setDraft({ ...draft, ...patch });
 	const modelOptions = Array.from(new Set([...discoveryCatalog, ...draft.pinnedModels]));
 	const updateModel = (value: string) => updateDraft({ pinnedModels: value.length > 0 ? [value, ...draft.pinnedModels.slice(1)] : [] });
-	const decisions = isDecisionFormat(draft.apiFormat);
-	const requiresTimeout = draft.apiFormat !== "chat-completions";
+	const ability = abilityOf(draft.apiFormat);
+	const { mayWaitForever, testable } = abilityFacts(ability);
+	const requiresTimeout = !mayWaitForever;
 	const customEndpoint = requiresTimeout || draft.adapter === "openai-compatible";
 	const endpointFields = (
 		<>
@@ -81,9 +76,7 @@ export function ConnectionProfileEditor({ controller }: { controller: Connection
 		</>
 	);
 	const provider =
-		decisions || draft.apiFormat === "embeddings"
-			? API_FORMATS.find(({ value }) => value === draft.apiFormat)?.label
-			: CONNECTION_ADAPTER_LABELS[draft.adapter];
+		ability === "chat" || ability === "images" ? CONNECTION_ADAPTER_LABELS[draft.adapter] : formatFacts(draft.apiFormat).label;
 	const title = draft.displayName.trim() || "New connection";
 
 	return (
@@ -125,7 +118,7 @@ export function ConnectionProfileEditor({ controller }: { controller: Connection
 							value={draft.apiFormat}
 							onValueChange={(value) => {
 								const format = API_FORMATS.find((option) => option.value === value)?.value ?? "chat-completions";
-								updateDraft({ apiFormat: format, timeoutMs: isDecisionFormat(format) ? 15000 : format === "embeddings" ? 5000 : 120000 });
+								updateDraft({ apiFormat: format, timeoutMs: abilityFacts(abilityOf(format)).timeoutMs });
 							}}
 							options={API_FORMATS}
 						/>
@@ -151,9 +144,7 @@ export function ConnectionProfileEditor({ controller }: { controller: Connection
 					<Field
 						htmlFor={`connection-model-${selectedProfileId ?? "new"}`}
 						label="Default model"
-						helper={
-							draft.apiFormat === "images" ? "Saved as the default model." : "Saved as the default model and used for connection tests."
-						}
+						helper={testable ? "Saved as the default model and used for connection tests." : "Saved as the default model."}
 					>
 						<ModelCombobox
 							id={`connection-model-${selectedProfileId ?? "new"}`}
@@ -170,7 +161,7 @@ export function ConnectionProfileEditor({ controller }: { controller: Connection
 							{controller.notice}
 						</p>
 					)}
-					{draft.apiFormat !== "images" && (
+					{testable && (
 						<div className="grid justify-items-start gap-2">
 							<Button
 								type="button"
@@ -197,7 +188,7 @@ export function ConnectionProfileEditor({ controller }: { controller: Connection
 						<Field label="Custom headers" helper="Saved values are never shown. Replace or remove them individually.">
 							<HeaderEditor data={headerEditorData} onChange={setHeaderEditorData} />
 						</Field>
-						{draft.apiFormat === "images" && (
+						{ability === "images" && (
 							<Field htmlFor="image-connection-adapter" label="AI SDK adapter">
 								<AppSelect
 									id="image-connection-adapter"

@@ -6,11 +6,8 @@ import { ConflictBanner } from "../ConflictBanner";
 import { ProfileModelPicker } from "../ProfileModelPicker";
 import { SaveFooter } from "../SaveFooter";
 import { useNavigationRequest, useSaveGuard } from "../SaveGuard";
-import {
-	modelSelectionConnectionLabels,
-	type ModelSelectionApiFormat,
-	type ModelSelectionSettings,
-} from "../../shared/contract/model-selection";
+import { abilityFacts, type Ability } from "../../shared/api-formats";
+import type { ModelSelectionSettings } from "../../shared/contract/model-selection";
 import type { SettingsDraft } from "./DecisionSettingsEditor";
 
 export function ModelSelectionSettingsEditor({
@@ -18,16 +15,16 @@ export function ModelSelectionSettingsEditor({
 	onBack,
 	label,
 	description,
-	apiFormat,
+	ability,
 }: {
 	editor: SettingsDraft<ModelSelectionSettings>;
 	onBack: () => void;
 	label: string;
 	description: string;
-	apiFormat: ModelSelectionApiFormat;
+	ability: Ability;
 }) {
 	const title = useId();
-	const connectionLabel = modelSelectionConnectionLabels[apiFormat];
+	const { connection } = abilityFacts(ability);
 	const navigate = useNavigationRequest();
 	useSaveGuard({ dirty: editor.dirty, saving: editor.pending, save: editor.save, discard: editor.discard });
 	const { draft } = editor;
@@ -66,11 +63,11 @@ export function ModelSelectionSettingsEditor({
 									onLoadSaved={editor.discard}
 								/>
 							)}
-							<Field label={label} helper={`${connectionLabel} connections only.`}>
+							<Field label={label} helper={`Uses ${connection}.`}>
 								<ProfileModelPicker
-									apiFormat={apiFormat}
+									ability={ability}
 									label={label}
-									emptyLabel={`Add a ${connectionLabel} connection in Connections.`}
+									emptyLabel={`Add ${connection} in Connections.`}
 									selected={draft.profileId === null ? null : { connectionProfileId: draft.profileId, modelId: draft.model }}
 									onSelect={(profile, model) => editor.update({ profileId: profile.id, model })}
 								/>

@@ -1,3 +1,4 @@
+import { provides } from "../../shared/api-formats";
 import { createImageModelAdapter } from "./adapter";
 import { APICallError, generateImage } from "ai";
 import type { ConnectionProfileDraft, ConnectionProfileSecretSnapshot } from "../connection-settings";
@@ -39,7 +40,7 @@ export async function paintImage(input: {
 	signal?: AbortSignal;
 }) {
 	const { profile, secrets } = input;
-	if (profile.apiFormat !== "images" || profile.adapter === "deepseek")
+	if (!provides(profile.apiFormat, "images") || profile.adapter === "deepseek")
 		throw new Error("Choose an Images connection with the OpenRouter or OpenAI-compatible adapter.");
 	if (profile.timeoutMs === null || profile.timeoutMs <= 0) throw new Error("An Images connection needs a positive timeout.");
 	const references = new Map<string, string>();
