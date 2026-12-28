@@ -1,5 +1,17 @@
 import type { APIRequestContext } from "@playwright/test";
-import { test, expect, enableDecisionModels, insertBox, send, story, openBoxes, closeBoxes, judge } from "../../../e2e/fixtures";
+import {
+	test,
+	expect,
+	activeChatUrl,
+	command,
+	enableDecisionModels,
+	insertBox,
+	send,
+	story,
+	openBoxes,
+	closeBoxes,
+	judge,
+} from "../../../e2e/fixtures";
 import { isChatModelCall } from "../../../e2e/protocol";
 
 const enableMemory = async (request: APIRequestContext) => {
@@ -17,15 +29,9 @@ const enableMemory = async (request: APIRequestContext) => {
 
 /** A context this small leaves no Message sure of its place in history, so recall judges every claim. */
 const shrinkContext = async (request: APIRequestContext) => {
-	const { activeChatId } = await (await request.get("/api/workspace")).json();
-	const { revision, generationSettings } = await (await request.get(`/api/conversations/${activeChatId}`)).json();
-	const saved = await request.post(`/api/conversations/${activeChatId}/commands`, {
-		data: {
-			expectedRevision: revision,
-			action: { type: "update-generation-settings", settings: { ...generationSettings, contextLimit: 6000, responseBudget: 1024 } },
-		},
-	});
-	expect(saved.ok()).toBe(true);
+	const url = await activeChatUrl(request);
+	const { connectionProfileId: _profile, ...settings } = await (await request.get(`${url}/generation-settings`)).json();
+	await command(request, url, { type: "update-generation-settings", settings: { ...settings, contextLimit: 6000, responseBudget: 1024 } });
 };
 
 test("a reply becomes an attributed Memory that the next Generation recalls", async ({ page, context, request, llm }) => {
