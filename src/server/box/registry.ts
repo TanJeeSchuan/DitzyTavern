@@ -42,7 +42,7 @@ import { decisionIdentity, resolveDecisionOf, type BoxDecision } from "./service
 import { checkStoredBoxValues, clearHeldBoxValues } from "./schema-check";
 import { boxExports } from "./exports";
 import { sandboxedBox } from "./sandboxed";
-import { BOX_HOOK_MS, BOX_IMPORT_MS, settledWithin } from "./settled";
+import { BOX_DIGEST_MS, BOX_HOOK_MS, BOX_IMPORT_MS, settledWithin } from "./settled";
 import { sandboxedSources } from "./sandboxed-build";
 import { esmOrigin } from "./sandboxed-deps";
 import { sandboxedFolder } from "./sandboxed-folder";
@@ -185,24 +185,26 @@ const checkedHooks = (id: BoxId, descriptor: BoxDescriptor, box: BoxServerModule
 
 // @approved
 //  A trusted Box's async hooks run in the server's own process, so the host
-// stops waiting for one once its context's signal aborts or BOX_HOOK_MS
+// stops waiting for one once its context's signal aborts or its bound
 // passes. A sandboxed Box needs none of this: its runtime already fails a
 // promise that can no longer settle.
 const boundedHooks = (id: BoxId, box: HostBox): HostBox => {
-	const wait = <Output>(hook: string, run: () => Promise<Output>, signal: AbortSignal) =>
-		settledWithin(
-			run,
-			{ aborted: signal, stopping: signal, ms: BOX_HOOK_MS },
-			`The ${id} Box's ${hook} did not settle within ${BOX_HOOK_MS / 1000} s.`,
-		);
+	const wait = <Output>(hook: string, run: () => Promise<Output>, signal: AbortSignal, ms: number) =>
+		settledWithin(run, { aborted: signal, stopping: signal, ms }, `The ${id} Box's ${hook} did not settle within ${ms / 1000} s.`);
 	const { advance, records } = box;
 	const digest = records?.digest;
 	return {
 		...box,
-		advance: advance && { ...advance, run: (input, ctx) => wait("advance.run", () => advance.run(input, ctx), ctx.signal) },
+		advance: advance && { ...advance, run: (input, ctx) => wait("advance.run", () => advance.run(input, ctx), ctx.signal, BOX_HOOK_MS) },
 		records:
 			records && digest
-				? { ...records, digest: { ...digest, run: (window, ctx) => wait("records.digest.run", () => digest.run(window, ctx), ctx.signal) } }
+				? {
+						...records,
+						digest: {
+							...digest,
+							run: (window, ctx) => wait("records.digest.run", () => digest.run(window, ctx), ctx.signal, BOX_DIGEST_MS),
+						},
+					}
 				: records,
 	};
 };

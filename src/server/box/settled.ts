@@ -28,7 +28,9 @@ export const settledWithin = <T>(
 		new Promise<T>((settle) => settle(run())).then(resolve, reject).finally(end);
 	});
 
-/** @approved How long the host waits for a trusted Box's `advance.run` or digest, well past one Decision Model request. */
+/** @approved How long the host waits for a trusted Box's `advance.run`, well past one Decision Model request. */
 export const BOX_HOOK_MS = 120_000;
+/** How long the host waits for a trusted Box's digest: past Memory's 10-minute extraction limit and the judgments after it. */
+export const BOX_DIGEST_MS = 15 * 60_000;
 /** @approved How long the host waits for a trusted Box's module to import. */
 export const BOX_IMPORT_MS = 10_000;
