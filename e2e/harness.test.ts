@@ -133,8 +133,6 @@ test("unscripted discovery, embeddings and extraction are recorded as failures",
 			expectedRevision: revision,
 			extractionProfileId: chat.id,
 			extractionModel: "e2e-model",
-			embeddingProfileId: id,
-			embeddingModel: "e2e-embedding",
 		});
 		const { revision: decisionRevision } = await call("boxes/memory/decision-settings");
 		await call("boxes/memory/decision-settings/commands", {

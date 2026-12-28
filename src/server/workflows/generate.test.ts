@@ -502,12 +502,12 @@ describe("Generation runtime behavior", () => {
 			},
 		});
 
-		const estimates = [300, 100];
 		const preview = await createGenerationPreviewAsync(database, {
 			connection: null,
 			conversationId,
 			target: { kind: "send", content: "Latest human input." },
-			tokenEstimator: (transcript) => (transcript.startsWith("ditzytavern-estimation-transcript") ? (estimates.shift() ?? 100) : 0),
+			tokenEstimator: (transcript) =>
+				!transcript.startsWith("ditzytavern-estimation-transcript") ? 0 : transcript.includes("The lamp turns above you.") ? 300 : 100,
 		});
 		expect(preview.capture.plan.omittedContext).toHaveLength(1);
 		let receivedPlan: PromptPlan | undefined;
@@ -692,7 +692,6 @@ describe("Generation runtime behavior", () => {
 		});
 
 		let receivedPlan: PromptPlan | undefined;
-		const estimates = [200, 100];
 		await runGenerationLifecycle(database, {
 			connection: null,
 			conversationId,
@@ -702,7 +701,8 @@ describe("Generation runtime behavior", () => {
 				return "Budgeted sibling output.";
 			}),
 			// Only whole Prompt Plans cost tokens, so the stable history cut never rounds past the smallest one.
-			tokenEstimator: (transcript) => (transcript.startsWith("ditzytavern-estimation-transcript") ? (estimates.shift() ?? 100) : 0),
+			tokenEstimator: (transcript) =>
+				!transcript.startsWith("ditzytavern-estimation-transcript") ? 0 : transcript.includes("The lamp turns above you.") ? 200 : 100,
 		});
 
 		expect(receivedPlan?.blocks.filter((block) => block.kind === "history")).toEqual([

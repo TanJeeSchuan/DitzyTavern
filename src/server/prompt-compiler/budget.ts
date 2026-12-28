@@ -126,10 +126,7 @@ export function budgetPromptPlan(input: PromptBudgetInput) {
 		if (fitting === undefined) candidate = candidateAfterRemoving(removableIndexes.length);
 		else {
 			// Each history entry's part of the first candidate's transcript, the key the block estimates are cached by.
-			const parts = toEstimationTranscript(input.plan)
-				.split(BLOCK)
-				.slice(1)
-				.filter((_, block) => input.plan.blocks[block]!.kind === "history");
+			const parts = historyParts(input.plan);
 			const count = stableRemovalCount(
 				fitting.count,
 				removableIndexes.map((index) => parts[index]!),
@@ -146,6 +143,28 @@ export function budgetPromptPlan(input: PromptBudgetInput) {
 		budget,
 		omittedContext: input.context.filter((_, index) => removed.has(index)),
 	};
+}
+
+const historyParts = (plan: PromptPlan): string[] =>
+	toEstimationTranscript(plan)
+		.split(BLOCK)
+		.slice(1)
+		.filter((_, block) => plan.blocks[block]!.kind === "history");
+
+/** How many of `plan`'s newest history entries trimming is sure to keep once blocks of at most `reserve` tokens join it. It makes the cut `budgetPromptPlan` would make beside blocks that fill the reserve; smaller blocks never cut more. */
+export function keptHistoryCount(
+	input: PromptBudgetMeasurementInput & { reserve: number; protectedHistoryIndex: number | undefined },
+): number {
+	const estimator = input.estimator ?? promptPlanEstimator;
+	const parts = historyParts(input.plan);
+	let excess = measurePromptPlan(input).breakdown.totalRequiredTokens + input.reserve - input.contextLimit;
+	if (excess <= 0) return parts.length;
+	const removable = parts.filter((_, index) => index !== input.protectedHistoryIndex);
+	let minimum = 0;
+	while (excess > 0 && minimum < removable.length) excess -= estimator(removable[minimum++]!);
+	const count = excess > 0 ? minimum : stableRemovalCount(minimum, removable, input.contextLimit, estimator);
+	const { protectedHistoryIndex = parts.length } = input;
+	return parts.length - (count > protectedHistoryIndex ? count + 1 : count);
 }
 
 /** @approved

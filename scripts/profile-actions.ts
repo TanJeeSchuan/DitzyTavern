@@ -21,7 +21,6 @@ import { createContract } from "../src/server/contract";
 import { createApp } from "../src/server/app";
 import { recoverActiveGenerations } from "../src/server/workflows/generation-recovery";
 import { sweepOrphanedImages } from "../src/server/image";
-import { readMemoryEmbedding } from "../src/boxes/memory/server-settings";
 import { observeConversationWrites } from "../src/server/conversation";
 import { prepareBoxDigests } from "../src/server/box/digest";
 import type { ModelFetch } from "../src/server/model-client";
@@ -40,7 +39,6 @@ const { values, positionals } = parseArgs({
 		latency: { type: "string", default: "0" },
 		tokens: { type: "string", default: "400" },
 		repeat: { type: "string", default: "5" },
-		"cold-embeddings": { type: "boolean", default: false },
 		serve: { type: "string" },
 		"token-ms": { type: "string", default: "0" },
 	},
@@ -48,7 +46,7 @@ const { values, positionals } = parseArgs({
 const source = positionals[0];
 if (source === undefined)
 	throw new Error(
-		"Usage: bun run profile:actions <database> [--chat=id] [--latency=ms] [--tokens=n] [--repeat=n] [--cold-embeddings] [--serve=port] [--token-ms=ms]",
+		"Usage: bun run profile:actions <database> [--chat=id] [--latency=ms] [--tokens=n] [--repeat=n] [--serve=port] [--token-ms=ms]",
 	);
 const latency = Number(values.latency);
 const tokens = Number(values.tokens);
@@ -83,22 +81,6 @@ const boxesMs = performance.now() - boxesStart;
 const [, recoveryMs] = timed(() => recoverActiveGenerations(database));
 const [, sweepMs] = timed(() => sweepOrphanedImages(database));
 
-// @approved Each timed action then embeds every claim, as after a Memory digest or a Writer's edit.
-const coldEmbeddings = () => values["cold-embeddings"] && database.run("DELETE FROM embedding_cache");
-const embedding = readMemoryEmbedding(database);
-const dimensions =
-	embedding === undefined
-		? 0
-		: (database
-				.query<{ dims: number }, [string]>("SELECT length(vector) / 4 AS dims FROM embedding_cache WHERE space_key = ? LIMIT 1")
-				.get(embedding.spaceKey)?.dims ?? 1024);
-
-const vectorOf = (text: string) => {
-	const vector = Array.from({ length: dimensions }, () => 0);
-	for (let index = 0; index < text.length; index++) vector[(text.charCodeAt(index) * 31 + index) % dimensions]! += 1;
-	return vector;
-};
-
 // @approved
 //  Answers every Decision question with its first or middle criterion, so
 // Memory recall keeps its candidates and semantic Lore never fires.
@@ -107,7 +89,6 @@ const decisionQuestion = Type.Object({
 	criteria: Type.Optional(Type.Union([Type.Array(Type.Unknown()), Type.Record(Type.String(), Type.Unknown())])),
 });
 const decisionBody = Type.Object({ questions: Type.Record(Type.String(), decisionQuestion) });
-const embeddingsBody = Type.Object({ input: Type.Union([Type.String(), Type.Array(Type.String())]) });
 const chatBody = Type.Object({ stream: Type.Optional(Type.Boolean()), messages: Type.Array(Type.Object({ content: Type.Unknown() })) });
 const decisionAnswer = (question: Static<typeof decisionQuestion>) => {
 	const keys = Object.keys(question.criteria ?? {});
@@ -147,13 +128,7 @@ const stream = (call: Call) =>
 const fakeFetch: ModelFetch = async (input, init) => {
 	const path = new URL(String(input)).pathname;
 	const body: unknown = init?.body ? JSON.parse(String(init.body)) : {};
-	const kind = path.endsWith("/systemone")
-		? "decision"
-		: path.endsWith("/embeddings")
-			? "embeddings"
-			: path.endsWith("/chat/completions")
-				? "chat"
-				: path;
+	const kind = path.endsWith("/systemone") ? "decision" : path.endsWith("/chat/completions") ? "chat" : path;
 	const call: Call = { kind, start: since(), bytes: String(init?.body ?? "").length };
 	calls.push(call);
 	await Bun.sleep(latency);
@@ -167,10 +142,6 @@ const fakeFetch: ModelFetch = async (input, init) => {
 		const answers = Object.entries(Value.Parse(decisionBody, body).questions).map(([id, question]) => [id, decisionAnswer(question)]);
 		return Response.json({ answers: Object.fromEntries(answers) });
 	}
-	if (kind === "embeddings")
-		return Response.json({
-			data: [Value.Parse(embeddingsBody, body).input].flat().map((text, index) => ({ index, embedding: vectorOf(text) })),
-		});
 	if (kind === "chat") {
 		const choices = [{ index: 0, message: { role: "assistant", content: "{}" }, finish_reason: "stop" }];
 		return Response.json({ id: "profile", object: "chat.completion", created: 0, model: "profile", choices });
@@ -232,7 +203,6 @@ const rows: Row[] = [];
 const measure = async (action: string, times: number, run: () => Promise<number>) => {
 	const row: Row = { action, ms: [], bytes: 0, calls: [] };
 	for (let index = 0; index < times; index++) {
-		coldEmbeddings();
 		calls = [];
 		actionStart = performance.now();
 		row.bytes = await run();
@@ -321,9 +291,7 @@ const lines = [
 	[
 		`Chat ${chatId} (${counts.messages} Messages, ${counts.variants} Variants)`,
 		`provider latency ${latency} ms`,
-		...(values["cold-embeddings"] ? ["cold embedding cache"] : []),
 		`${tokens} streamed tokens`,
-		`embedding dimensions ${dimensions}`,
 	].join(" · "),
 	"",
 	`Startup: open and migrate ${format(openMs)} ms, load Boxes ${format(boxesMs)} ms, recover Generations ${format(recoveryMs)} ms, image sweep ${format(sweepMs)} ms.`,

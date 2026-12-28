@@ -4,21 +4,19 @@ import { insertPassage, openObservedDatabase } from "../../server/test-fixtures/
 import { initializeConnectionSecretKey } from "../../server/connection-secrets";
 import { createConnectionSettingsModule } from "../../server/connection-settings";
 import { configureDecisionModels } from "../../server/contract/decision-model-test-fixtures";
-import { configureEmbeddings, createChat, key, profile } from "../../server/contract/prompt-preset-test-fixtures";
+import { createChat, key, profile } from "../../server/contract/prompt-preset-test-fixtures";
 import { digestNow } from "../../server/test-fixtures/digest";
 import { applyBoxDecisionSettings, readBoxDecisionSettings } from "../../server/box/decision-settings";
-import { readCachedVectors } from "../../server/box/embedding";
 import type { ModelFetch } from "../../server/model-client";
 import { formatImageReference } from "../../shared/image-reference";
 import { memoryRecord } from "./contract";
 import { readConversationMemories, setMemoryIdentity, setMemoryNote } from "./server-memories";
 import { readMemoryChatSettings } from "./server-chat";
-import { applyMemorySettings, readMemoryEmbedding, readMemorySettings } from "./server-settings";
+import { applyMemorySettings, readMemorySettings } from "./server-settings";
 
 type Calls = {
 	extraction: string[];
 	decisions: string[];
-	embeddings: { url: string; model: string; input: string[]; authorization: string | null }[];
 };
 
 // SAFETY: the extraction fake receives the model client's Chat Completions request body.
@@ -43,8 +41,8 @@ const completion = (content: string, finish = "stop") =>
 
 // @approved
 //  One fake provider: extraction proposes one claim citing the whole source,
-//  the Decision Model supports and keeps every candidate with `retain`
-//  probability, and embeddings answer one vector per text.
+//  and the Decision Model supports and keeps every candidate with `retain`
+//  probability.
 const provider =
 	(calls: Calls, { retain = 1, finish = "stop", claim = "Maren promised a key." } = {}): ModelFetch =>
 	async (input, init) => {
@@ -61,17 +59,6 @@ const provider =
 						? { type: "choice", choice: "correct", probabilities: { correct: 1, misattributed: 0, unclear: 0 } }
 						: { type: "choice", choice: "retain", probabilities: { retain, omit: 1 - retain } };
 			return Response.json({ answers: Object.fromEntries(Object.keys(questions).map((id) => [id, answer(id)])) });
-		}
-		if (url.endsWith("/embeddings")) {
-			// SAFETY: the embedding request carries the model and its text batch.
-			const request = JSON.parse(body) as { model: string; input: string[] };
-			calls.embeddings.push({
-				url,
-				model: request.model,
-				input: request.input,
-				authorization: new Headers(init?.headers).get("authorization"),
-			});
-			return Response.json({ data: request.input.map(() => ({ embedding: [1, 0] })) });
 		}
 		calls.extraction.push(body);
 		const { source } = capturedOf(body);
@@ -106,7 +93,7 @@ describe("Memory's digest", () => {
 			extractionModel: "fake-extraction",
 		});
 		configureDecisionModels(database, key);
-		calls = { extraction: [], decisions: [], embeddings: [] };
+		calls = { extraction: [], decisions: [] };
 	});
 	afterEach(() => database.close());
 
@@ -197,7 +184,7 @@ describe("Memory's digest", () => {
 			identity: { kind: "excluded" },
 		});
 		expect((await digest(guidance.variantId, provider(calls)))?.automatic).toEqual({ claims: [] });
-		expect(calls).toEqual({ extraction: [], decisions: [], embeddings: [] });
+		expect(calls).toEqual({ extraction: [], decisions: [] });
 		const story = passage(2, "Maren promised a key.");
 		await digest(story.variantId, provider(calls));
 		expect(capturedOf(calls.extraction[0]!).precedingSelectedMessages).toMatchObject([
@@ -254,25 +241,6 @@ describe("Memory's digest", () => {
 			`First person in Maren's Messages refers to Tanjs.\n\nChat note (guidance only, never a source of facts):\n${guidance}\n\nCaptured source and reference context:`,
 		);
 		for (const body of calls.decisions) expect(body).not.toContain(guidance);
-	});
-
-	test("embeds the claims it keeps once, at the chosen embedding connection", async () => {
-		const { revision: expectedRevision, ...settings } = readMemorySettings(database);
-		applyMemorySettings(database, {
-			...settings,
-			expectedRevision,
-			embeddingProfileId: configureEmbeddings(database, "http://embedding.test/v1/embeddings"),
-			embeddingModel: "memory-v1",
-		});
-		const first = passage(1, "Maren returned Writer's key.");
-		const second = passage(2, "Writer kept the key safe.");
-		await digest(first.variantId, provider(calls, { claim: "Maren carries Writer's key." }));
-		await digest(second.variantId, provider(calls, { claim: "Maren carries Writer's key." }));
-		const text = "Maren carries Writer's key. (attribution: Narrated event)";
-		expect(calls.embeddings).toEqual([
-			{ url: "http://embedding.test/v1/embeddings", model: "memory-v1", input: [text], authorization: "Bearer embedding-secret" },
-		]);
-		expect(readCachedVectors(database, readMemoryEmbedding(database)!.spaceKey, [text]).get(text)).toEqual(Float32Array.from([1, 0]));
 	});
 
 	test("extraction reads Images only as Image Anchors, never their hash", async () => {

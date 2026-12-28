@@ -66,9 +66,7 @@ const memorySource = Type.Object({
 });
 export type MemorySourceView = Static<typeof memorySource>;
 // @approved
-//  `digestReady` reports whether Memory's Decision Model is selected and
-// `embeddingReady` whether an embedding model is, without which no claim is
-// recalled.
+//  `digestReady` reports whether Memory's Decision Model is selected.
 export const conversationMemories = Type.Object({
 	labelRevision: Type.String(),
 	identities: memoryIdentities,
@@ -83,7 +81,6 @@ export const conversationMemories = Type.Object({
 		}),
 	),
 	digestReady: Type.Boolean(),
-	embeddingReady: Type.Boolean(),
 	catchUp: Type.Union([boxCatchUp, Type.Null()]),
 });
 export type ConversationMemories = Static<typeof conversationMemories>;
@@ -115,6 +112,8 @@ export type ConversationMemoryAllowance = Static<typeof conversationMemoryAllowa
 export const memoryChatSettings = Type.Omit(conversationMemoryAllowance, ["revision"]);
 export const memoryLabels = Type.Object({ identities: memoryIdentities, merges: memoryLabelMerges });
 
+/** The most claims extraction keeps from one passage. */
+export const MAX_CANDIDATES = 16;
 export const memoryExtractionCandidate = Type.Object(
 	{
 		claim: Type.String(),
@@ -127,7 +126,7 @@ export const memoryExtractionCandidate = Type.Object(
 /** A reply as it is read: each candidate is then checked alone, so a malformed one costs only itself. */
 export const memoryExtractionReply = Type.Object({ candidates: Type.Array(Type.Unknown()) });
 export const memoryExtractionResponse = Type.Object(
-	{ candidates: Type.Array(memoryExtractionCandidate, { maxItems: 16 }) },
+	{ candidates: Type.Array(memoryExtractionCandidate, { maxItems: MAX_CANDIDATES }) },
 	{ additionalProperties: false },
 );
 export type MemoryExtractionResponse = Static<typeof memoryExtractionResponse>;
@@ -154,8 +153,6 @@ export const memorySettingsValue = Type.Object({
 	safetyAllowance: Type.Integer(),
 	retainProbabilityMinimum: Type.Number(),
 	recallRelevanceMinimum: Type.Number(),
-	embeddingProfileId: Type.Union([Type.Integer(), Type.Null()]),
-	embeddingModel: Type.String(),
 });
 export type MemorySettingsValue = Static<typeof memorySettingsValue>;
 export const memorySettingsResponse = Type.Composite([memorySettingsValue, Type.Object({ revision: Type.Integer() })]);
@@ -191,7 +188,9 @@ const memoryAdmissionReason = Type.Union([
 	Type.Literal("admitted"),
 	Type.Literal("not-retained"),
 	Type.Literal("duplicate-rendering"),
-	Type.Literal("request-limit"),
+	Type.Literal("repeated"),
+	Type.Literal("outdated"),
+	Type.Literal("not-selected"),
 ]);
 
 const memoryRecallCandidate = Type.Object(
@@ -203,9 +202,6 @@ const memoryRecallCandidate = Type.Object(
 		sourceChanged: Type.Boolean(),
 		claimIndex: Type.Integer(),
 		sourcePosition: Type.Integer(),
-		semanticSimilarity: Type.Union([Type.Number(), Type.Null()]),
-		semanticRank: Type.Union([Type.Integer(), Type.Null()]),
-		recentRank: Type.Union([Type.Integer(), Type.Null()]),
 		relevance: Type.Union([memoryRelevanceScore, Type.Null()]),
 		relevanceScore: Type.Union([Type.Number(), Type.Null()]),
 		admission: memoryAdmissionReason,
@@ -222,13 +218,13 @@ export const memoryActivationRecord = Type.Object({
 		Type.Literal("partial"),
 		Type.Literal("ready"),
 		Type.Literal("source-failed"),
-		Type.Literal("unconfigured"),
 	]),
 	allowance: Type.Integer(),
 	eligibleSourceCount: Type.Integer(),
 	readyRecordCount: Type.Integer(),
-	embeddingModel: Type.String(),
-	embeddingDeadlineMs: Type.Integer(),
+	/** Claims left out because the prompt already holds their Message. */
+	inHistoryCount: Type.Integer(),
+	judgedCount: Type.Integer(),
 	decisionProfileName: Type.Union([Type.String(), Type.Null()]),
 	decisionModel: Type.String(),
 	decisionConfigured: Type.Boolean(),
@@ -236,12 +232,9 @@ export const memoryActivationRecord = Type.Object({
 	pendingSourceCount: Type.Integer(),
 	failedSourceCount: Type.Integer(),
 	sourceSnapshotFingerprint: Type.String(),
-	embeddingConfigurationFingerprint: Type.String(),
 	scanMessageIds: Type.Array(MessageId),
 	scanTruncated: Type.Boolean(),
 	scene: Type.String(),
-	semanticShortlistCount: Type.Integer(),
-	recentShortlistCount: Type.Integer(),
 	candidates: Type.Array(memoryRecallCandidate, { maxItems: 64 }),
 });
 

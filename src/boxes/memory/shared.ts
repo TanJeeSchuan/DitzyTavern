@@ -3,6 +3,10 @@ import type { MemoryRecallCandidateRecord, MemoryIdentities, MemoryIdentity, Mem
 export const renderMemoryClaim = (claim: { claim: string; attribution: string }): string =>
 	`${claim.claim} (attribution: ${claim.attribution})`;
 
+/** A claim as the prompt holds it. The block is ordered by relevance, so each names its Message for the writing model to tell which came later. */
+export const renderRecalledClaim = (claim: { claim: string; attribution: string; sourcePosition: number }): string =>
+	`[Message ${claim.sourcePosition}] ${renderMemoryClaim(claim)}`;
+
 export const memoryIdentityLabel = (identity: MemoryIdentity | undefined) =>
 	identity?.kind === "excluded" ? "Not in the story" : identity?.kind === "plays" ? `Plays ${identity.person}` : "Themselves";
 

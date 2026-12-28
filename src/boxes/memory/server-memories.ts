@@ -29,7 +29,6 @@ import {
 	type MemoryLabelState,
 } from "./server-chat";
 import { InvalidMemoryCommandError, memoryGuard } from "./server-errors";
-import { readMemoryEmbedding } from "./server-settings";
 
 // @approved
 //  What Memory holds sources for: every selected nonempty Variant on the
@@ -73,7 +72,6 @@ export function readConversationMemories(database: Database, conversationId: num
 		sources,
 		path: readMessageAuthors(database, conversationId),
 		digestReady: readBoxDecision(database, "memory").status.kind === "ready",
-		embeddingReady: readMemoryEmbedding(database) !== undefined,
 		catchUp: readBoxCatchUp(database, conversationId, "memory"),
 	};
 }

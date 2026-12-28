@@ -10,12 +10,17 @@ import {
 	type DigestWindow,
 } from "@/box-sdk/server";
 import { projectImageAnchors, type ThinkingEffort } from "@/box-sdk/shared";
-import { memoryChatSettings, memoryExtractionCandidate, memoryExtractionReply, memoryExtractionResponse, memoryLabels } from "./contract";
+import {
+	MAX_CANDIDATES,
+	memoryChatSettings,
+	memoryExtractionCandidate,
+	memoryExtractionReply,
+	memoryExtractionResponse,
+	memoryLabels,
+} from "./contract";
 import type { CapturedMemoryMessage, MemoryCandidate, MemoryCandidateJudgment, MemoryExtractionResponse, MemoryRecord } from "./contract";
-import { renderMemoryClaim } from "./shared";
-import { readMemoryEmbedding, readMemorySettings } from "./server-settings";
+import { readMemorySettings } from "./server-settings";
 
-const MAX_CANDIDATES = 16;
 const MAX_EVIDENCE = 3;
 const MAX_EXCERPT = 1024;
 const MAX_OUTPUT_BYTES = 64 * 1024;
@@ -165,7 +170,7 @@ const correctionTurns = (content: string, { malformed, problems }: ReturnType<ty
 ];
 
 const extractionInstructions = (sourceMessageId: number) =>
-	`Extract durable, attributed story Memories from the supplied selected source. Preceding messages are reference only. Each message's speaker is its captured author name, or null when unknown. Use that name to resolve first-person references when appropriate; an author can narrate or quote other people, so do not assume every claim concerns the author. Use consistent person names in people, not transport roles such as user or assistant unless those are actual names in the story. Preserve uncertainty, negation, attribution, hearing and witnessing. Do not turn out-of-character directions into story facts. Return exactly one JSON object: {"candidates":[{"claim":"...","attribution":"...","people":["..."],"evidence":[{"messageId":1,"excerpt":"exact source text"}]}]}. Return at most 16 candidates. Each candidate must cite at least one exact excerpt from owning source message ${sourceMessageId}; cite only supplied message IDs; use one to three excerpts, each at most 1024 characters. Claim plus attribution may total at most 1024 characters. Empty candidates are valid. Do not use Markdown.`;
+	`Extract durable, attributed story Memories from the supplied selected source. Preceding messages are reference only. Each message's speaker is its captured author name, or null when unknown. Use that name to resolve first-person references when appropriate; an author can narrate or quote other people, so do not assume every claim concerns the author. Use consistent person names in people, not transport roles such as user or assistant unless those are actual names in the story. Preserve uncertainty, negation, attribution, hearing and witnessing. Do not turn out-of-character directions into story facts. Return exactly one JSON object: {"candidates":[{"claim":"...","attribution":"...","people":["..."],"evidence":[{"messageId":1,"excerpt":"exact source text"}]}]}. Return at most ${MAX_CANDIDATES} candidates. Each candidate must cite at least one exact excerpt from owning source message ${sourceMessageId}; cite only supplied message IDs; use one to three excerpts, each at most 1024 characters. Claim plus attribution may total at most 1024 characters. Empty candidates are valid. Do not use Markdown.`;
 
 type ExtractionBudget = { readonly thinkingEffort: ThinkingEffort; readonly responseBudget: number };
 
@@ -416,9 +421,8 @@ const captured = ({ messageId, speaker, content }: DigestWindow["passage"]): Cap
 
 // @approved
 //  Memory's digest: extract candidates from one passage, keep the ones the
-// Decision Model judges supported, correctly attributed and worth retaining,
-// and embed what it kept. A passage by an author who is not in the story
-// holds no Memories.
+// Decision Model judges supported, correctly attributed and worth retaining.
+// A passage by an author who is not in the story holds no Memories.
 export async function digestMemory(window: DigestWindow, ctx: DigestContext): Promise<MemoryRecord> {
 	const author = window.passage.authorId;
 	if (author !== null && readLabels(window).identities[author]?.kind === "excluded") return { claims: [] };
@@ -451,7 +455,5 @@ export async function digestMemory(window: DigestWindow, ctx: DigestContext): Pr
 			retain >= extracted.settings.retainProbabilityMinimum
 		);
 	});
-	const embedding = readMemoryEmbedding(ctx.database);
-	if (embedding !== undefined && claims.length > 0) await ctx.embed(claims.map(renderMemoryClaim), embedding, { cache: true });
 	return { claims };
 }

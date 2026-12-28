@@ -1,4 +1,3 @@
-import type { RecallCandidate } from "./server-recall";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { openInitializedDatabase } from "../../server/database/database";
@@ -251,7 +250,7 @@ test("recall accepts score answers without confidence or legend and reports the 
 		scanTruncated: true,
 	});
 	expect(tokenxEstimator(JSON.stringify({ scene: snapshot.activation.scene }))).toBeLessThanOrEqual(2000);
-	const candidate: RecallCandidate = {
+	const candidate = {
 		identity: "1:1:0:ab",
 		messageId: 1,
 		variantId: 1,
@@ -261,12 +260,6 @@ test("recall accepts score answers without confidence or legend and reports the 
 		claim: extracted.claim,
 		attribution: extracted.attribution,
 		sourcePosition: 1,
-		semanticSimilarity: 1,
-		semanticRank: 1,
-		recentRank: 1,
-		relevance: null,
-		relevanceScore: null,
-		admission: "request-limit",
 	};
 	const { decide } = boxServices(
 		database,
@@ -288,7 +281,7 @@ test("recall accepts score answers without confidence or legend and reports the 
 		new AbortController().signal,
 	)("memory", resolveBoxDecision(database, "memory"));
 	const result = await judgeMemoryRecallCandidates({
-		candidates: [candidate],
+		claims: [candidate],
 		scene: snapshot.activation.scene,
 		relevanceMinimum: 1.5,
 		selection: { model: settings.decisionModel, stateTokenLimit: settings.decisionStateTokenLimit },

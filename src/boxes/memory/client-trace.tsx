@@ -14,7 +14,6 @@ const memoryStateLabel = (state: MemoryActivationRecord["state"]): string =>
 		partial: "Some Messages are not remembered yet",
 		ready: "Every Message is remembered",
 		"source-failed": "Some Messages could not be remembered",
-		unconfigured: "Embedding settings needed",
 	})[state];
 
 // @approved
@@ -26,8 +25,10 @@ const admissionLabel = (
 	manuallyEdited: boolean,
 ): string => {
 	if (candidate.admission === "not-retained") return "Below relevance minimum";
-	if (candidate.admission === "request-limit") return "Omitted from Decision Model request";
+	if (candidate.admission === "not-selected") return "More relevant Memories were chosen";
 	if (candidate.admission === "duplicate-rendering") return "Duplicate rendering";
+	if (candidate.admission === "repeated") return "Repeated by a later Memory";
+	if (candidate.admission === "outdated") return "Outdated by a later Memory";
 	const admission = item?.admission;
 	if (admission === "admitted") return manuallyEdited ? "Automatic budget admission" : "Included";
 	if (admission === "allowance") return "Over Memory Allowance";
@@ -106,9 +107,9 @@ export function MemoryActivationDetails({
 					<dd>{record.readyRecordCount}</dd>
 				</div>
 				<div>
-					<dt>Shortlist</dt>
+					<dt>Judged claims</dt>
 					<dd>
-						{record.semanticShortlistCount} semantic · {record.recentShortlistCount} recent
+						{record.judgedCount} judged · {record.inHistoryCount} already in history
 					</dd>
 				</div>
 				<div>
@@ -122,12 +123,6 @@ export function MemoryActivationDetails({
 				<div>
 					<dt>Memory Allowance</dt>
 					<dd>{record.allowance.toLocaleString()} estimated tokens</dd>
-				</div>
-				<div>
-					<dt>Embedding model</dt>
-					<dd>
-						{record.embeddingModel || "Not configured"} · {record.embeddingDeadlineMs.toLocaleString()} ms
-					</dd>
 				</div>
 				<div>
 					<dt>Decision Model</dt>
@@ -168,7 +163,7 @@ export function MemoryActivationDetails({
 			<details>
 				<summary>Considered claims ({record.candidates.length})</summary>
 				{record.candidates.length === 0 ? (
-					<p className="panel-note">No ready claims were considered for this scene.</p>
+					<p className="panel-note">No claims needed judging for this scene.</p>
 				) : (
 					<ol>
 						{record.candidates.map((candidate) => {
@@ -199,10 +194,6 @@ export function MemoryActivationDetails({
 										/>{" "}
 										· Variant {candidate.variantId} · {candidate.writer ? "writer-maintained" : "automatic"}
 										{candidate.sourceChanged ? " · source changed since this Memory was saved" : ""} · claim {candidate.claimIndex + 1} ·{" "}
-										{candidate.semanticRank === null
-											? "no semantic rank"
-											: `semantic #${candidate.semanticRank} (${candidate.semanticSimilarity?.toFixed(3)})`}
-										{candidate.recentRank === null ? "" : ` · recent #${candidate.recentRank}`} ·{" "}
 										{candidate.relevance === null
 											? "Not judged"
 											: `Decision Model relevance ${candidate.relevance} (${candidate.relevanceScore?.toFixed(2)})`}

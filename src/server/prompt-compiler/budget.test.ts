@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { PromptContextEntry, PromptPlan } from ".";
-import { budgetPromptPlan, measurePromptPlan, type TokenEstimator } from "./budget";
+import { budgetPromptPlan, keptHistoryCount, measurePromptPlan, type TokenEstimator } from "./budget";
 
 // Each entry carries its own role, so a compiled block is the entry itself
 // rather than an entry paired with a role from somewhere else.
@@ -142,5 +142,53 @@ describe("Prompt Plan budget", () => {
 			tokenEstimate: 4,
 			totalRequiredTokens: 7,
 		});
+	});
+
+	test("counts as kept only Messages that trimming then keeps, whatever joins the prompt within the reserve", () => {
+		const estimator: TokenEstimator = (transcript) => (transcript.match(/x/g) ?? []).length;
+		const limits = { responseBudget: 100, safetyAllowance: 0, estimator };
+		const keptAndSent = (
+			costs: readonly number[],
+			contextLimit: number,
+			reserve: number,
+			joined: number,
+			protectedHistoryIndex: number,
+		) => {
+			const history = costs.map((cost) => entry("Maren", "x".repeat(cost), "model"));
+			const withBlock = (context: readonly PromptContextEntry[]) => {
+				const plan = planFor(context);
+				return { ...plan, blocks: [{ kind: "lore" as const, role: "system" as const, content: "x".repeat(joined) }, ...plan.blocks] };
+			};
+			const { omittedContext } = budgetPromptPlan({
+				...limits,
+				plan: withBlock(history),
+				context: history,
+				protectedHistoryIndex,
+				compile: withBlock,
+				contextLimit,
+			});
+			const firstSent = history.findLastIndex((item) => omittedContext.includes(item)) + 1;
+			return [
+				keptHistoryCount({ ...limits, plan: planFor(history), contextLimit, reserve, protectedHistoryIndex }),
+				history.length - firstSent,
+			] as const;
+		};
+		// Removing the first Message is enough, but the stable cut then rounds up past the second.
+		expect(keptAndSent([600, 400, 300], 1_000, 40, 40, 2)).toEqual([1, 1]);
+
+		let seed = 7;
+		const random = (below: number) => (seed = (seed * 48_271) % 2_147_483_647) % below;
+		for (let round = 0; round < 400; round++) {
+			const costs = Array.from({ length: 1 + random(14) }, () => 1 + random(random(4) === 0 ? 700 : 90));
+			const [contextLimit, reserve, protectedIndex] = [
+				200 + random(1_200),
+				random(120),
+				costs.length - 1 - random(Math.min(3, costs.length)),
+			];
+			const [kept, sent] = keptAndSent(costs, contextLimit, reserve, random(reserve + 1), protectedIndex);
+			expect(kept).toBeLessThanOrEqual(sent);
+			// With the reserve full the two make the same cut, so the promise is never needlessly low.
+			expect(keptAndSent(costs, contextLimit, reserve, reserve, protectedIndex)[1]).toBe(kept);
+		}
 	});
 });

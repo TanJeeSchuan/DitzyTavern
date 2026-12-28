@@ -1,4 +1,3 @@
-import type { RecallCandidate } from "./server-recall";
 import { describe, expect, test } from "bun:test";
 import { judgeMemoryCandidates, validateMemoryCandidates } from "./server-extraction";
 import { judgeMemoryRecallCandidates } from "./server-recall";
@@ -99,7 +98,7 @@ describe("Decision Model Memory judgments", () => {
 	});
 
 	test("labels recalled relevance from the same score that decides admission", async () => {
-		const record: RecallCandidate = {
+		const record = {
 			identity: "1:1:0:ab",
 			messageId: 1,
 			variantId: 1,
@@ -109,12 +108,6 @@ describe("Decision Model Memory judgments", () => {
 			claim: candidate.claim,
 			attribution: candidate.attribution,
 			sourcePosition: 1,
-			semanticSimilarity: 0.5,
-			semanticRank: 1,
-			recentRank: null,
-			relevance: null,
-			relevanceScore: null,
-			admission: "request-limit",
 		};
 		const decide = async () =>
 			answers({
@@ -127,7 +120,7 @@ describe("Decision Model Memory judgments", () => {
 				},
 			});
 		const [judged] = await judgeMemoryRecallCandidates({
-			candidates: [record],
+			claims: [record],
 			scene: "Maren asks about the key.",
 			relevanceMinimum: 1.5,
 			selection,

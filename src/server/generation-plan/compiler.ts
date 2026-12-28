@@ -205,7 +205,7 @@ export const compileGenerationPlan = (input: CompileGenerationPlanInput): Genera
 	};
 };
 
-const latestHumanIndex = (context: readonly PromptContextEntry[]) => {
+export const latestHumanIndex = (context: readonly PromptContextEntry[]) => {
 	const index = context.findLastIndex(({ role }) => role === "human");
 	return index === -1 ? undefined : index;
 };
