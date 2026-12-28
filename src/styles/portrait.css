@@ -1,3 +1,9 @@
+@property --identity-hue {
+	syntax: "<number>";
+	inherits: true;
+	initial-value: 31;
+}
+
 .portrait {
 	position: relative;
 	display: inline-grid;
@@ -6,8 +12,8 @@
 	place-items: center;
 	border: 1px solid color-mix(in oklch, var(--border-strong) 66%, transparent);
 	border-radius: 28%;
-	background: var(--accent-soft);
-	color: var(--accent-foreground);
+	background: light-dark(oklch(0.905 0.032 var(--identity-hue)), oklch(0.34 0.036 var(--identity-hue)));
+	color: light-dark(oklch(0.34 0.06 var(--identity-hue)), oklch(0.92 0.03 var(--identity-hue)));
 	font-weight: 680;
 }
 
