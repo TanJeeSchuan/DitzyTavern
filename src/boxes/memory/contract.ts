@@ -112,6 +112,8 @@ export type ConversationMemoryAllowance = Static<typeof conversationMemoryAllowa
 export const memoryChatSettings = Type.Omit(conversationMemoryAllowance, ["revision"]);
 export const memoryLabels = Type.Object({ identities: memoryIdentities, merges: memoryLabelMerges });
 
+/** The most claims extraction keeps from one passage. */
+export const MAX_CANDIDATES = 16;
 export const memoryExtractionCandidate = Type.Object(
 	{
 		claim: Type.String(),
@@ -124,7 +126,7 @@ export const memoryExtractionCandidate = Type.Object(
 /** A reply as it is read: each candidate is then checked alone, so a malformed one costs only itself. */
 export const memoryExtractionReply = Type.Object({ candidates: Type.Array(Type.Unknown()) });
 export const memoryExtractionResponse = Type.Object(
-	{ candidates: Type.Array(memoryExtractionCandidate, { maxItems: 16 }) },
+	{ candidates: Type.Array(memoryExtractionCandidate, { maxItems: MAX_CANDIDATES }) },
 	{ additionalProperties: false },
 );
 export type MemoryExtractionResponse = Static<typeof memoryExtractionResponse>;

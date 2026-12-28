@@ -27,14 +27,14 @@ export const isRepeatedImagePlacement = (value: unknown): value is (typeof REPEA
 // more levels than these three, but not the same ones, and many reject a level
 // they do not know. Null sends nothing, which leaves the provider's default.
 export const THINKING_EFFORTS = ["low", "medium", "high"] as const;
-export const thinkingEffort = Type.Union([Type.Null(), Type.Literal("low"), Type.Literal("medium"), Type.Literal("high")]);
-export type ThinkingEffort = Static<typeof thinkingEffort>;
 
 type LiteralSchemas<Values extends readonly string[]> = { -readonly [K in keyof Values]: TLiteral<Values[K]> };
 // SAFETY: mapping each tuple value to its literal schema preserves its position and value type.
-const repeatedImagePlacementSchemas = REPEATED_IMAGE_PLACEMENTS.map((placement) => Type.Literal(placement)) as LiteralSchemas<
-	typeof REPEATED_IMAGE_PLACEMENTS
->;
+const literalSchemas = <const Values extends readonly string[]>(values: Values) =>
+	values.map((value) => Type.Literal(value)) as LiteralSchemas<Values>;
+
+export const thinkingEffort = Type.Union([Type.Null(), ...literalSchemas(THINKING_EFFORTS)]);
+export type ThinkingEffort = Static<typeof thinkingEffort>;
 
 export const canonicalGenerationSettings = Type.Object({
 	modelId: Type.String({ pattern: "\\S" }),
@@ -54,7 +54,7 @@ export const canonicalGenerationSettings = Type.Object({
 	continuationPrefillSuffix: Type.Union([Type.Literal(""), Type.Literal(" "), Type.Literal("\n"), Type.Literal("\n\n")]),
 	// Which occurrences of an Image appearing more than once in a Generation
 	// send it; the others send only their Image Anchor.
-	repeatedImagePlacement: Type.Union(repeatedImagePlacementSchemas),
+	repeatedImagePlacement: Type.Union(literalSchemas(REPEATED_IMAGE_PLACEMENTS)),
 	// Every API Format namespace is required so a switch between global
 	// Connection Profiles can never transmit settings authored for another
 	// wire format; each namespace keeps the open Generation JSON vocabulary.
