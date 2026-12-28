@@ -68,6 +68,20 @@ export const connectionPresets: readonly ConnectionPresetPayload[] = [
 		profile: { ...blankConnectionProfileDraft, apiFormat: "system-one", timeoutMs: 15_000 },
 	},
 	{
+		id: "openai-decisions",
+		label: "OpenAI Decisions",
+		description: "OpenAI, or a gateway that serves its Decisions format.",
+		profile: {
+			...blankConnectionProfileDraft,
+			displayName: "OpenAI Decisions",
+			apiFormat: "openai-decisions",
+			// No Models URL: a gateway's Request URL put in its place would leave refreshing models to send the gateway's key to OpenAI.
+			requestUrl: "https://api.openai.com/v1/",
+			timeoutMs: 15_000,
+			pinnedModels: ["gpt-6-luna"],
+		},
+	},
+	{
 		id: "deepseek",
 		label: "DeepSeek",
 		description: "DeepSeek Chat Completions with the official adapter.",

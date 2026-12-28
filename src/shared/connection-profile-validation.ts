@@ -1,4 +1,4 @@
-import type { ConnectionProfileDraftPayload } from "./contract/connection-settings";
+import { isDecisionFormat, type ConnectionProfileDraftPayload } from "./contract/connection-settings";
 
 const HTTP_TOKEN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 
@@ -57,13 +57,13 @@ export function sharedConnectionProfileDraftValidationError(draft: ConnectionPro
 	if (
 		draft.apiFormat !== "chat-completions" &&
 		draft.apiFormat !== "embeddings" &&
-		draft.apiFormat !== "system-one" &&
+		!isDecisionFormat(draft.apiFormat) &&
 		draft.apiFormat !== "images"
 	) {
-		return "Only the Chat Completions, Images, Embeddings and System One API Formats are available.";
+		return "Only the Chat Completions, Images, Embeddings, System One and OpenAI Decisions API Formats are available.";
 	}
 	if (draft.apiFormat !== "chat-completions" && !(draft.timeoutMs !== null && draft.timeoutMs > 0)) {
-		return `${draft.apiFormat === "embeddings" ? "An Embeddings" : draft.apiFormat === "images" ? "An Images" : "A System One"} connection needs a positive timeout.`;
+		return `${draft.apiFormat === "embeddings" ? "An Embeddings" : draft.apiFormat === "images" ? "An Images" : draft.apiFormat === "system-one" ? "A System One" : "An OpenAI Decisions"} connection needs a positive timeout.`;
 	}
 	if (draft.apiFormat === "images" && draft.adapter === "deepseek") return "Images needs the OpenRouter or OpenAI-compatible adapter.";
 	return (

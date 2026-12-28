@@ -114,6 +114,29 @@ test("OpenRouter Decisions refreshes its filtered catalog and tests a discovered
 	expect(firstCall(calls, isDecisionModelCall).body.model).toBe("e2e-decision");
 });
 
+test("an OpenAI Decisions connection can be chosen as Memory's Decision Model", async ({ page, request }) => {
+	await page.goto("/");
+	const workspace = page.getByRole("navigation", { name: "Workspace" });
+	await workspace.getByRole("button", { name: "Connections" }).click();
+	await page.getByRole("button", { name: "Add Decision Model connection" }).click();
+	await page.getByRole("menuitem", { name: /^OpenAI Decisions/ }).click();
+	await expect(page.getByText("Sends to https://api.openai.com/v1/decisions.")).toBeVisible();
+	await page.getByRole("textbox", { name: "API key" }).fill("sk-e2e-decision");
+	await page.getByRole("button", { name: "Save", exact: true }).click();
+	await expect(page.getByRole("textbox", { name: "API key" })).toHaveAttribute("placeholder", "Saved · type to replace");
+	await page.getByRole("button", { name: "Connections", exact: true }).last().click();
+	await page.getByRole("region", { name: "Memory" }).getByRole("button").first().click();
+	await page.getByRole("button", { name: "Memory Decision Model: Choose a model", exact: true }).click();
+	await page.getByRole("option", { name: /gpt-6-luna/ }).click();
+	await page.getByRole("button", { name: "Save", exact: true }).click();
+	const chosen = async () => {
+		const { decisionProfileId, decisionModel } = await (await request.get("/api/boxes/memory/decision-settings")).json();
+		const { profiles } = await (await request.get("/api/connection-settings")).json();
+		return [profiles.find(({ id }: { id: number }) => id === decisionProfileId)?.apiFormat, decisionModel];
+	};
+	await expect.poll(chosen).toEqual(["openai-decisions", "gpt-6-luna"]);
+});
+
 test.describe("Semantic Trigger settings read failure", () => {
 	test.use({ allowedBrowserErrors: /^Failed to load resource: the server responded with a status of 503/ });
 	test("shows a Connection Settings error and retries without leaving the editor", async ({ page, request }) => {

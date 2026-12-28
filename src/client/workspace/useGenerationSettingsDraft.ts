@@ -1,3 +1,4 @@
+import { isDecisionFormat } from "../../shared/contract/connection-settings";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { type JsonData } from "json-edit-react";
@@ -265,7 +266,7 @@ export function useGenerationSettingsDraft({ conversation, onConversationChange,
 			: selectedProfile === undefined ||
 				  selectedProfile.apiFormat === "images" ||
 				  selectedProfile.apiFormat === "embeddings" ||
-				  selectedProfile.apiFormat === "system-one"
+				  isDecisionFormat(selectedProfile.apiFormat)
 				? { status: "no-active-profile" }
 				: { status: "known", namespace: selectedProfile.apiFormat };
 

@@ -1,3 +1,4 @@
+import { sameRole } from "../shared/contract/connection-settings";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandInput, CommandList, CommandGroup, CommandItem } from "@/components/ui/command";
 import { ChevronsUpDown, ImageOff, Star } from "lucide-react";
@@ -39,7 +40,10 @@ export function ProfileModelPicker({
 	const [pending, setPending] = useState(false);
 	const [notice, setNotice] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
-	const profiles = useMemo(() => (settings?.profiles ?? []).filter((profile) => profile.apiFormat === apiFormat), [settings, apiFormat]);
+	const profiles = useMemo(
+		() => (settings?.profiles ?? []).filter((profile) => sameRole(profile.apiFormat, apiFormat)),
+		[settings, apiFormat],
+	);
 	const groups = useMemo(() => orderProfileModelGroups(profiles, query), [profiles, query]);
 	const busy = disabled || pending;
 	const selectedProfile = settings?.profiles.find((profile) => profile.id === selected?.connectionProfileId);

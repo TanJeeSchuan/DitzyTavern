@@ -22,6 +22,7 @@ export const decisionIdentity = (decision: BoxDecision) =>
 		: {
 				kind: decision.kind,
 				profileName: decision.decision.profileName,
+				format: decision.decision.format,
 				model: decision.decision.model,
 				stateTokenLimit: decision.decision.stateTokenLimit,
 				endpoint: decision.decision.endpoint,

@@ -1,3 +1,4 @@
+import { isDecisionFormat } from "../../shared/contract/connection-settings";
 import { Value } from "@sinclair/typebox/value";
 import { DEFAULT_DECISION_STATE_TOKEN_LIMIT } from "../../shared/contract/decision-model";
 import { generateText } from "ai";
@@ -43,7 +44,7 @@ export async function testConnection(input: TestConnectionInput, options: TestCo
 		return failure("endpoint", "A model ID is required to test the Connection Profile.");
 	}
 	if (input.profile.apiFormat === "embeddings") return testEmbeddings(input.profile, modelId, input.secrets ?? null, options);
-	if (input.profile.apiFormat === "system-one") {
+	if (isDecisionFormat(input.profile.apiFormat)) {
 		try {
 			const selection = resolveDecisionProfile(input.profile, modelId, DEFAULT_DECISION_STATE_TOKEN_LIMIT, input.secrets ?? null);
 			const { request, questions } = decisionRequest(selection, "ping", { ping: { type: "noul", instructions: "Is the state ping?" } });

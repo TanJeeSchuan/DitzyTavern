@@ -51,8 +51,10 @@ test("Memory's Decision Model and Semantic Trigger settings reject state token l
 test("decision presets save independently and require a positive timeout", async () => {
 	const app = createConnectionSettingsRoutes(database, { masterKey: key });
 	const { presets } = await (await app.handle(new Request("http://localhost/api/connection-settings/presets"))).json();
-	const decisions = presets.filter((preset: { profile: { apiFormat: string } }) => preset.profile.apiFormat === "system-one");
-	expect(decisions.length).toBeGreaterThan(0);
+	const decisions = presets.filter((preset: { profile: { apiFormat: string } }) =>
+		["system-one", "openai-decisions"].includes(preset.profile.apiFormat),
+	);
+	expect(new Set(decisions.map((preset: { profile: { apiFormat: string } }) => preset.profile.apiFormat)).size).toBe(2);
 	let revision = 0;
 	for (const { profile } of decisions) {
 		const saved = await app.handle(
@@ -75,6 +77,15 @@ test("decision presets save independently and require a positive timeout", async
 			expect(await invalid.text()).toContain("positive timeout");
 		}
 	}
+});
+
+test("the preset meant for gateways too names no Models URL, which would get a gateway's key", async () => {
+	const app = createConnectionSettingsRoutes(database, { masterKey: key });
+	const { presets } = await (await app.handle(new Request("http://localhost/api/connection-settings/presets"))).json();
+	expect(presets.find((preset: { id: string }) => preset.id === "openai-decisions").profile).toMatchObject({
+		requestUrl: "https://api.openai.com/v1/",
+		modelsUrl: "",
+	});
 });
 
 test("a keyless System One profile saves and tests a real decision at its resolved URL", async () => {

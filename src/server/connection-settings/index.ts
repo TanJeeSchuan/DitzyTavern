@@ -1,3 +1,4 @@
+import { isDecisionFormat } from "../../shared/contract/connection-settings";
 import type { Database } from "bun:sqlite";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import {
@@ -61,7 +62,7 @@ export interface ConnectionSettingsModuleOptions {
  * their provenance cannot disagree about the selected Profile or revision.
  */
 export function connectionSnapshotOf(settings: ConnectionSettingsSnapshot, profile: ConnectionProfile): ModelClientConnectionSnapshot {
-	if (profile.apiFormat === "images" || profile.apiFormat === "embeddings" || profile.apiFormat === "system-one")
+	if (profile.apiFormat === "images" || profile.apiFormat === "embeddings" || isDecisionFormat(profile.apiFormat))
 		throw new Error(`${profile.displayName} is not a chat connection. Choose a chat model instead.`);
 	return {
 		profileId: profile.id,

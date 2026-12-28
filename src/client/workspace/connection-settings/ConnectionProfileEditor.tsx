@@ -1,3 +1,4 @@
+import { isDecisionFormat } from "../../../shared/contract/connection-settings";
 import { useState } from "react";
 import { ChevronDown, ChevronLeft, CircleCheck, CircleX, Zap } from "lucide-react";
 import { AppSelect } from "@/components/ui/select";
@@ -11,6 +12,14 @@ import { CredentialField } from "./CredentialField";
 import { HeaderEditor } from "./HeaderEditor";
 import { ModelCombobox } from "./ModelCombobox";
 import type { ConnectionSettingsController } from "./useConnectionSettingsController";
+
+const API_FORMATS = [
+	{ value: "chat-completions", label: "Chat Completions" },
+	{ value: "embeddings", label: "Embeddings" },
+	{ value: "images", label: "Images" },
+	{ value: "system-one", label: "System One" },
+	{ value: "openai-decisions", label: "OpenAI Decisions" },
+] as const;
 
 export function ConnectionProfileEditor({ controller }: { controller: ConnectionSettingsController }) {
 	const navigate = useNavigationRequest();
@@ -36,7 +45,7 @@ export function ConnectionProfileEditor({ controller }: { controller: Connection
 	const updateDraft = (patch: Partial<ConnectionProfileDraft>) => setDraft({ ...draft, ...patch });
 	const modelOptions = Array.from(new Set([...discoveryCatalog, ...draft.pinnedModels]));
 	const updateModel = (value: string) => updateDraft({ pinnedModels: value.length > 0 ? [value, ...draft.pinnedModels.slice(1)] : [] });
-	const decisions = draft.apiFormat === "system-one";
+	const decisions = isDecisionFormat(draft.apiFormat);
 	const requiresTimeout = draft.apiFormat !== "chat-completions";
 	const customEndpoint = requiresTimeout || draft.adapter === "openai-compatible";
 	const endpointFields = (
@@ -71,7 +80,10 @@ export function ConnectionProfileEditor({ controller }: { controller: Connection
 			</Field>
 		</>
 	);
-	const provider = decisions ? "System One" : draft.apiFormat === "embeddings" ? "Embeddings" : CONNECTION_ADAPTER_LABELS[draft.adapter];
+	const provider =
+		decisions || draft.apiFormat === "embeddings"
+			? API_FORMATS.find(({ value }) => value === draft.apiFormat)?.label
+			: CONNECTION_ADAPTER_LABELS[draft.adapter];
 	const title = draft.displayName.trim() || "New connection";
 
 	return (
@@ -111,18 +123,11 @@ export function ConnectionProfileEditor({ controller }: { controller: Connection
 							id="connection-api-format"
 							className="field-input"
 							value={draft.apiFormat}
-							onValueChange={(value) =>
-								updateDraft({
-									apiFormat: value === "images" || value === "system-one" || value === "embeddings" ? value : "chat-completions",
-									timeoutMs: value === "system-one" ? 15000 : value === "embeddings" ? 5000 : 120000,
-								})
-							}
-							options={[
-								{ value: "chat-completions", label: "Chat Completions" },
-								{ value: "embeddings", label: "Embeddings" },
-								{ value: "images", label: "Images" },
-								{ value: "system-one", label: "System One" },
-							]}
+							onValueChange={(value) => {
+								const format = API_FORMATS.find((option) => option.value === value)?.value ?? "chat-completions";
+								updateDraft({ apiFormat: format, timeoutMs: isDecisionFormat(format) ? 15000 : format === "embeddings" ? 5000 : 120000 });
+							}}
+							options={API_FORMATS}
 						/>
 					</Field>
 					<Field htmlFor="connection-display-name" label="Name">

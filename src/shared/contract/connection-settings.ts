@@ -19,7 +19,17 @@ const apiFormat = Type.Union([
 	Type.Literal("embeddings"),
 	Type.Literal("images"),
 	Type.Literal("system-one"),
+	Type.Literal("openai-decisions"),
 ]);
+type ApiFormat = Static<typeof apiFormat>;
+
+/** The two formats a Decision Model is asked in. */
+export type DecisionApiFormat = Extract<ApiFormat, "system-one" | "openai-decisions">;
+export const isDecisionFormat = (format: ApiFormat): format is DecisionApiFormat =>
+	format === "system-one" || format === "openai-decisions";
+/** Whether two connections can do the same job, though they may ask in different formats. */
+export const sameRole = (left: ApiFormat, right: ApiFormat): boolean =>
+	left === right || (isDecisionFormat(left) && isDecisionFormat(right));
 
 // @approved
 //  How a request lays out system blocks. Strict sends one leading run of

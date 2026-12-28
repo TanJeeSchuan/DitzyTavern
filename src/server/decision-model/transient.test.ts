@@ -8,6 +8,7 @@ const failure = (fetch: ModelFetch, signal?: AbortSignal) =>
 		questions: {},
 		selection: {
 			profileName: "Decisions",
+			format: "system-one",
 			model: "jev",
 			stateTokenLimit: 1000,
 			endpoint: "http://127.0.0.1:1/systemone",

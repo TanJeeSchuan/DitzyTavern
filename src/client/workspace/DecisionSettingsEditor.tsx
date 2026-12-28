@@ -173,7 +173,7 @@ export function DecisionSettingsEditor<S extends Settings>({
 										apiFormat="system-one"
 										selected={{ connectionProfileId: draft.decisionProfileId, modelId: draft.decisionModel }}
 										onSelect={(profile, decisionModel) => update({ decisionProfileId: profile.id, decisionModel })}
-										emptyLabel="Add a System One connection in Connections."
+										emptyLabel="Add a Decision Model connection in Connections."
 										label={pickerLabel}
 									/>
 									{draft.decisionProfileId !== null && (
