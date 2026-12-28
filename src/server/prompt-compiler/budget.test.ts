@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { PromptContextEntry, PromptPlan } from ".";
-import { budgetPromptPlan, measurePromptPlan, type TokenEstimator } from "./budget";
+import { budgetPromptPlan, keptHistoryCount, measurePromptPlan, type TokenEstimator } from "./budget";
 
 // Each entry carries its own role, so a compiled block is the entry itself
 // rather than an entry paired with a role from somewhere else.
@@ -142,5 +142,36 @@ describe("Prompt Plan budget", () => {
 			tokenEstimate: 4,
 			totalRequiredTokens: 7,
 		});
+	});
+
+	test("counts as kept only Messages that trimming then keeps, whatever joins the prompt within the reserve", () => {
+		const estimator: TokenEstimator = (transcript) => (transcript.match(/x/g) ?? []).length;
+		const history = Array.from({ length: 40 }, (_, index) =>
+			entry("Maren", "x".repeat(5 + ((index * 7) % 11)), index % 2 ? "human" : "model"),
+		);
+		for (const contextLimit of [100, 180, 260, 340, 420, 1_000]) {
+			const reserve = 40;
+			const kept = keptHistoryCount({ plan: planFor(history), contextLimit, responseBudget: 10, safetyAllowance: 0, estimator, reserve });
+			const withBlock = (context: readonly PromptContextEntry[]) => {
+				const plan = planFor(context);
+				return { ...plan, blocks: [{ kind: "lore" as const, role: "system" as const, content: "x".repeat(reserve) }, ...plan.blocks] };
+			};
+			const sent = budgetPromptPlan({
+				plan: withBlock(history),
+				context: history,
+				protectedHistoryIndex: history.length - 1,
+				compile: withBlock,
+				contextLimit,
+				responseBudget: 10,
+				safetyAllowance: 0,
+				estimator,
+			});
+			const actual = history.length - sent.omittedContext.length;
+			expect(kept).toBeLessThanOrEqual(actual);
+			// Not a uselessly low promise: at most the grid step and one Message short of what is sent.
+			expect(
+				history.slice(history.length - actual, history.length - kept).reduce((sum, { content }) => sum + content.length, 0),
+			).toBeLessThanOrEqual(2 * Math.ceil(contextLimit / 8) + 15);
+		}
 	});
 });

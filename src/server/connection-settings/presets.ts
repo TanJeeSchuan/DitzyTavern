@@ -99,7 +99,7 @@ export const connectionPresets: readonly ConnectionPresetPayload[] = [
 	{
 		id: "openai-compatible-embeddings",
 		label: "Embeddings",
-		description: "An OpenAI-compatible embeddings endpoint for Memory recall.",
+		description: "An OpenAI-compatible embeddings endpoint for Boxes that find related text.",
 		profile: { ...blankConnectionProfileDraft, apiFormat: "embeddings", timeoutMs: 5000 },
 	},
 ];

@@ -126,10 +126,7 @@ export function budgetPromptPlan(input: PromptBudgetInput) {
 		if (fitting === undefined) candidate = candidateAfterRemoving(removableIndexes.length);
 		else {
 			// Each history entry's part of the first candidate's transcript, the key the block estimates are cached by.
-			const parts = toEstimationTranscript(input.plan)
-				.split(BLOCK)
-				.slice(1)
-				.filter((_, block) => input.plan.blocks[block]!.kind === "history");
+			const parts = historyParts(input.plan);
 			const count = stableRemovalCount(
 				fitting.count,
 				removableIndexes.map((index) => parts[index]!),
@@ -146,6 +143,25 @@ export function budgetPromptPlan(input: PromptBudgetInput) {
 		budget,
 		omittedContext: input.context.filter((_, index) => removed.has(index)),
 	};
+}
+
+const historyParts = (plan: PromptPlan): string[] =>
+	toEstimationTranscript(plan)
+		.split(BLOCK)
+		.slice(1)
+		.filter((_, block) => plan.blocks[block]!.kind === "history");
+
+/** How many of `plan`'s newest history entries trimming is sure to keep once blocks of at most `reserve` tokens join it. The cut may round up by a grid step, so that step counts as lost whenever anything is cut. */
+export function keptHistoryCount(input: PromptBudgetMeasurementInput & { reserve: number }): number {
+	const estimator = input.estimator ?? promptPlanEstimator;
+	const costs = historyParts(input.plan).map((part) => Math.ceil(estimator(part)));
+	const history = costs.reduce((total, cost) => total + cost, 0);
+	const { breakdown } = measurePromptPlan(input);
+	const room = input.contextLimit - input.reserve - (breakdown.totalRequiredTokens - history);
+	if (history <= room) return costs.length;
+	let left = room - gridStep(input.contextLimit);
+	const cut = costs.findLastIndex((cost) => (left -= cost) < 0);
+	return costs.length - 1 - cut;
 }
 
 /** @approved
@@ -186,6 +202,8 @@ export class PromptBudgetExceededError extends Error {
 	}
 }
 
+const gridStep = (contextLimit: number): number => Math.ceil(contextLimit / 8);
+
 // The smallest fitting cut moves forward on every Send, so the first retained
 // entry changes each time and a provider's prefix cache stops where history
 // starts. The cut instead rounds up to the first entry past a grid line every
@@ -194,7 +212,7 @@ export class PromptBudgetExceededError extends Error {
 // same oldest entry until history grows past the next line. Removing more
 // still fits. If no entry reaches the line, the smallest cut stands.
 function stableRemovalCount(minimum: number, removable: readonly string[], contextLimit: number, estimator: TokenEstimator): number {
-	const step = Math.ceil(contextLimit / 8);
+	const step = gridStep(contextLimit);
 	let removed = removable.slice(0, minimum).reduce((total, part) => total + Math.ceil(estimator(part)), 0);
 	const line = Math.ceil(removed / step) * step;
 	let count = minimum;

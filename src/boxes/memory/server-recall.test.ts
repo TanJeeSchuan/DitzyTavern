@@ -12,7 +12,6 @@ import {
 	completeGeneration,
 	postGeneration,
 	captureModelFetch,
-	configureEmbeddings,
 	createChat,
 	key,
 	readOperation,
@@ -27,25 +26,21 @@ import type { GenerationJsonValue } from "../../shared/contract/json-value";
 import type { BoxTraces } from "../../shared/contract/box-generation";
 import { generationPreview, type PromptPlan } from "../../shared/contract/conversation-schema";
 import { configureDecisionModels } from "../../server/contract/decision-model-test-fixtures";
-import { applyMemorySettings, readMemoryEmbedding, readMemorySettings } from "./server-settings";
+import { applyMemorySettings, readMemorySettings } from "./server-settings";
 import { mergeMemoryLabels, readConversationMemories, setMemoryAllowance } from "./server-memories";
 import { readMemoryChatSettings } from "./server-chat";
-import { embedTexts } from "../../server/box/embedding";
 import { captureMemoryRecallSnapshot } from "./server-recall";
 import { sha256 } from "../../server/hash";
 import { applyBoxDecisionSettings, readBoxDecisionSettings } from "../../server/box/decision-settings";
 import { resetWriterRecord, writeAutomaticRecord, writeDigestError, writeWriterRecord } from "../../server/box/records";
 import { readBoxLifecycles } from "../../server/box/setup";
 
-const configureMemoryEmbeddings = (database: Database, endpoint: string, model: string) => {
-	const { revision: expectedRevision, ...settings } = readMemorySettings(database);
-	return applyMemorySettings(database, {
-		...settings,
-		expectedRevision,
-		embeddingProfileId: configureEmbeddings(database, endpoint),
-		embeddingModel: model,
-	});
-};
+/** A context this small leaves no Message sure of its place in history, so recall judges every claim. */
+const shrinkContext = (database: Database, conversationId: number) =>
+	database.run(
+		"UPDATE conversation_generation_settings SET settings_json = json_set(settings_json, '$.contextLimit', 5000, '$.responseBudget', 1024) WHERE conversation_id = ?",
+		[conversationId],
+	);
 
 /** @approved Memory's trace in a preview or inspection read, beside the host's budget evidence for its block. */
 const memoryTrace = (read: { boxTraces: BoxTraces }) => read.boxTraces["box:memory"];
@@ -68,8 +63,8 @@ const contentOf = (database: Database, variantId: number) =>
 
 // @approved
 //  What Memory's digest leaves for one Variant: its automatic record for the
-//  current text, with the claims it kept already embedded.
-const remember = async (database: Database, conversationId: number, variantId: number, claims: MemoryCandidateJudgment[]) => {
+//  current text.
+const remember = (database: Database, conversationId: number, variantId: number, claims: MemoryCandidateJudgment[]) => {
 	writeAutomaticRecord(
 		drizzle(database),
 		boxDescriptor("memory"),
@@ -78,54 +73,45 @@ const remember = async (database: Database, conversationId: number, variantId: n
 		{ claims },
 		sha256(contentOf(database, variantId)),
 	);
-	const embedding = readMemoryEmbedding(database);
-	if (embedding !== undefined)
-		await embedTexts(database, claims.map(renderMemoryClaim), embedding, {
-			cache: true,
-			fetch: async () => Response.json({ data: claims.map(() => ({ embedding: [1, 0] })) }),
-		});
 };
 
 const correct = (database: Database, conversationId: number, variantId: number, claims: MemoryCandidateJudgment[]) =>
 	writeWriterRecord(drizzle(database), boxDescriptor("memory"), instanceOf(database, conversationId), variantId, { claims });
 
-/** @approved The embedding batches and Decision Model requests recall sent. */
-type RecallCounts = { embedding: string[][]; decisions: number };
-const recallCounts = (): RecallCounts => ({ embedding: [], decisions: 0 });
+type Judged = { claim: string; attribution: string };
+/** Answers recall's questions: `score` for each claim's relevance, and `verdict` for a claim beside the later finalists. */
+type Judge = { score?: (memory: Judged) => number; verdict?: (claim: Judged) => "stands" | "repeated" | "outdated" };
 
-// @approved
-//  Embeddings answer one vector per text and the Decision Model scores every
-//  recall question useful; writing requests are captured.
+/** The questions each Decision Model request carried. */
+type RecallCounts = { requests: { state: { scene?: string; claims?: Judged[] }; questions: number }[]; decisions: number };
+const recallCounts = (): RecallCounts => ({ requests: [], decisions: 0 });
+
+/** The Decision Model answers as `judge` says, or finds every claim useful and standing; writing requests are captured. */
 const recallFetch =
 	(
 		counts: RecallCounts,
 		writing: ModelFetch = captureModelFetch().fetch,
-		vectorOf: (text: string) => number[] = () => [1, 0],
+		{ score = () => 2, verdict = () => "stands" as const }: Judge = {},
 	): ModelFetch =>
 	async (input, init) => {
-		const url = String(input);
-		if (url.includes("embedding.test")) {
-			// SAFETY: the embedding request carries its text batch as `input`.
-			const { input: texts } = JSON.parse(String(init?.body)) as { input: string[] };
-			counts.embedding.push(texts);
-			return Response.json({ data: texts.map((text, index) => ({ index, embedding: vectorOf(text) })) });
-		}
-		if (!url.endsWith("/systemone")) return writing(input, init);
+		if (!String(input).endsWith("/systemone")) return writing(input, init);
+		// SAFETY: recall builds this request, and the fake reads only the fields recall's questions carry.
+		const { state, questions } = JSON.parse(String(init?.body)) as {
+			state: RecallCounts["requests"][number]["state"];
+			questions: Record<string, { type: "score" | "choice"; instructions: { memory: Judged; claim: Judged } }>;
+		};
 		counts.decisions += 1;
-		// SAFETY: the application builds a JSON object in `questions`; the fake only uses its own question names to form the response.
-		const { questions } = JSON.parse(String(init?.body)) as { questions: object };
+		counts.requests.push({ state, questions: Object.keys(questions).length });
 		return Response.json({
 			answers: Object.fromEntries(
-				Object.keys(questions).map((name) => [
-					name,
-					{
-						type: "score",
-						score: 2,
-						legend: { 0: "Irrelevant", 1: "Incidental", 2: "Useful", 3: "Central" },
-						probabilities: { 0: 0, 1: 0, 2: 1, 3: 0 },
-						confidence: 1,
-					},
-				]),
+				Object.entries(questions).map(([name, { type, instructions }]) => {
+					if (type === "choice") {
+						const choice = verdict(instructions.claim);
+						return [name, { type, choice, probabilities: { stands: 0, repeated: 0, outdated: 0, [choice]: 1 } }];
+					}
+					const value = score(instructions.memory);
+					return [name, { type, score: value, probabilities: { 0: 0, 1: 0, 2: 0, 3: 0, [Math.round(value)]: 1 } }];
+				}),
 			),
 		});
 	};
@@ -153,9 +139,9 @@ const rememberedChat = async (database: Database) => {
 	const conversation = createChat(database);
 	const source = insertSelectedSource(database, conversation.id);
 	configureDecisionModels(database, key);
-	configureMemoryEmbeddings(database, "http://embedding.test/v1/embeddings", "test-embedding");
+	shrinkContext(database, conversation.id);
 	withProfile(database);
-	await remember(database, conversation.id, source.variantId, [
+	remember(database, conversation.id, source.variantId, [
 		memoryClaim(source.messageId, "Maren returned Writer's key.", "Maren returned Writer's key."),
 	]);
 	return { conversation, source };
@@ -176,7 +162,7 @@ describe("Memory recall in Generation preparation", () => {
 	test("accepts the exact captured Memory after a digest lands in the background", async () => {
 		const conversation = createChat(database);
 		const source = insertSelectedSource(database, conversation.id);
-		configureMemoryEmbeddings(database, "http://embedding.test/v1/embeddings", "test-embedding");
+		shrinkContext(database, conversation.id);
 		withProfile(database);
 		const requests: { role: string; content: string }[][] = [];
 		const app = createConversationRoutes(database, {
@@ -185,7 +171,7 @@ describe("Memory recall in Generation preparation", () => {
 		});
 		const preview = await previewSend(app, conversation.id);
 		expect(memoryOf(preview)).toMatchObject({ state: "rebuilding", candidates: [], pendingSourceCount: 1 });
-		await remember(database, conversation.id, source.variantId, [
+		remember(database, conversation.id, source.variantId, [
 			memoryClaim(source.messageId, "Maren returned Writer's key.", "Maren returned Writer's key."),
 		]);
 		const editedText = "Keep the inspected context for this attempt.";
@@ -209,69 +195,138 @@ describe("Memory recall in Generation preparation", () => {
 		expect(await inspection.json()).toMatchObject({ boxTraces: preview.boxTraces });
 	});
 
-	test("shortlists the closest distinct matches, each fact once as its latest telling", async () => {
+	/** A Chat holding `claims`, one Message each, in story order. */
+	const chatOf = (claims: readonly string[]) => {
 		const conversation = createChat(database);
-		const scene = [0.9659, 0.2588, -0.5];
-		const dimensions = 70;
-		const pad = (vector: readonly number[]) => Array.from({ length: dimensions }, (_, index) => vector[index] ?? 0);
-		const vectors = new Map<string, number[]>();
-		const tell = async (position: number, claims: (readonly [string, number[]])[]) => {
-			const source = insertSelectedSource(database, conversation.id, claims.map(([claim]) => claim).join(" "), position);
-			for (const [claim, vector] of claims) vectors.set(claim, pad(vector));
-			await remember(
-				database,
-				conversation.id,
-				source.variantId,
-				claims.map(([claim]) => memoryClaim(source.messageId, claim, claim)),
-			);
-			return source;
-		};
-		// A claim `similarity` from the scene, on an axis of its own so it repeats no other claim.
-		let axis = scene.length;
-		const toward = (similarity: number) => {
-			const vector = scene.map((value) => (similarity * value) / Math.hypot(...scene));
-			vector[axis++] = Math.sqrt(1 - similarity ** 2);
-			return vector;
-		};
-		// The lodge and barn tellings sit 30° apart, 0.864 from the scene. The cellar telling, 0.822
-		// from it, repeats both. Forty-six closer clues fill the shortlist with them. The next clue,
-		// 0.86, and its retelling, 0.828, rank below them, so one telling takes the slot the cellar
-		// telling frees, ahead of the distant clue.
-		const lodge = await tell(1, [["Maren hid the brass key in the lodge.", [1, 0, 0]]]);
-		const barn = await tell(2, [["Maren hid the brass key in the barn.", [0.866, 0.5, 0]]]);
-		let clue = 0;
-		for (const [position, count] of [
-			[3, 16],
-			[4, 16],
-			[5, 14],
-		] as const) {
-			await tell(
-				position,
-				Array.from({ length: count }, () => [`Clue ${clue}.`, toward(0.97 - 0.002 * clue++)] as const),
-			);
-		}
-		const nextVector = toward(0.86);
-		const next = await tell(6, [["The next clue.", nextVector]]);
-		const distant = await tell(7, [["A distant clue.", toward(0.8)]]);
-		const cellar = await tell(8, [["Maren hid the brass key in the cellar.", [0.9563, 0.2562, 0.141]]]);
-		const retold = [...nextVector];
-		retold[axis++] = 0.28;
-		const retelling = await tell(9, [["The next clue, retold.", retold]]);
-		// The 16 most recent claims, far from the scene, keep the others out of the recent shortlist.
-		await tell(
-			10,
-			Array.from({ length: 16 }, (_, index) => [`An aside ${index}.`, toward(0.1)] as const),
-		);
 		configureDecisionModels(database, key);
-		configureMemoryEmbeddings(database, "http://embedding.test/v1/embeddings", "test-embedding");
+		shrinkContext(database, conversation.id);
 		withProfile(database);
-		const vectorOf = (text: string) => vectors.get(text.split(" (attribution:")[0] ?? "") ?? pad(scene);
-		const app = createConversationRoutes(database, { masterKey: key, fetch: recallFetch(recallCounts(), undefined, vectorOf) });
-		const preview = await previewSend(app, conversation.id, "Where is the brass key?");
-		const { candidates } = Value.Parse(memoryActivationRecord, memoryOf(preview));
-		const shortlisted = candidates.map(({ messageId }) => messageId);
-		expect(shortlisted).toEqual(expect.arrayContaining([cellar.messageId, retelling.messageId]));
-		for (const absent of [lodge, barn, next, distant]) expect(shortlisted).not.toContain(absent.messageId);
+		for (const [index, claim] of claims.entries()) {
+			const source = insertSelectedSource(database, conversation.id, claim, index + 1);
+			remember(database, conversation.id, source.variantId, [memoryClaim(source.messageId, claim, claim)]);
+		}
+		return conversation;
+	};
+	const recall = async (conversationId: number, judge: Judge, counts = recallCounts()) => {
+		const app = createConversationRoutes(database, { masterKey: key, fetch: recallFetch(counts, undefined, judge) });
+		const preview = await previewSend(app, conversationId);
+		const content = preview.promptPlan.blocks.find((block) => block.kind === "box:memory")?.content ?? "";
+		return {
+			counts,
+			trace: Value.Parse(memoryActivationRecord, memoryOf(preview)),
+			recalled: content.split("\n\n").map((line) => line.replace(/^\[Message \d+\] /, "").replace(/ \(attribution: .*$/, "")),
+		};
+	};
+
+	test("judges every claim, however old, and recalls the eight most relevant", async () => {
+		const claims = Array.from({ length: 230 }, (_, index) => `Clue ${index}.`);
+		const { id } = chatOf(claims);
+		// The oldest claims matter most, so a shortlist of recent claims would miss them.
+		const { recalled, counts, trace } = await recall(id, { score: ({ claim }) => 3 - Number(/\d+/.exec(claim)![0]) / 100 });
+		expect(recalled).toEqual(claims.slice(0, 8));
+		expect(
+			counts.requests
+				.filter(({ state }) => state.scene !== undefined)
+				.map(({ questions }) => questions)
+				.sort(),
+		).toEqual([100, 100, 30]);
+		expect(trace).toMatchObject({ judgedCount: 230, inHistoryCount: 0, readyRecordCount: 230 });
+		expect(trace.candidates).toHaveLength(64);
+		expect(trace.candidates[8]).toMatchObject({ messageId: expect.any(Number), admission: "not-selected" });
+	});
+
+	test("leaves out a claim that a later one repeats or makes untrue, and fills its place", async () => {
+		const claims = [
+			"The key is in the lodge.",
+			"The key is brass.",
+			"The key is made of brass.",
+			"The key is in the cellar.",
+			...Array.from({ length: 8 }, (_, index) => `Clue ${index}.`),
+		];
+		const { id } = chatOf(claims);
+		const { recalled, counts, trace } = await recall(id, {
+			score: ({ claim }) => (claim.startsWith("The key") ? 3 : 2),
+			verdict: ({ claim }) => (claim.endsWith("lodge.") ? "outdated" : claim === "The key is brass." ? "repeated" : "stands"),
+		});
+		expect(new Set(recalled)).toEqual(new Set(["The key is in the cellar.", "The key is made of brass.", ...claims.slice(-6)]));
+		expect(counts.requests.at(-1)!.state.claims!.map(({ claim }) => claim)).toEqual(claims);
+		expect(
+			trace.candidates
+				.filter(({ admission }) => admission === "outdated" || admission === "repeated")
+				.map(({ sourcePosition, admission }) => [sourcePosition, admission])
+				.sort(),
+		).toEqual([
+			[1, "outdated"],
+			[2, "repeated"],
+		]);
+	});
+
+	test("keeps a claim when the Decision Model is unsure whether a later one replaced it", async () => {
+		const { id } = chatOf(["Joss says Mara set the fire.", "Tev says Mara did not set the fire."]);
+		const answer = recallFetch(recallCounts());
+		const app = createConversationRoutes(database, {
+			masterKey: key,
+			fetch: async (input, init) =>
+				String(init?.body).includes('"claim_1"')
+					? Response.json({
+							answers: { claim_1: { type: "choice", choice: "outdated", probabilities: { stands: 0.36, repeated: 0, outdated: 0.64 } } },
+						})
+					: answer(input, init),
+		});
+		expect((await previewSend(app, id)).promptPlan.blocks.find((block) => block.kind === "box:memory")?.content).toContain(
+			"Joss says Mara set the fire.",
+		);
+	});
+
+	test("spends no place on a claim remembered twice in the same words", async () => {
+		const { id } = chatOf(["The key is brass.", "The key is brass.", ...Array.from({ length: 7 }, (_, index) => `Clue ${index}.`)]);
+		const { recalled, trace } = await recall(id, {});
+		expect(recalled).toHaveLength(8);
+		expect(new Set(recalled).size).toBe(8);
+		expect(trace.candidates.find(({ admission }) => admission === "duplicate-rendering")?.sourcePosition).toBe(1);
+	});
+
+	test("does not judge claims whose Message the prompt holds, except the Writer's corrections", async () => {
+		const { id } = chatOf(["The key is brass.", "The lodge is empty."]);
+		database.run(
+			"UPDATE conversation_generation_settings SET settings_json = json_set(settings_json, '$.contextLimit', 200000) WHERE conversation_id = ?",
+			[id],
+		);
+		const held = await recall(id, {});
+		expect(held.counts.decisions).toBe(0);
+		expect(held.trace).toMatchObject({ state: "ready", readyRecordCount: 2, inHistoryCount: 2, judgedCount: 0, candidates: [] });
+		const [first] = readTestConversationSnapshot(database, id)!.messages.filter(
+			({ variants }) => variants[0]!.content === "The key is brass.",
+		);
+		correct(database, id, first!.variants[0]!.id, [memoryClaim(first!.id, "The key is silver.", "The key is brass.")]);
+		expect((await recall(id, {})).recalled).toEqual(["The key is silver."]);
+	});
+
+	test("a failed request cancels the others and fails the Generation", async () => {
+		const { id } = chatOf(Array.from({ length: 230 }, (_, index) => `Clue ${index}.`));
+		let sent = 0;
+		let cancelled = 0;
+		const app = createConversationRoutes(database, {
+			masterKey: key,
+			fetch: async (_input, init) => {
+				sent += 1;
+				if (sent === 3) return new Response("unavailable", { status: 503 });
+				return new Promise<Response>((_resolve, reject) =>
+					init?.signal?.addEventListener(
+						"abort",
+						() => {
+							cancelled += 1;
+							reject(new Error("Cancelled."));
+						},
+						{ once: true },
+					),
+				);
+			},
+		});
+		const response = await postGeneration(app, id, "/preview", { target: { kind: "send", content: nextScene } });
+		expect(response.status).toBe(422);
+		expect(await response.json()).toMatchObject({ reason: expect.stringContaining("Memory recall failed") });
+		expect(cancelled).toBe(2);
 	});
 
 	test.each(["settings", "decision-model", "decision-limit", "allowance", "labels", "correction", "reset"] as const)(
@@ -281,16 +336,20 @@ describe("Memory recall in Generation preparation", () => {
 			const source = insertSelectedSource(database, conversation.id);
 			const claims = [memoryClaim(source.messageId, "Maren returned Writer's key.", "Maren returned Writer's key.")];
 			withProfile(database);
-			if (change === "decision-model" || change === "decision-limit") configureDecisionModels(database, key);
+			// Only the reset starts from a correction, which recall judges for the first preview.
+			if (change === "decision-model" || change === "decision-limit" || change === "reset") configureDecisionModels(database, key);
 			if (change === "reset") correct(database, conversation.id, source.variantId, claims);
 			let writingCalls = 0;
 			const app = createConversationRoutes(database, {
 				masterKey: key,
-				fetch: captureModelFetch({
-					onCapture: () => {
-						writingCalls++;
-					},
-				}).fetch,
+				fetch: recallFetch(
+					recallCounts(),
+					captureModelFetch({
+						onCapture: () => {
+							writingCalls++;
+						},
+					}).fetch,
+				),
 			});
 			const preview = await previewSend(app, conversation.id);
 			if (change === "settings") {
@@ -339,15 +398,15 @@ describe("Memory recall in Generation preparation", () => {
 		expect(counts.decisions).toBe(1);
 	});
 
-	test("recall asks the Decision Model captured with it, even when the selection changes while it embeds", async () => {
-		const { conversation } = await rememberedChat(database);
+	test("recall asks the Decision Model captured with it, even when the selection changes while it judges", async () => {
+		const { id } = chatOf(["Maren returned Writer's key.", "Writer kept the key."]);
 		const models: string[] = [];
 		const counts = recallCounts();
 		const answer = recallFetch(counts);
 		const app = createConversationRoutes(database, {
 			masterKey: key,
 			fetch: async (input, init) => {
-				if (String(input).includes("embedding.test")) {
+				if (String(input).endsWith("/systemone") && models.length === 0) {
 					const { revision, ...selection } = readBoxDecisionSettings(database, "memory");
 					applyBoxDecisionSettings(database, "memory", {
 						type: "apply",
@@ -360,82 +419,12 @@ describe("Memory recall in Generation preparation", () => {
 				return answer(input, init);
 			},
 		});
-		const preview = await previewSend(app, conversation.id);
-		expect(models).toEqual(["jev-1.13.0"]);
-		expect(memoryOf(preview)).toMatchObject({ decisionModel: "jev-1.13.0", candidates: [{ admission: "admitted" }] });
-	});
-
-	test("recall embeds a corrected claim the cache lacks, once", async () => {
-		const { conversation, source } = await rememberedChat(database);
-		const corrected = memoryClaim(source.messageId, "Maren still holds the key.", "Maren returned Writer's key.", "Writer correction");
-		correct(database, conversation.id, source.variantId, [corrected]);
-		const counts = recallCounts();
-		const app = createConversationRoutes(database, { masterKey: key, fetch: recallFetch(counts) });
-		for (let attempt = 0; attempt < 2; attempt += 1) {
-			const preview = await previewSend(app, conversation.id);
-			expect(preview.promptPlan.blocks).toContainEqual({
-				kind: "box:memory",
-				role: "system",
-				content: `[Message 1] ${renderMemoryClaim(corrected)}`,
-			});
-		}
-		expect(counts.embedding.filter((texts) => texts.includes(renderMemoryClaim(corrected)))).toEqual([[renderMemoryClaim(corrected)]]);
-		expect(counts.embedding).toHaveLength(3);
-	});
-
-	test("recall cancels the scene embedding when the claim embedding fails", async () => {
-		const { conversation, source } = await rememberedChat(database);
-		const corrected = memoryClaim(source.messageId, "Maren still holds the key.", "Maren returned Writer's key.", "Writer correction");
-		correct(database, conversation.id, source.variantId, [corrected]);
-		const answer = recallFetch(recallCounts());
-		let sceneCancelled = false;
-		const app = createConversationRoutes(database, {
-			masterKey: key,
-			fetch: async (input, init) => {
-				if (!String(input).includes("embedding.test")) return answer(input, init);
-				if (String(init?.body).includes(renderMemoryClaim(corrected))) {
-					await Bun.sleep(5);
-					return new Response("unavailable", { status: 503 });
-				}
-				return new Promise<Response>((_resolve, reject) =>
-					init?.signal?.addEventListener(
-						"abort",
-						() => {
-							sceneCancelled = true;
-							reject(new Error("Cancelled."));
-						},
-						{ once: true },
-					),
-				);
-			},
+		const preview = await previewSend(app, id);
+		expect(models).toEqual(["jev-1.13.0", "jev-1.13.0"]);
+		expect(memoryOf(preview)).toMatchObject({
+			decisionModel: "jev-1.13.0",
+			candidates: [{ admission: "admitted" }, { admission: "admitted" }],
 		});
-		const response = await postGeneration(app, conversation.id, "/preview", { target: { kind: "send", content: nextScene } });
-		expect(response.status).toBe(422);
-		expect(sceneCancelled).toBe(true);
-	});
-
-	test("recall embeds the scene while it embeds claims the cache lacks", async () => {
-		const { conversation, source } = await rememberedChat(database);
-		const corrected = memoryClaim(source.messageId, "Maren still holds the key.", "Maren returned Writer's key.", "Writer correction");
-		correct(database, conversation.id, source.variantId, [corrected]);
-		const answer = recallFetch(recallCounts());
-		let sceneStarted = false;
-		let sceneStartedDuringClaims = false;
-		const app = createConversationRoutes(database, {
-			masterKey: key,
-			fetch: async (input, init) => {
-				if (String(input).includes("embedding.test")) {
-					if (!String(init?.body).includes(renderMemoryClaim(corrected))) sceneStarted = true;
-					else {
-						await Bun.sleep(20);
-						sceneStartedDuringClaims = sceneStarted;
-					}
-				}
-				return answer(input, init);
-			},
-		});
-		await previewSend(app, conversation.id);
-		expect(sceneStartedDuringClaims).toBe(true);
 	});
 
 	test("recalls the selected path's effective records into the inspected plan and accepts its edited block without recalling again", async () => {
@@ -447,12 +436,12 @@ describe("Memory recall in Generation preparation", () => {
 			)
 			.get(source.messageId)!.id;
 		configureDecisionModels(database, key);
-		configureMemoryEmbeddings(database, "http://embedding.test/v1/embeddings", "test-embedding");
-		await remember(database, conversation.id, alternativeVariantId, [
+		shrinkContext(database, conversation.id);
+		remember(database, conversation.id, alternativeVariantId, [
 			memoryClaim(source.messageId, "Maren kept a brass key.", "Maren kept a brass key.", "Alternate telling"),
 		]);
 		const extraction = memoryClaim(source.messageId, "Maren now holds Writer's key.", "Maren returned Writer's key.");
-		await remember(database, conversation.id, source.variantId, [extraction]);
+		remember(database, conversation.id, source.variantId, [extraction]);
 		correct(database, conversation.id, source.variantId, [extraction]);
 		const edit = await createConversationRoutes(database).handle(
 			post(`/api/conversations/${conversation.id}/commands`, {
@@ -507,8 +496,7 @@ describe("Memory recall in Generation preparation", () => {
 		});
 		expect(memoryOf(preview)).toMatchObject({
 			state: "ready",
-			semanticShortlistCount: 1,
-			recentShortlistCount: 1,
+			judgedCount: 1,
 			candidates: [
 				{
 					messageId: source.messageId,
@@ -520,7 +508,6 @@ describe("Memory recall in Generation preparation", () => {
 				},
 			],
 		});
-		expect(counts.embedding).toHaveLength(1);
 		expect(counts.decisions).toBe(1);
 
 		const editedMemoryText = "Maren still has the key. The writer corrected this one attempt.";
@@ -543,7 +530,6 @@ describe("Memory recall in Generation preparation", () => {
 		});
 		firstGeneration.resolve();
 		await generationEvents;
-		expect(counts.embedding).toHaveLength(1);
 		expect(counts.decisions).toBe(1);
 		expect(writingRequests.at(-1)).toContainEqual({ role: "system", content: editedMemoryText });
 		const latest = readTestConversationSnapshot(database, conversation.id)!.messages.at(-1)!;
@@ -566,7 +552,7 @@ describe("Memory recall in Generation preparation", () => {
 		for (const field of ["claim", "attribution", "people", "evidence"]) expect(persisted.candidates[0]).not.toHaveProperty(field);
 		correct(database, conversation.id, source.variantId, [extraction]);
 
-		await remember(database, conversation.id, variant.id, [
+		remember(database, conversation.id, variant.id, [
 			memoryClaim(latest.id, "Maren and Writer kept their promise.", "The key stays between them."),
 		]);
 		const previewOperation = async (body: { kind: "continuation" } | { kind: "sibling"; messageId: number }) => {
@@ -591,7 +577,7 @@ describe("Memory recall in Generation preparation", () => {
 		const continuationGeneration = (await acceptedContinuation.json()) as { generationId: number };
 		await completeGeneration(app, conversation.id, continuationGeneration.generationId);
 		const continued = readTestConversationSnapshot(database, conversation.id)!.messages.at(-1)!;
-		await remember(database, conversation.id, continued.variants.at(-1)!.id, [
+		remember(database, conversation.id, continued.variants.at(-1)!.id, [
 			memoryClaim(continued.id, "Maren told Ilya the key was safe.", continued.variants.at(-1)!.content),
 		]);
 		const sibling = await previewOperation({ kind: "sibling", messageId: latest.id });
@@ -599,8 +585,8 @@ describe("Memory recall in Generation preparation", () => {
 			[source.messageId, source.variantId],
 		]);
 		expect(sibling.memoryActivation.scanMessageIds).not.toContain(latest.id);
-		expect(counts.embedding).toHaveLength(3);
-		expect(counts.decisions).toBe(3);
+		// The continuation recalled two claims, so it also compared them.
+		expect(counts.decisions).toBe(4);
 
 		const failedApp = createConversationRoutes(database, {
 			masterKey: key,
@@ -608,7 +594,7 @@ describe("Memory recall in Generation preparation", () => {
 		});
 		const failedRecall = await postGeneration(failedApp, conversation.id, "/preview", { target: { kind: "continuation" } });
 		expect(failedRecall.status).toBe(422);
-		expect(await failedRecall.json()).toMatchObject({ reason: "Memory recall failed: The embedding endpoint rejected the request." });
+		expect(await failedRecall.json()).toMatchObject({ reason: expect.stringContaining("Memory recall failed") });
 
 		const stalePreview = await previewOperation({ kind: "continuation" });
 		correct(database, conversation.id, source.variantId, [{ ...extraction, claim: "Maren kept the key." }]);
@@ -621,10 +607,10 @@ describe("Memory recall in Generation preparation", () => {
 		expect(await staleAcceptance.json()).toMatchObject({ outcome: "invalid" });
 	});
 
-	test("empty, pending and failed recall skip embedding and Decision Model calls, and a disabled block captures no Memory", async () => {
+	test("empty, pending and failed recall skip Decision Model calls, and a disabled block captures no Memory", async () => {
 		const conversation = createChat(database);
 		configureDecisionModels(database, key);
-		configureMemoryEmbeddings(database, "http://embedding.test/v1/embeddings", "test-embedding");
+		shrinkContext(database, conversation.id);
 		withProfile(database);
 		let providerCalls = 0;
 		const app = createConversationRoutes(database, {
@@ -666,7 +652,7 @@ describe("Memory recall in Generation preparation", () => {
 	test("a Chat with the Memory Box off recalls nothing", async () => {
 		const conversation = createChat(database);
 		const source = insertSelectedSource(database, conversation.id);
-		await remember(database, conversation.id, source.variantId, [
+		remember(database, conversation.id, source.variantId, [
 			memoryClaim(source.messageId, "Maren returned Writer's key.", "Maren returned Writer's key."),
 		]);
 		withProfile(database);
@@ -696,6 +682,7 @@ describe("Memory recall in Generation preparation", () => {
 					role: "human",
 					content: `Writer unrolled ${token}.`,
 					prose: `Writer unrolled ${token}.`,
+					inHistory: false,
 					slot: undefined,
 				},
 				{
@@ -707,6 +694,7 @@ describe("Memory recall in Generation preparation", () => {
 					role: "model",
 					content: `Maren studied ${token} closely.`,
 					prose: `Maren studied ${token} closely.`,
+					inHistory: false,
 					slot: undefined,
 				},
 			],

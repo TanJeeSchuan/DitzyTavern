@@ -12,8 +12,7 @@ import {
 import { projectImageAnchors, type ThinkingEffort } from "@/box-sdk/shared";
 import { memoryChatSettings, memoryExtractionCandidate, memoryExtractionReply, memoryExtractionResponse, memoryLabels } from "./contract";
 import type { CapturedMemoryMessage, MemoryCandidate, MemoryCandidateJudgment, MemoryExtractionResponse, MemoryRecord } from "./contract";
-import { renderMemoryClaim } from "./shared";
-import { readMemoryEmbedding, readMemorySettings } from "./server-settings";
+import { readMemorySettings } from "./server-settings";
 
 const MAX_CANDIDATES = 16;
 const MAX_EVIDENCE = 3;
@@ -416,9 +415,8 @@ const captured = ({ messageId, speaker, content }: DigestWindow["passage"]): Cap
 
 // @approved
 //  Memory's digest: extract candidates from one passage, keep the ones the
-// Decision Model judges supported, correctly attributed and worth retaining,
-// and embed what it kept. A passage by an author who is not in the story
-// holds no Memories.
+// Decision Model judges supported, correctly attributed and worth retaining.
+// A passage by an author who is not in the story holds no Memories.
 export async function digestMemory(window: DigestWindow, ctx: DigestContext): Promise<MemoryRecord> {
 	const author = window.passage.authorId;
 	if (author !== null && readLabels(window).identities[author]?.kind === "excluded") return { claims: [] };
@@ -451,7 +449,5 @@ export async function digestMemory(window: DigestWindow, ctx: DigestContext): Pr
 			retain >= extracted.settings.retainProbabilityMinimum
 		);
 	});
-	const embedding = readMemoryEmbedding(ctx.database);
-	if (embedding !== undefined && claims.length > 0) await ctx.embed(claims.map(renderMemoryClaim), embedding, { cache: true });
 	return { claims };
 }

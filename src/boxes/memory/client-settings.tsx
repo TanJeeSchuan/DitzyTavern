@@ -138,10 +138,8 @@ export function MemorySettingsEditor() {
 	}
 	const profileOf = (id: number | null) => connections?.profiles.find((profile) => profile.id === id);
 	const extractionProfile = profileOf(draft.extractionProfileId);
-	const embeddingProfile = profileOf(draft.embeddingProfileId);
 	const missingProfile =
-		connections !== null &&
-		[settings.extractionProfileId, settings.embeddingProfileId].some((id) => id !== null && profileOf(id) === undefined);
+		connections !== null && settings.extractionProfileId !== null && profileOf(settings.extractionProfileId) === undefined;
 	return (
 		<>
 			<div className="panel-body settings-panel-body">
@@ -166,11 +164,6 @@ export function MemorySettingsEditor() {
 							Memory extraction is not ready. Choose an extraction model whose connection has an API key.
 						</p>
 					)}
-					{connections !== null && (embeddingProfile === undefined || draft.embeddingModel.length === 0) && (
-						<p className="settings-feedback" role="status">
-							Memory recall is not ready. Choose an embedding model so saved Memories can be recalled.
-						</p>
-					)}
 					<div className="memory-settings-fields">
 						<Field label="Extraction model" helper="A chat model that reads each Message and proposes Memories.">
 							<ProfileModelPicker
@@ -185,18 +178,6 @@ export function MemorySettingsEditor() {
 							helper="How much the extraction model thinks before it answers. Thinking counts against the output reserve. Default sends nothing."
 						>
 							<ThinkingEffortControl value={draft.thinkingEffort} onChange={(thinkingEffort) => update({ thinkingEffort })} />
-						</Field>
-						<Field
-							label="Embedding model"
-							helper="Shortlists saved Memories for recall. Changing it embeds them again the next time they are recalled."
-						>
-							<ProfileModelPicker
-								apiFormat="embeddings"
-								selected={{ connectionProfileId: draft.embeddingProfileId, modelId: draft.embeddingModel }}
-								onSelect={(profile, modelId) => update({ embeddingProfileId: profile.id, embeddingModel: modelId })}
-								emptyLabel="Add an Embeddings connection in Connections to choose a model."
-								label="Embedding model"
-							/>
 						</Field>
 					</div>
 					<NumberGroup

@@ -167,14 +167,6 @@ export function MemoriesPanel({
 								</Button>
 							</div>
 						)}
-						{hasClaims && !memories.embeddingReady && (
-							<div className="memory-callout">
-								<p>Choose an embedding model before these Memories can be recalled.</p>
-								<Button type="button" size="xs" variant="outline" onClick={onOpenSettings}>
-									Memory Settings
-								</Button>
-							</div>
-						)}
 						{memories.path.length > 0 && (
 							<MemoryCoverage
 								path={memories.path}

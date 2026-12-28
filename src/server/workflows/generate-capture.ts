@@ -28,7 +28,7 @@ import { generationPreparationFingerprint } from "./generation-preparation-finge
 import { generationRuntimeFor } from "./generation-runtime";
 import { createSemanticTriggerSettingsModule } from "../lorebook/semantic-settings";
 import { compileGenerationPlan, continuationIntentFor, type GenerationPlan } from "../generation-plan";
-import type { PromptContextEntry, PromptWarning, TokenEstimator } from "../prompt-compiler";
+import { compilePrompt, keptHistoryCount, type PromptContextEntry, type PromptWarning, type TokenEstimator } from "../prompt-compiler";
 import type { ConnectionSettingsModuleOptions } from "../connection-settings";
 import type { ModelClientConnectionSnapshot, ModelFetch } from "../model-client";
 import { hasEnabledLoreSlot } from "../../shared/contract/prompt-preset";
@@ -223,6 +223,56 @@ export const withGenerationBoxOperations = <T>(
 	);
 };
 
+const attemptFor = ({
+	conversationId,
+	derivation,
+	recipe,
+	formatting,
+	macroState,
+}: Pick<PreparationFields, "conversationId" | "derivation" | "recipe" | "formatting" | "macroState">) =>
+	createAttemptEnvironment({
+		self: derivation.human.name,
+		other: derivation.model.name,
+		conversationId,
+		promptPresetId: recipe.id,
+		now: new Date(),
+		random: Math.random,
+		timeZone: formatting.timeZone,
+		locale: formatting.locale,
+		variables: macroState,
+	});
+
+const writingContext = ({
+	derivation: { human, context },
+	pendingHumanText,
+}: Pick<PreparationFields, "derivation" | "pendingHumanText">): readonly PromptContextEntry[] =>
+	pendingHumanText === undefined ? context : [...context, { speakerName: human.name, content: pendingHumanText, role: "human" }];
+
+/** The tokens all Box blocks together are assumed to stay under when a Box asks which Messages the prompt keeps. */
+const BOX_BLOCK_RESERVE = 4_096;
+
+/** How many of the newest selected Messages the prompt is sure to send. It is compiled without Lore or Boxes, which are not known yet, and leaves room for both. */
+const sureHistoryCount = (
+	{ database, tokenEstimator }: PrepareGenerationInputs,
+	loreAllowance: number,
+	fields: Omit<PreparationFields, "semanticTriggerRevision" | "boxWarnings" | "seed" | "target">,
+): number => {
+	const { derivation, recipe, connection, settings, boxImages, pendingHumanText } = fields;
+	const plan = compilePrompt({
+		human: derivation.human,
+		model: derivation.model,
+		context: writingContext(fields),
+		recipe: recipe.slots,
+		boxes: {},
+		lore: [],
+		attempt: attemptFor(fields),
+		images: { ...promptImageResolutionFor(database, connection, settings), boxGrants: boxImages },
+		systemPlacement: connection?.systemPlacement ?? "none",
+	});
+	const kept = keptHistoryCount({ ...settings, plan, reserve: loreAllowance + BOX_BLOCK_RESERVE, estimator: tokenEstimator });
+	return Math.max(0, kept - (pendingHumanText === undefined ? 0 : 1));
+};
+
 /** @approved
  * Read the deterministic inputs for one attempt through the focused Conversation seams, in one
  * read transaction that also covers each Box's capture. The returned snapshot is safe to retain
@@ -312,6 +362,7 @@ function snapshotGenerationInputs(db: ConversationDatabase, input: PrepareGenera
 		throw new InvalidConversationCommandError(`The ${closed} Box is not enabled in this Chat, so it takes no Moves.`);
 	const pendingHumanText =
 		pendingHuman === undefined ? undefined : humanMessageText(moves, pendingHuman, human.name, chat, summary.boxes, boxImages, boxWarnings);
+	const formatting = { timeZone: input.formatting?.timeZone, locale: input.formatting?.locale };
 	const scanMessages = rendered.map(({ message, content }) => ({ id: message.id, content }));
 	const lore = hasEnabledLoreSlot(recipe.slots)
 		? captureScopedLore({
@@ -322,6 +373,20 @@ function snapshotGenerationInputs(db: ConversationDatabase, input: PrepareGenera
 				connectionSettings: input.connectionSettings,
 			})
 		: null;
+	const inHistory =
+		boxes.size === 0
+			? 0
+			: sureHistoryCount(input, lore?.allowance ?? 0, {
+					conversationId: input.conversationId,
+					formatting,
+					derivation,
+					settings,
+					recipe,
+					connection,
+					macroState,
+					boxImages,
+					pendingHumanText,
+				});
 	const seed = input.seed ?? seedDefault ?? newVariantSeed();
 	return {
 		target: captured,
@@ -338,7 +403,7 @@ function snapshotGenerationInputs(db: ConversationDatabase, input: PrepareGenera
 			human,
 			cast: summary.cast,
 			pending: pendingHumanText,
-			messages: rendered.map(({ message, variantId, prose, speakerName, role, content }) => ({
+			messages: rendered.map(({ message, variantId, prose, speakerName, role, content }, index) => ({
 				messageId: message.id,
 				variantId,
 				position: message.position,
@@ -347,14 +412,12 @@ function snapshotGenerationInputs(db: ConversationDatabase, input: PrepareGenera
 				role,
 				content,
 				prose,
+				inHistory: index >= rendered.length - inHistory,
 			})),
 		}),
 		semanticTriggerRevision:
 			lore === null ? createSemanticTriggerSettingsModule(input.database).get().revision : lore.semanticSettings.revision,
-		formatting: {
-			timeZone: input.formatting?.timeZone,
-			locale: input.formatting?.locale,
-		},
+		formatting,
 		derivation,
 		settings,
 		recipe,
@@ -413,25 +476,12 @@ export async function captureGeneration(
 	options: GenerationCaptureOptions,
 ): Promise<CapturedGeneration> {
 	const preparation = await prepareGenerationInputsAsync({ database, target, ...options });
-	const { human, model, context } = preparation.derivation;
-	const attempt = createAttemptEnvironment({
-		self: human.name,
-		other: model.name,
-		conversationId: preparation.conversationId,
-		promptPresetId: preparation.recipe.id,
-		now: new Date(),
-		random: Math.random,
-		timeZone: preparation.formatting.timeZone,
-		locale: preparation.formatting.locale,
-		variables: preparation.macroState,
-	});
+	const { human, model } = preparation.derivation;
+	const attempt = attemptFor(preparation);
 	const compiled = compileGenerationPlan({
 		human,
 		model,
-		context:
-			preparation.pendingHumanText === undefined
-				? context
-				: [...context, { speakerName: human.name, content: preparation.pendingHumanText, role: "human" }],
+		context: writingContext(preparation),
 		boxes: preparation.boxes,
 		recipe: preparation.recipe.slots,
 		lore: preparation.lore.candidates,

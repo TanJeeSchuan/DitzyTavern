@@ -7,6 +7,7 @@ export { boxItemExpansionKey, compilePrompt, planRoleFor, referencedDefinitionBl
 export { resolvePromptImages, type ImageLookup, type PromptImageResolution } from "./images";
 export {
 	budgetPromptPlan,
+	keptHistoryCount,
 	measurePromptPlan,
 	PromptBudgetExceededError,
 	toEstimationTranscript,

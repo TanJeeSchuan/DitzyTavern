@@ -21,8 +21,6 @@ const apply = (fields: Record<string, boolean | number | string | null>) =>
 			safetyAllowance: 500,
 			retainProbabilityMinimum: 0.6,
 			recallRelevanceMinimum: 1.5,
-			embeddingProfileId: null,
-			embeddingModel: "",
 			...fields,
 		}),
 	});
@@ -80,7 +78,7 @@ describe("Memory Settings public contract", () => {
 		expect(await missing.text()).toContain("no longer exists");
 	});
 
-	test("keeps chat models for extraction and Embeddings connections for recall", async () => {
+	test("keeps extraction to chat connections", async () => {
 		const insert = (name: string, format: string) =>
 			database
 				.query<{ id: number }, [string, string]>(
@@ -92,15 +90,10 @@ describe("Memory Settings public contract", () => {
 		const wrongExtraction = await app.handle(apply({ extractionProfileId: embeddings ?? null, extractionModel: "text-embedding-3-small" }));
 		expect(wrongExtraction.status).toBe(422);
 		expect(await wrongExtraction.text()).toContain("chat connection");
-		const wrongEmbedding = await app.handle(apply({ embeddingProfileId: chat ?? null, embeddingModel: "writer-mini" }));
-		expect(wrongEmbedding.status).toBe(422);
-		expect(await wrongEmbedding.text()).toContain("Embeddings connection");
 		const configured = await app.handle(
 			apply({
 				extractionProfileId: chat ?? null,
 				extractionModel: "writer-mini",
-				embeddingProfileId: embeddings ?? null,
-				embeddingModel: "text-embedding-3-small",
 			}),
 		);
 		expect(configured.status).toBe(200);

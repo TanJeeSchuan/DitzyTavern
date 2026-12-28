@@ -108,8 +108,8 @@ Intel/AMD 和 ARM64 的 Docker 镜像发布到 `ghcr.io/tanjeeschuan/ditzytavern
 在 Connections 里添加一个连接配置，在输入框里选好模型，就可以开始写了。记忆和语义触发还需要额外设置，两者要求不同：
 
 - **记忆提取**：在 Memory Settings 里配置一个聊天连接和提取模型，并选择 System One 决策模型评判每条陈述。
-- **记忆索引与召回**：在 Memory Settings 里配置一个 embeddings 连接和模型，并由记忆设置里选择的决策模型判断相关性。
-- **语义触发**：在 Connections 的 Semantic Triggers 里独立选择 System One 配置与决策模型。语义触发不使用 embeddings。
+- **记忆召回**：只需要同一个决策模型。它会阅读所有原消息已不在提示词里的陈述，挑出对当前场景重要的几条，所以很长的聊天发送时会多等几秒。
+- **语义触发**：在 Connections 的 Semantic Triggers 里独立选择 System One 配置与决策模型。
 
 Connections 提供 OpenRouter Decisions、TypeSafe 和空白 System One 预设。记忆与语义触发可以共用一个密钥，但选择不同模型。状态令牌限制默认 16,000；Clef 建议约 2,000。Lore 会分块读取场景，召回会裁剪场景，提取状态超限则明确报错。支持无需密钥的本地 HTTP 服务、自定义请求头和正数请求超时。
 

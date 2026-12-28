@@ -114,7 +114,6 @@ export const startE2eServer = async () => {
 		decisions: (...rules: DecisionRule[]) => call("decisions", rules),
 		memories: (...claims: MemoryClaim[]) => call("memories", claims),
 		models: (...catalogs: string[][]) => call("models", catalogs),
-		embeddings: (...matches: string[]) => call("embeddings", matches),
 		checkpointClock: (...times: number[]) => call("checkpoint-clock", times),
 		updates: (scenario: UpdateScenario) => call("updates", scenario),
 		release: () => call("release"),

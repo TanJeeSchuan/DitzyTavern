@@ -72,6 +72,8 @@
 		"src/server/workflows/index.ts": ["runGenerationLifecycle", "StartGenerationRuntimeInput"], // Tests drive the same Generation lifecycle and runtime as production.
 
 		// SDK exports that outside Box authors use.
+		"src/server/model-client/embeddings.ts": ["cosineSimilarity"], // Server SDK compares the vectors `embed` returns.
+		"src/server/decision-model/index.ts": ["largestFittingBatch"], // Server SDK fills one Decision Model request.
 		"src/client/box-windows/PassageTimeline.tsx": ["useBoxStatus"], // Client SDK provides Box Status.
 		"src/server/box/contract.ts": ["BoxExport"], // Server SDK types Box Exports.
 		"src/shared/contract/box-descriptor.ts": ["boxSdkVersion"], // Shared SDK exposes the current descriptor major.
@@ -85,7 +87,7 @@
 		"src/server/authoring/candidate.ts": ["AUTHORED_ID", "newId", "withId"], // Creator Mode CLIs create ids, build descriptors and validate saved ids.
 		"src/server/connection-secrets/bootstrap.ts": ["CONNECTION_SECRET_KEY_ENV"], // Secret bootstrap tests assert the supported environment variable.
 		"src/server/connection-secrets/encryption.ts": ["CONNECTION_SECRET_FORMAT_VERSION"], // Rotation tests assert the persisted format version.
-		"src/server/box/embedding.ts": ["readCachedVectors"], // Embedding tests inspect cache reuse through the same reader.
+		"src/server/box/embedding.ts": ["readCachedVectors", "readEmbeddingConfiguration"], // Embedding tests inspect cache reuse; the server SDK lets a Box choose its embedding model.
 		"src/boxes/memory/server-extraction.ts": ["validateMemoryCandidates", "judgeMemoryCandidates"], // Memory tests exercise candidate validation and judgment.
 		"src/boxes/memory/server-recall.ts": ["judgeMemoryRecallCandidates", "RecallCandidate"], // Memory tests drive the recall judgment inputs.
 		"src/boxes/race/logic-engine.ts": ["initialRaceState"], // Race tests build real initial Race state.

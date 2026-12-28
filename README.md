@@ -106,8 +106,8 @@ The Docker workflow publishes Intel/AMD and ARM64 images to `ghcr.io/tanjeeschua
 Add a connection profile under Connections, pick a model from the composer, and write. Memory and Semantic Triggers need extra setup, and it differs:
 
 - **Memory extraction** needs a chat connection profile and an extraction model in Memory Settings, plus a System One Decision Model selection in Memory Settings to judge each claim.
-- **Memory indexing and recall** need an embeddings connection profile and model in Memory Settings, plus the Memory Decision Model selection to judge relevance.
-- **Semantic Triggers** need a System One Decision Model selected in Semantic Triggers under Connections. They do not use embeddings.
+- **Memory recall** needs only that same Decision Model. It reads every claim whose Message no longer fits the prompt and picks the few that matter to the scene, so a very long Chat takes a few seconds longer to Send.
+- **Semantic Triggers** need a System One Decision Model selected in Semantic Triggers under Connections.
 
 Connections include OpenRouter Decisions, TypeSafe and blank System One presets. Memory and Semantic Triggers can choose different models using the same profile and key. Each selection has its own state token limit, initially 16,000; use about 2,000 for Clef. Lore chunks long scenes, recall trims them, and extraction fails visibly on oversized judgment state. Keyless local HTTP endpoints work; custom headers and a positive request timeout belong to the profile.
 

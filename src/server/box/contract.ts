@@ -179,6 +179,8 @@ export type CaptureMessage<Rec = never> = {
 	readonly role: "human" | "model" | null;
 	readonly content: string;
 	readonly prose: string;
+	/** Whether the prompt is sure to send this Message as history. False also when it only might. */
+	readonly inHistory: boolean;
 	readonly slot: RecordSlot<Rec> | undefined;
 };
 

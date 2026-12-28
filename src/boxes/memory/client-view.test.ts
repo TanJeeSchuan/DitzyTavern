@@ -36,7 +36,6 @@ const memories = (cast: ConversationMemories["cast"]): ConversationMemories => (
 	sources: [],
 	path: [],
 	digestReady: true,
-	embeddingReady: true,
 	catchUp: null,
 });
 

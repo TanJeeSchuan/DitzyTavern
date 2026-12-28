@@ -1,6 +1,7 @@
 import { databaseAtMigration, migrateThrough } from "../test-fixtures/migrations";
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
+import { Value } from "@sinclair/typebox/value";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { initializeDatabase, openDatabase } from "./database";
 import { builtInBoxes, loadBoxes } from "../box/registry";
@@ -18,7 +19,8 @@ import { readBoxDecisionSettings } from "../box/decision-settings";
 import { readRecordSlots } from "../box/records";
 import { readBoxLifecycles } from "../box/setup";
 import { sha256 } from "../hash";
-import { memoryRecord, type MemoryRecord } from "../../boxes/memory/contract";
+import type { GenerationJsonValue } from "../../shared/contract/json-value";
+import { memoryActivationRecord, memoryRecord, type MemoryRecord } from "../../boxes/memory/contract";
 import { readMemorySettings } from "../../boxes/memory/server-settings";
 import { readMemoryChatSettings, readMemoryLabelState } from "../../boxes/memory/server-chat";
 
@@ -112,7 +114,6 @@ test.each([true, false])("preserves pre-Box chats and Memory when globally enabl
 			INSERT INTO memory_catchup_run (conversation_id, created_at) VALUES (1, '2026-10-01');
 			UPDATE memory_collection SET catchup_run_id = (SELECT id FROM memory_catchup_run LIMIT 1);
 		`);
-		database.query("INSERT INTO memory_embedding_cache VALUES ('space', 'hash', ?)").run(new Uint8Array([1, 2, 3, 4]));
 
 		initializeDatabase(database);
 		await loadBoxes([builtInBoxes], database);
@@ -138,7 +139,6 @@ test.each([true, false])("preserves pre-Box chats and Memory when globally enabl
 		expect(slots.get(2)).toEqual({ writer: { claims: [] }, source: sha256("Source") });
 		expect(slots.get(3)).toEqual({ error: { source: sha256("Source"), message: "Provider failed" } });
 		expect(slots.has(4)).toBe(false);
-		expect(database.query("SELECT vector FROM embedding_cache").get()).toEqual({ vector: new Uint8Array([1, 2, 3, 4]) });
 		initializeDatabase(database);
 		expect(readBoxLifecycles(drizzle(database), 1).memory?.instance).toBe(instance);
 		expect(database.query("PRAGMA foreign_key_check").all()).toEqual([]);
@@ -318,8 +318,6 @@ test("0048 gives saved settings and provenance a thinking effort without changin
 		safetyAllowance: 500,
 		retainProbabilityMinimum: 0.6,
 		recallRelevanceMinimum: 1.5,
-		embeddingProfileId: null,
-		embeddingModel: "",
 	};
 	database.exec(`
 			INSERT INTO conversation (id, name, creation_time, last_message_time) VALUES (1, 'Upgrade', '2026-12-20', '2026-12-20');
@@ -470,3 +468,82 @@ test.each(["enabled", "disabled", "removed"] as const)(
 		);
 	},
 );
+
+test("Memory traces, settings and cached vectors from before recall stopped embedding still load", async () => {
+	using database = await databaseAtMigration(48);
+	const candidate = (identity: string, fields: Record<string, string | number | null>) => ({
+		identity,
+		messageId: 1,
+		variantId: 1,
+		writer: false,
+		sourceChanged: false,
+		claimIndex: 0,
+		sourcePosition: 0,
+		semanticSimilarity: 0.8,
+		semanticRank: 1,
+		recentRank: null,
+		...fields,
+	});
+	const trace = {
+		state: "partial",
+		allowance: 2048,
+		eligibleSourceCount: 3,
+		readyRecordCount: 2,
+		embeddingModel: "vectors",
+		embeddingDeadlineMs: 5000,
+		decisionProfileName: "Judge",
+		decisionModel: "jev",
+		decisionConfigured: true,
+		relevanceMinimum: 1.5,
+		pendingSourceCount: 1,
+		failedSourceCount: 0,
+		sourceSnapshotFingerprint: "a",
+		embeddingConfigurationFingerprint: "b",
+		scanMessageIds: [1],
+		scanTruncated: false,
+		scene: "A scene.",
+		semanticShortlistCount: 2,
+		recentShortlistCount: 0,
+		candidates: [
+			candidate("second", { relevance: "useful", relevanceScore: 2, admission: "admitted" }),
+			candidate("first", { relevance: null, relevanceScore: null, admission: "request-limit" }),
+		],
+	};
+	database.exec(`
+			INSERT INTO conversation (id, name, creation_time, last_message_time) VALUES (1, 'Upgrade', '2026-12-28', '2026-12-28');
+			INSERT INTO messages (id, conversation_id, position, timestamp) VALUES (1, 1, 0, '2026-12-28');
+			INSERT INTO message_variant (id, message_id, position, content, timestamp, selected)
+			VALUES (1, 1, 0, '', '2026-12-28', 1), (2, 1, 1, '', '2026-12-28', 0), (3, 1, 2, '', '2026-12-28', 0);
+			INSERT INTO embedding_cache (space_key, text_hash, vector) VALUES ('space', 'hash', x'00000000');
+			INSERT INTO library_data (namespace, key, value, revision)
+			VALUES ('box:memory', 'settings', '{"extractionModel":"mini","embeddingProfileId":2,"embeddingModel":"vectors"}', 4);
+		`);
+	const store = (variantId: number, traces: GenerationJsonValue) =>
+		database
+			.query("INSERT INTO message_variant_data (message_variant_id, namespace, key, value) VALUES (?, 'generation-box', 'traces', ?)")
+			.run(variantId, JSON.stringify(traces));
+	const clock = { items: [], automaticText: "Noon", finalText: "Noon" };
+	store(1, { "box:memory": { items: [], automaticText: "", finalText: "", trace }, "box:world-clock": clock });
+	store(2, { "box:memory": { items: [], automaticText: "", finalText: "", trace: { ...trace, state: "unconfigured", candidates: [] } } });
+	store(3, { "box:world-clock": clock });
+	initializeDatabase(database);
+	const [kept, unconfigured, other] = database
+		.query<{ value: string }, []>("SELECT value FROM message_variant_data ORDER BY message_variant_id")
+		.all()
+		.map(({ value }) => JSON.parse(value));
+	const migrated = Value.Parse(memoryActivationRecord, kept["box:memory"].trace);
+	expect(migrated).toMatchObject({ state: "partial", inHistoryCount: 0, judgedCount: 1, scene: "A scene.", decisionConfigured: true });
+	expect(migrated.candidates.map(({ identity, admission }) => [identity, admission])).toEqual([
+		["second", "admitted"],
+		["first", "not-selected"],
+	]);
+	expect(JSON.stringify(kept)).not.toMatch(/semantic|embedding|recentRank/);
+	expect(kept["box:world-clock"]).toEqual(clock);
+	expect(Value.Parse(memoryActivationRecord, unconfigured["box:memory"].trace)).toMatchObject({ state: "empty", candidates: [] });
+	expect(other).toEqual({ "box:world-clock": clock });
+	expect(database.query("SELECT value, revision FROM library_data WHERE namespace = 'box:memory'").get()).toEqual({
+		value: '{"extractionModel":"mini"}',
+		revision: 4,
+	});
+	expect(database.query("SELECT count(*) AS n FROM embedding_cache").get()).toEqual({ n: 0 });
+});

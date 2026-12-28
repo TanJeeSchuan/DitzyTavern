@@ -4,23 +4,32 @@ import { isChatModelCall } from "../../../e2e/protocol";
 
 const enableMemory = async (request: APIRequestContext) => {
 	const { profiles } = await (await request.get("/api/connection-settings")).json();
-	const profileId = (apiFormat: string) => profiles.find((profile: { apiFormat: string }) => profile.apiFormat === apiFormat).id;
 	const { revision, ...settings } = await (await request.get("/api/boxes/memory/settings")).json();
 	await request.post("/api/boxes/memory/settings/commands", {
 		data: {
 			...settings,
 			expectedRevision: revision,
-			extractionProfileId: profileId("chat-completions"),
+			extractionProfileId: profiles.find((profile: { apiFormat: string }) => profile.apiFormat === "chat-completions").id,
 			extractionModel: "e2e-model",
-			embeddingProfileId: profileId("embeddings"),
-			embeddingModel: "e2e-embedding",
 		},
 	});
 };
 
+/** A context this small leaves no Message sure of its place in history, so recall judges every claim. */
+const shrinkContext = async (request: APIRequestContext) => {
+	const { activeChatId } = await (await request.get("/api/workspace")).json();
+	const { revision, generationSettings } = await (await request.get(`/api/conversations/${activeChatId}`)).json();
+	const saved = await request.post(`/api/conversations/${activeChatId}/commands`, {
+		data: {
+			expectedRevision: revision,
+			action: { type: "update-generation-settings", settings: { ...generationSettings, contextLimit: 6000, responseBudget: 1024 } },
+		},
+	});
+	expect(saved.ok()).toBe(true);
+};
+
 test("a reply becomes an attributed Memory that the next Generation recalls", async ({ page, context, request, llm }) => {
 	await enableDecisionModels(request);
-	await llm.embeddings("brass key", "Where is the key?", "Show me.");
 	await llm.memories(
 		{
 			claim: "Theodora hid the brass key under the third map.",
@@ -48,6 +57,7 @@ test("a reply becomes an attributed Memory that the next Generation recalls", as
 		{ chunks: ["She taps the map twice."] },
 	);
 	await enableMemory(request);
+	await shrinkContext(request);
 
 	await page.goto("/");
 	await send(page, "Where is the key?");
@@ -110,7 +120,6 @@ test("a reply becomes an attributed Memory that the next Generation recalls", as
 
 test("a Message's Memories action remembers it on demand", async ({ page, request, llm }) => {
 	await enableDecisionModels(request);
-	await llm.embeddings("lantern");
 	await llm.memories({
 		claim: "Theodora keeps the lantern lit all night.",
 		attribution: "Theodora Kline",
@@ -141,7 +150,6 @@ test("a Message's Memories action remembers it on demand", async ({ page, reques
 
 test("a corrected Memory stays the writer's until reset brings back the remembered one", async ({ page, request, llm }) => {
 	await enableDecisionModels(request);
-	await llm.embeddings("brass key");
 	await llm.memories({
 		claim: "Theodora hid the brass key under the third map.",
 		attribution: "Theodora Kline",

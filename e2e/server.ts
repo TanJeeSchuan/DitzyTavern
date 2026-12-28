@@ -46,7 +46,6 @@ let authoringReplies: AuthoringReply[] = [];
 let decisionRules: DecisionRule[] = [];
 let memoryClaims: MemoryClaim[] | undefined;
 let modelCatalogs: string[][] = [];
-let embeddingMatches: string[] = [];
 let checkpointTimes: number[] = [];
 const checkpointNow = () => (checkpointTimes.length > 1 ? checkpointTimes.shift()! : (checkpointTimes[0] ?? Date.now()));
 let calls: ModelCall[] = [];
@@ -220,15 +219,6 @@ const authoring = async (request: Request) => {
 	return new Response(`${chunks.join("")}data: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } });
 };
 
-const embed = (text: string) => {
-	const buckets = (text.toLowerCase().match(/[a-z']+/g) ?? []).map(
-		(word) => [...word].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) >>> 0, 7) % 64,
-	);
-	const vector = Array.from({ length: 64 }, (_, slot) => buckets.filter((bucket) => bucket === slot).length);
-	const length = Math.hypot(...vector) || 1;
-	return vector.map((value) => value / length);
-};
-
 const fakeFetch: ModelFetch = async (input, init) => {
 	const url = String(input);
 	let raw: unknown;
@@ -282,12 +272,7 @@ const fakeFetch: ModelFetch = async (input, init) => {
 			const catalog = modelCatalogs.shift();
 			return catalog === undefined ? refuse(call) : Response.json({ data: catalog.map((id) => ({ id })) });
 		}
-		case "embeddings": {
-			const texts: string[] = [call.body.input].flat();
-			if (embeddingMatches.length === 0 || texts.some((text) => !embeddingMatches.some((match) => text.includes(match))))
-				return refuse(call);
-			return Response.json({ data: texts.map((text, index) => ({ index, embedding: embed(text) })) });
-		}
+		case "embeddings":
 		case "unknown":
 			return refuse(call);
 	}
@@ -345,7 +330,6 @@ const reset = async () => {
 	decisionRules = [];
 	memoryClaims = undefined;
 	modelCatalogs = [];
-	embeddingMatches = [];
 	checkpointTimes = [];
 	calls = [];
 	unscripted = [];
@@ -449,9 +433,6 @@ const server = Bun.serve({
 				break;
 			case "/__e2e/models":
 				modelCatalogs.push(...(await request.json()));
-				break;
-			case "/__e2e/embeddings":
-				embeddingMatches.push(...(await request.json()));
 				break;
 			case "/__e2e/checkpoint-clock":
 				checkpointTimes = await request.json();
