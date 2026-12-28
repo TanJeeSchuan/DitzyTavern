@@ -38,15 +38,12 @@
 	--surface-muted: light-dark(oklch(0.95 0.01 48), oklch(0.255 0.014 37));
 	--surface-deep: light-dark(oklch(0.9 0.014 46), oklch(0.175 0.012 36));
 	--text-muted: light-dark(oklch(0.5 0.018 39), oklch(0.7 0.015 46));
-	--text-faint: light-dark(oklch(0.61 0.015 42), oklch(0.57 0.014 43));
+	--text-faint: light-dark(oklch(0.53 0.016 42), oklch(0.65 0.014 43));
 	--border: light-dark(oklch(0.855 0.016 44), oklch(0.32 0.017 39));
 	--border-strong: light-dark(oklch(0.78 0.022 42), oklch(0.4 0.02 39));
-	--primary: light-dark(oklch(0.58 0.115 30), oklch(0.7 0.11 30));
-	--primary-hover: light-dark(oklch(0.52 0.115 30), oklch(0.75 0.105 30));
+	--primary: light-dark(oklch(0.55 0.125 30), oklch(0.72 0.115 30));
+	--primary-hover: light-dark(oklch(0.5 0.125 30), oklch(0.77 0.11 30));
 	--primary-foreground: light-dark(oklch(0.985 0.006 55), oklch(0.19 0.018 35));
-	--send-button: light-dark(oklch(0.51 0.165 28), oklch(0.74 0.145 29));
-	--send-button-hover: light-dark(oklch(0.46 0.165 28), oklch(0.79 0.14 29));
-	--send-button-foreground: light-dark(oklch(0.985 0.006 55), oklch(0.18 0.018 35));
 	--accent: light-dark(oklch(0.61 0.105 31), oklch(0.72 0.1 31));
 	--accent-foreground: light-dark(oklch(0.24 0.025 30), oklch(0.93 0.018 31));
 	--accent-soft: light-dark(oklch(0.92 0.035 31), oklch(0.31 0.045 31));
@@ -57,6 +54,7 @@
 	--destructive: light-dark(oklch(0.56 0.18 25), oklch(0.7 0.16 25));
 	--shadow: light-dark(oklch(0.36 0.035 35 / 14%), oklch(0.06 0.01 35 / 42%));
 	--shadow-soft: light-dark(oklch(0.36 0.035 35 / 8%), oklch(0.06 0.01 35 / 24%));
+	--scrim: light-dark(oklch(0.3 0.03 35 / 30%), oklch(0.06 0.01 35 / 62%));
 	--ambient-one: light-dark(oklch(0.79 0.08 29 / 52%), oklch(0.41 0.09 28 / 44%));
 	--ambient-two: light-dark(oklch(0.83 0.055 86 / 48%), oklch(0.35 0.055 78 / 36%));
 	--ambient-three: light-dark(oklch(0.79 0.045 158 / 35%), oklch(0.33 0.05 158 / 26%));
