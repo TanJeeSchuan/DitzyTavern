@@ -114,7 +114,7 @@ The provider-neutral, ordered writing context compiled for one Generation attemp
 _Avoid_: compiled prompt, provider messages, request payload
 
 **Ability**:
-What a Connection Profile's models can do: chat, embeddings, images or decisions. It follows from the API Format, and several formats can provide one Ability. A feature that needs a model asks for the Ability; only the code that sends the request depends on the format.
+What a Connection Profile's models can do: chat, embeddings, images or decisions. It follows from the API Format, and several formats can provide one Ability. A feature asks for the Ability it needs, unless it works with one API Format only, as delegates and Memory extraction do with Chat Completions.
 _Avoid_: connection type, endpoint type, role
 
 **System Placement**:

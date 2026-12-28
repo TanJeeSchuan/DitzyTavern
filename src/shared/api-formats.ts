@@ -2,8 +2,8 @@ import type { ConnectionProfileDraftPayload } from "./contract/connection-settin
 
 export type ApiFormat = ConnectionProfileDraftPayload["apiFormat"];
 
-// What a connection's models can do. Everything that needs a model asks for an
-// ability; only the code that sends the request looks at the format.
+// What a connection's models can do. A feature asks for the ability it
+// needs; code that sends a request, or works with one format only, checks the format.
 interface AbilityFacts {
 	/** The connection as a sentence names it: "Choose …". */
 	readonly connection: string;

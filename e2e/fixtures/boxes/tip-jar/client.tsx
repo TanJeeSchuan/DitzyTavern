@@ -1,5 +1,5 @@
 import { Coins } from "lucide-react";
-import { Button, useBoxRead, type BoxClientDefinition, type ConversationSummary, type MoveStaging } from "@/box-sdk/client";
+import { Button, ProfileModelPicker, useBoxRead, type BoxClientDefinition, type ConversationSummary, type MoveStaging } from "@/box-sdk/client";
 import { boxMovesOf } from "@/box-sdk/shared";
 import { tipMove, tipRecord } from "./shared";
 import descriptor from "./shared-descriptor";
@@ -21,6 +21,7 @@ function TipJarPanel({ conversation, disabled, staging }: { conversation: Conver
 	return <div className="tip-jar">
 		<output aria-label="Coins in the jar">{coins ?? "…"}</output>
 		<Button disabled={disabled || staging === null || staged.length > 0} onClick={() => { if (staging !== null) dropCoin(staging); }}>Drop a coin</Button>
+		<ProfileModelPicker apiFormat="embeddings" label="Jar model" emptyLabel="No Embeddings connection" selected={null} onSelect={() => {}} />
 	</div>;
 }
 

@@ -31,7 +31,7 @@ export { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitl
 export { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 export { useConnectionSettingsQuery } from "../client/connection-settings-query";
 export { useAsyncEffect } from "../client/lib/use-async";
-export { ProfileModelPicker } from "../client/ProfileModelPicker";
+export { ProfileModelPicker } from "./ProfileModelPicker";
 export { SaveFooter } from "../client/SaveFooter";
 export { useSaveGuard } from "../client/SaveGuard";
 export { NumberGroup, NumberRow } from "../client/workspace/NumberControls";
