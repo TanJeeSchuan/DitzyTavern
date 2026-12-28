@@ -15,6 +15,8 @@ import type { EmbeddingConfiguration } from "./embedding";
 type BoxCompletion = {
 	readonly model: string;
 	readonly prompt: string;
+	/** Turns after `prompt`, in order: the model's own earlier reply and what the Box answers it. */
+	readonly turns?: readonly { readonly role: "model" | "human"; readonly content: string }[];
 	readonly thinkingEffort?: ThinkingEffort;
 	readonly contextLimit: number;
 	readonly responseBudget: number;
