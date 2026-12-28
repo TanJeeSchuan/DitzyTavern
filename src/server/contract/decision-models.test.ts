@@ -79,6 +79,15 @@ test("decision presets save independently and require a positive timeout", async
 	}
 });
 
+test("the preset meant for gateways too names no Models URL, which would get a gateway's key", async () => {
+	const app = createConnectionSettingsRoutes(database, { masterKey: key });
+	const { presets } = await (await app.handle(new Request("http://localhost/api/connection-settings/presets"))).json();
+	expect(presets.find((preset: { id: string }) => preset.id === "openai-decisions").profile).toMatchObject({
+		requestUrl: "https://api.openai.com/v1/",
+		modelsUrl: "",
+	});
+});
+
 test("a keyless System One profile saves and tests a real decision at its resolved URL", async () => {
 	const profile = {
 		...blankConnectionProfileDraft,

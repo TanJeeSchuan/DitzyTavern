@@ -75,8 +75,8 @@ export const connectionPresets: readonly ConnectionPresetPayload[] = [
 			...blankConnectionProfileDraft,
 			displayName: "OpenAI Decisions",
 			apiFormat: "openai-decisions",
+			// No Models URL: a gateway's Request URL put in its place would leave refreshing models to send the gateway's key to OpenAI.
 			requestUrl: "https://api.openai.com/v1/",
-			modelsUrl: "https://api.openai.com/v1/models",
 			timeoutMs: 15_000,
 			pinnedModels: ["gpt-6-luna"],
 		},

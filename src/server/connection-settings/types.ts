@@ -3,6 +3,7 @@ import type {
 	ConnectionProfileDraftPayload,
 	ConnectionProfilePayload,
 	ConnectionSettingsPayload,
+	DecisionApiFormat,
 } from "../../shared/contract/connection-settings";
 
 // @approved
@@ -11,7 +12,7 @@ import type {
 // representations can no longer drift apart.
 type ConnectionApiFormat = ConnectionProfileDraftPayload["apiFormat"];
 
-export type ChatApiFormat = Exclude<ConnectionApiFormat, "embeddings" | "system-one" | "openai-decisions" | "images">;
+export type ChatApiFormat = Exclude<ConnectionApiFormat, "embeddings" | "images" | DecisionApiFormat>;
 export type SystemPlacement = ConnectionProfileDraftPayload["systemPlacement"];
 
 export type ConnectionHeaderOperation = ConnectionHeaderOperationPayload;
