@@ -64,7 +64,7 @@ export const connectionPresets: readonly ConnectionPresetPayload[] = [
 	{
 		id: "system-one",
 		label: "System One endpoint",
-		description: "A blank System One profile for local or proxied endpoints.",
+		description: "A blank profile for local or proxied endpoints. A URL ending in /decisions uses OpenAI’s Decisions format.",
 		profile: { ...blankConnectionProfileDraft, apiFormat: "system-one", timeoutMs: 15_000 },
 	},
 	{

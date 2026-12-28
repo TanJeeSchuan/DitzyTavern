@@ -1,9 +1,11 @@
 import type { Database } from "bun:sqlite";
+import type { Static, TSchema } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
 import { ValueErrorType, type ValueError } from "@sinclair/typebox/errors";
 import {
 	decisionResponse,
 	MIN_DECISION_STATE_TOKEN_LIMIT,
+	openAiDecisionsResponse,
 	type DecisionAnswer,
 	type DecisionSelection,
 } from "../../shared/contract/decision-model";
@@ -18,6 +20,7 @@ import { tokenxEstimator } from "../prompt-compiler";
 import { InvalidSettingsError } from "../revisioned-settings";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { readProfileApiFormat } from "../connection-settings/persistence";
+import { fromOpenAiDecisions, speaksOpenAiDecisions, toOpenAiDecisions } from "./openai-decisions";
 
 export class DecisionModelError extends Error {
 	constructor(
@@ -219,7 +222,10 @@ export async function requestDecisions(input: {
 	signal?: AbortSignal;
 	trace?: DecisionTrace;
 }): Promise<ReadonlyMap<string, DecisionAnswer>> {
-	input.trace?.("Decision Model request", { body: prettyJson(input.request) });
+	const openAi = speaksOpenAiDecisions(input.selection.endpoint);
+	// SAFETY: `decisionRequest` wrote the request from exactly these fields.
+	const body = openAi ? toOpenAiDecisions(JSON.parse(input.request) as Parameters<typeof toOpenAiDecisions>[0]) : input.request;
+	input.trace?.("Decision Model request", { body: prettyJson(body) });
 	const startedAt = Date.now();
 	const { response, text } = await fetchWithTimeout(
 		input.fetch ?? fetch,
@@ -228,7 +234,7 @@ export async function requestDecisions(input: {
 			method: "POST",
 			signal: input.signal,
 			headers: authenticatedHeaders({ "content-type": "application/json" }, input.selection.credential, input.selection.headers),
-			body: input.request,
+			body,
 		},
 		input.selection.timeoutMs,
 		async (response, signal) => {
@@ -263,15 +269,22 @@ export async function requestDecisions(input: {
 	} catch {
 		throw new DecisionModelError("malformed-response", "Decision Model returned invalid JSON.");
 	}
-	if (!Value.Check(decisionResponse, decoded)) {
-		const schemaError = matchingAnswerError(Value.Errors(decisionResponse, decoded).First()!); // @approved A failed Check has a first error.
-		throw new DecisionModelError(
-			"malformed-response",
-			`Decision Model returned an invalid answer at ${schemaError.path || "/"}: ${schemaError.message}.`,
-		);
+	if (openAi) {
+		assertReply(openAiDecisionsResponse, decoded);
+		return checkedDecisionAnswers(input.questions, fromOpenAiDecisions(input.questions, decoded));
 	}
+	assertReply(decisionResponse, decoded);
 	Value.Clean(decisionResponse, decoded);
 	return checkedDecisionAnswers(input.questions, decoded.answers);
+}
+
+function assertReply<Schema extends TSchema>(schema: Schema, decoded: unknown): asserts decoded is Static<Schema> {
+	if (Value.Check(schema, decoded)) return;
+	const schemaError = matchingAnswerError(Value.Errors(schema, decoded).First()!); // @approved A failed Check has a first error.
+	throw new DecisionModelError(
+		"malformed-response",
+		`Decision Model returned an invalid answer at ${schemaError.path || "/"}: ${schemaError.message}.`,
+	);
 }
 
 /** @approved Answers checked against the questions they answer: one per question, of its type, and a choice among its options with a probability for each. */
