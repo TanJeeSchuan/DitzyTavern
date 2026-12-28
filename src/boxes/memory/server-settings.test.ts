@@ -19,6 +19,7 @@ const apply = (fields: Record<string, boolean | number | string | null>) =>
 			contextLimit: 16384,
 			outputReserve: 2048,
 			safetyAllowance: 500,
+			concurrency: 4,
 			retainProbabilityMinimum: 0.6,
 			recallRelevanceMinimum: 1.5,
 			...fields,
@@ -41,6 +42,7 @@ describe("Memory Settings public contract", () => {
 		const invalid = await app.handle(apply({ contextLimit: 0 }));
 		expect(invalid.status).toBe(422);
 		expect(await invalid.text()).toContain("positive whole numbers");
+		for (const concurrency of [0, 33, 1.5]) expect((await app.handle(apply({ concurrency }))).status).toBe(422);
 		const unfittable = await app.handle(apply({ contextLimit: 8384, outputReserve: 20480 }));
 		expect(unfittable.status).toBe(422);
 		expect(await unfittable.text()).toContain("smaller than the extraction context limit");

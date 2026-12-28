@@ -17,7 +17,7 @@ import type { DigestWindow } from "./contract";
 import { boxRecordSchema, boxDescriptor } from "../../shared/contract/box";
 import { subscribeDatabaseChanges, watchDatabaseChanges } from "../database/changes";
 import { writeVersionedBox } from "../test-fixtures/versioned-box";
-import { builtInBoxes, loadBoxes, loadBoxVersion } from "./registry";
+import { boxAt, builtInBoxes, loadBoxes, loadBoxVersion } from "./registry";
 import { pinBoxVersion } from "./version-pin";
 
 const masterKey = new Uint8Array(32).fill(3);
@@ -76,6 +76,7 @@ const rejected = () => new Response("", { status: 422 });
 
 let database: Database;
 let stopDigests: (() => Promise<void>) | undefined;
+let restoreConcurrency: (() => void) | undefined;
 beforeEach(() => {
 	database = openObservedDatabase();
 	initializeConnectionSecretKey({ environment: { CONNECTION_SECRET_KEY: Buffer.from(masterKey).toString("base64") } });
@@ -83,6 +84,8 @@ beforeEach(() => {
 afterEach(async () => {
 	await stopDigests?.();
 	stopDigests = undefined;
+	restoreConcurrency?.();
+	restoreConcurrency = undefined;
 	database.close();
 });
 
@@ -414,24 +417,99 @@ test("a retry waits as long as Retry-After asks, and one past the limit fails in
 	expect(backoff.waits).toEqual([]);
 });
 
+const rateLimit = () => new Response("", { status: 429 });
+/** Has the World Clock ask for `asked` digests at once until the test ends. */
+const askFor = (asked: () => number) => {
+	// SAFETY: the World Clock declares a digest, and its loaded copy belongs to this process's registry.
+	const digest = boxAt("world-clock", undefined)!.box.records!.digest! as { concurrency?: () => number };
+	digest.concurrency = asked;
+	restoreConcurrency = () => delete digest.concurrency;
+};
+
 test("a rate limit holds the Box's untried digests until the limited one is tried again, and an outage does not", async () => {
-	const { chat, stub, backoff } = heldClock("One.", "Two.", "Three.", "Four.");
+	const { chat, stub, backoff } = heldClock("One.", "Two.", "Three.", "Four.", "Five.", "Six.");
+	// Halved by the limit, this still leaves room for two.
+	askFor(() => 4);
 	startBoxCatchUp(database, chat.id, "world-clock");
-	await waitFor(() => stub.pending() === 2);
-	stub.release(new Response("", { status: 429 }));
+	await waitFor(() => stub.pending() === 4);
+	stub.release(rateLimit());
 	await waitFor(() => backoff.waits.length === 1);
-	stub.release();
+	for (let index = 0; index < 3; index++) stub.release();
 	await waitFor(() => readBoxCatchUp(database, chat.id, "world-clock")?.remaining === 3);
 	await Bun.sleep(5);
-	expect(stub.contents()).toHaveLength(2);
+	expect(stub.contents()).toHaveLength(4);
 	backoff.waits[0]!.elapse();
 	await waitFor(() => stub.pending() === 2);
-	const [again, next] = stub.contents().slice(2);
+	const [again, next] = stub.contents().slice(4);
 	expect(again).not.toContain("Two.");
-	expect(next).toContain("Three.");
+	expect(next).toContain("Five.");
 	stub.release(unavailable());
-	await waitFor(() => stub.contents().length === 5);
+	await waitFor(() => stub.contents().length === 7);
 	expect(backoff.waits).toHaveLength(1);
+});
+
+test("a Box's digests run as many at once as it asks for, read again as they finish", async () => {
+	const { chat, stub } = heldClock("0.", ...Array.from({ length: 11 }, (_, index) => `${index + 1}.`));
+	let asked = 5;
+	askFor(() => asked);
+	startBoxCatchUp(database, chat.id, "world-clock");
+	await waitFor(() => stub.pending() === 5);
+	await Bun.sleep(5);
+	expect(stub.pending()).toBe(5);
+	asked = 7;
+	stub.release();
+	await waitFor(() => stub.pending() === 7);
+	asked = 1;
+	for (let left = 7; left > 1; left--) stub.release();
+	await waitFor(() => readBoxCatchUp(database, chat.id, "world-clock")?.remaining === 5);
+	await Bun.sleep(5);
+	expect(stub.pending()).toBe(1);
+});
+
+test.each([Number.NaN, 0, 2.5])("a Box that asks for %p at once still digests", async (asked) => {
+	const { chat, stub } = heldClock("One.", "Two.", "Three.");
+	askFor(() => asked);
+	startBoxCatchUp(database, chat.id, "world-clock");
+	await waitFor(() => stub.pending() > 0);
+	expect(stub.pending()).toBeLessThanOrEqual(2);
+});
+
+test("a burst of rate limits halves how many run at once, once, and digests that land win it back", async () => {
+	const { chat, stub, backoff } = heldClock("0.", ...Array.from({ length: 39 }, (_, index) => `${index + 1}.`));
+	askFor(() => 8);
+	startBoxCatchUp(database, chat.id, "world-clock");
+	await waitFor(() => stub.pending() === 8);
+	const elapse = async (count: number) => {
+		await waitFor(() => backoff.waits.length === count);
+		for (const { elapse } of [...backoff.waits]) elapse();
+	};
+	for (let index = 0; index < 8; index++) stub.release(rateLimit());
+	await elapse(8);
+	// Eight limits from one burst count once: 8 becomes 4, not 0.
+	await waitFor(() => stub.pending() === 4);
+	await Bun.sleep(5);
+	expect(stub.pending()).toBe(4);
+
+	// A limit met at the lower number halves it again.
+	stub.release(rateLimit());
+	for (let index = 0; index < 3; index++) stub.release();
+	await waitFor(() => backoff.waits.length === 1);
+	await waitFor(() => stub.pending() === 2);
+	await elapse(1);
+
+	// Two land and it is 3, three more and it is 4, and so on back to 8, and no further.
+	const seen = [2];
+	while (seen.at(-1)! < 8) {
+		const running = seen.at(-1)!;
+		await waitFor(() => stub.pending() === running);
+		for (let index = 0; index < running; index++) stub.release();
+		await waitFor(() => stub.pending() > running);
+		seen.push(running + 1);
+	}
+	await waitFor(() => stub.pending() === 8);
+	await Bun.sleep(5);
+	expect(stub.pending()).toBe(8);
+	expect(seen).toEqual([2, 3, 4, 5, 6, 7, 8]);
 });
 
 test("a retry waiting its turn is dropped when its text changes, its run is cancelled or the queue stops", async () => {

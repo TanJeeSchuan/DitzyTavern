@@ -68,7 +68,12 @@ export interface Box<
 		| { readonly initial: State; fold(state: State, record: Rec, setup: Setup): State }
 		| { readonly initial?: undefined; readonly fold?: undefined }
 	) & {
-		readonly digest?: { readonly window: number; run(window: DigestWindow, ctx: DigestContext): Promise<Rec> };
+		readonly digest?: {
+			readonly window: number;
+			run(window: DigestWindow, ctx: DigestContext): Promise<Rec>;
+			/** The most passages the host may digest for this Box at once, read whenever a digest may start. The host runs fewer after a rate limit. Two when absent. */
+			concurrency?(database: Database): number;
+		};
 	};
 	readonly advance?: {
 		readonly trace?: TSchema;

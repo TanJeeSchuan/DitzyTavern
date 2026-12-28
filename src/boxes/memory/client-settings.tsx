@@ -13,6 +13,7 @@ import {
 	NumberGroup,
 	NumberRow,
 } from "@/box-sdk/client";
+import { MAX_EXTRACTION_CONCURRENCY } from "./contract";
 import { CircleHelp } from "lucide-react";
 import { useCallback, useState } from "react";
 import { loadMemorySettings, saveMemorySettings, type MemorySettings } from "./client-api";
@@ -236,6 +237,20 @@ export function MemorySettingsEditor() {
 							step={1}
 							value={draft.safetyAllowance}
 							onChange={(safetyAllowance) => update({ safetyAllowance })}
+						/>
+					</NumberGroup>
+					<NumberGroup
+						title="Extraction speed"
+						description="How many Messages are read at the same time. When the provider limits requests this drops, then climbs back."
+					>
+						<NumberRow
+							id="memory-concurrency"
+							label="Messages at once"
+							min={1}
+							max={MAX_EXTRACTION_CONCURRENCY}
+							step={1}
+							value={draft.concurrency}
+							onChange={(concurrency) => update({ concurrency })}
 						/>
 					</NumberGroup>
 					<NumberGroup title="Decision thresholds" description="Retain probability controls admission. Relevance score controls recall.">

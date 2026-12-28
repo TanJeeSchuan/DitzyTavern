@@ -5,6 +5,7 @@ import { memoryExports } from "./server-exports";
 import { digestMemory } from "./server-extraction";
 import { memoryItems } from "./server-prompt";
 import { memoryRoutes } from "./server-routes";
+import { readMemorySettings } from "./server-settings";
 import { captureMemoryRecallSnapshot, evaluateMemoryRecallSnapshot, type MemoryRecallSnapshot } from "./server-recall";
 
 // @approved
@@ -12,7 +13,7 @@ import { captureMemoryRecallSnapshot, evaluateMemoryRecallSnapshot, type MemoryR
 //  Memory folds no state.
 const memoryBox = {
 	dependencies: captureMemoryRecallSnapshot,
-	records: { digest: { window: 4, run: digestMemory } },
+	records: { digest: { window: 4, run: digestMemory, concurrency: (database) => readMemorySettings(database).concurrency } },
 	advance: {
 		trace: memoryActivationRecord,
 		fingerprint: ({ dependencies }) => dependencies.freshnessFingerprint,

@@ -2,7 +2,13 @@ import type { Database } from "bun:sqlite";
 import { Value } from "@sinclair/typebox/value";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { putLibraryValue, readLibraryValue, readProfileApiFormat } from "@/box-sdk/server";
-import { memorySettingsValue, type MemorySettingsCommand, type MemorySettingsPayload, type MemorySettingsValue } from "./contract";
+import {
+	MAX_EXTRACTION_CONCURRENCY,
+	memorySettingsValue,
+	type MemorySettingsCommand,
+	type MemorySettingsPayload,
+	type MemorySettingsValue,
+} from "./contract";
 import { InvalidMemoryCommandError, memoryGuard } from "./server-errors";
 
 // @approved
@@ -19,6 +25,7 @@ const defaults: MemorySettingsValue = {
 	contextLimit: 65_536,
 	outputReserve: 16_384,
 	safetyAllowance: 500,
+	concurrency: 4,
 	retainProbabilityMinimum: 0.6,
 	recallRelevanceMinimum: 1.5,
 };
@@ -54,6 +61,8 @@ export const applyMemorySettings = (database: Database, command: MemorySettingsC
 			}
 			if (command.outputReserve + command.safetyAllowance >= command.contextLimit)
 				throw new InvalidMemoryCommandError("The output reserve plus safety allowance must be smaller than the extraction context limit.");
+			if (!Number.isSafeInteger(command.concurrency) || command.concurrency < 1 || command.concurrency > MAX_EXTRACTION_CONCURRENCY)
+				throw new InvalidMemoryCommandError(`Messages at once must be a whole number from 1 to ${MAX_EXTRACTION_CONCURRENCY}.`);
 			if (!(command.retainProbabilityMinimum >= 0 && command.retainProbabilityMinimum <= 1))
 				throw new InvalidMemoryCommandError("The retain probability minimum must be between 0 and 1.");
 			if (!(command.recallRelevanceMinimum >= 0 && command.recallRelevanceMinimum <= 3))
