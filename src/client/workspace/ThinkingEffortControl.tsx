@@ -3,7 +3,7 @@ import type { ThinkingEffort } from "../../shared/contract/generation-settings";
 
 const PROVIDER_DEFAULT = "default";
 const OPTIONS = [
-	{ value: PROVIDER_DEFAULT, label: "Provider default" },
+	{ value: PROVIDER_DEFAULT, label: "Default" },
 	{ value: "low", label: "Low" },
 	{ value: "medium", label: "Medium" },
 	{ value: "high", label: "High" },

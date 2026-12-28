@@ -72,6 +72,20 @@ test("Memory traces render in previews, active Generations and saved details eve
 const openMemorySettings = (page: Page) =>
 	page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Memory", exact: true }).click();
 
+test("extraction starts at low thinking effort, and a saved level is still chosen after a reload", async ({ page, request }) => {
+	const saved = async () => (await (await request.get("/api/boxes/memory/settings")).json()).thinkingEffort;
+	await page.goto("/");
+	await openMemorySettings(page);
+	const effort = page.getByRole("radiogroup", { name: "Thinking effort" });
+	await expect(effort.getByRole("radio", { name: "Low" })).toBeChecked();
+	await effort.getByRole("radio", { name: "Default" }).click();
+	await page.getByRole("button", { name: "Save", exact: true }).click();
+	await expect.poll(saved).toBe(null);
+	await page.reload();
+	await openMemorySettings(page);
+	await expect(effort.getByRole("radio", { name: "Default" })).toBeChecked();
+});
+
 test("an emptied Memory Allowance is not saved as zero, and a typed zero is", async ({ page }) => {
 	await page.goto("/");
 	await page.getByRole("group", { name: "Chat tools" }).getByRole("button", { name: "Memories", exact: true }).click();

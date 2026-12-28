@@ -145,11 +145,11 @@ function GenerationSettings({
 
 						<section aria-labelledby="thinking-effort-title">
 							<h3 id="thinking-effort-title">Thinking effort</h3>
-							<p>How much a reasoning model thinks before it writes. Thinking counts against the Response budget.</p>
+							<p>
+								How much a reasoning model thinks before it writes, counted against the Response budget. Default sends nothing; a model that
+								does not support a level may refuse the request.
+							</p>
 							<ThinkingEffortControl value={thinkingEffort} onChange={setThinkingEffort} />
-							<small className="text-xs text-muted-foreground">
-								A model that does not support a level may refuse the request. Provider default sends nothing.
-							</small>
 						</section>
 
 						<BudgetEditor drafts={budgetDrafts} onChange={updateBudget} loreAllowance={loreAllowance} />

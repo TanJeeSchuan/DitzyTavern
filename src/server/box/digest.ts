@@ -49,8 +49,8 @@ import { settledWithin } from "./settled";
 // one Box's selected Variants without a record behind live work and reports
 // its progress to the Box's window. A digest that meets a transient failure of
 // its model or Decision Model is tried again a few times, holding no worker
-// while it waits. Any other failed digest writes its error to the record slot; live work skips text that already failed, and a catch-up run
-// retries it. A delegating Box's tagged passages run its delegate in the
+// while it waits. Any other failed digest writes its error to the record slot;
+// live work skips text that already failed, and a catch-up run retries it. A delegating Box's tagged passages run its delegate in the
 // same queue, under the same landing rules, one at a time per Chat and Box in
 // passage order, so each sees the record of every earlier passage that ran.
 // Jobs live in memory: work lost on restart is picked up when the passage is

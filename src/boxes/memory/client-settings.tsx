@@ -182,7 +182,7 @@ export function MemorySettingsEditor() {
 						</Field>
 						<Field
 							label="Extraction thinking effort"
-							helper="How much the extraction model thinks before it answers. Thinking counts against the output reserve."
+							helper="How much the extraction model thinks before it answers. Thinking counts against the output reserve. Default sends nothing."
 						>
 							<ThinkingEffortControl value={draft.thinkingEffort} onChange={(thinkingEffort) => update({ thinkingEffort })} />
 						</Field>
