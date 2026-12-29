@@ -92,7 +92,7 @@ Use a deliberate two-voice sans-serif hierarchy:
 - Application controls, navigation, metadata, and technical details use a crisp, compact sans with high small-size clarity.
 - Story prose, human guidance Messages, and the composer use self-hosted Alegreya Sans with regular, medium, and bold weights and native italics.
 
-Small interface text uses 0.75, 0.8, or 0.875rem. Interface text does not go below 0.75rem, except on the Race board, which scales its own lettering.
+Small interface text uses 0.75, 0.8, or 0.875rem. Interface text does not go below 0.75rem, except in the Race Box, which sets its own sizes.
 
 Message prose uses a 1.5 line height with no added tracking, and displays straight quotes and apostrophes as curly ones. H1, H2, and H3 use 1.6em, 1.3em, and 1.1em respectively; H1 and H2 are bold, while H3 is medium weight.
 

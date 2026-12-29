@@ -51,7 +51,7 @@
 .phone-thread small {
 	display: block;
 	color: var(--text-muted);
-	font-size: 0.72rem;
+	font-size: 0.75rem;
 }
 
 .phone-compose {
