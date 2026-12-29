@@ -115,3 +115,8 @@
 	padding: 0;
 	background: none;
 }
+
+/* No one-word last lines. The latest Message keeps plain wrapping, so nothing moves while it streams or when it ends. */
+.story-message:not([data-latest="true"], [data-requested="true"]) .prose-block {
+	text-wrap: pretty;
+}

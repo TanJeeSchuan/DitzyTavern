@@ -21,7 +21,7 @@
 
 .settings-panel-body section h3 {
 	margin: 0;
-	font-size: 0.86rem;
+	font-size: 0.875rem;
 	font-weight: 670;
 }
 
@@ -49,7 +49,7 @@
 
 .overrides-namespace-heading span {
 	color: var(--text-muted);
-	font-size: 0.7rem;
+	font-size: 0.75rem;
 }
 
 .overrides-namespace-heading span[data-transmitting="true"] {
@@ -69,7 +69,7 @@
 .overrides-notice {
 	display: block;
 	color: var(--text-muted);
-	font-size: 0.72rem;
+	font-size: 0.75rem;
 	line-height: 1.45;
 }
 
@@ -126,7 +126,7 @@
 .settings-feedback,
 .settings-feedback-error {
 	margin: 0;
-	font-size: 0.74rem;
+	font-size: 0.75rem;
 	line-height: 1.4;
 }
 
@@ -172,7 +172,7 @@
 .lore-match-result-heading span,
 .lore-match-entry-body small {
 	color: var(--text-muted);
-	font-size: 0.7rem;
+	font-size: 0.75rem;
 }
 
 .lore-match-entry {
@@ -188,7 +188,7 @@
 	gap: 0.75rem;
 	padding: 0.55rem 0.65rem;
 	cursor: pointer;
-	font-size: 0.73rem;
+	font-size: 0.75rem;
 }
 
 .lore-match-entry summary span {
@@ -204,7 +204,7 @@
 
 .lore-match-entry summary strong[data-active="false"] {
 	color: var(--text-muted);
-	font-size: 0.68rem;
+	font-size: 0.75rem;
 	font-weight: 560;
 }
 
@@ -223,7 +223,7 @@
 .lore-match-entry-body p,
 .lore-match-reasons {
 	margin: 0;
-	font-size: 0.72rem;
+	font-size: 0.75rem;
 	line-height: 1.4;
 }
 
@@ -253,7 +253,7 @@
 
 .settings-toggle-row span {
 	color: var(--text-muted);
-	font-size: 0.72rem;
+	font-size: 0.75rem;
 	line-height: 1.45;
 }
 
@@ -261,7 +261,7 @@
 	position: fixed;
 	z-index: 100;
 	right: 1rem;
-	top: 1rem;
+	top: 5.25rem;
 	display: grid;
 	gap: 0.5rem;
 	width: min(24rem, calc(100vw - 2rem));
@@ -306,7 +306,7 @@
 
 .workspace-toast-description {
 	color: var(--text-muted);
-	font-size: 0.76rem;
+	font-size: 0.75rem;
 	line-height: 1.45;
 }
 
@@ -317,17 +317,11 @@
 	margin-top: 0.2rem;
 }
 
-@media (max-width: 720px) {
-	.toast-viewport {
-		top: 4.75rem;
-	}
-}
-
 .control-change-toast[data-state="open"] {
 	animation: generation-toast-in 160ms ease-out;
 }
 .control-change-toast[data-state="closed"] {
-	animation: generation-toast-out 160ms ease-in;
+	animation: generation-toast-out 120ms ease-out;
 }
 
 .generation-error-toast .workspace-toast-heading svg {
@@ -339,7 +333,7 @@
 }
 
 .generation-error-toast[data-state="closed"] {
-	animation: generation-toast-out 120ms ease-in;
+	animation: generation-toast-out 120ms ease-out;
 }
 
 @keyframes generation-toast-in {

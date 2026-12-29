@@ -37,8 +37,12 @@
 	border-radius: 0.6rem;
 	background: transparent;
 	color: var(--text-muted);
-	font-size: 0.73rem;
+	font-size: 0.75rem;
 	font-weight: 610;
+	transition:
+		color 120ms ease,
+		background-color 120ms ease,
+		transform 120ms ease-out;
 }
 
 @media (pointer: coarse) {
@@ -47,16 +51,28 @@
 	}
 }
 
-.edit-action:hover,
 .edit-action:focus-visible {
 	background: var(--surface-muted);
 	color: var(--foreground);
 }
 
-.delete-action:hover,
+@media (hover: hover) {
+	.edit-action:hover {
+		background: var(--surface-muted);
+		color: var(--foreground);
+	}
+}
+
 .delete-action:focus-visible {
 	background: color-mix(in oklch, var(--destructive) 10%, var(--surface));
 	color: var(--destructive);
+}
+
+@media (hover: hover) {
+	.delete-action:hover {
+		background: color-mix(in oklch, var(--destructive) 10%, var(--surface));
+		color: var(--destructive);
+	}
 }
 
 .edit-action svg {
@@ -79,11 +95,12 @@
 	border-radius: 0.75rem;
 	background: transparent;
 	color: var(--text-muted);
-	font-size: 0.72rem;
+	font-size: 0.75rem;
 	font-variant-numeric: tabular-nums;
 	transition:
-		color 150ms ease,
-		background-color 150ms ease;
+		color 120ms ease,
+		background-color 120ms ease,
+		transform 120ms ease-out;
 }
 
 /* Paused while a write settles but still focusable, so closing the Swipe browser can hand focus back. */
@@ -92,10 +109,16 @@
 	opacity: 0.46;
 }
 
-.swipe-count:hover:not(:disabled, [aria-disabled="true"]),
 .swipe-count:focus-visible {
 	background: var(--surface-muted);
 	color: var(--foreground);
+}
+
+@media (hover: hover) {
+	.swipe-count:hover:not(:disabled, [aria-disabled="true"]) {
+		background: var(--surface-muted);
+		color: var(--foreground);
+	}
 }
 
 @media (pointer: coarse) {
@@ -111,7 +134,7 @@
 
 .message-editor > span {
 	color: var(--text-muted);
-	font-size: 0.72rem;
+	font-size: 0.75rem;
 	font-weight: 630;
 }
 

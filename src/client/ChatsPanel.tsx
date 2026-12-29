@@ -69,8 +69,8 @@ export function ChatsPanel({
 
 	return (
 		<div className="panel-body flex flex-col gap-4" inert={mutationsDisabled || undefined} aria-disabled={mutationsDisabled}>
-			<div className="flex items-center gap-2">
-				<label className="search-field flex-1">
+			<div className="flex flex-wrap items-center justify-end gap-2">
+				<label className="search-field order-last basis-full">
 					<Search aria-hidden="true" />
 					<input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search Chats" aria-label="Search Chats" />
 				</label>
@@ -124,7 +124,7 @@ export function ChatsPanel({
 										onClick={() => onSelect(chat.id)}
 									>
 										<span className="flex items-baseline gap-2">
-											<span className="min-w-0 flex-1 truncate text-[0.9rem] font-semibold tracking-[-0.01em]">{chat.title}</span>
+											<span className="min-w-0 flex-1 truncate text-sm font-semibold tracking-[-0.01em]">{chat.title}</span>
 											<time className="shrink-0 text-xs text-muted-foreground" dateTime={chat.updatedAt}>
 												{formatListTime(chat.updatedAt)}
 											</time>

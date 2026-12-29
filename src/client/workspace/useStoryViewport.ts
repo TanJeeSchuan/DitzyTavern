@@ -82,7 +82,8 @@ export function useStoryViewport({ messages, conversationId, hasNewer }: StoryVi
 			}
 			anchorReadingPosition(root);
 		});
-		observer.observe(content);
+		// Its bottom padding follows the composer's height, which only the border box reports.
+		observer.observe(content, { box: "border-box" });
 		return () => observer.disconnect();
 	}, [conversationId]);
 

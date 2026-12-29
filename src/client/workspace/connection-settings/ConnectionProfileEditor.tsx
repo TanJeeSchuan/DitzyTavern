@@ -180,7 +180,7 @@ export function ConnectionProfileEditor({ controller }: { controller: Connection
 
 				<details className="group mt-8 border-t border-border pt-4">
 					<summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
-						<span className="text-[0.86rem] font-semibold">Advanced</span>
+						<span className="text-sm font-semibold">Advanced</span>
 						<ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" />
 					</summary>
 					<div className="mt-4 grid gap-4">

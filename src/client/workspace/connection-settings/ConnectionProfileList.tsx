@@ -107,7 +107,7 @@ export function ConnectionProfileList({
 					profiles={profilesFor("chat")}
 					controller={controller}
 					describe={(profile) => CONNECTION_ADAPTER_LABELS[profile.adapter]}
-					badge={(profile) => (profile.id === activeProfileId ? "This chat" : null)}
+					badge={(profile) => (profile.id === activeProfileId ? "This Chat" : null)}
 					empty={<EmptyProfiles title="No connections yet">Add one to start generating. Chats and imports work without it.</EmptyProfiles>}
 				/>
 			</section>
@@ -309,27 +309,27 @@ function ProfileRows({
 			{profiles.map((profile) => (
 				<li key={profile.id} className="flex items-center hover:bg-muted/50">
 					<button type="button" className={rowClass} onClick={() => controller.chooseProfile(profile)}>
-						<span className="flex items-center gap-2 text-[0.86rem] font-semibold">
+						<span className="flex items-center gap-2 text-sm font-semibold">
 							<span className="truncate">{profile.displayName}</span>
 							{badge(profile) !== null && (
-								<span className="shrink-0 rounded-full bg-primary/10 px-1.5 py-px text-[0.68rem] font-medium text-primary">
-									{badge(profile)}
-								</span>
+								<span className="shrink-0 rounded-full bg-primary/10 px-1.5 py-px text-xs font-medium text-primary">{badge(profile)}</span>
 							)}
 						</span>
-						<span className="truncate text-xs text-muted-foreground">
-							{describe(profile)}
-							{profile.pinnedModels[0] !== undefined && (
-								<>
-									{" "}
-									· <span className="font-mono">{profile.pinnedModels[0]}</span>
-								</>
-							)}
-							{" · "}
+						<span className="flex text-xs text-muted-foreground">
+							<span className="truncate">
+								{describe(profile)}
+								{profile.pinnedModels[0] !== undefined && (
+									<>
+										{" "}
+										· <span className="font-mono">{profile.pinnedModels[0]}</span>
+									</>
+								)}
+							</span>
+							<span className="shrink-0 whitespace-pre">{" · "}</span>
 							{profile.credentialState === "saved" ? (
-								"Key saved"
+								<span className="shrink-0">Key saved</span>
 							) : (
-								<span className="text-destructive">{profile.credentialState === "none" ? "No key" : "Key unreadable"}</span>
+								<span className="shrink-0 text-destructive">{profile.credentialState === "none" ? "No key" : "Key unreadable"}</span>
 							)}
 						</span>
 					</button>
@@ -384,12 +384,14 @@ function DecisionSummary<S>({
 			<span className={rowClass}>
 				{settings === null ? (
 					<>
-						<span className="text-[0.86rem] font-semibold">{preview.loading ? "Loading…" : "Unavailable"}</span>
+						<span className="text-sm font-semibold">{preview.loading ? "Loading…" : "Unavailable"}</span>
 						<span className="text-xs text-muted-foreground">{preview.loading ? `Reading ${name} settings` : "Open to retry"}</span>
 					</>
 				) : (
 					<>
-						<span className="truncate font-mono text-[0.8rem] font-semibold">{model(settings) || "Off"}</span>
+						<span className={`truncate font-semibold ${model(settings) ? "font-mono text-[0.8rem]" : "text-sm"}`}>
+							{model(settings) || "Off"}
+						</span>
 						<span className="truncate text-xs text-muted-foreground">{describe(settings)}</span>
 					</>
 				)}

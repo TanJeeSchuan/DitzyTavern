@@ -25,7 +25,7 @@
 
 .seat-field > span {
 	color: var(--text-muted);
-	font-size: 0.74rem;
+	font-size: 0.75rem;
 	font-weight: 620;
 	letter-spacing: 0.01em;
 }
@@ -38,7 +38,7 @@
 	border-radius: 0.75rem;
 	background: var(--surface-muted);
 	color: var(--foreground);
-	font-size: 0.86rem;
+	font-size: 0.875rem;
 }
 
 .seats-grid {
@@ -66,14 +66,14 @@
 
 .seat-editor-header .seat-role {
 	color: var(--accent-foreground);
-	font-size: 0.72rem;
+	font-size: 0.75rem;
 	font-weight: 720;
 	letter-spacing: 0.02em;
 	text-transform: uppercase;
 }
 
 .seat-editor-header strong {
-	font-size: 0.88rem;
+	font-size: 0.875rem;
 	font-weight: 670;
 	letter-spacing: -0.015em;
 }
@@ -92,7 +92,7 @@
 .seat-details summary {
 	padding: 0.6rem 0.75rem;
 	color: var(--text-muted);
-	font-size: 0.76rem;
+	font-size: 0.75rem;
 	font-weight: 620;
 	cursor: pointer;
 }

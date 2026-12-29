@@ -26,8 +26,10 @@
 	transition: border-color 140ms ease;
 }
 
-.box-dock-tab:hover {
-	border-color: color-mix(in oklch, var(--accent) 45%, var(--border-strong));
+@media (hover: hover) {
+	.box-dock-tab:hover {
+		border-color: color-mix(in oklch, var(--accent) 45%, var(--border-strong));
+	}
 }
 
 .box-dock-tab svg {
@@ -92,7 +94,7 @@
 .box-window-bar h2 {
 	margin: 0;
 	font-family: var(--font-control);
-	font-size: 0.85rem;
+	font-size: 0.875rem;
 	font-weight: 650;
 }
 
@@ -131,7 +133,7 @@
 	background: var(--surface-raised);
 	box-shadow: 0 0.5rem 1.2rem var(--shadow-soft);
 	color: var(--foreground);
-	font-size: 0.72rem;
+	font-size: 0.75rem;
 	font-weight: 620;
 	opacity: 0;
 	pointer-events: none;
@@ -141,16 +143,28 @@
 		transform 120ms ease;
 }
 
-.box-window-action:hover .box-window-action-label,
 .box-window-action:focus-visible .box-window-action-label {
 	opacity: 1;
 	transform: translateY(0);
 }
 
-.box-window-action:hover,
+@media (hover: hover) {
+	.box-window-action:hover .box-window-action-label {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
 .box-window-action:focus-visible {
 	background: var(--surface);
 	color: var(--foreground);
+}
+
+@media (hover: hover) {
+	.box-window-action:hover {
+		background: var(--surface);
+		color: var(--foreground);
+	}
 }
 
 .box-window-action svg {
@@ -182,7 +196,7 @@
 
 .box-timeline h3 {
 	margin: 0;
-	font-size: 0.85rem;
+	font-size: 0.875rem;
 }
 
 .box-timeline ol {
@@ -229,7 +243,7 @@
 	align-items: center;
 	gap: 0.4rem;
 	color: var(--text-muted);
-	font-size: 0.78rem;
+	font-size: 0.8rem;
 }
 
 .box-timeline-read {
@@ -238,7 +252,7 @@
 	justify-content: space-between;
 	gap: 0.5rem;
 	color: var(--text-muted);
-	font-size: 0.78rem;
+	font-size: 0.8rem;
 }
 
 .box-timeline-summary {
@@ -267,10 +281,15 @@
 	transition: opacity 150ms ease;
 }
 
-.box-timeline li:hover .box-timeline-actions,
 .box-timeline li:focus-within .box-timeline-actions,
 .box-timeline-editor .box-timeline-actions {
 	opacity: 1;
+}
+
+@media (hover: hover) {
+	.box-timeline li:hover .box-timeline-actions {
+		opacity: 1;
+	}
 }
 
 .box-timeline-editor {
@@ -330,10 +349,8 @@
 .box-manager h3 {
 	margin: 0;
 	color: var(--text-muted);
-	font-size: 0.72rem;
+	font-size: 0.75rem;
 	font-weight: 640;
-	letter-spacing: 0.06em;
-	text-transform: uppercase;
 }
 
 .box-manager ul {
@@ -352,9 +369,14 @@
 	border-radius: 0.7rem;
 }
 
-.box-manager li:hover,
 .box-manager li:focus-within {
 	background: var(--surface-muted);
+}
+
+@media (hover: hover) {
+	.box-manager li:hover {
+		background: var(--surface-muted);
+	}
 }
 
 .box-manager-icon {
@@ -386,12 +408,17 @@
 	gap: 0.1rem;
 }
 
+.box-manager-copy {
+	font-size: 0.875rem;
+}
+
 .box-manager-copy strong {
 	font-weight: 600;
 }
 
 .box-manager-name {
 	justify-self: start;
+	min-height: 1.5rem;
 	padding: 0;
 	border: 0;
 	background: none;
@@ -407,8 +434,10 @@
 	}
 }
 
-.box-manager-name:hover {
-	color: var(--accent);
+@media (hover: hover) {
+	.box-manager-name:hover {
+		color: var(--accent);
+	}
 }
 
 .box-manager-name:focus-visible {
@@ -428,15 +457,26 @@
 	white-space: nowrap;
 }
 
+@media (pointer: coarse) {
+	.box-manager li .box-manager-actions {
+		opacity: 1;
+	}
+}
+
 /* A row's actions stay reachable by keyboard: focus within the row reveals them. */
 .box-manager-actions {
 	opacity: 0;
 	transition: opacity 120ms ease;
 }
 
-.box-manager li:hover .box-manager-actions,
 .box-manager li:focus-within .box-manager-actions {
 	opacity: 1;
+}
+
+@media (hover: hover) {
+	.box-manager li:hover .box-manager-actions {
+		opacity: 1;
+	}
 }
 
 @media (hover: none) {
@@ -478,9 +518,11 @@
 	stroke-width: 1.8;
 }
 
-.box-lens-mark:hover {
-	color: var(--foreground);
-	text-decoration: underline;
+@media (hover: hover) {
+	.box-lens-mark:hover {
+		color: var(--foreground);
+		text-decoration: underline;
+	}
 }
 
 .box-lens-mark:focus-visible {

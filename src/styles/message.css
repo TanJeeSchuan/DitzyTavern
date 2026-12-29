@@ -4,7 +4,7 @@
 
 .story-message {
 	position: relative;
-	margin-bottom: 3.6rem;
+	margin-bottom: 1.5rem;
 	outline: none;
 }
 
@@ -13,12 +13,17 @@
 	outline-offset: 0.45rem;
 }
 
+/* A tap focuses the Message to show its actions, which are the feedback; the ring is for the keyboard. */
+.story-message[data-selected="true"]:focus-visible {
+	outline: none;
+}
+
 .story-message[data-latest="true"] {
 	margin-bottom: 0;
 }
 
 .story-message[data-latest="true"]:has(+ [data-requested="true"]) {
-	margin-bottom: 3.6rem;
+	margin-bottom: 1.5rem;
 }
 
 .message-header {
@@ -39,7 +44,7 @@
 }
 
 .message-author strong {
-	font-size: 0.82rem;
+	font-size: 0.8rem;
 	font-weight: 680;
 	letter-spacing: -0.012em;
 }
@@ -51,7 +56,7 @@
 	align-items: center;
 	gap: 0.32rem;
 	color: var(--text-muted);
-	font-size: 0.68rem;
+	font-size: 0.75rem;
 	font-weight: 620;
 }
 
@@ -65,7 +70,7 @@
 
 .message-meta {
 	color: var(--text-muted);
-	font-size: 0.7rem;
+	font-size: 0.75rem;
 	display: flex;
 	gap: 0.6rem;
 	opacity: 0;
@@ -96,10 +101,8 @@
 		visibility 150ms ease;
 }
 
-.story-message:hover .message-meta,
 .story-message:focus-within .message-meta,
 .story-message[data-selected="true"] .message-meta,
-.story-message:hover .advanced-actions,
 .story-message:focus-within .advanced-actions,
 .story-message[data-selected="true"] .advanced-actions {
 	opacity: 1;
@@ -108,13 +111,23 @@
 	transform: translateY(0);
 }
 
+@media (hover: hover) {
+	.story-message:hover .message-meta,
+	.story-message:hover .advanced-actions {
+		opacity: 1;
+		visibility: visible;
+		pointer-events: auto;
+		transform: translateY(0);
+	}
+}
+
 .not-in-cast {
 	padding: 0.1rem 0.4rem;
 	border: 1px solid var(--border);
 	border-radius: 999px;
 	background: var(--surface-muted);
 	color: var(--text-muted);
-	font-size: 0.62rem;
+	font-size: 0.75rem;
 	font-weight: 640;
 	letter-spacing: 0.02em;
 }
@@ -136,7 +149,7 @@
 	.advanced-actions {
 		grid-column: 1 / -1;
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(3.9rem, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(3.1rem, 1fr));
 		min-height: 0;
 		overflow: hidden;
 		/* @approved The padding keeps focus rings inside the clip; the margins cancel it. */
@@ -151,7 +164,7 @@
 		gap: 0.25rem;
 		min-height: 3.1rem;
 		padding: 0.35rem 0.2rem;
-		font-size: 0.68rem;
+		font-size: 0.75rem;
 		white-space: nowrap;
 	}
 

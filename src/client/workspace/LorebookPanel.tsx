@@ -119,7 +119,7 @@ function LorebookPanelBody({ conversationId, cast, onClose, mutationsDisabled = 
 					<section className="flex flex-col gap-3" aria-labelledby="chat-lore-title">
 						<div className="flex items-center justify-between gap-2">
 							<h2 id="chat-lore-title" className="text-sm font-semibold whitespace-nowrap">
-								In this chat
+								In this Chat
 							</h2>
 							<ChatLoreSettings
 								scanDepth={attachmentState.scanDepth}
@@ -140,7 +140,7 @@ function LorebookPanelBody({ conversationId, cast, onClose, mutationsDisabled = 
 											onClick={() => openBook(attachment.bookId)}
 										>
 											<span
-												className={`block truncate text-[0.9rem] font-semibold tracking-[-0.01em] ${attachment.enabled ? "" : "text-muted-foreground"}`}
+												className={`block truncate text-sm font-semibold tracking-[-0.01em] ${attachment.enabled ? "" : "text-muted-foreground"}`}
 											>
 												{bookName(attachment.bookId)}
 											</span>
@@ -232,7 +232,7 @@ function LorebookPanelBody({ conversationId, cast, onClose, mutationsDisabled = 
 										className="min-w-0 flex-1 text-left outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
 										onClick={() => void openBook(item.id)}
 									>
-										<span className="block truncate text-[0.9rem] font-semibold tracking-[-0.01em]">{item.name}</span>
+										<span className="block truncate text-sm font-semibold tracking-[-0.01em]">{item.name}</span>
 										<span className="mt-0.5 block truncate text-xs text-muted-foreground">
 											{item.entryCount} {item.entryCount === 1 ? "entry" : "entries"}
 											{item.description === "" ? "" : ` · ${item.description}`}

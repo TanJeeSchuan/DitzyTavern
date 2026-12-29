@@ -19,7 +19,7 @@
 	background: color-mix(in oklch, var(--foreground) 6%, transparent);
 	color: var(--foreground);
 	font-family: var(--font-control);
-	font-size: 0.78rem;
+	font-size: 0.8rem;
 	font-weight: 560;
 	line-height: 1.3;
 	white-space: nowrap;
@@ -56,8 +56,10 @@
 	cursor: pointer;
 }
 
-.move-chip button:hover:not(:disabled) {
-	color: var(--foreground);
+@media (hover: hover) {
+	.move-chip button:hover:not(:disabled) {
+		color: var(--foreground);
+	}
 }
 
 .move-chip svg {

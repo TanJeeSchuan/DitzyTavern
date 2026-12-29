@@ -230,7 +230,7 @@ function GenerationSettings({
 							onClick={onOpenInspector}
 						>
 							<span className="grid gap-0.5">
-								<span className="text-[0.86rem] font-semibold">Request Overrides</span>
+								<span className="text-sm font-semibold">Request Overrides</span>
 								<span className="text-xs text-muted-foreground">{requestOverridesSummary(overridesDrafts, namespace)}</span>
 							</span>
 							<ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />

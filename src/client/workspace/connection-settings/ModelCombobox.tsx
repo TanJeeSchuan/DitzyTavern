@@ -40,7 +40,7 @@ export function ModelCombobox({
 					aria-expanded={open}
 					className="field-input flex items-center justify-between gap-2 text-left"
 				>
-					<span className={value ? "truncate font-mono text-[0.78rem]" : "text-muted-foreground"}>{value || "Choose a model"}</span>
+					<span className={value ? "truncate font-mono text-[0.8rem]" : "text-muted-foreground"}>{value || "Choose a model"}</span>
 					<ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
 				</button>
 			</PopoverTrigger>

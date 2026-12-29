@@ -13,6 +13,7 @@ import {
 import { ProseEditor, type ProseEditorHandle } from "../editor/ProseEditor";
 import type { BoxMoves } from "../../shared/contract/box-generation";
 import { MoveChips } from "./MoveChips";
+import { publishStageHeight } from "../lib/stage-height";
 import type { Store } from "../lib/store";
 
 export type ComposerHandle = Pick<ProseEditorHandle, "insertReference">;
@@ -68,6 +69,8 @@ export function Composer({
 	// @approved
 	// Disabling or swapping the focused control drops focus without a blur event, so read focus again when they change.
 	useEffect(() => setFocused(formRef.current?.contains(document.activeElement) ?? false), [isGenerating, canWrite, stopPending]);
+	// The story keeps clear of the composer however tall its draft grows; a receded composer keeps its height, so receding moves nothing.
+	useLayoutEffect(() => (formRef.current === null ? undefined : publishStageHeight(formRef.current, "--composer-height")), []);
 	const value = useSyncExternalStore(draft.subscribe, draft.get);
 	const isReceded = !useSyncExternalStore(atLatest.subscribe, atLatest.get) && !focused && !isGenerating;
 
@@ -83,7 +86,7 @@ export function Composer({
 			>
 				<PenLine aria-hidden="true" />
 				Write
-				{writerName !== undefined && <small>as {writerName}</small>}
+				{writerName !== undefined && <small className="max-sm:sr-only">as {writerName}</small>}
 			</button>
 			<form
 				ref={formRef}

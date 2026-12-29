@@ -11,7 +11,7 @@
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 0.35rem;
+	gap: 0.15rem;
 	min-width: 0;
 }
 
@@ -39,20 +39,30 @@
 }
 
 .control-select-trigger > svg:last-child {
-	opacity: 0.4;
+	opacity: 0.7;
 	transition: opacity 150ms ease;
 }
 
-.control-select-trigger:hover > svg:last-child,
 .control-select-trigger:focus-visible > svg:last-child,
 .control-select-trigger[data-state="open"] > svg:last-child {
 	opacity: 1;
 }
 
-.control-select-trigger:hover:not(:disabled),
+@media (hover: hover) {
+	.control-select-trigger:hover > svg:last-child {
+		opacity: 1;
+	}
+}
+
 .control-select-trigger:focus-visible,
 .control-select-trigger[data-state="open"] {
 	background: var(--surface-muted);
+}
+
+@media (hover: hover) {
+	.control-select-trigger:hover:not(:disabled) {
+		background: var(--surface-muted);
+	}
 }
 
 .control-select-trigger:focus-visible {
@@ -86,13 +96,13 @@
 
 .control-select-suffix {
 	color: var(--text-muted);
-	font-size: 0.78rem;
+	font-size: 0.8rem;
 	font-weight: 500;
 }
 
+/* Its note takes a row of its own under the toolbar, so the chip stays where it was. */
 .model-selector {
-	min-width: 0;
-	max-width: 100%;
+	display: contents;
 }
 .model-selector-trigger {
 	display: flex;
@@ -101,11 +111,14 @@
 	max-width: 15rem;
 	height: 2rem;
 	padding: 0 0.55rem;
-	border: 1px solid var(--border);
-	border-radius: 999px;
-	background: var(--surface-muted);
+	border: 1px solid transparent;
+	border-radius: 0.8rem;
+	background: transparent;
 	color: var(--text-muted);
-	font-size: 0.72rem;
+	font-size: 0.8rem;
+	transition:
+		background-color 150ms ease,
+		color 150ms ease;
 }
 .model-selector-trigger span {
 	overflow: hidden;
@@ -117,12 +130,20 @@
 	height: 0.8rem;
 	flex: none;
 }
-.model-selector-trigger:is(:hover, :focus-visible) {
+.model-selector-trigger:is(:focus-visible, [data-state="open"]) {
+	background: var(--surface-muted);
 	color: var(--foreground);
 }
+
+@media (hover: hover) {
+	.model-selector-trigger:hover:not(:disabled) {
+		background: var(--surface-muted);
+		color: var(--foreground);
+	}
+}
+
 .model-selector-note {
-	display: block;
-	max-width: 18rem;
+	flex-basis: 100%;
 }
 
 .model-selector-option {
@@ -133,9 +154,14 @@
 	border-radius: 0.45rem;
 }
 
-.model-selector-option:hover,
 .model-selector-option:focus-within {
 	background: var(--accent-softer);
+}
+
+@media (hover: hover) {
+	.model-selector-option:hover {
+		background: var(--accent-softer);
+	}
 }
 
 .model-pin-button {
@@ -153,9 +179,14 @@
 	}
 }
 
-.model-pin-button:hover,
 .model-pin-button:focus-visible {
 	color: var(--accent);
+}
+
+@media (hover: hover) {
+	.model-pin-button:hover {
+		color: var(--accent);
+	}
 }
 
 .model-pin-button[data-active="true"] {
@@ -169,7 +200,7 @@
 	border-radius: 999px;
 	background: var(--surface-muted);
 	color: var(--text-muted);
-	font-size: 0.65rem;
+	font-size: 0.75rem;
 }
 
 .model-pin-button svg {
@@ -181,7 +212,7 @@
 .model-selector-note {
 	margin: 0.4rem;
 	color: var(--text-muted);
-	font-size: 0.7rem;
+	font-size: 0.75rem;
 	line-height: 1.4;
 }
 
@@ -194,7 +225,7 @@
 	grid-column: 1 / -1;
 	margin: 0;
 	color: var(--text-muted);
-	font-size: 0.72rem;
+	font-size: 0.75rem;
 	line-height: 1.4;
 }
 
@@ -219,7 +250,13 @@
 		row-gap: 0;
 	}
 
-	.composer-controls > * {
+	/* Send overlays the end of the last row. */
+	.composer-controls .model-selector-note {
+		padding-right: 3.25rem;
+	}
+
+	.composer-controls > *,
+	.model-selector > * {
 		order: 2;
 	}
 

@@ -51,20 +51,26 @@
 		background-color 160ms ease;
 }
 
-.import-file-button:hover,
 .import-file-button:focus-visible {
 	border-color: var(--focus);
 	background: var(--surface-raised);
 }
 
+@media (hover: hover) {
+	.import-file-button:hover {
+		border-color: var(--focus);
+		background: var(--surface-raised);
+	}
+}
+
 .import-file-button strong {
-	font-size: 0.9rem;
+	font-size: 0.875rem;
 	font-weight: 650;
 }
 
 .import-file-button small {
 	color: var(--text-muted);
-	font-size: 0.76rem;
+	font-size: 0.75rem;
 }
 
 .import-file-icon {
@@ -90,7 +96,7 @@
 	border-radius: 0.8rem;
 	background: color-mix(in oklch, var(--destructive) 9%, transparent);
 	color: var(--foreground);
-	font-size: 0.82rem;
+	font-size: 0.8rem;
 	line-height: 1.5;
 }
 
@@ -106,7 +112,7 @@
 
 .import-staging strong {
 	color: var(--foreground);
-	font-size: 0.9rem;
+	font-size: 0.875rem;
 }
 
 .import-staging p {
@@ -160,7 +166,7 @@
 	margin: 0;
 	padding: 0.75rem 0.85rem;
 	border-radius: 0.8rem;
-	font-size: 0.82rem;
+	font-size: 0.8rem;
 	line-height: 1.5;
 }
 
@@ -201,7 +207,7 @@
 .import-sha {
 	font-family: ui-monospace, "SFMono-Regular", "Cascadia Mono", monospace;
 	word-break: break-all;
-	font-size: 0.72rem;
+	font-size: 0.75rem;
 	line-height: 1.5;
 }
 
@@ -246,14 +252,14 @@
 }
 
 .import-group-header strong {
-	font-size: 0.88rem;
+	font-size: 0.875rem;
 	font-weight: 650;
 	word-break: break-word;
 }
 
 .import-group-header small {
 	color: var(--text-muted);
-	font-size: 0.72rem;
+	font-size: 0.75rem;
 }
 
 .import-suggestion {
@@ -311,14 +317,14 @@
 }
 
 .import-confirm-cancel strong {
-	font-size: 0.86rem;
+	font-size: 0.875rem;
 	font-weight: 650;
 }
 
 .import-confirm-cancel p {
 	margin: 0.2rem 0 0;
 	color: var(--text-muted);
-	font-size: 0.78rem;
+	font-size: 0.8rem;
 	line-height: 1.5;
 }
 
@@ -360,7 +366,7 @@
 	border-radius: 999px;
 	background: color-mix(in oklch, var(--accent) 8%, transparent);
 	color: var(--accent-foreground);
-	font-size: 0.62rem;
+	font-size: 0.75rem;
 	font-weight: 650;
 	letter-spacing: 0.02em;
 	vertical-align: 0.15em;
@@ -372,7 +378,7 @@
 	gap: 0.4rem;
 	flex: none;
 	color: var(--text-muted);
-	font-size: 0.72rem;
+	font-size: 0.75rem;
 	font-weight: 650;
 }
 
@@ -418,7 +424,7 @@
 
 .import-outcome-choice small {
 	color: var(--text-muted);
-	font-size: 0.72rem;
+	font-size: 0.75rem;
 	line-height: 1.4;
 }
 
@@ -435,7 +441,7 @@
 
 .import-fork-picker > span {
 	color: var(--text-muted);
-	font-size: 0.7rem;
+	font-size: 0.75rem;
 	font-weight: 650;
 }
 
@@ -451,7 +457,7 @@
 	border: 1px solid color-mix(in oklch, var(--accent) 35%, var(--border));
 	border-radius: 0.75rem;
 	background: color-mix(in oklch, var(--accent) 8%, transparent);
-	font-size: 0.78rem;
+	font-size: 0.8rem;
 	line-height: 1.45;
 }
 
@@ -484,7 +490,7 @@
 	border-radius: 0.7rem;
 	background: var(--surface-raised);
 	color: var(--foreground);
-	font-size: 0.78rem;
+	font-size: 0.8rem;
 	font-weight: 600;
 }
 
@@ -511,11 +517,13 @@
 	gap: 0.5rem;
 	padding: 0.35rem 0.5rem;
 	border-radius: 0.55rem;
-	font-size: 0.78rem;
+	font-size: 0.8rem;
 }
 
-.import-message-entry:hover {
-	background: var(--surface-muted);
+@media (hover: hover) {
+	.import-message-entry:hover {
+		background: var(--surface-muted);
+	}
 }
 
 .import-message-entry input {
@@ -537,7 +545,7 @@
 	border-radius: 999px;
 	background: color-mix(in oklch, var(--accent) 12%, transparent);
 	color: var(--accent-foreground);
-	font-size: 0.62rem;
+	font-size: 0.75rem;
 	font-weight: 650;
 }
 
@@ -551,7 +559,7 @@
 	border: 1px solid var(--border);
 	border-radius: 0.7rem;
 	background: var(--surface-raised);
-	font-size: 0.76rem;
+	font-size: 0.75rem;
 }
 
 .import-split-bar > span,
@@ -616,14 +624,14 @@
 	border-radius: 999px;
 	background: var(--surface-raised);
 	color: var(--text-muted);
-	font-size: 0.66rem;
+	font-size: 0.75rem;
 	font-weight: 650;
 	letter-spacing: 0.02em;
 }
 
 .import-review-participants li small {
 	color: var(--text-muted);
-	font-size: 0.7rem;
+	font-size: 0.75rem;
 	grid-column: 1 / -1;
 }
 
@@ -755,7 +763,7 @@
 	border-radius: 0.8rem;
 	background: color-mix(in oklch, var(--destructive) 9%, transparent);
 	color: var(--foreground);
-	font-size: 0.82rem;
+	font-size: 0.8rem;
 	line-height: 1.55;
 	text-align: center;
 }
@@ -797,8 +805,10 @@
 	font-weight: 640;
 }
 
-.chat-fork-source:hover strong {
-	text-decoration: underline;
+@media (hover: hover) {
+	.chat-fork-source:hover strong {
+		text-decoration: underline;
+	}
 }
 
 .chat-fork-source svg {

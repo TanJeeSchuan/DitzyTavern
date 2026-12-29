@@ -6,7 +6,7 @@ This document is the visual and interaction design source of truth for the first
 
 The initial scope excludes group-chat orchestration, a dedicated co-writer response role, and automatic identification of individual speakers inside generated prose.
 
-Amendments to the initial direction (replacing earlier single-identity composer guidance): the composer exposes **two editable Cast-only Control selectors** — `Writing as <human>` and `Responding as <model>` — reflecting the current human and model Control assignments. Selecting the opposite seat's occupant is described as an atomic swap. Portraits show uploaded artwork wherever identity is rendered, falling back to the name's first letter when a Definition has none; character-derived ambient color remains **deferred**. Active/inactive Cast membership and group-chat turn-taking remain out of scope; the Cast is an ordered roster of active Participants with append-only positioning.
+Amendments to the initial direction (replacing earlier single-identity composer guidance): the composer exposes **two editable Cast-only Control selectors** — `Writing as <human>` and `Responding as <model>` — reflecting the current human and model Control assignments. Selecting the opposite seat's occupant is described as an atomic swap. Portraits show uploaded artwork wherever identity is rendered, falling back to the name's first letter when a Definition has none. The ambient field takes the replying Participant's color, derived from the name; deriving it from artwork remains **deferred**. Active/inactive Cast membership and group-chat turn-taking remain out of scope; the Cast is an ordered roster of active Participants with append-only positioning.
 
 ## Project and page intent
 
@@ -92,6 +92,8 @@ Use a deliberate two-voice sans-serif hierarchy:
 - Application controls, navigation, metadata, and technical details use a crisp, compact sans with high small-size clarity.
 - Story prose, human guidance Messages, and the composer use self-hosted Alegreya Sans with regular, medium, and bold weights and native italics.
 
+New small interface text should use 0.75, 0.8, or 0.875rem, and never less than 0.75rem. Some older labels are still 13px, and a Box may set its own sizes, as Race and Phone do.
+
 Message prose uses a 1.5 line height with no added tracking, and displays straight quotes and apostrophes as curly ones. H1, H2, and H3 use 1.6em, 1.3em, and 1.1em respectively; H1 and H2 are bold, while H3 is medium weight.
 
 The prose face must be restrained rather than bubbly. It should not resemble children's software or casual social messaging. The distinction between the two voices should be clear but harmonious.
@@ -107,7 +109,8 @@ DitzyTavern supports an adaptive daylight and evening theme from the start.
 - Daylight uses mineral-white tonal surfaces with dark charcoal text.
 - Evening uses deep charcoal tonal surfaces with softly lifted text and controls.
 - Both modes use the same neutral family and preserve equivalent hierarchy.
-- Muted coral is the single interface accent across both themes.
+- Muted coral is the single interface accent across both themes. Send uses the same coral as every other primary action.
+- Letter portraits use a muted color of the Participant's own, derived from the name. It identifies people and never marks a control or a state.
 
 The app icon keeps its own colors in both themes. Settings → Appearance lets each browser choose the icon for the navigation rail, mobile header, and browser tab. Foxtail is the default and the installed app icon.
 
@@ -115,13 +118,11 @@ Muted coral carries focus, selection, active authorship, and important actions. 
 
 Quoted dialogue in story prose uses a muted teal, and italic actions outside quotes use a dusty violet (`--accent-action`). They are the only hues inside prose, are never character-derived, and stay clear of coral so they never read as interactive. Italics inside a quote are emphasis and keep the dialogue teal.
 
-Character-derived color is allowed only in the decorative ambient field. It must be low-saturation, nonsemantic, and isolated from text, controls, focus states, status colors, and the central story canvas.
+Character-derived color is allowed only in letter portraits and the decorative ambient field. Both must be low-saturation and nonsemantic. Ambient color is isolated from text, controls, focus states, status colors, and the central story canvas.
 
-**Future work, not built:** the ambient field following the current composer identity. Today it paints the three fixed theme colors `--ambient-one` to `--ambient-three` for everyone. When it is built:
+The ambient field takes the color of the Participant who replies, the same color as their letter portrait. It fades when the replying Participant or the Chat changes, and never recolors the rest of the application.
 
-- A Participant named Writer uses the neutral brand ambience with a restrained coral influence.
-- A selected character may gently influence the ambient field using colors derived from that character's artwork.
-- Identity changes should produce a soft transition, not an abrupt recoloring of the application.
+**Future work, not built:** deriving that color from the Participant's artwork.
 
 ## Layout and composition rules
 
@@ -148,6 +149,7 @@ Character-derived color is allowed only in the decorative ambient field. It must
 - Generated Messages follow a consistent vertical rhythm.
 - Paragraph spacing supports long-form reading.
 - Message boundaries are defined by author headers, whitespace, and action placement rather than enclosing every Message in a card.
+- An action row that is hidden at idle counts as part of the gap between Messages.
 - The composition remains disciplined. Important Messages do not change scale or layout based on narrative drama.
 
 ## Spacing, geometry, radius, and materiality
@@ -160,6 +162,8 @@ Character-derived color is allowed only in the decorative ambient field. It must
 - Use tonal layering as the primary material system.
 - Separate neighboring surfaces through value, spacing, and sparse borders.
 - Shadows are reserved for true floating hierarchy, such as the composer or an overlay. They should be subtle and tinted toward the surrounding theme.
+- Buttons share one corner radius. Outline buttons sit on the raised surface, never on the page background.
+- Dialogs, drawers, and the Swipe browser dim what is behind them without blurring it.
 - Do not use frosted glass, pervasive translucency, or decorative bevels.
 
 The overall spacing is balanced rather than airy. The story needs breathing room, while rails, headers, and panels remain efficient enough for power use.
@@ -213,7 +217,10 @@ Motion is gently responsive and always motivated.
 - Do not simulate a theatrical typewriter.
 - The floating composer recedes while the user reads older Messages and returns near the latest Message, on focus, or through a keyboard action. It stays open while a Generation runs.
 - The story view glides to the latest content while the user is at the bottom, and stops following once they scroll up.
-- Future work: once ambient color follows the composer identity (see Color and theme direction), it transitions softly when the identity changes.
+- While the user reads older Messages, the icons in the navigation rail and the Chat tools group dim until hovered or focused, never below 3:1 contrast.
+- Press feedback takes about 120ms, small surfaces about 160ms, and panels about 260ms to open and 180ms to close. Movement eases out, and leaving is no slower than arriving.
+- Repeated keyboard actions, such as changing Swipes with the arrow keys, do not animate.
+- New hover styles should apply only where the pointer can hover, so nothing stays highlighted after a tap. Some Boxes do not follow this yet.
 
 No ambient loops are required. No motion should compete with prose. Reduced-motion preferences must replace movement with stable, immediate state changes.
 
@@ -221,7 +228,7 @@ No ambient loops are required. No motion should compete with prose. Reduced-moti
 
 ### Application shell
 
-- Slim icon-only desktop rail with immediate hover and keyboard-focus labels.
+- Slim icon-only desktop rail with immediate hover and keyboard-focus labels. Chats, Characters, Lorebooks, and Gallery form one group; the panels that drive the model form a second.
 - Boxes opens the left panel for adding, disabling, and removing Boxes in the active Chat, and every row in it opens its Box. The composer's launchers cover only the Boxes enabled in this Chat, so an off Box is reached from the Box manager, its header item or its dock.
 - Labelled navigation drawer, opened from the Story header, on narrow desktop and mobile.
 - Abstract ambient field visible mainly around the fixed story canvas and unused utility bays.
@@ -273,7 +280,7 @@ No ambient loops are required. No motion should compete with prose. Reduced-moti
 
 ### Floating composer
 
-- Show the model chip directly in the toolbar. It opens one searchable picker, without an intermediate connection popover. Explain preview locks beside the chip.
+- Order the toolbar as human seat, model seat, then model. The model is a quiet control that opens one searchable picker, without an intermediate connection popover. Explain preview locks on a row of their own under the toolbar, so no control moves.
 
 - Use two editable, Cast-only Control selectors as quiet pills in the composer toolbar beside Send: the human seat (person glyph, accessibly labelled **Writing as**) and the model seat (sparkle glyph, reading "<name> replies", accessibly labelled **Responding as**), each reflecting the current assignment. The placeholder names the human seat (`What does <name> do next?`).
 - Selecting the opposite seat's occupant is visibly described as a swap and performs one atomic exchange of the two assignments, so a two-Participant Cast can never become locked.
@@ -285,7 +292,7 @@ No ambient loops are required. No motion should compete with prose. Reduced-moti
 - The composer floats above the lower edge of the central story surface as an opaque tonal layer.
 - It recedes while the user reads older Messages and returns when writing intent resumes.
 - It stays open while a Generation runs, because it holds the Stop control.
-- It must not obscure the latest Message or create unstable content jumps.
+- It must not obscure the latest Message or its actions, however long the draft, or create unstable content jumps.
 
 ### Live generation
 
@@ -392,8 +399,8 @@ These items are intentionally nonblocking for the first design pass:
 - Validate the composer identity control with the human seat's persona and character selections before designing secondary composer actions.
 - Test long generated Messages, multiple Swipes, streaming, editing, errors, and provenance disclosure. A short successful Message is not a sufficient design test.
 - Validate all idle, hover, focus, touch-selected, open, loading, streaming, and error states.
-- Test daylight and evening themes with multiple character artworks. Once character-derived ambience is built, it must remain restrained and must not contaminate semantic colors.
+- Test daylight and evening themes with multiple character artworks. Character-derived ambience must remain restrained and must not contaminate semantic colors.
 - Test narrow desktop and mobile as full authoring environments, including nested panel navigation and return-to-story position.
-- Use real imported character artwork when validating portrait crops, and ambient color behavior once it is built.
+- Use real imported character artwork when validating portrait crops, and check the ambient color against several Participants.
 - Keep advanced controls discoverable without allowing them to dominate the idle reading surface.
 - Do not resolve deferred items silently during implementation. Record and review any proposed expansion of scope.

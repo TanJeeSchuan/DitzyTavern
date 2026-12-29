@@ -26,6 +26,7 @@ import { GenerationDetailsPanel } from "../GenerationDetailsPanel";
 import { isStoryReady, previewNavigationNeedsConfirmation } from "../story";
 import { invalidateChatLists, type ThemePreference } from "../workspace";
 import type { PrimaryPanelName } from "./types";
+import { identityHue } from "../identity-hue";
 import { NavigationDrawer, NavigationRail } from "./NavigationRail";
 import { NewChatSurface } from "./NewChatSurface";
 import { PrimaryPanelView } from "./PrimaryPanelView";
@@ -340,6 +341,8 @@ export function ActiveWritingWorkspace({
 			? "Confirm or cancel the Swipe preview to paint."
 			: undefined;
 	const composerRef = useRef<ComposerHandle>(null);
+	const responding = session.conversation?.cast.find(({ id }) => id === session.conversation?.control.modelParticipantId);
+	const roomHue = identityHue(responding?.name ?? "");
 	const paintDrafts = useRef(new Map<number, Pick<PaintTarget, "brief" | "ask">>());
 	const openPaint = (variantId: number, brief?: string, ask = "", adopt?: () => Promise<boolean>) => {
 		if (paintDisabledReason !== undefined) return;
@@ -373,7 +376,7 @@ export function ActiveWritingWorkspace({
 				<VariantStreamsContext value={generation.streams}>
 					<Toast.Provider duration={8_000} swipeDirection="right">
 						<div className="workspace">
-							<div className="ambient-field" aria-hidden="true" />
+							<div className="ambient-field" aria-hidden="true" style={{ "--room-hue": roomHue }} />
 							<NavigationRail activePanel={panelState.primaryPanel} inspecting={inspectionLocked} onOpenPanel={togglePanel} />
 							<NavigationDrawer
 								open={navigationOpen}

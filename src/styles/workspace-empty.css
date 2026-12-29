@@ -72,7 +72,7 @@
 .workspace-empty p {
 	margin: 0.5rem 0 0;
 	color: var(--text-muted);
-	font-size: 0.9rem;
+	font-size: 0.875rem;
 	line-height: 1.55;
 	text-wrap: pretty;
 }
@@ -86,7 +86,7 @@
 .workspace-empty-actions .primary-button,
 .workspace-empty-actions .secondary-button {
 	min-height: 2.8rem;
-	font-size: 0.84rem;
+	font-size: 0.875rem;
 }
 
 .workspace-empty-actions svg,
@@ -115,8 +115,10 @@
 	transition: color 150ms ease;
 }
 
-.workspace-empty-settings:hover {
-	color: var(--foreground);
+@media (hover: hover) {
+	.workspace-empty-settings:hover {
+		color: var(--foreground);
+	}
 }
 
 .workspace-loading {
