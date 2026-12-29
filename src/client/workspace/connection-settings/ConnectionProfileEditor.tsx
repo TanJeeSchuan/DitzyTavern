@@ -5,6 +5,7 @@ import { AppSelect } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { CONNECTION_ADAPTER_LABELS, type ConnectionProfileDraft, type TestConnectionResult } from "../../connection-settings";
+import { isBaseUrl } from "../../../shared/connection-url";
 import { Switch } from "@/components/ui/switch";
 import { DeletionDialog } from "./DeletionDialog";
 import { SaveFooter } from "../../SaveFooter";
@@ -132,7 +133,7 @@ export function ConnectionProfileEditor({ controller }: { controller: Connection
 						onChange={setCredentialDraft}
 						saved={(selectedProfile ?? providerProfiles[0])?.credentialState ?? "none"}
 						pending={controller.saving}
-						onRemove={() => void controller.resetCredential()}
+						onRemove={selectedProfile && (() => void controller.resetCredential())}
 					/>
 					{providerProfiles.length > 0 && <AbilitySwitches controller={controller} current={ability} />}
 					{formatOptions.length > 1 && (
@@ -326,7 +327,7 @@ export function ConnectionProfileEditor({ controller }: { controller: Connection
 function AbilitySwitches({ controller, current }: { controller: ConnectionSettingsController; current: Ability }) {
 	const navigate = useNavigationRequest();
 	const { providerProfiles } = controller;
-	const shareable = providerProfiles.every(({ requestUrl }) => URL.canParse(requestUrl) && new URL(requestUrl).pathname.endsWith("/"));
+	const shareable = providerProfiles.every(({ requestUrl }) => isBaseUrl(requestUrl));
 	return (
 		<Field
 			label="Abilities"
@@ -367,7 +368,7 @@ function AbilitySwitches({ controller, current }: { controller: ConnectionSettin
 								onCheckedChange={(on) => {
 									if (on) open();
 									else if (saved !== undefined) controller.requestProfileDeletion(saved, "ability");
-									else if (providerProfiles[0] !== undefined) controller.chooseProfile(providerProfiles[0]);
+									else controller.dropAbility();
 								}}
 							/>
 						</li>

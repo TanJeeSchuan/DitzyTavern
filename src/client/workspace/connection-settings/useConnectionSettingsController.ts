@@ -79,6 +79,8 @@ export type ConnectionSettingsController = {
 	providerProfiles: readonly ConnectionProfile[];
 	/** Opens an Ability of the open provider, or a draft that adds it. */
 	chooseAbility: (ability: Ability) => void;
+	/** Leaves an Ability that was never saved. */
+	dropAbility: () => void;
 	refreshModelsDisabledReason: string | undefined;
 	resolvedRequestUrl: string;
 	choosePreset: (preset: ConnectionPreset) => void;
@@ -141,9 +143,9 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 	const providerProfiles = profilesOf(providerId);
 	useLayoutEffect(() => {
 		if (session === null || settings === null) return;
-		const server = profileEditAt(settings, selectedProfileId);
+		const server = profileEditAt(settings, selectedProfileId, joiningProviderId);
 		if (server !== null) dispatch({ type: "observed", server });
-	}, [dispatch, selectedProfileId, session, settings]);
+	}, [dispatch, selectedProfileId, joiningProviderId, session, settings]);
 	const loadError = settingsQuery.isError || presetsQuery.isError ? LOAD_ERROR : null;
 	// @approved
 	//  A conflict carries the revision it saw; when the cache already holds a
@@ -281,23 +283,34 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 	};
 
 	const chooseAbility = (ability: Ability) => {
-		const saved = providerProfiles.find((profile) => provides(profile.apiFormat, ability));
-		const [sibling] = providerProfiles;
+		// Saving first can run this from before the save, so it reads what the save left.
+		const current = client.getQueryData<ConnectionSettings>(settingsKey);
+		if (current === undefined) return;
+		const { revision } = current;
+		const siblings = current.profiles.filter((profile) => profile.providerId === providerId);
+		const saved = siblings.find((profile) => provides(profile.apiFormat, ability));
+		const [sibling] = siblings;
 		const [format] = formatsFor(ability);
-		if (saved !== undefined) return chooseProfile(saved);
+		if (saved !== undefined) return dispatch({ type: "choose-profile", profile: saved, revision });
 		if (sibling === undefined || format === undefined) return;
 		const known = presets.find(({ profile }) => provides(profile.apiFormat, ability) && profile.requestUrl === sibling.requestUrl);
 		const profile = known?.profile ?? {
 			...blankProfileFor(format),
-			modelsUrl: sibling.modelsUrl,
+			// A Models URL with a query lists one kind of model.
+			modelsUrl: siblings.find(({ modelsUrl }) => !modelsUrl.includes("?"))?.modelsUrl ?? "",
 			adapter: ability === "images" && sibling.adapter === "deepseek" ? "openai-compatible" : sibling.adapter,
 		};
 		dispatch({
 			type: "choose-preset",
 			revision,
-			providerId: sibling.providerId,
+			sibling,
 			preset: { profile: { ...profile, displayName: sibling.displayName, requestUrl: sibling.requestUrl } },
 		});
+	};
+
+	const dropAbility = () => {
+		const [sibling] = providerProfiles;
+		if (sibling !== undefined) dispatch({ type: "drop-ability", sibling, revision });
 	};
 
 	const duplicateProfile = (profile: ConnectionProfile) =>
@@ -389,7 +402,7 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 			return false;
 		}
 		if (result.outcome === "conflict") {
-			const theirs = profileEditAt(current, selectedProfileId);
+			const theirs = profileEditAt(current, selectedProfileId, joiningProviderId);
 			if (theirs === null) dispatch({ type: "apply-failed", submitted, message: PROFILE_NOT_FOUND_ERROR });
 			else dispatch({ type: "apply-conflicted", submitted, theirs, message: APPLY_CONFLICT_ERROR });
 			return false;
@@ -463,6 +476,7 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 		deletionScope,
 		providerProfiles,
 		chooseAbility,
+		dropAbility,
 		refreshModelsDisabledReason,
 		resolvedRequestUrl,
 		choosePreset,

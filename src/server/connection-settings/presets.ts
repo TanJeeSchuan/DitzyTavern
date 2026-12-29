@@ -105,6 +105,17 @@ export const connectionPresets: readonly ConnectionPresetPayload[] = [
 		profile: blankProfileFor("chat-completions"),
 	},
 	{
+		id: "openrouter-embeddings",
+		label: "OpenRouter Embeddings",
+		description: "Embedding models through OpenRouter.",
+		profile: {
+			...blankProfileFor("embeddings"),
+			displayName: "OpenRouter Embeddings",
+			requestUrl: "https://openrouter.ai/api/v1/",
+			modelsUrl: "https://openrouter.ai/api/v1/embeddings/models",
+		},
+	},
+	{
 		id: "openai-compatible-embeddings",
 		label: "Embeddings",
 		description: "An OpenAI-compatible embeddings endpoint for Boxes that find related text.",

@@ -1,3 +1,4 @@
+import { isBaseUrl } from "../../shared/connection-url";
 import { abilityOf, provides, type Ability } from "../../shared/api-formats";
 import { Value } from "@sinclair/typebox/value";
 import { connectionProfile } from "../../shared/contract/connection-settings";
@@ -256,7 +257,7 @@ export function requireUsableProvider(db: ConnectionSettingsDb, providerId: numb
 	const [first] = profiles;
 	if (new Set(abilities).size < abilities.length)
 		throw new InvalidConnectionProfileError(`${first?.display_name} already has a connection for that.`);
-	if (first !== undefined && profiles.length > 1 && !new URL(first.request_url).pathname.endsWith("/"))
+	if (first !== undefined && profiles.length > 1 && !isBaseUrl(first.request_url))
 		throw new InvalidConnectionProfileError("A Request URL that several kinds of model share must be a base URL ending in a slash.");
 }
 

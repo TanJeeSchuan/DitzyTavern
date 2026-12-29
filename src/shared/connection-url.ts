@@ -3,6 +3,9 @@ import type { ConnectionProfileDraftPayload } from "./contract/connection-settin
 
 type ImageRequest = { adapter: ConnectionProfileDraftPayload["adapter"]; references: boolean };
 
+/** Whether each Ability can add its own path to `url`. */
+export const isBaseUrl = (url: string): boolean => URL.canParse(url) && new URL(url).pathname.endsWith("/");
+
 export function resolveRequestUrl(
 	requestUrl: string,
 	...[apiFormat, imageRequest]:

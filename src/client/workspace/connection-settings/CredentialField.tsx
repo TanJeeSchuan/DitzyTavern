@@ -18,7 +18,8 @@ export function CredentialField({
 	onChange: (value: string) => void;
 	saved: ConnectionProfile["credentialState"];
 	pending: boolean;
-	onRemove: () => void;
+	/** Absent when no saved connection is open to remove it from. */
+	onRemove: (() => void) | undefined;
 }) {
 	const [confirming, setConfirming] = useState(false);
 	return (
@@ -45,7 +46,7 @@ export function CredentialField({
 						}
 					/>
 				</div>
-				{saved !== "none" && (
+				{saved !== "none" && onRemove && (
 					<Button
 						type="button"
 						size="sm"
@@ -78,7 +79,7 @@ export function CredentialField({
 							variant="destructive"
 							onClick={() => {
 								setConfirming(false);
-								onRemove();
+								onRemove?.();
 							}}
 						>
 							Remove

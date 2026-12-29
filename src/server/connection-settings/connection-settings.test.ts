@@ -409,13 +409,10 @@ describe("Connection Settings", () => {
 		test("refuses a second connection for one Ability, and an exact endpoint for several", () => {
 			const { chat } = shared();
 			expect(() => settings.createProfile({ expectedRevision: 2, providerId: chat.providerId, profile: painter() })).toThrow("already has");
-			expect(() =>
-				settings.applyProfile({
-					expectedRevision: 2,
-					profileId: chat.id,
-					profile: { ...deepSeekDraft(), requestUrl: "https://api.deepseek.com/chat/completions" },
-				}),
-			).toThrow("base URL ending in a slash");
+			for (const requestUrl of ["https://api.deepseek.com/chat/completions", ""])
+				expect(() =>
+					settings.applyProfile({ expectedRevision: 2, profileId: chat.id, profile: { ...deepSeekDraft(), requestUrl } }),
+				).toThrow("base URL ending in a slash");
 			expect(settings.get()).toMatchObject({ revision: 2, profiles: [{ requestUrl: chat.requestUrl }, { requestUrl: chat.requestUrl }] });
 			expect(() => settings.createProfile({ expectedRevision: 2, providerId: 99, profile: painter() })).toThrow(
 				ConnectionProfileNotFoundError,

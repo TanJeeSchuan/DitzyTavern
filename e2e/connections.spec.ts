@@ -1,3 +1,4 @@
+import type { ConnectionSettingsCommandPayload } from "../src/shared/contract/connection-settings";
 import { test, expect, enableDecisionModels, holdRoute } from "./fixtures";
 import { firstCall, isChatModelCall, isDecisionModelCall } from "./protocol";
 
@@ -249,4 +250,55 @@ test("a provider gains Images with its saved key, keeps the Chat's model, and lo
 	await dialog.getByRole("button", { name: "Turn off" }).click();
 	await expect(page.getByRole("switch", { name: "Images" })).not.toBeChecked();
 	expect((await profiles()).at(-1)).toMatchObject({ apiFormat: "chat-completions", credentialState: "saved" });
+});
+
+test.describe("switching Abilities", () => {
+	test.use({ allowedBrowserErrors: /status of 409/ });
+	test("keeps the provider's unsaved address and key, and never brings back an old address", async ({ page, request }) => {
+		const command = async (data: ConnectionSettingsCommandPayload) => {
+			const { revision } = await (await request.get("/api/connection-settings")).json();
+			const response = await request.post("/api/connection-settings/commands", { data: { ...data, expectedRevision: revision } });
+			return (await response.json()).settings.profiles.at(-1);
+		};
+		const { presets } = await (await request.get("/api/connection-settings/presets")).json();
+		const preset = presets.find(({ id }: { id: string }) => id === "openrouter-images").profile;
+		const saved = await command({
+			type: "create-profile",
+			expectedRevision: 0,
+			profile: { ...preset, displayName: "Gateway" },
+			credential: "sk-e2e",
+		});
+		const url = page.getByRole("textbox", { name: "Request URL" });
+		await page.goto("/");
+		await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Connections" }).click();
+		await page.getByRole("button", { name: /^Gateway/ }).click();
+
+		await page.getByRole("switch", { name: "Embeddings" }).click();
+		await expect(page.getByRole("textbox", { name: "Models URL" })).toHaveValue("https://openrouter.ai/api/v1/embeddings/models");
+		await expect(page.getByRole("button", { name: "Remove", exact: true })).toHaveCount(0);
+		await url.fill("https://typed.invalid/v1/");
+		await page.getByRole("textbox", { name: "API key" }).fill("sk-typed");
+		await page.getByRole("switch", { name: "Embeddings" }).click();
+		await expect(page.getByText("Not saved yet")).toHaveCount(0);
+		await expect(url).toHaveValue("https://typed.invalid/v1/");
+		await expect(page.getByRole("textbox", { name: "API key" })).toHaveValue("sk-typed");
+
+		await page.getByRole("switch", { name: "Decisions" }).click();
+		await page.getByRole("dialog", { name: "Unsaved changes" }).getByRole("button", { name: "Save and leave" }).click();
+		await expect(page.getByText("Sends to https://typed.invalid/v1/systemone.")).toBeVisible();
+		await expect(page.getByRole("textbox", { name: "Models URL" })).toHaveValue("");
+
+		await command({
+			type: "apply-profile",
+			expectedRevision: 0,
+			profileId: saved.id,
+			profile: { ...preset, displayName: "Gateway", requestUrl: "https://elsewhere.invalid/v1/" },
+		});
+		await page.getByRole("button", { name: "Save", exact: true }).click();
+		await expect(page.getByText("This Connection changed elsewhere")).toBeVisible();
+		const { profiles } = await (await request.get("/api/connection-settings")).json();
+		expect(profiles.slice(2).map(({ apiFormat, requestUrl }: Record<string, string>) => [apiFormat, requestUrl])).toEqual([
+			["images", "https://elsewhere.invalid/v1/"],
+		]);
+	});
 });

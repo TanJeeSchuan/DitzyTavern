@@ -54,9 +54,23 @@ const editOf = (profile: ConnectionProfile): ProfileEdit => ({
 	headerEditorData: headerEditorDataFor(profile.headers),
 });
 
+/** What an Ability added beside `sibling` starts from: the provider's fields, so a change to them elsewhere conflicts. */
+const joiningEdit = ({ apiFormat, displayName, requestUrl }: ConnectionProfile): ProfileEdit => ({
+	...blankEdit,
+	draft: { ...emptyConnectionProfileDraft, apiFormat, displayName, requestUrl },
+});
+
 export const PROFILE_NOT_FOUND_ERROR = "The selected Profile no longer exists.";
-export function profileEditAt(settings: ConnectionSettings, id: number | null): Revisioned<ProfileEdit> | null {
-	if (id === null) return { value: blankEdit, revision: settings.revision };
+export function profileEditAt(
+	settings: ConnectionSettings,
+	id: number | null,
+	joiningProviderId: number | null = null,
+): Revisioned<ProfileEdit> | null {
+	if (id === null) {
+		if (joiningProviderId === null) return { value: blankEdit, revision: settings.revision };
+		const sibling = settings.profiles.find(({ providerId }) => providerId === joiningProviderId);
+		return sibling === undefined ? null : { value: joiningEdit(sibling), revision: settings.revision };
+	}
 	const profile = settings.profiles.find((profile) => profile.id === id);
 	return profile === undefined ? null : { value: editOf(profile), revision: settings.revision };
 }
@@ -125,7 +139,8 @@ const savingClaims = (state: ConnectionSettingsControllerState, submitted: Profi
 	state.session?.status === "saving" && state.session.submitted === submitted;
 
 export type ConnectionSettingsControllerAction =
-	| { type: "choose-preset"; preset: Pick<ConnectionPreset, "profile">; revision: number; providerId?: number }
+	| { type: "choose-preset"; preset: Pick<ConnectionPreset, "profile">; revision: number; sibling?: ConnectionProfile }
+	| { type: "drop-ability"; sibling: ConnectionProfile; revision: number }
 	| { type: "choose-profile"; profile: ConnectionProfile; revision: number }
 	| { type: "observed"; server: Revisioned<ProfileEdit> }
 	| { type: "set-draft"; draft: ConnectionProfileDraft }
@@ -163,13 +178,25 @@ function reduceEditor(
 ): ConnectionSettingsControllerState {
 	switch (action.type) {
 		case "choose-preset": {
-			const opened = reduceDraft(null, { type: "observed", server: { value: blankEdit, revision: action.revision } }, sameEdit);
+			const base = action.sibling === undefined ? blankEdit : joiningEdit(action.sibling);
+			const opened = reduceDraft(null, { type: "observed", server: { value: base, revision: action.revision } }, sameEdit);
 			const session = reduceDraft(
 				opened,
 				{ type: "edited", mine: { ...blankEdit, draft: connectionProfileDraftOf(action.preset.profile) } },
 				sameEdit,
 			);
-			return openEditor(state, null, session, action.providerId);
+			return openEditor(state, null, session, action.sibling?.providerId);
+		}
+		// The provider's unsaved name, address, key and headers move to the Ability that stays.
+		case "drop-ability": {
+			const { draft, credentialDraft, headerEditorData } = editIn(state);
+			const opened = reduceEditor(state, { type: "choose-profile", profile: action.sibling, revision: action.revision });
+			if (state.session === null || state.session.status === "clean") return opened;
+			return edit(opened, {
+				draft: { ...editIn(opened).draft, displayName: draft.displayName, requestUrl: draft.requestUrl },
+				credentialDraft,
+				...(state.joiningProviderId === null && { headerEditorData }),
+			});
 		}
 		case "choose-profile":
 			return openEditor(state, action.profile.id, {
@@ -248,7 +275,7 @@ function reduceEditor(
 			return {
 				// An editor open on the removed Ability moves to one the provider still has.
 				...(state.selectedProfileId === action.deletedProfileId && action.sibling !== undefined
-					? reduceEditor(state, { type: "choose-profile", profile: action.sibling, revision: action.revision })
+					? reduceEditor(state, { type: "drop-ability", sibling: action.sibling, revision: action.revision })
 					: state),
 				pendingDeletionProfileId: null,
 				notice: action.notice,
