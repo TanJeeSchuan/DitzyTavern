@@ -14,6 +14,7 @@ const effortFields = async (adapter: Adapter, thinkingEffort: ThinkingEffort, re
 		profile: {
 			...blankConnectionProfileDraft,
 			id: 1,
+			providerId: 1,
 			displayName: adapter,
 			requestUrl: "http://127.0.0.1:43127/v1/",
 			adapter,

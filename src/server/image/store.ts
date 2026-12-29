@@ -42,6 +42,7 @@ const NON_OWNER_TABLES = [
 	"box_image_grant",
 	"embedding_cache",
 	"connection_secret",
+	"connection_provider",
 	"connection_profile",
 	"connection_profile_pinned_model",
 	"connection_profile_discovery_model",

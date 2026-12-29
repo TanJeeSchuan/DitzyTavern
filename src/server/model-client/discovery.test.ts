@@ -170,4 +170,23 @@ describe("Model discovery", () => {
 			catalog: ["models/gemini-4-carbon"],
 		});
 	});
+
+	test("sends the key and custom headers only to the Request URL's host", async () => {
+		const sent = async (requestUrl: string, modelsUrl: string) => {
+			let headers = new Headers();
+			await discoverModels(
+				{ profile: { ...profile, requestUrl, modelsUrl }, secrets: { credential: "key", headers: { "X-Team": "red" } } },
+				{
+					fetch: async (_input, init) => {
+						headers = new Headers(init?.headers);
+						return Response.json({ data: [] });
+					},
+				},
+			);
+			return [headers.get("authorization"), headers.get("x-team")];
+		};
+		expect(await sent("https://gateway.test/v1/", "https://gateway.test/catalog")).toEqual(["Bearer key", "red"]);
+		for (const requestUrl of ["https://gateway.test/v1/", "http://openrouter.ai/api/v1/", ""])
+			expect(await sent(requestUrl, "https://openrouter.ai/api/v1/models")).toEqual([null, null]);
+	});
 });

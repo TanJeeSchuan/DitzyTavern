@@ -121,6 +121,8 @@ export const createConnectionSettingsRoutes = (database: Database, options: Conn
 							return { outcome: "applied" as const, settings: toSettingsPayload(settings.resetCredential(body)) };
 						case "delete-profile":
 							return { outcome: "applied" as const, settings: toSettingsPayload(settings.deleteProfile(body)) };
+						case "delete-provider":
+							return { outcome: "applied" as const, settings: toSettingsPayload(settings.deleteProvider(body)) };
 						case "set-pinned-models":
 							return { outcome: "applied" as const, settings: toSettingsPayload(settings.setPinnedModels(body)) };
 						default: {
@@ -150,6 +152,7 @@ function toProfilePayload(entry: ConnectionSettingsSnapshot["profiles"][number])
 	return {
 		...connectionProfileDraftOf(entry),
 		id: entry.id,
+		providerId: entry.providerId,
 		discoveryCatalog: [...entry.discoveryCatalog],
 		textOnlyModels: [...entry.textOnlyModels],
 		credentialState: entry.credentialState,

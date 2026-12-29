@@ -30,6 +30,7 @@ export type ConnectionSettingsSnapshot = ConnectionSettingsPayload;
 
 export interface CreateConnectionProfileInput {
 	readonly expectedRevision: number;
+	readonly providerId?: number;
 	readonly profile: ConnectionProfileDraft;
 	readonly credential?: string | null;
 	readonly headers?: readonly ConnectionHeaderOperation[];
@@ -60,6 +61,11 @@ export interface DeleteConnectionProfileInput {
 	readonly profileId: number;
 }
 
+export interface DeleteConnectionProviderInput {
+	readonly expectedRevision: number;
+	readonly providerId: number;
+}
+
 export interface SetPinnedModelsInput {
 	readonly expectedRevision: number;
 	readonly profileId: number;
@@ -78,6 +84,7 @@ export interface ConnectionSettingsModule {
 	createProfile(input: CreateConnectionProfileInput): ConnectionSettingsSnapshot;
 	applyProfile(input: ApplyConnectionProfileInput): ConnectionSettingsSnapshot;
 	deleteProfile(input: DeleteConnectionProfileInput): ConnectionSettingsSnapshot;
+	deleteProvider(input: DeleteConnectionProviderInput): ConnectionSettingsSnapshot;
 	setPinnedModels(input: SetPinnedModelsInput): ConnectionSettingsSnapshot;
 	replaceDiscoveryCatalog(
 		profileId: number,

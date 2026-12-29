@@ -7,6 +7,7 @@ import { collectModelClientGeneration, createModelClient, ModelClientGenerationE
 const profile: ConnectionProfile = {
 	...blankConnectionProfileDraft,
 	id: 8,
+	providerId: 8,
 	displayName: "Local",
 	requestUrl: "http://127.0.0.1:43127/generate",
 	adapter: "openai-compatible",

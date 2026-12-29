@@ -21,6 +21,7 @@ import {
 	profileEditAt,
 	reduceConnectionSettingsController,
 	testedEditor,
+	type DeletionScope,
 	type HeaderEditorData,
 	type ConnectionSettingsControllerAction,
 } from "../../connection-settings-state";
@@ -31,6 +32,7 @@ import {
 } from "../../connection-settings-query";
 import { connectionDraftValidationError } from "../../connection-settings-draft";
 import { connectionProfileDraftOf } from "../../../shared/contract/connection-settings";
+import { abilityFacts, abilityOf, blankProfileFor, formatsFor, provides, type Ability } from "../../../shared/api-formats";
 import { resolveRequestUrl } from "../../../shared/connection-url";
 
 function headerOperationsFor(data: HeaderEditorData): ConnectionHeaderOperation[] {
@@ -72,6 +74,13 @@ export type ConnectionSettingsController = {
 	error: string | null;
 	selectedProfile: ConnectionProfile | undefined;
 	pendingDeletionProfile: ConnectionProfile | undefined;
+	deletionScope: DeletionScope;
+	/** The saved Profiles of the open provider, one for each Ability it has. */
+	providerProfiles: readonly ConnectionProfile[];
+	/** Opens an Ability of the open provider, or a draft that adds it. */
+	chooseAbility: (ability: Ability) => void;
+	/** Leaves an Ability that was never saved. */
+	dropAbility: () => void;
 	refreshModelsDisabledReason: string | undefined;
 	resolvedRequestUrl: string;
 	choosePreset: (preset: ConnectionPreset) => void;
@@ -86,7 +95,7 @@ export type ConnectionSettingsController = {
 	applyDraft: () => Promise<boolean>;
 	discardDraft: () => void;
 	keepMine: () => void;
-	requestProfileDeletion: (profile: ConnectionProfile | null) => void;
+	requestProfileDeletion: (profile: ConnectionProfile | null, scope?: DeletionScope) => void;
 	deletePendingProfile: () => Promise<void>;
 	resetCredential: () => Promise<void>;
 };
@@ -109,7 +118,7 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 		}
 		return next;
 	}, []);
-	const { selectedProfileId, session, testResult, pendingDeletionProfileId, notice, error } = state;
+	const { selectedProfileId, joiningProviderId, session, testResult, pendingDeletionProfileId, deletionScope, notice, error } = state;
 	const { draft, credentialDraft, headerEditorData } = editIn(state);
 	const testModelId = draft.pinnedModels[0] ?? "";
 	const editorOpen = session !== null;
@@ -129,11 +138,14 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 	//  The open draft follows each settings revision through its revisioned
 	// session: a new Profile against the blank edit, a saved one against its own.
 	const selectedProfile = settings?.profiles.find((profile) => profile.id === selectedProfileId);
+	const providerId = selectedProfile?.providerId ?? joiningProviderId;
+	const profilesOf = (id: number | null) => settings?.profiles.filter((profile) => profile.providerId === id) ?? [];
+	const providerProfiles = profilesOf(providerId);
 	useLayoutEffect(() => {
 		if (session === null || settings === null) return;
-		const server = profileEditAt(settings, selectedProfileId);
+		const server = profileEditAt(settings, selectedProfileId, joiningProviderId);
 		if (server !== null) dispatch({ type: "observed", server });
-	}, [dispatch, selectedProfileId, session, settings]);
+	}, [dispatch, selectedProfileId, joiningProviderId, session, settings]);
 	const loadError = settingsQuery.isError || presetsQuery.isError ? LOAD_ERROR : null;
 	// @approved
 	//  A conflict carries the revision it saw; when the cache already holds a
@@ -270,14 +282,42 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 		dispatch({ type: "choose-profile", profile, revision });
 	};
 
+	const chooseAbility = (ability: Ability) => {
+		// Saving first can run this from before the save, so it reads what the save left.
+		const current = client.getQueryData<ConnectionSettings>(settingsKey);
+		if (current === undefined) return;
+		const { revision } = current;
+		const siblings = current.profiles.filter((profile) => profile.providerId === providerId);
+		const saved = siblings.find((profile) => provides(profile.apiFormat, ability));
+		const [sibling] = siblings;
+		const [format] = formatsFor(ability);
+		if (saved !== undefined) return dispatch({ type: "choose-profile", profile: saved, revision });
+		if (sibling === undefined || format === undefined) return;
+		const known = presets.find(({ profile }) => provides(profile.apiFormat, ability) && profile.requestUrl === sibling.requestUrl);
+		const profile = known?.profile ?? {
+			...blankProfileFor(format),
+			// A Models URL with a query lists one kind of model.
+			modelsUrl: siblings.find(({ modelsUrl }) => !modelsUrl.includes("?"))?.modelsUrl ?? "",
+			adapter: ability === "images" && sibling.adapter === "deepseek" ? "openai-compatible" : sibling.adapter,
+		};
+		dispatch({
+			type: "choose-preset",
+			revision,
+			sibling,
+			preset: { profile: { ...profile, displayName: sibling.displayName, requestUrl: sibling.requestUrl } },
+		});
+	};
+
+	const dropAbility = () => {
+		const [sibling] = providerProfiles;
+		if (sibling !== undefined) dispatch({ type: "drop-ability", sibling, revision });
+	};
+
 	const duplicateProfile = (profile: ConnectionProfile) =>
 		dispatch({
 			type: "choose-preset",
 			revision,
 			preset: {
-				id: `profile-${profile.id}`,
-				label: profile.displayName,
-				description: "",
 				profile: { ...connectionProfileDraftOf(profile), displayName: `${profile.displayName} copy` },
 			},
 		});
@@ -299,7 +339,9 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 			modelId: testModelId,
 			headers: headerOperationsFor(headerEditorData),
 		};
-		if (selectedProfileId !== null) request.profileId = selectedProfileId;
+		// The saved key belongs to the provider, so any of its Profiles stands for one not saved yet.
+		const keyed = selectedProfile ?? providerProfiles[0];
+		if (keyed !== undefined) request.profileId = keyed.id;
 		test.mutate({ request, editor: testedEditor(state) });
 	};
 
@@ -324,7 +366,7 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 	//  A save sends the revision its draft started from, never the cache's
 	// latest, so a Profile changed elsewhere meanwhile conflicts instead of being overwritten.
 	const applyDraft = async () => {
-		const { session, selectedProfileId } = latest.current;
+		const { session, selectedProfileId, joiningProviderId } = latest.current;
 		if (settings === null || session === null || (session.status !== "clean" && session.status !== "dirty")) return false;
 		const submitted = editIn(latest.current);
 		const { draft, credentialDraft, headerEditorData } = submitted;
@@ -344,7 +386,12 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 		dispatch({ type: "apply-started", submitted });
 		const result = await submit(
 			selectedProfileId === null
-				? { type: "create-profile", ...payload, credential: credentialDraft || null }
+				? {
+						type: "create-profile",
+						...payload,
+						...(joiningProviderId !== null && { providerId: joiningProviderId }),
+						credential: credentialDraft || null,
+					}
 				: { type: "apply-profile", ...payload, profileId: selectedProfileId, ...(credentialDraft && { credential: credentialDraft }) },
 		);
 		const saving = latest.current.session;
@@ -355,7 +402,7 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 			return false;
 		}
 		if (result.outcome === "conflict") {
-			const theirs = profileEditAt(current, selectedProfileId);
+			const theirs = profileEditAt(current, selectedProfileId, joiningProviderId);
 			if (theirs === null) dispatch({ type: "apply-failed", submitted, message: PROFILE_NOT_FOUND_ERROR });
 			else dispatch({ type: "apply-conflicted", submitted, theirs, message: APPLY_CONFLICT_ERROR });
 			return false;
@@ -366,17 +413,30 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 	const discardDraft = () => dispatch({ type: "discard-draft" });
 	const keepMine = () => dispatch({ type: "keep-mine" });
 
-	const requestProfileDeletion = (profile: ConnectionProfile | null) =>
-		dispatch({ type: "request-deletion", profileId: profile?.id ?? null });
+	const requestProfileDeletion = (profile: ConnectionProfile | null, scope: DeletionScope = "provider") =>
+		dispatch({ type: "request-deletion", profileId: profile?.id ?? null, scope });
 
 	const deletePendingProfile = async () => {
 		if (settings === null || pendingDeletionProfileId === null || !pendingDeletionProfile) return;
 		dispatch({ type: "clear-feedback" });
 		const profileId = pendingDeletionProfileId;
-		const result = await submit({ type: "delete-profile", expectedRevision: settings.revision, profileId });
-		if (result.outcome === "available")
-			dispatch({ type: "delete-succeeded", deletedProfileId: profileId, deletedDisplayName: pendingDeletionProfile.displayName });
-		else if (result.outcome === "failed" || !conflictIsStale(result.actualRevision))
+		const { providerId, displayName, apiFormat } = pendingDeletionProfile;
+		const expectedRevision = settings.revision;
+		const result = await submit(
+			deletionScope === "provider"
+				? { type: "delete-provider", expectedRevision, providerId }
+				: { type: "delete-profile", expectedRevision, profileId },
+		);
+		if (result.outcome === "available") {
+			const { profiles, revision } = result.value.settings;
+			dispatch({
+				type: "delete-succeeded",
+				deletedProfileId: profileId,
+				notice: deletionScope === "provider" ? `${displayName} deleted.` : `${abilityFacts(abilityOf(apiFormat)).label} turned off.`,
+				sibling: profiles.find((profile) => profile.providerId === providerId),
+				revision,
+			});
+		} else if (result.outcome === "failed" || !conflictIsStale(result.actualRevision))
 			dispatch({ type: "delete-failed", profileId, message: result.outcome === "failed" ? result.message : APPLY_CONFLICT_ERROR });
 	};
 
@@ -413,6 +473,10 @@ export function useConnectionSettingsController(): ConnectionSettingsController 
 		error: error ?? loadError,
 		selectedProfile,
 		pendingDeletionProfile,
+		deletionScope,
+		providerProfiles,
+		chooseAbility,
+		dropAbility,
 		refreshModelsDisabledReason,
 		resolvedRequestUrl,
 		choosePreset,

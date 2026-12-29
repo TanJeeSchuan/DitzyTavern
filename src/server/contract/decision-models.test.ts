@@ -1,3 +1,4 @@
+import { createConnectionSettingsModule } from "../connection-settings";
 import { readConversationGenerationSettings } from "../conversation";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
@@ -270,12 +271,14 @@ test("Semantic Triggers judge the whole scene at a 32,000-token state limit", as
 });
 
 test("a Box's Decision Model selection refuses a chat connection", () => {
-	const insert = (format: string) =>
-		database
-			.query<{ id: number }, [string, string]>(
-				"INSERT INTO connection_profile (display_name, api_format, request_url, model_backend, adapter, timeout_ms) VALUES (?, ?, 'http://localhost:8000/v1/', 'automatic', 'openai-compatible', 15000) RETURNING id",
-			)
-			.get(format, format)!.id;
+	const connections = createConnectionSettingsModule(database);
+	const insert = (apiFormat: "chat-completions" | "system-one") =>
+		connections
+			.createProfile({
+				expectedRevision: connections.get().revision,
+				profile: { ...blankConnectionProfileDraft, apiFormat, displayName: apiFormat, requestUrl: "http://localhost:8000/v1/" },
+			})
+			.profiles.at(-1)!.id;
 	const command = (decisionProfileId: number) => ({
 		type: "apply" as const,
 		expectedRevision: 0,

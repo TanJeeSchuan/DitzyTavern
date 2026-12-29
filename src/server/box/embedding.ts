@@ -1,8 +1,9 @@
-import { formatsFor } from "../../shared/api-formats";
+import { provides } from "../../shared/api-formats";
+import { profileRows } from "../connection-settings/persistence";
 import type { Database } from "bun:sqlite";
 import { and, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
-import { connectionProfileTable, connectionSecretTable, embeddingCacheTable } from "../database/schema";
+import { connectionSecretTable, embeddingCacheTable } from "../database/schema";
 import { createConnectionSettingsModule } from "../connection-settings";
 import { requestEmbeddings } from "../model-client/embeddings";
 import { resolveRequestUrl } from "../../shared/connection-url";
@@ -43,19 +44,12 @@ export const readEmbeddingConfiguration = (
 ): EmbeddingConfiguration | undefined =>
 	database.transaction(() => {
 		const db = drizzle(database);
-		const profile =
-			profileId === null
-				? undefined
-				: db
-						.select()
-						.from(connectionProfileTable)
-						.where(and(eq(connectionProfileTable.id, profileId), inArray(connectionProfileTable.api_format, formatsFor("embeddings"))))
-						.get();
+		const profile = profileRows(db).find(({ id, api_format }) => id === profileId && provides(api_format, "embeddings"));
 		if (profile === undefined || profile.timeout_ms === null || model.length === 0) return undefined;
 		const secret = db
 			.select({ nonce: connectionSecretTable.nonce })
 			.from(connectionSecretTable)
-			.where(eq(connectionSecretTable.profile_id, profile.id))
+			.where(eq(connectionSecretTable.provider_id, profile.provider_id))
 			.get();
 		const secrets = createConnectionSettingsModule(database).getProfileSecrets(profile.id);
 		const endpoint = resolveRequestUrl(profile.request_url, "embeddings");

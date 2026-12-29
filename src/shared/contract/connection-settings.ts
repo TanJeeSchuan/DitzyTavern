@@ -52,6 +52,8 @@ const profileDraft = Type.Object(
 
 export const connectionProfile = Type.Object({
 	id: Type.Integer(),
+	/** The provider whose name, address and secrets this Profile shares with its other Abilities. */
+	providerId: Type.Integer(),
 	displayName: Type.String(),
 	apiFormat,
 	requestUrl: Type.String(),
@@ -89,6 +91,8 @@ export const connectionCommandBody = Type.Union([
 	Type.Object({
 		type: Type.Literal("create-profile"),
 		expectedRevision: Type.Integer(),
+		/** Adds an Ability to this provider; without it, the Profile starts a new one. */
+		providerId: Type.Optional(Type.Integer()),
 		profile: profileDraft,
 		credential: Type.Optional(Type.Union([Type.Null(), Type.String()])),
 		headers: Type.Optional(Type.Array(headerOperation)),
@@ -117,6 +121,11 @@ export const connectionCommandBody = Type.Union([
 		type: Type.Literal("delete-profile"),
 		expectedRevision: Type.Integer(),
 		profileId: Type.Integer(),
+	}),
+	Type.Object({
+		type: Type.Literal("delete-provider"),
+		expectedRevision: Type.Integer(),
+		providerId: Type.Integer(),
 	}),
 	Type.Object({
 		type: Type.Literal("set-pinned-models"),

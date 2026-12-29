@@ -1,14 +1,16 @@
-import { provides, type Ability } from "../../shared/api-formats";
+import { isBaseUrl } from "../../shared/connection-url";
+import { abilityOf, provides, type Ability } from "../../shared/api-formats";
 import { Value } from "@sinclair/typebox/value";
 import { connectionProfile } from "../../shared/contract/connection-settings";
 import type { Database } from "bun:sqlite";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, getTableColumns } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import {
 	connectionProfileDiscoveryModelTable,
 	connectionProfilePinnedModelTable,
 	connectionProfileTable,
 	connectionProfileTextOnlyModelTable,
+	connectionProviderTable,
 	connectionSecretTable,
 	connectionSettingsTable,
 } from "../database/schema";
@@ -20,7 +22,9 @@ import { normalizeDiscoveryCatalog } from "./validation";
 const SETTINGS_ROW_ID = 1;
 export type ConnectionSettingsDb = ReturnType<typeof drizzle>;
 type ConnectionSettingsRow = typeof connectionSettingsTable.$inferSelect;
-export type ConnectionProfileRow = typeof connectionProfileTable.$inferSelect;
+/** A Profile with the name and address its provider gives it. */
+export type ConnectionProfileRow = typeof connectionProfileTable.$inferSelect &
+	Omit<typeof connectionProviderTable.$inferSelect, "id"> & { provider_id: number };
 
 export function connect(database: Database): ConnectionSettingsDb {
 	return drizzle(database);
@@ -64,7 +68,7 @@ export function readProfile(db: ConnectionSettingsDb, row: ConnectionProfileRow,
 		.where(eq(connectionProfileTextOnlyModelTable.profile_id, row.id))
 		.all()
 		.map((model) => model.modelId);
-	const payload = readSecretState(db, row.id, masterKey);
+	const payload = readSecretState(db, row.provider_id, masterKey);
 	const secret = payload === "unreadable" ? null : payload;
 	const credentialState = payload === "unreadable" ? payload : secret === null || secret.credential === null ? "none" : "saved";
 	const headers = Object.keys(secret?.headers ?? {})
@@ -73,6 +77,7 @@ export function readProfile(db: ConnectionSettingsDb, row: ConnectionProfileRow,
 	try {
 		return Value.Decode<typeof connectionProfile>(connectionProfile, {
 			id: row.id,
+			providerId: row.provider_id,
 			displayName: row.display_name,
 			apiFormat: row.api_format,
 			requestUrl: row.request_url,
@@ -146,10 +151,10 @@ function writeEncryptedSecret(payload: ConnectionProfileSecretSnapshot, id: numb
 	};
 }
 
-function readSecret(db: ConnectionSettingsDb, profileId: number, masterKey: Uint8Array): ConnectionProfileSecretSnapshot | null {
+function readSecret(db: ConnectionSettingsDb, providerId: number, masterKey: Uint8Array): ConnectionProfileSecretSnapshot | null {
 	return readEncryptedSecret(
-		db.select().from(connectionSecretTable).where(eq(connectionSecretTable.profile_id, profileId)).get(),
-		profileId,
+		db.select().from(connectionSecretTable).where(eq(connectionSecretTable.provider_id, providerId)).get(),
+		providerId,
 		masterKey,
 	);
 }
@@ -157,11 +162,11 @@ function readSecret(db: ConnectionSettingsDb, profileId: number, masterKey: Uint
 /** @approved Secret writers and the aggregate read survive a secret the current master key cannot open; only callers that need the plaintext throw. */
 export function readSecretState(
 	db: ConnectionSettingsDb,
-	profileId: number,
+	providerId: number,
 	masterKey: Uint8Array,
 ): ConnectionProfileSecretSnapshot | null | "unreadable" {
 	try {
-		return readSecret(db, profileId, masterKey);
+		return readSecret(db, providerId, masterKey);
 	} catch (error) {
 		if (error instanceof ConnectionSecretDecryptionError) return "unreadable";
 		throw error;
@@ -170,9 +175,7 @@ export function readSecretState(
 
 export function toProfileRow(profile: ConnectionProfileDraft) {
 	return {
-		display_name: profile.displayName,
 		api_format: profile.apiFormat,
-		request_url: profile.requestUrl,
 		models_url: profile.modelsUrl,
 		model_backend: profile.modelBackend,
 		adapter: profile.adapter,
@@ -198,11 +201,11 @@ export function writePinnedModels(db: ConnectionSettingsDb, profileId: number, m
 
 export function writeSecretState(
 	db: ConnectionSettingsDb,
-	profileId: number,
+	providerId: number,
 	payload: ConnectionProfileSecretSnapshot,
 	masterKey: Uint8Array,
 ): void {
-	const current = readSecretState(db, profileId, masterKey);
+	const current = readSecretState(db, providerId, masterKey);
 	const headerEntries = (headers: Record<string, string>) => JSON.stringify(Object.entries(headers).sort());
 	if (
 		current !== null &&
@@ -212,28 +215,54 @@ export function writeSecretState(
 	)
 		return;
 	if (payload.credential === null && Object.keys(payload.headers).length === 0) {
-		db.delete(connectionSecretTable).where(eq(connectionSecretTable.profile_id, profileId)).run();
+		db.delete(connectionSecretTable).where(eq(connectionSecretTable.provider_id, providerId)).run();
 		return;
 	}
-	const encrypted = writeEncryptedSecret(payload, profileId, masterKey);
+	const encrypted = writeEncryptedSecret(payload, providerId, masterKey);
 	db.insert(connectionSecretTable)
-		.values({ profile_id: profileId, ...encrypted })
-		.onConflictDoUpdate({ target: connectionSecretTable.profile_id, set: encrypted })
+		.values({ provider_id: providerId, ...encrypted })
+		.onConflictDoUpdate({ target: connectionSecretTable.provider_id, set: encrypted })
 		.run();
 }
 
-export function ensureProfileNameAvailable(db: ConnectionSettingsDb, displayName: string, excludedProfileId?: number): void {
+/** Every Profile, or those of one provider, in the order they were made. */
+export const profileRows = (db: ConnectionSettingsDb, providerId?: number): ConnectionProfileRow[] =>
+	db
+		.select({
+			...getTableColumns(connectionProfileTable),
+			provider_id: connectionProviderTable.id,
+			display_name: connectionProviderTable.display_name,
+			request_url: connectionProviderTable.request_url,
+		})
+		.from(connectionProfileTable)
+		.innerJoin(connectionProviderTable, eq(connectionProviderTable.id, connectionProfileTable.provider_id))
+		.where(providerId === undefined ? undefined : eq(connectionProfileTable.provider_id, providerId))
+		.orderBy(asc(connectionProfileTable.id))
+		.all();
+
+export function ensureProviderNameAvailable(db: ConnectionSettingsDb, displayName: string, excludedProviderId?: number): void {
 	const normalized = displayName.toLowerCase();
 	const conflict = db
-		.select({ id: connectionProfileTable.id, displayName: connectionProfileTable.display_name })
-		.from(connectionProfileTable)
+		.select()
+		.from(connectionProviderTable)
 		.all()
-		.some((profile) => profile.id !== excludedProfileId && profile.displayName.toLowerCase() === normalized);
-	if (conflict) throw new InvalidConnectionProfileError(`A Connection Profile named "${displayName}" already exists.`);
+		.some((provider) => provider.id !== excludedProviderId && provider.display_name.toLowerCase() === normalized);
+	if (conflict) throw new InvalidConnectionProfileError(`A connection named "${displayName}" already exists.`);
+}
+
+/** Refuses a provider two of the same Ability, or several behind one exact endpoint. */
+export function requireUsableProvider(db: ConnectionSettingsDb, providerId: number): void {
+	const profiles = profileRows(db, providerId);
+	const abilities = profiles.map((profile) => abilityOf(profile.api_format));
+	const [first] = profiles;
+	if (new Set(abilities).size < abilities.length)
+		throw new InvalidConnectionProfileError(`${first?.display_name} already has a connection for that.`);
+	if (first !== undefined && profiles.length > 1 && !isBaseUrl(first.request_url))
+		throw new InvalidConnectionProfileError("A Request URL that several kinds of model share must be a base URL ending in a slash.");
 }
 
 export function requireProfile(db: ConnectionSettingsDb, profileId: number): ConnectionProfileRow {
-	const profile = db.select().from(connectionProfileTable).where(eq(connectionProfileTable.id, profileId)).get();
+	const profile = profileRows(db).find(({ id }) => id === profileId);
 	if (profile === undefined) throw new ConnectionProfileNotFoundError(profileId);
 	return profile;
 }

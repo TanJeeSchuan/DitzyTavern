@@ -113,6 +113,10 @@ _Avoid_: configuration snapshot, raw Generation Settings
 The provider-neutral, ordered writing context compiled for one Generation attempt, including its named prompt blocks, selected Conversation history, and Generation intent.
 _Avoid_: compiled prompt, provider messages, request payload
 
+**Provider**:
+A service that runs models, saved with the one name, address and Connection Secret its Connection Profiles share. It has at most one Connection Profile for each Ability, and each keeps its own API Format, models and timeout. A Chat or feature chooses a model through a Connection Profile, never through the Provider alone.
+_Avoid_: account, endpoint, connection group
+
 **Ability**:
 What a Connection Profile's models can do: chat, embeddings, images or decisions. It follows from the API Format, and several formats can provide one Ability. A feature asks for the Ability it needs, unless it works with one API Format only, as delegates and Memory extraction do with Chat Completions.
 _Avoid_: connection type, endpoint type, role

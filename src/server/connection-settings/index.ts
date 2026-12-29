@@ -1,24 +1,32 @@
 import { provides } from "../../shared/api-formats";
 import type { Database } from "bun:sqlite";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import {
 	connectionProfileDiscoveryModelTable,
 	connectionProfileTable,
 	connectionProfileTextOnlyModelTable,
+	connectionProviderTable,
 	conversationGenerationSettingsTable,
 } from "../database/schema";
 import { getConnectionSecretKey } from "../connection-secrets";
 import { guardRevision, StaleRevisionError } from "../revision";
-import { ConnectionCredentialConfirmationError, InvalidConnectionProfileError, UnreadableConnectionSecretError } from "./errors";
+import {
+	ConnectionCredentialConfirmationError,
+	ConnectionProfileNotFoundError,
+	InvalidConnectionProfileError,
+	UnreadableConnectionSecretError,
+} from "./errors";
 import type { ModelClientConnectionSnapshot } from "../model-client/types";
 import {
 	advanceRevision,
 	connect,
-	ensureProfileNameAvailable,
+	ensureProviderNameAvailable,
+	profileRows,
 	readSettingsRow,
 	readProfile,
 	readSecretState,
 	requireProfile,
+	requireUsableProvider,
 	toProfileRow,
 	writePinnedModels,
 	writeSecretState,
@@ -35,12 +43,15 @@ import {
 } from "./validation";
 import type {
 	ApplyConnectionProfileInput,
+	ConnectionHeaderOperation,
 	ConnectionProfile,
+	ConnectionProfileDraft,
 	ConnectionProfileSecretSnapshot,
 	ConnectionSettingsModule,
 	ConnectionSettingsSnapshot,
 	CreateConnectionProfileInput,
 	DeleteConnectionProfileInput,
+	DeleteConnectionProviderInput,
 	SetPinnedModelsInput,
 	SetTextOnlyModelInput,
 	ResetConnectionCredentialInput,
@@ -86,12 +97,7 @@ export function createConnectionSettingsModule(
 	const read = (): ConnectionSettingsSnapshot => {
 		const db = connect(database);
 		const settings = readSettingsRow(db);
-		const profiles = db
-			.select()
-			.from(connectionProfileTable)
-			.orderBy(asc(connectionProfileTable.id))
-			.all()
-			.map((profile) => readProfile(db, profile, getKey()));
+		const profiles = profileRows(db).map((profile) => readProfile(db, profile, getKey()));
 		return {
 			revision: settings.revision,
 			profiles,
@@ -101,7 +107,7 @@ export function createConnectionSettingsModule(
 	const getProfileSecrets = (profileId: number): ConnectionProfileSecretSnapshot | null => {
 		const db = connect(database);
 		const profile = requireProfile(db, profileId);
-		const secret = readSecretState(db, profile.id, getKey());
+		const secret = readSecretState(db, profile.provider_id, getKey());
 		if (secret === "unreadable") throw new UnreadableConnectionSecretError(profile.display_name);
 		if (secret === null) return null;
 		return {
@@ -141,10 +147,10 @@ export function createConnectionSettingsModule(
 	}
 
 	const writeCredentialKeepingHeaders = (tx: RevisionedProfileWriteTx, credential: string | null): void => {
-		const currentSecret = readSecretState(tx.db, tx.profile.id, getKey());
+		const currentSecret = readSecretState(tx.db, tx.profile.provider_id, getKey());
 		writeSecretState(
 			tx.db,
-			tx.profile.id,
+			tx.profile.provider_id,
 			{
 				credential,
 				headers: currentSecret === "unreadable" ? {} : (currentSecret?.headers ?? {}),
@@ -153,35 +159,61 @@ export function createConnectionSettingsModule(
 		);
 	};
 
+	// What a save changes on the provider, for every Profile it has.
+	const writeProvider = (
+		db: ConnectionSettingsDb,
+		providerId: number,
+		profile: ConnectionProfileDraft,
+		{ credential, headers }: { credential: string | null; headers: readonly ConnectionHeaderOperation[] },
+	) => {
+		ensureProviderNameAvailable(db, profile.displayName, providerId);
+		const siblings = profileRows(db, providerId);
+		db.update(connectionProviderTable)
+			.set({ display_name: profile.displayName, request_url: profile.requestUrl })
+			.where(eq(connectionProviderTable.id, providerId))
+			.run();
+		for (const { id, request_url } of siblings)
+			if (request_url !== profile.requestUrl)
+				db.delete(connectionProfileDiscoveryModelTable).where(eq(connectionProfileDiscoveryModelTable.profile_id, id)).run();
+		const secret = readSecretState(db, providerId, getKey());
+		if (secret === "unreadable" && credential === null && headers.length === 0) return;
+		const readable = secret === "unreadable" ? null : secret;
+		writeSecretState(
+			db,
+			providerId,
+			{ credential: credential ?? readable?.credential ?? null, headers: applyHeaderOperations(readable?.headers ?? {}, headers) },
+			getKey(),
+		);
+	};
+
 	const createProfile = (input: CreateConnectionProfileInput) => {
 		const profile = validateConnectionProfileDraft(input.profile);
-		const credential = normalizeCredential(input.credential);
-		const headerOperations = validateHeaderOperations(input.headers ?? []);
+		const secret = { credential: normalizeCredential(input.credential), headers: validateHeaderOperations(input.headers ?? []) };
 		return revisionedWrite({
 			expectedRevision: input.expectedRevision,
 			mutate: (db) => {
-				ensureProfileNameAvailable(db, profile.displayName);
-
-				const inserted = db.insert(connectionProfileTable).values(toProfileRow(profile)).returning({ id: connectionProfileTable.id }).get();
-				if (inserted === undefined) {
-					throw new Error("Connection Profile creation did not return an identifier.");
-				}
-
-				writePinnedModels(db, inserted.id, profile.pinnedModels);
+				if (input.providerId === undefined) ensureProviderNameAvailable(db, profile.displayName);
+				else if (profileRows(db, input.providerId).length === 0) throw new ConnectionProfileNotFoundError(input.providerId);
+				const providerId =
+					input.providerId ??
+					db
+						.insert(connectionProviderTable)
+						.values({ display_name: profile.displayName, request_url: profile.requestUrl })
+						.returning({ id: connectionProviderTable.id })
+						.get().id;
+				const { id } = db
+					.insert(connectionProfileTable)
+					.values({ ...toProfileRow(profile), provider_id: providerId })
+					.returning({ id: connectionProfileTable.id })
+					.get();
+				writePinnedModels(db, id, profile.pinnedModels);
+				writeProvider(db, providerId, profile, secret);
+				requireUsableProvider(db, providerId);
 				if (provides(profile.apiFormat, "chat"))
 					db.update(conversationGenerationSettingsTable)
-						.set({ connection_profile_id: inserted.id })
+						.set({ connection_profile_id: id })
 						.where(isNull(conversationGenerationSettingsTable.connection_profile_id))
 						.run();
-				writeSecretState(
-					db,
-					inserted.id,
-					{
-						credential,
-						headers: applyHeaderOperations({}, headerOperations),
-					},
-					getKey(),
-				);
 			},
 		});
 	};
@@ -190,48 +222,41 @@ export function createConnectionSettingsModule(
 		const profile = validateConnectionProfileDraft(input.profile);
 		if (input.credential !== undefined && input.credential.trim().length === 0)
 			throw new InvalidConnectionProfileError("A Connection Credential is required.");
-		const credential = input.credential === undefined ? undefined : normalizeCredential(input.credential);
-		const headerOperations = validateHeaderOperations(input.headers ?? []);
+		const secret = { credential: normalizeCredential(input.credential), headers: validateHeaderOperations(input.headers ?? []) };
 		return revisionedProfileWrite({
 			expectedRevision: input.expectedRevision,
 			profileId: input.profileId,
 			mutate: ({ db, profile: current }) => {
-				ensureProfileNameAvailable(db, profile.displayName, input.profileId);
-				const currentSecret = readSecretState(db, input.profileId, getKey());
-				const discoveryEndpointChanged = current.models_url !== profile.modelsUrl || current.request_url !== profile.requestUrl;
-
-				db.update(connectionProfileTable).set(toProfileRow(profile)).where(eq(connectionProfileTable.id, input.profileId)).run();
-				writePinnedModels(db, input.profileId, profile.pinnedModels);
-				if (discoveryEndpointChanged) {
-					db.delete(connectionProfileDiscoveryModelTable).where(eq(connectionProfileDiscoveryModelTable.profile_id, input.profileId)).run();
-				}
-				const readable = currentSecret === "unreadable" ? null : currentSecret;
-				if (currentSecret !== "unreadable" || credential !== undefined || headerOperations.length > 0)
-					writeSecretState(
-						db,
-						input.profileId,
-						{
-							credential: credential === undefined ? (readable?.credential ?? null) : credential,
-							headers: applyHeaderOperations(readable?.headers ?? {}, headerOperations),
-						},
-						getKey(),
-					);
+				db.update(connectionProfileTable).set(toProfileRow(profile)).where(eq(connectionProfileTable.id, current.id)).run();
+				writePinnedModels(db, current.id, profile.pinnedModels);
+				if (current.models_url !== profile.modelsUrl)
+					db.delete(connectionProfileDiscoveryModelTable).where(eq(connectionProfileDiscoveryModelTable.profile_id, current.id)).run();
+				writeProvider(db, current.provider_id, profile, secret);
+				requireUsableProvider(db, current.provider_id);
 			},
 		});
 	};
 
+	// Deleting a Profile a Chat uses nulls the Chat's selection through the
+	// foreign key, in the same immediate transaction as the revision advance.
+	const deleteProvider = (input: DeleteConnectionProviderInput) =>
+		revisionedWrite({
+			expectedRevision: input.expectedRevision,
+			mutate: (db) => {
+				if (profileRows(db, input.providerId).length === 0) throw new ConnectionProfileNotFoundError(input.providerId);
+				db.delete(connectionProviderTable).where(eq(connectionProviderTable.id, input.providerId)).run();
+			},
+		});
+
+	/** Deletes the provider with its last Profile. */
 	const deleteProfile = (input: DeleteConnectionProfileInput) =>
 		revisionedProfileWrite({
 			expectedRevision: input.expectedRevision,
 			profileId: input.profileId,
-			mutate: ({ db }) => {
-				// @approved
-				//  The row is deleted before the seam advances: when the deleted
-				// Profile holds the active seat, the foreign key nulls the selection
-				// (PRAGMA foreign_keys is ON), and the seam then writes the returned
-				// replacement id — the same final state, still one immediate
-				// transaction.
-				db.delete(connectionProfileTable).where(eq(connectionProfileTable.id, input.profileId)).run();
+			mutate: ({ db, profile }) => {
+				db.delete(connectionProfileTable).where(eq(connectionProfileTable.id, profile.id)).run();
+				if (profileRows(db, profile.provider_id).length === 0)
+					db.delete(connectionProviderTable).where(eq(connectionProviderTable.id, profile.provider_id)).run();
 			},
 		});
 
@@ -313,6 +338,7 @@ export function createConnectionSettingsModule(
 		createProfile,
 		applyProfile,
 		deleteProfile,
+		deleteProvider,
 		setPinnedModels,
 		replaceDiscoveryCatalog,
 		setTextOnlyModel,

@@ -1,10 +1,11 @@
-import type { ConnectionProfileDraftPayload } from "./contract/connection-settings";
+import { blankConnectionProfileDraft, type ConnectionProfileDraftPayload } from "./contract/connection-settings";
 
 export type ApiFormat = ConnectionProfileDraftPayload["apiFormat"];
 
 // What a connection's models can do. A feature asks for the ability it
 // needs; code that sends a request, or works with one format only, checks the format.
 interface AbilityFacts {
+	readonly label: string;
 	/** The connection as a sentence names it: "Choose …". */
 	readonly connection: string;
 	/** How long a new connection waits, in milliseconds. */
@@ -15,12 +16,13 @@ interface AbilityFacts {
 	readonly testable: boolean;
 }
 const ABILITIES = {
-	chat: { connection: "a chat connection", timeoutMs: 120_000, mayWaitForever: true, testable: true },
-	embeddings: { connection: "an Embeddings connection", timeoutMs: 5_000, mayWaitForever: false, testable: true },
-	images: { connection: "an Images connection", timeoutMs: 120_000, mayWaitForever: false, testable: false },
-	decisions: { connection: "a Decision Model connection", timeoutMs: 15_000, mayWaitForever: false, testable: true },
+	chat: { label: "Chat", connection: "a chat connection", timeoutMs: 120_000, mayWaitForever: true, testable: true },
+	embeddings: { label: "Embeddings", connection: "an Embeddings connection", timeoutMs: 5_000, mayWaitForever: false, testable: true },
+	images: { label: "Images", connection: "an Images connection", timeoutMs: 120_000, mayWaitForever: false, testable: false },
+	decisions: { label: "Decisions", connection: "a Decision Model connection", timeoutMs: 15_000, mayWaitForever: false, testable: true },
 } as const satisfies Record<string, AbilityFacts>;
 export type Ability = keyof typeof ABILITIES;
+export const abilities = /* SAFETY: the keys are exactly those of the table above. */ Object.keys(ABILITIES) as Ability[];
 
 // How a request is written. To add a format, add it to the contract's
 // `apiFormat` and here, and send it where its ability is sent. `path` is what a
@@ -56,3 +58,10 @@ const formats = Object.keys(FORMATS) as ApiFormat[];
 export const offeredFormats = formats.filter((format) => FORMATS[format].offered);
 /** The formats that provide `ability`. */
 export const formatsFor = <A extends Ability>(ability: A): FormatFor<A>[] => formats.filter((format) => provides(format, ability));
+
+/** An empty Connection Profile for `apiFormat`. */
+export const blankProfileFor = (apiFormat: ApiFormat): ConnectionProfileDraftPayload => ({
+	...blankConnectionProfileDraft,
+	apiFormat,
+	timeoutMs: abilityFacts(abilityOf(apiFormat)).timeoutMs,
+});

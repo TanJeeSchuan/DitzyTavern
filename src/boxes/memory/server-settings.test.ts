@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
+import { createConnectionSettingsModule } from "../../server/connection-settings";
 import { openInitializedDatabase } from "../../server/database/database";
+import { blankConnectionProfileDraft } from "../../shared/contract/connection-settings";
 import { memoryRoutes } from "./server-routes";
 
 const request = (path: string, init?: RequestInit) =>
@@ -34,6 +36,15 @@ describe("Memory Settings public contract", () => {
 		app = memoryRoutes(database);
 	});
 	afterEach(() => database.close());
+	const connect = (displayName: string, apiFormat: "chat-completions" | "embeddings") => {
+		const connections = createConnectionSettingsModule(database, { masterKey: new Uint8Array(32).fill(7) });
+		return connections
+			.createProfile({
+				expectedRevision: connections.get().revision,
+				profile: { ...blankConnectionProfileDraft, displayName, apiFormat, requestUrl: "https://example.test/v1/" },
+			})
+			.profiles.at(-1)!.id;
+	};
 
 	test("returns authoritative conflict state, validates limits and reports a deleted chosen Profile", async () => {
 		const stale = await app.handle(apply({ expectedRevision: 8 }));
@@ -47,12 +58,7 @@ describe("Memory Settings public contract", () => {
 		expect(unfittable.status).toBe(422);
 		expect(await unfittable.text()).toContain("smaller than the extraction context limit");
 
-		const profile = database
-			.query<{ id: number }, []>(
-				"INSERT INTO connection_profile (display_name, api_format, request_url, model_backend, adapter) VALUES ('Rememberer', 'chat-completions', 'https://example.test/v1/chat/completions', 'automatic', 'openai-compatible') RETURNING id",
-			)
-			.get();
-		if (!profile) throw new Error("Memory profile fixture failed.");
+		const profile = { id: connect("Rememberer", "chat-completions") };
 		const configured = await app.handle(
 			apply({
 				extractionProfileId: profile.id,
@@ -81,20 +87,14 @@ describe("Memory Settings public contract", () => {
 	});
 
 	test("keeps extraction to chat connections", async () => {
-		const insert = (name: string, format: string) =>
-			database
-				.query<{ id: number }, [string, string]>(
-					"INSERT INTO connection_profile (display_name, api_format, request_url, model_backend, adapter, timeout_ms) VALUES (?, ?, 'https://example.test/v1/', 'automatic', 'openai-compatible', 5000) RETURNING id",
-				)
-				.get(name, format)?.id;
-		const chat = insert("Writer", "chat-completions");
-		const embeddings = insert("Vectors", "embeddings");
-		const wrongExtraction = await app.handle(apply({ extractionProfileId: embeddings ?? null, extractionModel: "text-embedding-3-small" }));
+		const chat = connect("Writer", "chat-completions");
+		const embeddings = connect("Vectors", "embeddings");
+		const wrongExtraction = await app.handle(apply({ extractionProfileId: embeddings, extractionModel: "text-embedding-3-small" }));
 		expect(wrongExtraction.status).toBe(422);
 		expect(await wrongExtraction.text()).toContain("chat connection");
 		const configured = await app.handle(
 			apply({
-				extractionProfileId: chat ?? null,
+				extractionProfileId: chat,
 				extractionModel: "writer-mini",
 			}),
 		);

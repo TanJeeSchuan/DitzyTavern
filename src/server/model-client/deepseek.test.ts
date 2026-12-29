@@ -7,6 +7,7 @@ import { createModelClient, ModelClientTransportError } from ".";
 const profile: ConnectionProfile = {
 	...blankConnectionProfileDraft,
 	id: 7,
+	providerId: 7,
 	displayName: "DeepSeek",
 	requestUrl: "http://127.0.0.1:43127/v1/",
 	adapter: "deepseek",

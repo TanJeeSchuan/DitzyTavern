@@ -875,13 +875,24 @@ export const conversationGenerationSettingsTable = sqliteTable("conversation_gen
 // @approved
 //  Application-global catalog of model connections. Every saved Profile is
 // available to every Chat; the Chat stores which one its model selection uses.
+// What a provider's Connection Profiles share: its name, address and Connection Secret.
+export const connectionProviderTable = sqliteTable(
+	"connection_provider",
+	{
+		id: int().primaryKey({ autoIncrement: true }),
+		display_name: text().notNull(),
+		request_url: text().notNull(),
+	},
+	(table) => [uniqueIndex("connection_provider_display_name_ci").on(sql`lower(${table.display_name})`)],
+);
+
 export const connectionProfileTable = sqliteTable(
 	"connection_profile",
 	{
 		id: int().primaryKey({ autoIncrement: true }),
-		display_name: text().notNull(),
+		// Always set. SQLite cannot add a NOT NULL reference in place, and rebuilding this table would clear every Chat's selection.
+		provider_id: int().references(() => connectionProviderTable.id, { onDelete: "cascade" }),
 		api_format: text().$type<ConnectionProfileDraftPayload["apiFormat"]>().notNull(),
-		request_url: text().notNull(),
 		models_url: text().notNull().default(""),
 		model_backend: text().notNull(),
 		adapter: text().notNull(),
@@ -892,7 +903,7 @@ export const connectionProfileTable = sqliteTable(
 		timeout_ms: int().default(120000),
 	},
 	(table) => [
-		uniqueIndex("connection_profile_display_name_ci").on(sql`lower(${table.display_name})`),
+		index("connection_profile_provider_idx").on(table.provider_id),
 		check("connection_profile_timeout_nonnegative", sql`${table.timeout_ms} IS NULL OR ${table.timeout_ms} >= 0`),
 	],
 );
@@ -902,13 +913,12 @@ export const connectionSettingsTable = sqliteTable("connection_settings", {
 	revision: int().notNull().default(0),
 });
 
-// @approved
-//  One encrypted payload per Profile. The dedicated credential and custom
+// One encrypted payload per provider. The dedicated credential and custom
 // header values are never represented in any client-facing row or snapshot.
 export const connectionSecretTable = sqliteTable("connection_secret", {
-	profile_id: int()
+	provider_id: int()
 		.primaryKey()
-		.references(() => connectionProfileTable.id, { onDelete: "cascade" }),
+		.references(() => connectionProviderTable.id, { onDelete: "cascade" }),
 	format_version: int().notNull(),
 	key_id: text().notNull(),
 	nonce: text().notNull(),
