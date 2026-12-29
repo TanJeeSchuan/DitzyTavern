@@ -70,7 +70,11 @@ export function ConnectionProfileEditor({ controller }: { controller: Connection
 		</Field>
 	);
 	const modelsUrlField = (
-		<Field htmlFor="connection-models-url" label="Models URL" helper="Optional exact endpoint that lists model IDs for the picker.">
+		<Field
+			htmlFor="connection-models-url"
+			label="Models URL"
+			helper="Optional exact endpoint that lists model IDs for the picker. It gets the API key only on the Request URL’s host."
+		>
 			<input
 				id="connection-models-url"
 				className="field-input"

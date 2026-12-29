@@ -192,11 +192,19 @@ function reduceEditor(
 			const { draft, credentialDraft, headerEditorData } = editIn(state);
 			const opened = reduceEditor(state, { type: "choose-profile", profile: action.sibling, revision: action.revision });
 			if (state.session === null || state.session.status === "clean") return opened;
-			return edit(opened, {
+			const moved = edit(opened, {
 				draft: { ...editIn(opened).draft, displayName: draft.displayName, requestUrl: draft.requestUrl },
 				credentialDraft,
 				...(state.joiningProviderId === null && { headerEditorData }),
 			});
+			// Edits made against fields that have changed since are still a conflict.
+			const { session } = state;
+			const current =
+				session.status !== "conflict" &&
+				session.base.value.draft.displayName === action.sibling.displayName &&
+				session.base.value.draft.requestUrl === action.sibling.requestUrl;
+			if (current || moved.session?.status !== "dirty") return moved;
+			return { ...moved, session: { status: "conflict", mine: moved.session.mine, theirs: moved.session.base } };
 		}
 		case "choose-profile":
 			return openEditor(state, action.profile.id, {

@@ -180,4 +180,35 @@ describe("reduceConnectionSettingsController", () => {
 		expect(followed.session?.status).toBe("dirty");
 		expect(followed.session?.status === "dirty" && followed.session.base.revision).toBe(5);
 	});
+
+	const joining = (requestUrl: string) => {
+		const opened = reduceConnectionSettingsController(createConnectionSettingsControllerState(), {
+			type: "choose-preset",
+			preset: { profile: { ...preset.profile, apiFormat: "images", displayName: "Saved", requestUrl: "https://saved.example/" } },
+			sibling: profile(1, "Saved"),
+			revision: 2,
+		});
+		return reduceConnectionSettingsController(opened, { type: "set-draft", draft: { ...editIn(opened).draft, requestUrl } });
+	};
+	const drop = (state: ConnectionSettingsControllerState, sibling = profile(1, "Saved")) =>
+		reduceConnectionSettingsController(state, { type: "drop-ability", sibling, revision: 3 });
+
+	test("turning an Ability off moves its unsaved address to the Ability that stays", () => {
+		const next = drop(joining("https://typed.example/"));
+		expect(next).toMatchObject({ selectedProfileId: 1, joiningProviderId: null, session: { status: "dirty", base: { revision: 3 } } });
+		expect(editIn(next).draft).toEqual({ ...connectionProfileDraftOf(profile(1, "Saved")), requestUrl: "https://typed.example/" });
+		expect(drop(joining("https://saved.example/")).session?.status).toBe("clean");
+	});
+
+	test("turning an Ability off keeps a conflict, whether or not a save has found it", () => {
+		const elsewhere = { ...profile(1, "Saved"), requestUrl: "https://elsewhere.example/" };
+		const typed = joining("https://typed.example/");
+		const theirs = profileEditAt({ revision: 3, profiles: [elsewhere] }, null, 1)!;
+		const mine = editIn(typed);
+		for (const state of [typed, { ...typed, session: { status: "conflict" as const, mine, theirs } }]) {
+			const next = drop(state, elsewhere);
+			expect(next.session).toMatchObject({ status: "conflict", theirs: { revision: 3 } });
+			expect(editIn(next).draft.requestUrl).toBe("https://typed.example/");
+		}
+	});
 });

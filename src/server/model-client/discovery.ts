@@ -52,8 +52,11 @@ export async function discoverModels(input: DiscoveryInput, options: DiscoveryOp
 	}
 	const googleEndpoint = isGoogleAiStudioHost(parsedUrl.hostname) && isGoogleAiStudioUrl(input.profile.requestUrl);
 
-	const credential = input.secrets?.credential ?? null;
-	const customHeaders = { ...input.secrets?.headers };
+	// The secrets belong to the Request URL's host. A preset's Models URL, or one left behind when the address moved, gets none.
+	const { requestUrl } = input.profile;
+	const secrets = URL.canParse(requestUrl) && new URL(requestUrl).origin === parsedUrl.origin ? input.secrets : null;
+	const credential = secrets?.credential ?? null;
+	const customHeaders = { ...secrets?.headers };
 	const timeoutMs = input.profile.timeoutMs !== null && input.profile.timeoutMs > 0 ? input.profile.timeoutMs : DISCOVERY_TIMEOUT_MS;
 	try {
 		return await fetchWithTimeout(

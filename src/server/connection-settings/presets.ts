@@ -70,7 +70,7 @@ export const connectionPresets: readonly ConnectionPresetPayload[] = [
 		profile: {
 			...blankProfileFor("openai-decisions"),
 			displayName: "OpenAI Decisions",
-			// No Models URL: a gateway's Request URL put in its place would leave refreshing models to send the gateway's key to OpenAI.
+			// No Models URL: a gateway's Request URL put in its place would still list OpenAI's models.
 			requestUrl: "https://api.openai.com/v1/",
 			pinnedModels: ["gpt-6-luna"],
 		},
