@@ -13,6 +13,7 @@ import {
 import { ProseEditor, type ProseEditorHandle } from "../editor/ProseEditor";
 import type { BoxMoves } from "../../shared/contract/box-generation";
 import { MoveChips } from "./MoveChips";
+import { publishStageHeight } from "../lib/stage-height";
 import type { Store } from "../lib/store";
 
 export type ComposerHandle = Pick<ProseEditorHandle, "insertReference">;
@@ -69,14 +70,7 @@ export function Composer({
 	// Disabling or swapping the focused control drops focus without a blur event, so read focus again when they change.
 	useEffect(() => setFocused(formRef.current?.contains(document.activeElement) ?? false), [isGenerating, canWrite, stopPending]);
 	// The story keeps clear of the composer however tall its draft grows; a receded composer keeps its height, so receding moves nothing.
-	useLayoutEffect(() => {
-		const form = formRef.current;
-		const stage = form?.closest<HTMLElement>(".story-stage");
-		if (!form || !stage) return;
-		const observer = new ResizeObserver(() => stage.style.setProperty("--composer-height", `${form.offsetHeight}px`));
-		observer.observe(form);
-		return () => observer.disconnect();
-	}, []);
+	useLayoutEffect(() => (formRef.current === null ? undefined : publishStageHeight(formRef.current, "--composer-height")), []);
 	const value = useSyncExternalStore(draft.subscribe, draft.get);
 	const isReceded = !useSyncExternalStore(atLatest.subscribe, atLatest.get) && !focused && !isGenerating;
 

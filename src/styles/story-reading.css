@@ -10,7 +10,7 @@
 	width: min(100%, 44rem);
 	min-height: 100%;
 	margin: 0 auto;
-	padding: 3rem clamp(1.6rem, 5vw, 3.4rem) calc(var(--composer-height, 8.5rem) + 3.5rem);
+	padding: 3rem clamp(1.6rem, 5vw, 3.4rem) calc(var(--composer-height, 8.5rem) + var(--dock-height, 0px) + 3.5rem);
 }
 
 .empty-chat {

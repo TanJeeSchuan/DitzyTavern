@@ -276,7 +276,7 @@ const openSession = async (browser: Browser) => {
 	const page = await context.newPage();
 	const inflight = new Set<Request>();
 	let requestsStarted = 0;
-	const tracked = (url: string) => !url.includes("/api/changes");
+	const tracked = (url: string) => !/\/api\/(changes$|.*\/events\b)/.test(url);
 	page.on("request", (r) => {
 		if (!tracked(r.url())) return;
 		inflight.add(r);

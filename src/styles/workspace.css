@@ -174,17 +174,19 @@
 /* While the writer reads back, the tools step into the background until they are wanted. */
 .rail-actions,
 .navigation-rail > .rail-button,
-.story-header-tools {
-	transition: opacity 400ms ease;
+.story-header-tools > .icon-button {
+	transition:
+		opacity 400ms ease,
+		color 150ms ease,
+		background-color 150ms ease,
+		transform 150ms ease;
 }
 
 .workspace:has(.composer[data-receded="true"]):not(:has(.primary-panel[data-open="true"], .details-panel[data-open="true"]))
-	:is(.navigation-rail, .story-header-tools):not(:hover, :focus-within) {
-	&:is(.story-header-tools),
-	& > .rail-actions,
-	& > .rail-button {
-		opacity: 0.55;
-	}
+	:is(.navigation-rail, .story-header-tools):not(:hover, :focus-within)
+	> :is(.rail-actions, .rail-button, .icon-button) {
+	/* Icons keep the 3:1 contrast AA asks for; Box items hold text, so they do not dim. */
+	opacity: 0.72;
 }
 
 .rail-button:active:not(:disabled),
@@ -259,7 +261,7 @@
 .rail-drawer .navigation-rail {
 	position: static;
 	display: grid;
-	grid-template-columns: repeat(5, minmax(0, 1fr));
+	grid-template-columns: repeat(auto-fill, minmax(4.4rem, 1fr));
 	gap: 0.2rem;
 	width: 100%;
 	height: auto;
@@ -287,6 +289,8 @@
 }
 
 .rail-drawer .rail-label {
+	max-width: 100%;
+	overflow-wrap: anywhere;
 	font-weight: 560;
 	position: static;
 	width: auto;

@@ -9,6 +9,9 @@ import { BoxBlockNotice, BoxOffNotice, DelegateNotice } from "./BoxBlockNotice";
 import { BoxBoundary, BoxIcon } from "./BoxBoundary";
 import { boxPresent, chatBoxClients, chatBoxVersion, type MoveStaging } from "./registry";
 import type { BoxWindowsController } from "./useBoxWindows";
+import { publishStageHeight } from "../lib/stage-height";
+
+const dockRef = (dock: HTMLDivElement | null) => (dock === null ? undefined : publishStageHeight(dock, "--dock-height"));
 
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), Math.max(min, max));
 
@@ -207,7 +210,7 @@ export function BoxWindowLayer({
 	return (
 		<>
 			{minimized.length > 0 && (
-				<div className="box-dock" role="toolbar" aria-label="Minimized Boxes">
+				<div ref={dockRef} className="box-dock" role="toolbar" aria-label="Minimized Boxes">
 					{minimized.map(([id, { icon, Status }]) => (
 						<button
 							key={id}

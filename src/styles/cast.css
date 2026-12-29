@@ -130,10 +130,18 @@
 	height: 0.8rem;
 	flex: none;
 }
-.model-selector-trigger:is(:hover, :focus-visible, [data-state="open"]):not(:disabled) {
+.model-selector-trigger:is(:focus-visible, [data-state="open"]) {
 	background: var(--surface-muted);
 	color: var(--foreground);
 }
+
+@media (hover: hover) {
+	.model-selector-trigger:hover:not(:disabled) {
+		background: var(--surface-muted);
+		color: var(--foreground);
+	}
+}
+
 .model-selector-note {
 	flex-basis: 100%;
 }
@@ -240,6 +248,11 @@
 
 	.composer-controls {
 		row-gap: 0;
+	}
+
+	/* Send overlays the end of the last row. */
+	.composer-controls .model-selector-note {
+		padding-right: 3.25rem;
 	}
 
 	.composer-controls > *,

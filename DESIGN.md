@@ -92,7 +92,7 @@ Use a deliberate two-voice sans-serif hierarchy:
 - Application controls, navigation, metadata, and technical details use a crisp, compact sans with high small-size clarity.
 - Story prose, human guidance Messages, and the composer use self-hosted Alegreya Sans with regular, medium, and bold weights and native italics.
 
-Small interface text uses 0.75, 0.8, or 0.875rem. Interface text does not go below 0.75rem.
+Small interface text uses 0.75, 0.8, or 0.875rem. Interface text does not go below 0.75rem, except on the Race board, which scales its own lettering.
 
 Message prose uses a 1.5 line height with no added tracking, and displays straight quotes and apostrophes as curly ones. H1, H2, and H3 use 1.6em, 1.3em, and 1.1em respectively; H1 and H2 are bold, while H3 is medium weight.
 
@@ -217,7 +217,7 @@ Motion is gently responsive and always motivated.
 - Do not simulate a theatrical typewriter.
 - The floating composer recedes while the user reads older Messages and returns near the latest Message, on focus, or through a keyboard action. It stays open while a Generation runs.
 - The story view glides to the latest content while the user is at the bottom, and stops following once they scroll up.
-- While the user reads older Messages, the navigation rail and the Chat tools group dim until hovered or focused.
+- While the user reads older Messages, the icons in the navigation rail and the Chat tools group dim until hovered or focused, never below 3:1 contrast.
 - Press feedback takes about 120ms, small surfaces about 160ms, and panels about 260ms to open and 180ms to close. Movement eases out, and leaving is no slower than arriving.
 - Repeated keyboard actions, such as changing Swipes with the arrow keys, do not animate.
 - Hover styles apply only where the pointer can hover, so nothing stays highlighted after a tap.
