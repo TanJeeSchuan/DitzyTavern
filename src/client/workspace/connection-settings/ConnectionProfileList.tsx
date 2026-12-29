@@ -1,17 +1,17 @@
-import { abilityOf, provides, type Ability } from "../../../shared/api-formats";
+import { abilities, abilityFacts, abilityOf, provides } from "../../../shared/api-formats";
 import type { ModelSelectionSettings } from "../../../shared/contract/model-selection";
 import { ChevronRight, Copy, Ellipsis, Plus, Trash2 } from "lucide-react";
-import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
+	DropdownMenuGroup,
 	DropdownMenuItem,
+	DropdownMenuLabel,
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { CONNECTION_ADAPTER_LABELS, type ConnectionProfile, type ConnectionSettings } from "../../connection-settings";
+import { type ConnectionProfile, type ConnectionSettings } from "../../connection-settings";
 import type { SemanticTriggerSettingsPayload } from "../../../shared/contract/semantic-trigger-settings";
 import {
 	DEFAULT_BOX_DELEGATE,
@@ -20,15 +20,13 @@ import {
 	type BoxId,
 	type BoxMetadata,
 } from "../../../shared/contract/box";
+import { DeletionDialog } from "./DeletionDialog";
 import type { ConnectionSettingsController } from "./useConnectionSettingsController";
 
 /** @approved The Decision Model settings the Connections list previews. */
 type SettingsPreview<S> = { settings: S | null; loading: boolean };
 
 const rowClass = "flex w-full min-w-0 flex-col gap-0.5 px-4 py-3 text-left";
-
-const listOf = (items: readonly string[], conjunction: "and" | "or") =>
-	items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} ${conjunction} ${items.at(-1)}`;
 
 export function ConnectionProfileList({
 	describingModel,
@@ -71,15 +69,6 @@ export function ConnectionProfileList({
 	defaultDelegate: SettingsPreview<BoxDelegateSettings>;
 	onOpenBoxDelegate: (box: BoxId) => void;
 }) {
-	const boxes = boxDecisions.map(({ label }) => label);
-	const roles = ["Semantic Triggers", ...boxes];
-	const profilesFor = (ability: Ability) => settings.profiles.filter((profile) => provides(profile.apiFormat, ability));
-	const afterDeletion = {
-		chat: "Chats using it will need another connection before they can generate.",
-		embeddings: "Tasks using this endpoint stop until you choose another embedding model.",
-		images: "Painting needs another Image Model connection.",
-		decisions: `${listOf(roles, "and")} using it will need another Decision Model.`,
-	} satisfies Record<Ability, string>;
 	const pending = controller.pendingDeletionProfile;
 	const feedback = controller.error ? (
 		<p className="text-xs text-destructive" role="alert">
@@ -92,24 +81,16 @@ export function ConnectionProfileList({
 			</p>
 		)
 	);
-	const embeddingsPreset = controller.presets.find((preset) => provides(preset.profile.apiFormat, "embeddings"));
 	return (
 		<div className="grid grid-cols-1 gap-8">
 			{pending === undefined && feedback}
 			<section aria-labelledby="connections-title">
 				<div className="flex items-center justify-between gap-3">
-					<h3 id="connections-title">Chat models</h3>
-					<PresetMenu controller={controller} ability="chat" label="Add chat connection" />
+					<h3 id="connections-title">Providers</h3>
+					<PresetMenu controller={controller} />
 				</div>
-				<p>Write Messages and run Box tasks.</p>
-				<ProfileRows
-					label="Chat connections"
-					profiles={profilesFor("chat")}
-					controller={controller}
-					describe={(profile) => CONNECTION_ADAPTER_LABELS[profile.adapter]}
-					badge={(profile) => (profile.id === activeProfileId ? "This Chat" : null)}
-					empty={<EmptyProfiles title="No connections yet">Add one to start generating. Chats and imports work without it.</EmptyProfiles>}
-				/>
+				<p>Services that run your models. Each has one address and key.</p>
+				<ProviderRows profiles={settings.profiles} controller={controller} activeProfileId={activeProfileId} />
 			</section>
 
 			<section aria-labelledby="describing-model-title">
@@ -125,75 +106,17 @@ export function ConnectionProfileList({
 			</section>
 
 			<section aria-labelledby="image-models-title">
-				<div className="flex items-center justify-between gap-3">
-					<h3 id="image-models-title">Image Models</h3>
-					<PresetMenu controller={controller} ability="images" label="Add Images connection" />
-				</div>
-				<p>Paint Illustrations from a Brief.</p>
-				<ProfileRows
-					label="Images connections"
-					profiles={profilesFor("images")}
-					controller={controller}
-					describe={(profile) => CONNECTION_ADAPTER_LABELS[profile.adapter]}
-					badge={() => null}
-					empty={<EmptyProfiles title="No Images connections yet">Add an Images connection, then choose an Image Model.</EmptyProfiles>}
-				/>
-				<div className="mt-3">
-					<DecisionSummary
-						preview={imageModel}
-						name="Image Model"
-						onOpen={onOpenImageModel}
-						model={(settings) => settings.model}
-						describe={() => "Image Model for every Chat"}
-					/>
-				</div>
-			</section>
-
-			<section aria-labelledby="embeddings-title">
-				<div className="flex items-center justify-between gap-3">
-					<h3 id="embeddings-title">Embeddings</h3>
-					{embeddingsPreset && (
-						<Button
-							type="button"
-							size="sm"
-							variant="outline"
-							aria-label="Add embeddings endpoint"
-							onClick={() => controller.choosePreset(embeddingsPreset)}
-						>
-							<Plus aria-hidden="true" /> Add
-						</Button>
-					)}
-				</div>
-				<p>Find related text. Each Box selects its embedding model in its settings.</p>
-				<ProfileRows
-					label="Embeddings endpoints"
-					profiles={profilesFor("embeddings")}
-					controller={controller}
-					describe={(profile) => hostOf(profile.requestUrl)}
-					badge={() => null}
-					empty={<EmptyProfiles title="No endpoints yet">Embedding tasks stay off until you add an endpoint.</EmptyProfiles>}
+				<h3 id="image-models-title">Image Model</h3>
+				<p>Paints Illustrations from a Brief.</p>
+				<DecisionSummary
+					preview={imageModel}
+					name="Image Model"
+					onOpen={onOpenImageModel}
+					model={(settings) => settings.model}
+					describe={() => "Image Model for every Chat"}
 				/>
 			</section>
 
-			<section aria-labelledby="decisions-title">
-				<div className="flex items-center justify-between gap-3">
-					<h3 id="decisions-title">Decision Models</h3>
-					<PresetMenu controller={controller} ability="decisions" label="Add Decision Model connection" />
-				</div>
-				<p>Judge Semantic Triggers and read passages for {listOf(boxes, "and")}. Each role chooses its own model.</p>
-				<ProfileRows
-					label="Decision Model connections"
-					profiles={profilesFor("decisions")}
-					controller={controller}
-					describe={(profile) => hostOf(profile.requestUrl)}
-					badge={() => null}
-					empty={
-						<EmptyProfiles title="No Decision Models yet">
-							Add a Decision Model endpoint, then select it in {listOf(roles, "or")}.
-						</EmptyProfiles>
-					}
-				/>
-			</section>
 			<section aria-labelledby="semanticTriggers-title">
 				<h3 id="semanticTriggers-title">Semantic Triggers</h3>
 				<p>Chooses the Decision Model and threshold for Lore matching.</p>
@@ -253,83 +176,48 @@ export function ConnectionProfileList({
 				</section>
 			))}
 
-			<Dialog
-				open={pending !== undefined}
-				onOpenChange={(open) => {
-					if (!open) controller.requestProfileDeletion(null);
-				}}
-			>
-				<DialogContent showCloseButton={false} className="sm:max-w-sm">
-					<DialogHeader>
-						<DialogTitle>Delete {pending?.displayName}?</DialogTitle>
-						<DialogDescription>{pending !== undefined && afterDeletion[abilityOf(pending.apiFormat)]}</DialogDescription>
-					</DialogHeader>
-					{feedback}
-					<DialogFooter>
-						<Button type="button" variant="ghost" onClick={() => controller.requestProfileDeletion(null)}>
-							Cancel
-						</Button>
-						<Button type="button" variant="destructive" onClick={() => void controller.deletePendingProfile()}>
-							<Trash2 aria-hidden="true" /> Delete
-						</Button>
-					</DialogFooter>
-				</DialogContent>
-			</Dialog>
+			<DeletionDialog controller={controller} />
 		</div>
 	);
 }
 
-function EmptyProfiles({ title, children }: { title: string; children: ReactNode }) {
-	return (
-		<div className="grid gap-1 rounded-xl border border-dashed border-border px-4 py-5 text-center text-xs text-muted-foreground">
-			<strong className="text-sm text-foreground">{title}</strong>
-			{children}
-		</div>
-	);
-}
-
-function ProfileRows({
-	label,
+function ProviderRows({
 	profiles,
 	controller,
-	describe,
-	badge,
-	empty,
+	activeProfileId,
 }: {
-	label: string;
-	profiles: ConnectionProfile[];
+	profiles: readonly ConnectionProfile[];
 	controller: ConnectionSettingsController;
-	describe: (profile: ConnectionProfile) => string;
-	badge: (profile: ConnectionProfile) => string | null;
-	empty: ReactNode;
+	activeProfileId: number | null;
 }) {
-	if (profiles.length === 0) return empty;
+	if (profiles.length === 0)
+		return (
+			<div className="grid gap-1 rounded-xl border border-dashed border-border px-4 py-5 text-center text-xs text-muted-foreground">
+				<strong className="text-sm text-foreground">No providers yet</strong>
+				Add one to start generating. Chats and imports work without it.
+			</div>
+		);
+	const providers = [...Map.groupBy(profiles, ({ providerId }) => providerId).values()].flatMap((abilities) =>
+		abilities[0] === undefined ? [] : [{ profile: abilities[0], abilities }],
+	);
 	return (
-		<ul className="divide-y divide-border overflow-hidden rounded-xl border border-border" aria-label={label}>
-			{profiles.map((profile) => (
-				<li key={profile.id} className="flex items-center hover:bg-muted/50">
+		<ul className="divide-y divide-border overflow-hidden rounded-xl border border-border" aria-label="Providers">
+			{providers.map(({ profile, abilities }) => (
+				<li key={profile.providerId} className="flex items-center hover:bg-muted/50">
 					<button type="button" className={rowClass} onClick={() => controller.chooseProfile(profile)}>
 						<span className="flex items-center gap-2 text-sm font-semibold">
 							<span className="truncate">{profile.displayName}</span>
-							{badge(profile) !== null && (
-								<span className="shrink-0 rounded-full bg-primary/10 px-1.5 py-px text-xs font-medium text-primary">{badge(profile)}</span>
+							{abilities.some(({ id }) => id === activeProfileId) && (
+								<span className="shrink-0 rounded-full bg-primary/10 px-1.5 py-px text-xs font-medium text-primary">This Chat</span>
 							)}
 						</span>
-						<span className="flex text-xs text-muted-foreground">
-							<span className="truncate">
-								{describe(profile)}
-								{profile.pinnedModels[0] !== undefined && (
-									<>
-										{" "}
-										· <span className="font-mono">{profile.pinnedModels[0]}</span>
-									</>
-								)}
-							</span>
-							<span className="shrink-0 whitespace-pre">{" · "}</span>
+						<span className="truncate text-xs text-muted-foreground">
+							{abilities.map(({ apiFormat }) => abilityFacts(abilityOf(apiFormat)).label).join(", ")}
+							{" · "}
 							{profile.credentialState === "saved" ? (
-								<span className="shrink-0">Key saved</span>
+								"Key saved"
 							) : (
-								<span className="shrink-0 text-destructive">{profile.credentialState === "none" ? "No key" : "Key unreadable"}</span>
+								<span className="text-destructive">{profile.credentialState === "none" ? "No key" : "Key unreadable"}</span>
 							)}
 						</span>
 					</button>
@@ -401,25 +289,28 @@ function DecisionSummary<S>({
 	);
 }
 
-const hostOf = (url: string) => (URL.canParse(url) ? new URL(url).host : url);
-
-function PresetMenu({ controller, ability, label }: { controller: ConnectionSettingsController; ability: Ability; label: string }) {
+function PresetMenu({ controller }: { controller: ConnectionSettingsController }) {
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger asChild>
-				<Button type="button" size="sm" variant="outline" aria-label={label}>
+				<Button type="button" size="sm" variant="outline" aria-label="Add provider">
 					<Plus aria-hidden="true" /> Add
 				</Button>
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="end" className="w-64">
-				{controller.presets
-					.filter((preset) => provides(preset.profile.apiFormat, ability))
-					.map((preset) => (
-						<DropdownMenuItem key={preset.id} className="flex-col items-start gap-0.5" onSelect={() => controller.choosePreset(preset)}>
-							<span className="font-medium">{preset.label}</span>
-							<span className="text-xs text-muted-foreground">{preset.description}</span>
-						</DropdownMenuItem>
-					))}
+				{abilities.map((ability) => (
+					<DropdownMenuGroup key={ability}>
+						<DropdownMenuLabel>{abilityFacts(ability).label}</DropdownMenuLabel>
+						{controller.presets
+							.filter((preset) => provides(preset.profile.apiFormat, ability))
+							.map((preset) => (
+								<DropdownMenuItem key={preset.id} className="flex-col items-start gap-0.5" onSelect={() => controller.choosePreset(preset)}>
+									<span className="font-medium">{preset.label}</span>
+									<span className="text-xs text-muted-foreground">{preset.description}</span>
+								</DropdownMenuItem>
+							))}
+					</DropdownMenuGroup>
+				))}
 			</DropdownMenuContent>
 		</DropdownMenu>
 	);

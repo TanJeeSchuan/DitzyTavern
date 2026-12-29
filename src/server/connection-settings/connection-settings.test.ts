@@ -6,7 +6,7 @@ import { connectionProfileTable, connectionSecretTable } from "../database/schem
 import { openInitializedDatabase } from "../database/database";
 import { connectionSnapshotOf, createConnectionSettingsModule, InvalidConnectionProfileError } from ".";
 import { StaleRevisionError } from "../revision";
-import { UnreadableConnectionSecretError } from "./errors";
+import { ConnectionProfileNotFoundError, UnreadableConnectionSecretError } from "./errors";
 import type { ConnectionProfileDraft } from "./types";
 import { readConversationGenerationSettings } from "../conversation";
 import { pairChat } from "../test-fixtures/conversation";
@@ -276,7 +276,7 @@ describe("Connection Settings", () => {
 		const replaced = settings.setCredential({ expectedRevision: renamed.revision, profileId: 1, credential: "typed-again" });
 		expect(settings.getProfileSecrets(1)).toEqual({ credential: "typed-again", headers: {} });
 
-		database.query("UPDATE connection_secret SET tag = ? WHERE profile_id = 1").run(Buffer.alloc(16).toString("base64"));
+		database.query("UPDATE connection_secret SET tag = ? WHERE provider_id = 1").run(Buffer.alloc(16).toString("base64"));
 		const reset = settings.resetCredential({ expectedRevision: replaced.revision, profileId: 1, confirmed: true });
 		expect(reset.profiles[0]?.credentialState).toBe("none");
 	});
@@ -371,5 +371,69 @@ describe("Connection Settings", () => {
 		});
 		expect(afterModelsUrl.profiles[0]?.discoveryCatalog).toEqual([]);
 		expect(afterModelsUrl.profiles[0]?.pinnedModels).toEqual(deepSeekDraft().pinnedModels);
+	});
+
+	describe("a provider with several Abilities", () => {
+		const painter = () => ({ ...deepSeekDraft(), apiFormat: "images" as const, adapter: "openai-compatible" as const });
+		const shared = () => {
+			const { profiles } = settings.createProfile({
+				expectedRevision: 0,
+				profile: deepSeekDraft(),
+				credential: "first-key",
+				headers: [{ name: "X-Team", operation: "replace", value: "red" }],
+			});
+			const [chat] = profiles;
+			const added = settings.createProfile({ expectedRevision: 1, providerId: chat!.providerId, profile: painter() });
+			return { chat: chat!, images: added.profiles[1]! };
+		};
+
+		test("shares one name, address, key and set of headers", () => {
+			const { chat, images } = shared();
+			expect(images.providerId).toBe(chat.providerId);
+			expect(settings.getProfileSecrets(images.id)).toEqual({ credential: "first-key", headers: { "X-Team": "red" } });
+			settings.replaceDiscoveryCatalog(images.id, ["painter-1"], 2, images.modelsUrl);
+
+			const { profiles } = settings.applyProfile({
+				expectedRevision: 2,
+				profileId: chat.id,
+				profile: { ...deepSeekDraft(), displayName: "Moved", requestUrl: "https://moved.test/v1/" },
+				credential: "second-key",
+			});
+			expect(profiles).toMatchObject([
+				{ id: chat.id, displayName: "Moved", requestUrl: "https://moved.test/v1/" },
+				{ id: images.id, displayName: "Moved", requestUrl: "https://moved.test/v1/", apiFormat: "images", discoveryCatalog: [] },
+			]);
+			expect(settings.getProfileSecrets(images.id)).toEqual({ credential: "second-key", headers: { "X-Team": "red" } });
+		});
+
+		test("refuses a second connection for one Ability, and an exact endpoint for several", () => {
+			const { chat } = shared();
+			expect(() => settings.createProfile({ expectedRevision: 2, providerId: chat.providerId, profile: painter() })).toThrow("already has");
+			expect(() =>
+				settings.applyProfile({
+					expectedRevision: 2,
+					profileId: chat.id,
+					profile: { ...deepSeekDraft(), requestUrl: "https://api.deepseek.com/chat/completions" },
+				}),
+			).toThrow("base URL ending in a slash");
+			expect(settings.get()).toMatchObject({ revision: 2, profiles: [{ requestUrl: chat.requestUrl }, { requestUrl: chat.requestUrl }] });
+			expect(() => settings.createProfile({ expectedRevision: 2, providerId: 99, profile: painter() })).toThrow(
+				ConnectionProfileNotFoundError,
+			);
+		});
+
+		test("keeps its key until its last Ability is removed, or goes at once with all of them", () => {
+			const { chat, images } = shared();
+			expect(settings.deleteProfile({ expectedRevision: 2, profileId: chat.id }).profiles.map(({ id }) => id)).toEqual([images.id]);
+			expect(settings.getProfileSecrets(images.id)?.credential).toBe("first-key");
+			settings.deleteProfile({ expectedRevision: 3, profileId: images.id });
+			expect(settings.createProfile({ expectedRevision: 4, profile: deepSeekDraft() }).profiles).toMatchObject([
+				{ credentialState: "none" },
+			]);
+
+			const { providerId } = settings.get().profiles[0]!;
+			settings.createProfile({ expectedRevision: 5, providerId, profile: painter() });
+			expect(settings.deleteProvider({ expectedRevision: 6, providerId }).profiles).toEqual([]);
+		});
 	});
 });

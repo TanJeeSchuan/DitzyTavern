@@ -6,6 +6,7 @@ import type {
 	ConnectionSettings,
 	TestConnectionResult,
 } from "./connection-settings";
+import { abilityOf } from "../shared/api-formats";
 import { blankConnectionProfileDraft, connectionProfileDraftOf } from "../shared/contract/connection-settings";
 
 export const emptyConnectionProfileDraft: ConnectionProfileDraft = connectionProfileDraftOf(blankConnectionProfileDraft);
@@ -60,23 +61,31 @@ export function profileEditAt(settings: ConnectionSettings, id: number | null): 
 	return profile === undefined ? null : { value: editOf(profile), revision: settings.revision };
 }
 
+/** What a confirmed deletion removes: one Ability, or the provider with all of them. */
+export type DeletionScope = "ability" | "provider";
+
 export type ConnectionSettingsControllerState = {
 	selectedProfileId: number | null;
+	/** The provider an unsaved Profile adds an Ability to; null when it starts a new one. */
+	joiningProviderId: number | null;
 	// @approved
 	//  The open editor's revisioned draft, null while no editor is open. A new
 	// Profile drafts against the blank edit at the settings revision it opened at.
 	session: DraftSession<ProfileEdit> | null;
 	testResult: TestConnectionResult | null;
 	pendingDeletionProfileId: number | null;
+	deletionScope: DeletionScope;
 	notice: string | null;
 	error: string | null;
 };
 
 export const createConnectionSettingsControllerState = (): ConnectionSettingsControllerState => ({
 	selectedProfileId: null,
+	joiningProviderId: null,
 	session: null,
 	testResult: null,
 	pendingDeletionProfileId: null,
+	deletionScope: "provider",
 	notice: null,
 	error: null,
 });
@@ -95,9 +104,11 @@ const openEditor = (
 	state: ConnectionSettingsControllerState,
 	selectedProfileId: number | null,
 	session: DraftSession<ProfileEdit> | null,
+	joiningProviderId: number | null = null,
 ): ConnectionSettingsControllerState => ({
 	...state,
 	selectedProfileId,
+	joiningProviderId,
 	session,
 	testResult: null,
 	pendingDeletionProfileId: null,
@@ -114,7 +125,7 @@ const savingClaims = (state: ConnectionSettingsControllerState, submitted: Profi
 	state.session?.status === "saving" && state.session.submitted === submitted;
 
 export type ConnectionSettingsControllerAction =
-	| { type: "choose-preset"; preset: ConnectionPreset; revision: number }
+	| { type: "choose-preset"; preset: Pick<ConnectionPreset, "profile">; revision: number; providerId?: number }
 	| { type: "choose-profile"; profile: ConnectionProfile; revision: number }
 	| { type: "observed"; server: Revisioned<ProfileEdit> }
 	| { type: "set-draft"; draft: ConnectionProfileDraft }
@@ -123,7 +134,7 @@ export type ConnectionSettingsControllerAction =
 	| { type: "keep-mine" }
 	| { type: "set-credential-draft"; value: string }
 	| { type: "set-header-editor-data"; value: HeaderEditorData }
-	| { type: "request-deletion"; profileId: number | null }
+	| { type: "request-deletion"; profileId: number | null; scope: DeletionScope }
 	| { type: "clear-feedback" }
 	| { type: "set-error"; message: string }
 	| { type: "test-started" }
@@ -135,7 +146,7 @@ export type ConnectionSettingsControllerAction =
 	| { type: "apply-succeeded"; settings: ConnectionSettings; current: ConnectionSettings; submitted: ProfileEdit }
 	| { type: "apply-conflicted"; submitted: ProfileEdit; theirs: Revisioned<ProfileEdit>; message: string }
 	| { type: "apply-failed"; submitted: ProfileEdit; message: string }
-	| { type: "delete-succeeded"; deletedProfileId: number; deletedDisplayName: string }
+	| { type: "delete-succeeded"; deletedProfileId: number; notice: string; sibling?: ConnectionProfile; revision: number }
 	| { type: "delete-failed"; profileId: number; message: string };
 
 export function reduceConnectionSettingsController(
@@ -158,7 +169,7 @@ function reduceEditor(
 				{ type: "edited", mine: { ...blankEdit, draft: connectionProfileDraftOf(action.preset.profile) } },
 				sameEdit,
 			);
-			return openEditor(state, null, session);
+			return openEditor(state, null, session, action.providerId);
 		}
 		case "choose-profile":
 			return openEditor(state, action.profile.id, {
@@ -170,7 +181,7 @@ function reduceEditor(
 		case "set-draft":
 			return edit(state, { draft: action.draft });
 		case "close-editor":
-			return { ...state, selectedProfileId: null, session: null, notice: null, error: null };
+			return { ...state, selectedProfileId: null, joiningProviderId: null, session: null, notice: null, error: null };
 		case "discard-draft":
 			if (state.selectedProfileId === null) return reduceEditor(state, { type: "close-editor" });
 			return { ...draftEvent(state, { type: "discarded" }), notice: null, error: null };
@@ -184,6 +195,7 @@ function reduceEditor(
 			return {
 				...state,
 				pendingDeletionProfileId: action.profileId,
+				deletionScope: action.scope,
 				notice: null,
 				error: null,
 			};
@@ -207,7 +219,9 @@ function reduceEditor(
 			if (!savingClaims(state, action.submitted) || state.session?.status !== "saving") return state;
 			const name = action.submitted.draft.displayName.trim().replace(/\s+/g, " ");
 			const saved = action.settings.profiles.find((profile) =>
-				state.selectedProfileId === null ? profile.displayName === name : profile.id === state.selectedProfileId,
+				state.selectedProfileId === null
+					? profile.displayName === name && abilityOf(profile.apiFormat) === abilityOf(action.submitted.draft.apiFormat)
+					: profile.id === state.selectedProfileId,
 			);
 			const seen = saved === undefined ? null : profileEditAt(action.current, saved.id);
 			if (saved === undefined || seen === null)
@@ -220,7 +234,7 @@ function reduceEditor(
 					saved: { value: editOf(saved), revision: action.settings.revision },
 				},
 			);
-			return { ...next, selectedProfileId: saved.id, error: null };
+			return { ...next, selectedProfileId: saved.id, joiningProviderId: null, error: null };
 		}
 		case "apply-conflicted": {
 			if (!savingClaims(state, action.submitted)) return state;
@@ -232,9 +246,12 @@ function reduceEditor(
 		case "delete-succeeded":
 			if (state.pendingDeletionProfileId !== action.deletedProfileId) return state;
 			return {
-				...state,
+				// An editor open on the removed Ability moves to one the provider still has.
+				...(state.selectedProfileId === action.deletedProfileId && action.sibling !== undefined
+					? reduceEditor(state, { type: "choose-profile", profile: action.sibling, revision: action.revision })
+					: state),
 				pendingDeletionProfileId: null,
-				notice: `${action.deletedDisplayName} deleted.`,
+				notice: action.notice,
 				error: null,
 			};
 		case "delete-failed":

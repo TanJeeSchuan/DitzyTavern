@@ -10,6 +10,7 @@ import { collectModelClientGeneration, createModelClient, type ModelClientGenera
 const profile: ConnectionProfile = {
 	...blankConnectionProfileDraft,
 	id: 3,
+	providerId: 3,
 	displayName: "Local",
 	requestUrl: "http://127.0.0.1:43127/v1/chat/completions",
 	adapter: "openai-compatible",

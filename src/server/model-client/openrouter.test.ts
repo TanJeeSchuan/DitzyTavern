@@ -6,6 +6,7 @@ import { collectModelClientGeneration, createModelClient, ModelClientTransportEr
 const profile: ConnectionProfile = {
 	...blankConnectionProfileDraft,
 	id: 9,
+	providerId: 9,
 	displayName: "OpenRouter",
 	requestUrl: "http://127.0.0.1:43127/api/v1/",
 	modelsUrl: "http://127.0.0.1:43127/api/v1/models",

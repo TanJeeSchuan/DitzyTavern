@@ -1,12 +1,6 @@
-import { abilityFacts, abilityOf, type ApiFormat } from "../../shared/api-formats";
+import { blankProfileFor } from "../../shared/api-formats";
 import type { ConnectionProfileDraft } from "./types";
-import { blankConnectionProfileDraft, type ConnectionPresetPayload } from "../../shared/contract/connection-settings";
-
-const blank = (apiFormat: ApiFormat): ConnectionProfileDraft => ({
-	...blankConnectionProfileDraft,
-	apiFormat,
-	timeoutMs: abilityFacts(abilityOf(apiFormat)).timeoutMs,
-});
+import type { ConnectionPresetPayload } from "../../shared/contract/connection-settings";
 
 const deepSeekProfile: ConnectionProfileDraft = {
 	displayName: "DeepSeek",
@@ -27,10 +21,10 @@ export const connectionPresets: readonly ConnectionPresetPayload[] = [
 		label: "OpenRouter Images",
 		description: "Paint Illustrations through OpenRouter’s Image API.",
 		profile: {
-			...blank("images"),
+			...blankProfileFor("images"),
 			displayName: "OpenRouter Images",
 			adapter: "openrouter",
-			requestUrl: "https://openrouter.ai/api/v1/images",
+			requestUrl: "https://openrouter.ai/api/v1/",
 			modelsUrl: "https://openrouter.ai/api/v1/models?output_modalities=image",
 		},
 	},
@@ -38,14 +32,14 @@ export const connectionPresets: readonly ConnectionPresetPayload[] = [
 		id: "openai-compatible-images",
 		label: "OpenAI-compatible Images",
 		description: "An OpenAI-shaped image endpoint.",
-		profile: blank("images"),
+		profile: blankProfileFor("images"),
 	},
 	{
 		id: "openrouter-decisions",
 		label: "OpenRouter Decisions",
 		description: "Decision Models through OpenRouter.",
 		profile: {
-			...blank("system-one"),
+			...blankProfileFor("system-one"),
 			displayName: "OpenRouter Decisions",
 			requestUrl: "https://openrouter.ai/api/v1/",
 			modelsUrl: "https://openrouter.ai/api/v1/models?output_modalities=decisions",
@@ -57,7 +51,7 @@ export const connectionPresets: readonly ConnectionPresetPayload[] = [
 		label: "TypeSafe",
 		description: "Jev through TypeSafe.",
 		profile: {
-			...blank("system-one"),
+			...blankProfileFor("system-one"),
 			displayName: "TypeSafe",
 			requestUrl: "https://api.typesafe.ai/v1/",
 			pinnedModels: ["jev-1.13.0"],
@@ -67,14 +61,14 @@ export const connectionPresets: readonly ConnectionPresetPayload[] = [
 		id: "system-one",
 		label: "System One endpoint",
 		description: "A blank System One profile for local or proxied endpoints.",
-		profile: blank("system-one"),
+		profile: blankProfileFor("system-one"),
 	},
 	{
 		id: "openai-decisions",
 		label: "OpenAI Decisions",
 		description: "OpenAI, or a gateway that serves its Decisions format.",
 		profile: {
-			...blank("openai-decisions"),
+			...blankProfileFor("openai-decisions"),
 			displayName: "OpenAI Decisions",
 			// No Models URL: a gateway's Request URL put in its place would leave refreshing models to send the gateway's key to OpenAI.
 			requestUrl: "https://api.openai.com/v1/",
@@ -108,12 +102,12 @@ export const connectionPresets: readonly ConnectionPresetPayload[] = [
 		id: "generic-openai-compatible",
 		label: "OpenAI Compatible",
 		description: "A blank Chat Completions profile for local or proxied endpoints.",
-		profile: blank("chat-completions"),
+		profile: blankProfileFor("chat-completions"),
 	},
 	{
 		id: "openai-compatible-embeddings",
 		label: "Embeddings",
 		description: "An OpenAI-compatible embeddings endpoint for Boxes that find related text.",
-		profile: blank("embeddings"),
+		profile: blankProfileFor("embeddings"),
 	},
 ];

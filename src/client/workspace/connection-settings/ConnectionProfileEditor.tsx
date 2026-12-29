@@ -1,10 +1,12 @@
-import { abilityFacts, abilityOf, formatFacts, offeredFormats } from "../../../shared/api-formats";
+import { abilities, abilityFacts, abilityOf, formatFacts, offeredFormats, provides, type Ability } from "../../../shared/api-formats";
 import { useState } from "react";
 import { ChevronDown, ChevronLeft, CircleCheck, CircleX, Zap } from "lucide-react";
 import { AppSelect } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { CONNECTION_ADAPTER_LABELS, type ConnectionProfileDraft, type TestConnectionResult } from "../../connection-settings";
+import { Switch } from "@/components/ui/switch";
+import { DeletionDialog } from "./DeletionDialog";
 import { SaveFooter } from "../../SaveFooter";
 import { ConflictBanner } from "../../ConflictBanner";
 import { useSaveGuard, useNavigationRequest } from "../../SaveGuard";
@@ -12,8 +14,6 @@ import { CredentialField } from "./CredentialField";
 import { HeaderEditor } from "./HeaderEditor";
 import { ModelCombobox } from "./ModelCombobox";
 import type { ConnectionSettingsController } from "./useConnectionSettingsController";
-
-const API_FORMATS = offeredFormats.map((value) => ({ value, label: formatFacts(value).label }));
 
 export function ConnectionProfileEditor({ controller }: { controller: ConnectionSettingsController }) {
 	const navigate = useNavigationRequest();
@@ -42,38 +42,43 @@ export function ConnectionProfileEditor({ controller }: { controller: Connection
 	const ability = abilityOf(draft.apiFormat);
 	const { mayWaitForever, testable } = abilityFacts(ability);
 	const requiresTimeout = !mayWaitForever;
+	const { providerProfiles } = controller;
+	// A saved provider picks its Ability with the switches, so only that Ability's formats are left to choose.
+	const formatOptions = offeredFormats
+		.filter((format) => providerProfiles.length === 0 || provides(format, ability))
+		.map((value) => ({ value, label: formatFacts(value).label }));
 	const customEndpoint = requiresTimeout || draft.adapter === "openai-compatible";
-	const endpointFields = (
-		<>
-			<Field
-				htmlFor="connection-request-url"
-				label="Request URL"
-				helper={
-					resolvedRequestUrl === ""
-						? "Add a trailing slash to a base URL. Without it, the URL is treated as the exact endpoint."
-						: `Sends to ${resolvedRequestUrl}. Add a trailing slash to a base URL.`
-				}
-			>
-				<input
-					id="connection-request-url"
-					className="field-input"
-					value={draft.requestUrl}
-					onChange={(event) => updateDraft({ requestUrl: event.target.value })}
-					placeholder="https://example.com/v1/"
-					autoComplete="url"
-				/>
-			</Field>
-			<Field htmlFor="connection-models-url" label="Models URL" helper="Optional exact endpoint that lists model IDs for the picker.">
-				<input
-					id="connection-models-url"
-					className="field-input"
-					value={draft.modelsUrl}
-					onChange={(event) => updateDraft({ modelsUrl: event.target.value })}
-					placeholder="https://example.com/v1/models"
-					autoComplete="url"
-				/>
-			</Field>
-		</>
+	const requestUrlField = (
+		<Field
+			htmlFor="connection-request-url"
+			label="Request URL"
+			helper={
+				resolvedRequestUrl === ""
+					? "Add a trailing slash to a base URL. Without it, the URL is treated as the exact endpoint."
+					: `Sends to ${resolvedRequestUrl}. Add a trailing slash to a base URL.`
+			}
+		>
+			<input
+				id="connection-request-url"
+				className="field-input"
+				value={draft.requestUrl}
+				onChange={(event) => updateDraft({ requestUrl: event.target.value })}
+				placeholder="https://example.com/v1/"
+				autoComplete="url"
+			/>
+		</Field>
+	);
+	const modelsUrlField = (
+		<Field htmlFor="connection-models-url" label="Models URL" helper="Optional exact endpoint that lists model IDs for the picker.">
+			<input
+				id="connection-models-url"
+				className="field-input"
+				value={draft.modelsUrl}
+				onChange={(event) => updateDraft({ modelsUrl: event.target.value })}
+				placeholder="https://example.com/v1/models"
+				autoComplete="url"
+			/>
+		</Field>
 	);
 	const provider =
 		ability === "chat" || ability === "images" ? CONNECTION_ADAPTER_LABELS[draft.adapter] : formatFacts(draft.apiFormat).label;
@@ -99,7 +104,7 @@ export function ConnectionProfileEditor({ controller }: { controller: Connection
 				<div className="mb-6 grid gap-0.5">
 					<h3 className="truncate text-base! font-semibold">{title}</h3>
 					<p className="text-xs text-muted-foreground">
-						{[title !== provider && provider, selectedProfile === undefined && "Not saved yet"].filter(Boolean).join(" · ")}
+						{[title !== provider && provider, providerProfiles.length === 0 && "Not saved yet"].filter(Boolean).join(" · ")}
 					</p>
 				</div>
 
@@ -111,18 +116,6 @@ export function ConnectionProfileEditor({ controller }: { controller: Connection
 					/>
 				)}
 				<div className="grid gap-4">
-					<Field htmlFor="connection-api-format" label="API Format">
-						<AppSelect
-							id="connection-api-format"
-							className="field-input"
-							value={draft.apiFormat}
-							onValueChange={(value) => {
-								const format = API_FORMATS.find((option) => option.value === value)?.value ?? "chat-completions";
-								updateDraft({ apiFormat: format, timeoutMs: abilityFacts(abilityOf(format)).timeoutMs });
-							}}
-							options={API_FORMATS}
-						/>
-					</Field>
 					<Field htmlFor="connection-display-name" label="Name">
 						<input
 							id="connection-display-name"
@@ -133,14 +126,30 @@ export function ConnectionProfileEditor({ controller }: { controller: Connection
 							autoComplete="off"
 						/>
 					</Field>
-					{customEndpoint && endpointFields}
+					{requestUrlField}
 					<CredentialField
 						value={credentialDraft}
 						onChange={setCredentialDraft}
-						saved={selectedProfile?.credentialState ?? "none"}
+						saved={(selectedProfile ?? providerProfiles[0])?.credentialState ?? "none"}
 						pending={controller.saving}
 						onRemove={() => void controller.resetCredential()}
 					/>
+					{providerProfiles.length > 0 && <AbilitySwitches controller={controller} current={ability} />}
+					{formatOptions.length > 1 && (
+						<Field htmlFor="connection-api-format" label="API Format">
+							<AppSelect
+								id="connection-api-format"
+								className="field-input"
+								value={draft.apiFormat}
+								onValueChange={(value) => {
+									const format = formatOptions.find((option) => option.value === value)?.value ?? "chat-completions";
+									updateDraft({ apiFormat: format, timeoutMs: abilityFacts(abilityOf(format)).timeoutMs });
+								}}
+								options={formatOptions}
+							/>
+						</Field>
+					)}
+					{customEndpoint && modelsUrlField}
 					<Field
 						htmlFor={`connection-model-${selectedProfileId ?? "new"}`}
 						label="Default model"
@@ -184,10 +193,12 @@ export function ConnectionProfileEditor({ controller }: { controller: Connection
 						<ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" />
 					</summary>
 					<div className="mt-4 grid gap-4">
-						{!customEndpoint && endpointFields}
-						<Field label="Custom headers" helper="Saved values are never shown. Replace or remove them individually.">
-							<HeaderEditor data={headerEditorData} onChange={setHeaderEditorData} />
-						</Field>
+						{!customEndpoint && modelsUrlField}
+						{(selectedProfile !== undefined || providerProfiles.length === 0) && (
+							<Field label="Custom headers" helper="Saved values are never shown. Replace or remove them individually.">
+								<HeaderEditor data={headerEditorData} onChange={setHeaderEditorData} />
+							</Field>
+						)}
 						{ability === "images" && (
 							<Field htmlFor="image-connection-adapter" label="AI SDK adapter">
 								<AppSelect
@@ -297,6 +308,7 @@ export function ConnectionProfileEditor({ controller }: { controller: Connection
 					</div>
 				</details>
 			</div>
+			<DeletionDialog controller={controller} />
 			<SaveFooter
 				dirty={controller.dirty}
 				saving={controller.saving}
@@ -308,6 +320,61 @@ export function ConnectionProfileEditor({ controller }: { controller: Connection
 				}}
 			/>
 		</>
+	);
+}
+
+function AbilitySwitches({ controller, current }: { controller: ConnectionSettingsController; current: Ability }) {
+	const navigate = useNavigationRequest();
+	const { providerProfiles } = controller;
+	const shareable = providerProfiles.every(({ requestUrl }) => URL.canParse(requestUrl) && new URL(requestUrl).pathname.endsWith("/"));
+	return (
+		<Field
+			label="Abilities"
+			helper={shareable ? "Each keeps its own models and timeout." : "To add one, save a Request URL that ends in a slash."}
+		>
+			<ul className="divide-y divide-border overflow-hidden rounded-xl border border-border">
+				{abilities.map((ability) => {
+					const { label } = abilityFacts(ability);
+					const saved = providerProfiles.find((profile) => provides(profile.apiFormat, ability));
+					const drafting = saved === undefined && ability === current;
+					const open = () => navigate(() => controller.chooseAbility(ability));
+					return (
+						<li
+							key={ability}
+							className="flex items-center gap-3 pr-4 aria-current:bg-muted"
+							aria-current={ability === current || undefined}
+						>
+							<button
+								type="button"
+								className="flex min-w-0 flex-1 items-baseline gap-2 px-4 py-3 text-left text-sm font-medium disabled:text-muted-foreground"
+								aria-label={`${label} settings`}
+								disabled={saved === undefined && !drafting}
+								onClick={() => {
+									if (ability !== current) open();
+								}}
+							>
+								{label}
+								{drafting ? (
+									<span className="text-xs font-normal text-muted-foreground">Not saved yet</span>
+								) : (
+									<span className="truncate font-mono text-xs font-normal text-muted-foreground">{saved?.pinnedModels[0]}</span>
+								)}
+							</button>
+							<Switch
+								aria-label={label}
+								checked={saved !== undefined || drafting}
+								disabled={controller.saving || (saved === undefined ? !shareable && !drafting : providerProfiles.length === 1)}
+								onCheckedChange={(on) => {
+									if (on) open();
+									else if (saved !== undefined) controller.requestProfileDeletion(saved, "ability");
+									else if (providerProfiles[0] !== undefined) controller.chooseProfile(providerProfiles[0]);
+								}}
+							/>
+						</li>
+					);
+				})}
+			</ul>
+		</Field>
 	);
 }
 

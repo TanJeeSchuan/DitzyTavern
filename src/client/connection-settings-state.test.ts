@@ -14,6 +14,7 @@ import {
 
 const profile = (id: number, displayName: string, pinnedModels: string[] = ["model"]): ConnectionProfile => ({
 	id,
+	providerId: id,
 	displayName,
 	apiFormat: "chat-completions",
 	requestUrl: `https://${displayName.toLowerCase()}.example/`,
@@ -90,11 +91,16 @@ describe("reduceConnectionSettingsController", () => {
 	});
 
 	test("a late deletion result leaves another profile's deletion confirmation open", () => {
-		const confirmingB = reduceConnectionSettingsController(controllerState(), { type: "request-deletion", profileId: 2 });
+		const confirmingB = reduceConnectionSettingsController(controllerState(), {
+			type: "request-deletion",
+			profileId: 2,
+			scope: "provider",
+		});
 		const next = reduceConnectionSettingsController(confirmingB, {
 			type: "delete-succeeded",
 			deletedProfileId: 1,
-			deletedDisplayName: "First",
+			notice: "First deleted.",
+			revision: 3,
 		});
 
 		expect(next.pendingDeletionProfileId).toBe(2);

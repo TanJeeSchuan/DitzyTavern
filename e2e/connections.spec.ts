@@ -6,8 +6,8 @@ test("a new connection can discover models and use its key after Save and leave"
 	await llm.chat({ chunks: ["pong"] });
 	await page.goto("/");
 	await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Connections" }).click();
-	await page.getByRole("button", { name: "Add chat connection" }).click();
-	await page.getByRole("menuitem", { name: /OpenAI Compatible/ }).click();
+	await page.getByRole("button", { name: "Add provider" }).click();
+	await page.getByRole("menuitem", { name: /^OpenAI Compatible/ }).click();
 	await page.getByRole("textbox", { name: "Name" }).fill("Local model");
 	await page.getByRole("textbox", { name: "Request URL" }).fill("https://local.invalid/v1/");
 	await page.getByRole("textbox", { name: "Models URL" }).fill("https://local.invalid/v1/models");
@@ -96,7 +96,7 @@ test("OpenRouter Decisions refreshes its filtered catalog and tests a discovered
 	await llm.decisions({ match: [], answer: { type: "noul", noul: 0.9 } });
 	await page.goto("/");
 	await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Connections" }).click();
-	await page.getByRole("button", { name: "Add Decision Model connection" }).click();
+	await page.getByRole("button", { name: "Add provider" }).click();
 	await page.getByRole("menuitem", { name: /OpenRouter Decisions/ }).click();
 	await page.getByRole("textbox", { name: "API key" }).fill("sk-e2e-decision");
 	await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -118,7 +118,7 @@ test("an OpenAI Decisions connection can be chosen as Memory's Decision Model", 
 	await page.goto("/");
 	const workspace = page.getByRole("navigation", { name: "Workspace" });
 	await workspace.getByRole("button", { name: "Connections" }).click();
-	await page.getByRole("button", { name: "Add Decision Model connection" }).click();
+	await page.getByRole("button", { name: "Add provider" }).click();
 	await page.getByRole("menuitem", { name: /^OpenAI Decisions/ }).click();
 	await expect(page.getByText("Sends to https://api.openai.com/v1/decisions.")).toBeVisible();
 	await page.getByRole("textbox", { name: "API key" }).fill("sk-e2e-decision");
@@ -172,8 +172,8 @@ test("Google AI Studio discovery strips models/ prefixes and the chat picker kee
 	await llm.chat({ chunks: ["pong"] });
 	await page.goto("/");
 	await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Connections" }).click();
-	await page.getByRole("button", { name: "Add chat connection" }).click();
-	await page.getByRole("menuitem", { name: /OpenAI Compatible/ }).click();
+	await page.getByRole("button", { name: "Add provider" }).click();
+	await page.getByRole("menuitem", { name: /^OpenAI Compatible/ }).click();
 	await page.getByRole("textbox", { name: "Name" }).fill("Google AI Studio");
 	await page.getByRole("textbox", { name: "Request URL" }).fill("https://generativelanguage.googleapis.com/v1beta/openai/");
 	await page.getByRole("textbox", { name: "Models URL" }).fill("https://generativelanguage.googleapis.com/v1beta/openai/models");
@@ -204,4 +204,49 @@ test("Google AI Studio discovery strips models/ prefixes and the chat picker kee
 
 	const calls = (await llm.log()).calls;
 	expect(firstCall(calls, isChatModelCall).body.model).toBe("gemini-4-carbon");
+});
+
+test("a provider gains Images with its saved key, keeps the Chat's model, and loses Images again", async ({ page, request, llm }) => {
+	await llm.models(["e2e-painter"]);
+	const profiles = async () => (await (await request.get("/api/connection-settings")).json()).profiles.slice(1);
+	const connections = () => page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Connections" }).click();
+	await page.goto("/");
+	await connections();
+	await page.getByRole("button", { name: "Add provider" }).click();
+	await page.getByRole("menuitem", { name: /^OpenRouter OpenRouter Chat/ }).click();
+	await page.getByRole("textbox", { name: "API key" }).fill("sk-e2e-shared");
+	await page.getByRole("button", { name: "Save", exact: true }).click();
+	await expect(page.getByRole("switch", { name: "Chat" })).toBeChecked();
+	await expect(page.getByRole("switch", { name: "Chat" })).toBeDisabled();
+
+	await page.getByRole("switch", { name: "Images" }).click();
+	await expect(page.getByText("Sends to https://openrouter.ai/api/v1/images.")).toBeVisible();
+	await expect(page.getByRole("textbox", { name: "API key" })).toHaveAttribute("placeholder", "Saved · type to replace");
+	await page.getByRole("button", { name: "Save", exact: true }).click();
+	await expect(page.getByText("Not saved yet")).toHaveCount(0);
+	await page.getByRole("combobox", { name: "Default model" }).click();
+	await page.getByRole("dialog").getByRole("button", { name: "Refresh" }).click();
+	await page.getByRole("option", { name: "e2e-painter", exact: true }).click();
+	const [call] = (await llm.log()).calls;
+	expect([call?.url, call?.headers.authorization]).toEqual([
+		"https://openrouter.ai/api/v1/models?output_modalities=image",
+		"Bearer sk-e2e-shared",
+	]);
+	await page.getByRole("button", { name: "Save", exact: true }).click();
+	await expect.poll(async () => (await profiles()).at(-1)?.pinnedModels).toEqual(["e2e-painter"]);
+	const added = (await profiles()).slice(-2);
+	expect(added.map(({ apiFormat }: { apiFormat: string }) => apiFormat)).toEqual(["chat-completions", "images"]);
+	expect(added[1].providerId).toBe(added[0].providerId);
+
+	await page.locator(".primary-panel").getByRole("button", { name: "Connections", exact: true }).click();
+	await expect(page.getByRole("list", { name: "Providers" }).getByRole("button", { name: /^OpenRouter/ })).toHaveText(
+		/OpenRouterChat, Images · Key saved/,
+	);
+	await page.getByRole("button", { name: /^OpenRouter/ }).click();
+	await page.getByRole("switch", { name: "Images" }).click();
+	const dialog = page.getByRole("dialog", { name: "Turn off Images for OpenRouter?" });
+	await expect(dialog).toContainText("Painting needs another Image Model.");
+	await dialog.getByRole("button", { name: "Turn off" }).click();
+	await expect(page.getByRole("switch", { name: "Images" })).not.toBeChecked();
+	expect((await profiles()).at(-1)).toMatchObject({ apiFormat: "chat-completions", credentialState: "saved" });
 });

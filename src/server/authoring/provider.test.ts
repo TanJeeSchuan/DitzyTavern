@@ -10,6 +10,7 @@ import { libfxProvider, resolveLibfxProvider } from "./provider";
 const profile = (fields: Partial<ConnectionProfilePayload>): ConnectionProfilePayload => ({
 	...blankConnectionProfileDraft,
 	id: 1,
+	providerId: 1,
 	displayName: "Coder",
 	requestUrl: "https://coder.invalid/v1/",
 	discoveryCatalog: [],

@@ -10,6 +10,7 @@ const key = ["connection-settings", "settings"];
 const profile = (name: string): ConnectionProfile => ({
 	...blankConnectionProfileDraft,
 	id: 1,
+	providerId: 1,
 	displayName: name,
 	requestUrl: "https://provider.example/v1",
 	credentialState: "saved",
@@ -224,7 +225,7 @@ test("deletion adopts authority for every reader and clears pending deletion", a
 		await editor.current.deletePendingProfile();
 	});
 	await flushHook();
-	expect(submitted).toEqual({ type: "delete-profile", expectedRevision: 2, profileId: 1 });
+	expect(submitted).toEqual({ type: "delete-provider", expectedRevision: 2, providerId: 1 });
 	expect(editor.current.settings).toEqual(deleted);
 	expect(reader.current.data).toEqual(deleted);
 	expect(editor.current.pendingDeletionProfileId).toBeNull();
