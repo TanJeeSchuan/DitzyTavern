@@ -1,6 +1,6 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { test, expect, insertBox, send, story, createAuthoringProfile, startCreating } from "./fixtures";
+import { test, expect, insertBox, send, story, createAuthoringProfile, holdRoute, startCreating } from "./fixtures";
 import { firstCall, isAuthoringModelCall, isChatModelCall } from "./protocol";
 
 const descriptor = {
@@ -71,8 +71,12 @@ test("a Box written and checked by the coding agent installs without a restart, 
 	await expect(results.getByRole("list", { name: "Turn 2 prompt items" })).toHaveText("The pack holds: rope, lantern.0");
 	await expect(results.getByLabel("Window view")).toContainText('"lantern"');
 	await expect(log).toContainText("The scenario passed, so you can install it.");
+	const highlighting = await holdRoute(page, "**/assets/*.js", { times: 1 });
 	await log.locator("summary", { hasText: "write_logic" }).click();
+	await highlighting.reached();
 	await expect(log.getByLabel("logic.js as written")).toContainText('" packs a " + item');
+	highlighting.release();
+	await expect(log.getByLabel("logic.js as written").locator(".tok-keyword").first()).toBeVisible();
 	await message.fill("/files");
 	await message.press("Enter");
 	const files = log.getByRole("list", { name: "Files" });

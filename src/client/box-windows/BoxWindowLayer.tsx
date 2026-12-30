@@ -288,6 +288,7 @@ export function BoxWindowLayer({
 									<SaveGuardScope.Provider value={id}>
 										<Panel
 											visible={!layout.minimized && (!narrow || id === top)}
+											minimized={layout.minimized}
 											conversation={conversation}
 											disabled={disabled}
 											staging={conversation.boxes[id] === "enabled" ? staging : null}

@@ -55,6 +55,7 @@ class SupersededHistory extends Error {}
 class ChangedHistoryWindow extends SupersededHistory {}
 class MissingSource extends Error {}
 const HISTORY_ATTEMPTS = 3;
+const HISTORY_PAGE_CONCURRENCY = 3;
 
 let nextVisit = 0;
 const historyRefreshKey = (id: number, visit: number) => [...conversationHistoryKey(id), visit] as const;
@@ -114,12 +115,27 @@ async function readHistoryWindow(
 			: Math.max(0, base?.pages.findIndex(({ messages }) => messages.some(({ id }) => id === start.aroundMessageId)) ?? 0);
 	const first = base?.pages[0].page.index === 1 ? 1 : Math.max(1, anchor.page.index - before);
 	const last = Math.min(anchor.page.totalPages, anchor.page.index + (base?.pages.length ?? 1) - before - 1);
+	if (first === anchor.page.index && last === anchor.page.index) return [anchor];
 	const pages: HistorySnapshot["pages"] = [anchor];
-	for (let index = first; index <= last; index++) {
-		if (index === anchor.page.index) continue;
-		const page = await readHistoryPage(id, { page: index }, signal);
-		if (page.revision !== anchor.revision) throw new SupersededHistory();
-		pages.push(page);
+	const pending = new AbortController();
+	const owner = AbortSignal.any([signal, pending.signal]);
+	try {
+		const batch = [];
+		for (let index = first; index <= last; index++) {
+			if (index !== anchor.page.index) batch.push(readHistoryPage(id, { page: index }, owner).catch((cause: unknown) => ({ cause })));
+			if (batch.length < HISTORY_PAGE_CONCURRENCY && index < last) continue;
+			// Check in page order so a later failure cannot mask an earlier revision change, or vice versa.
+			for (const read of batch) {
+				const page = await read;
+				if ("cause" in page) throw page.cause;
+				if (page.revision !== anchor.revision) throw new SupersededHistory();
+				pages.push(page);
+			}
+			batch.length = 0;
+		}
+	} catch (error) {
+		pending.abort();
+		throw error;
 	}
 	pages.sort((a, b) => a.page.index - b.page.index);
 	return pages;
@@ -244,7 +260,7 @@ export function useConversationSession({ initialChatId }: { initialChatId: strin
 	const currentSession = useEffectEvent(() => ({ signal, story, visit, conversationId }));
 	const conversationRead = useConversationQuery(conversationId);
 	const windowKey = historyWindowKey(historyRefreshKey(id, visit));
-	const history = useQuery({ queryKey: windowKey, queryFn: skipToken, select: selectHistoryWindow });
+	const history = useQuery({ queryKey: windowKey, queryFn: skipToken, select: selectHistoryWindow, gcTime: 0 });
 	const runHistory = async (request: HistoryRead, owner: AbortSignal, onCommit?: () => void) => {
 		try {
 			return await readAndCommitHistory({
@@ -268,6 +284,7 @@ export function useConversationSession({ initialChatId }: { initialChatId: strin
 	const refreshKey = historyRefreshKey(id, visit);
 	useQuery({
 		queryKey: refreshKey,
+		gcTime: 0,
 		enabled: conversationId !== null,
 		staleTime: Infinity,
 		retry: false,

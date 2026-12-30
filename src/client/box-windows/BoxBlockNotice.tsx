@@ -68,6 +68,7 @@ export function BoxBlockNotice({
 		queryKey: ["conversation-preset", conversation.id, conversation.revision],
 		queryFn: ({ signal }) => loadConversationPromptPreset(conversation.id, signal),
 		enabled: on,
+		gcTime: 0,
 	});
 	const slot = preset.data?.slots.find((entry) => entry.reference === boxReference(box));
 	const fix = useMutation({
@@ -83,7 +84,7 @@ export function BoxBlockNotice({
 		},
 		onSuccess: () => refreshPresetReads(client),
 	});
-	if (!on || !preset.data || slot?.enabled) return null;
+	if (!on || preset.isError || !preset.data || slot?.enabled) return null;
 	const { label } = metadata;
 	const { id, name } = preset.data;
 	return (

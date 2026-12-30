@@ -9,6 +9,7 @@ import type { ChatHistoryPage } from "../chat-history";
 import type { ConversationSummary } from "../conversation";
 
 const { useConversationSession } = await import("./useConversationSession");
+const { conversationHistoryKey, historyWindowKey } = await import("../conversation-query");
 const { useStoryMessageActions } = await import("./useStoryMessageActions");
 const { inlineMessageDrafts } = await import("./inline-message-drafts");
 let originalDocument: PropertyDescriptor | undefined;
@@ -106,6 +107,15 @@ test("switching Conversation aborts both open reads and rejects their late respo
 	await flushHook();
 	expect(h.hook.current.conversation?.id).toBe(2);
 	expect(h.hook.current.story.messages.map(({ id }) => id)).toEqual([205, 206]);
+});
+
+test("leaving a Chat releases its visit's history and refresh while the next Chat stays readable", async () => {
+	const h = await harness();
+	await h.switchTo(2);
+	const departed = conversationHistoryKey(1);
+	expect(h.client.getQueriesData({ queryKey: historyWindowKey(departed) })).toHaveLength(0);
+	expect(h.client.getQueriesData({ queryKey: departed })).toHaveLength(0);
+	expect((await h.hook.current.readCommittedHistory()).messages.map(({ id }) => id)).toEqual([205, 206]);
 });
 
 test("StrictMode, 21 summary readers, rerenders and reconnect issue one open pair and share writes", async () => {
@@ -780,6 +790,42 @@ test("refresh retries a history page older than the Conversation revision", asyn
 	await h.hook.act(async () => h.hook.current.refreshStory(1));
 	await flushHook();
 	expect(readyStory(h.hook.current.story).revision).toBe(7);
+});
+
+test("a refresh reads older pages together and cancels unfinished reads when a page fails", async () => {
+	const second = Promise.withResolvers<Response>();
+	const third = Promise.withResolvers<Response>();
+	let refreshing = false;
+	try {
+		const h = await harness(async ({ url }) => {
+			if (!url.pathname.endsWith("history")) return Response.json(summary());
+			const index = Number(url.searchParams.get("page"));
+			if (refreshing && index > 1) return withDeadline(index === 2 ? second.promise : third.promise, "the older history page", 2_000);
+			return Response.json(page(1, index));
+		});
+		await h.hook.act(async () => h.hook.current.loadMoreHistory());
+		await h.hook.act(async () => h.hook.current.loadMoreHistory());
+		refreshing = true;
+		const before = h.requests.length;
+		let refresh: Promise<unknown> = Promise.resolve();
+		await h.hook.act(async () => {
+			refresh = h.hook.current.refreshStory(1).catch(() => null);
+		});
+		await flushHook();
+		const sibling = h.requests.slice(before).find(({ url }) => url.searchParams.get("page") === "3");
+		expect(sibling).toBeDefined();
+		await h.hook.act(async () => {
+			second.reject(new TypeError("Connection lost"));
+			await withDeadline(refresh, "reporting the failed page", 1_000);
+		});
+		await flushHook();
+		expect(sibling?.init?.signal?.aborted).toBe(true);
+		expect(readyStory(h.hook.current.story).historyFailed).toBe(true);
+		expect(h.hook.current.story.messages.map(({ id }) => id)).toEqual([101, 102, 103, 104, 105, 106]);
+	} finally {
+		second.resolve(Response.json(page(1, 2)));
+		third.resolve(Response.json(page(1, 3)));
+	}
 });
 
 test("refresh restarts from the first page when the revision changes mid-window", async () => {

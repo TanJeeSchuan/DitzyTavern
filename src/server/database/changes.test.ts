@@ -15,6 +15,7 @@ afterEach(() => {
 const watched = (path = ":memory:") => {
 	const database = new Database(path);
 	database.run("PRAGMA foreign_keys = ON");
+	database.run("PRAGMA journal_mode = WAL");
 	database.run("CREATE TABLE IF NOT EXISTS book (id INTEGER PRIMARY KEY)");
 	database.run("CREATE TABLE IF NOT EXISTS page (id INTEGER PRIMARY KEY, book INTEGER REFERENCES book(id) ON DELETE CASCADE)");
 	const stop = watchDatabaseChanges(database, TICK);
@@ -82,11 +83,15 @@ test("an unannounced write never hides another connection's commit", async () =>
 	cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
 	const { database, heard } = watched(join(folder, "changes.sqlite"));
 	const other = new Database(join(folder, "changes.sqlite"));
+	cleanups.push(() => other.close());
 	withoutAnnouncing(database, () => {
 		other.run("INSERT INTO book VALUES (1)");
 		database.run("INSERT INTO book VALUES (2)");
 	});
-	other.close();
 	await ticks();
 	expect(heard).toEqual([0, 1]);
+	other.run("INSERT INTO book VALUES (3)");
+	withoutAnnouncing(database, () => database.run("INSERT INTO book VALUES (4)"));
+	await ticks();
+	expect(heard).toEqual([0, 1, 2]);
 });

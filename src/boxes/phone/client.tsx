@@ -51,6 +51,7 @@ const unread = (thread: PhoneRead["threads"][number], seen: Set<string>) =>
 function PhoneStatus({ conversation }: { conversation: ConversationSummary }) {
 	const read = usePhone(conversation);
 	const seen = useSeen(conversation.id);
+	if (read.isPending) return <span>Loading…</span>;
 	const count = read.data?.threads.reduce((total, thread) => total + unread(thread, seen), 0) ?? 0;
 	return <span>{read.isError ? "Unavailable" : count === 0 ? "No unread texts" : `${count} unread`}</span>;
 }

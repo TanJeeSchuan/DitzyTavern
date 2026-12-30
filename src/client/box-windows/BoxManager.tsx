@@ -28,10 +28,9 @@ import {
 import { CONVERSATION_UNREACHABLE_NOTICE, runConversationCommand } from "../conversation-command-runner";
 
 // @approved
-//  Creator Mode loads when it is first opened, with its code highlighting. A
-// load that fails, such as an old tab asking for a chunk a deploy removed,
-// shows why in place of the panel and dismisses like it; the rest of the Box
-// manager keeps working.
+//  Creator Mode loads when it is first opened. A load that fails, such as
+// an old tab asking for a chunk a deploy removed, shows why in place of the
+// panel and dismisses like it; the rest of the Box manager keeps working.
 const CreateBox = lazy(() =>
 	import("./CreateBox").then(
 		({ CreateBox: panel }) => ({ default: panel }),
