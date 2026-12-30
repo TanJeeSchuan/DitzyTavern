@@ -58,3 +58,22 @@ test("a disabled Race block stays off until the writer enables it from the notic
 	await expect(window).not.toContainText("Race block is off");
 	await sendStretch(page);
 });
+
+test("reopening the Race with an unreadable preset never offers to edit the last read", async ({ page, request }) => {
+	await attachPreset(page, request, [{ reference: "box:race", enabled: false, role: "system", content: "" }]);
+	await insertBox(page, "Race");
+	const open = page.getByRole("button", { name: "Race", exact: true });
+	const window = page.getByRole("dialog", { name: "Race", exact: true });
+	const enable = window.getByRole("button", { name: "Enable", exact: true });
+	await open.click();
+	await expect(enable).toBeEnabled();
+	await window.getByRole("button", { name: "Close Race" }).click();
+
+	const preset = "**/api/conversations/*/prompt-preset";
+	await page.route(preset, (route) => route.fulfill({ json: {} }));
+	const refresh = page.waitForResponse(preset);
+	await open.click();
+	await refresh;
+	await expect(window.frameLocator("iframe").getByRole("button", { name: "Fill field" })).toBeVisible();
+	await expect(enable).toHaveCount(0);
+});

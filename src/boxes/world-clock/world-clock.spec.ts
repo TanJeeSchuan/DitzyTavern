@@ -2,6 +2,8 @@ import type { Locator, Page } from "@playwright/test";
 import {
 	test,
 	expect,
+	activeChatUrl,
+	holdRoute,
 	selectBoxDecisionModel,
 	insertBox,
 	send,
@@ -102,6 +104,32 @@ test("the World Clock digests passages in the background and follows the selecte
 	await send.click();
 	await expect(story(page).locator("article").getByText("She keeps watch.")).toBeVisible();
 	await digested(llm, "She keeps watch.");
+});
+
+test("a restored dock reads passages before drawing them and keeps edits on minimize", async ({ page, request }) => {
+	await selectBoxDecisionModel(request, "world-clock");
+	await page.goto("/");
+	await enableClock(page);
+	const read = await holdRoute(page, `**${await activeChatUrl(request)}/boxes/world-clock`, { times: 1 });
+	await page.reload();
+	const clock = page.getByRole("dialog", { name: "World Clock" });
+	try {
+		await read.reached();
+		await expect(dockTab(page)).toHaveText("World Clock: 8:00 AM");
+		expect(await page.locator(".box-timeline").count()).toBe(0);
+		await dockTab(page).click();
+		await expect(clock.getByText("Reading passages…")).toBeVisible();
+		await expect(clock.getByText(/Select a World Clock Decision Model/)).toHaveCount(0);
+	} finally {
+		read.release();
+	}
+	const passage = clock.getByRole("listitem").first();
+	await passage.getByRole("button", { name: "Edit" }).click();
+	const minutes = passage.getByRole("spinbutton", { name: "Minutes" });
+	await minutes.fill("77");
+	await clock.getByRole("button", { name: "Minimize World Clock" }).click();
+	await dockTab(page).click();
+	await expect(minutes).toHaveValue("77");
 });
 
 test("the dock tab and the top bar item follow a digest that lands while the window is minimized, and the item opens it", async ({

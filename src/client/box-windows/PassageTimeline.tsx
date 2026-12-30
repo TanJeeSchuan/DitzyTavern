@@ -130,6 +130,7 @@ export function digestWindow<Rec>(
 						fields={fields}
 						summarize={summarize}
 						conversation={props.conversation}
+						minimized={props.minimized}
 						disabled={props.disabled}
 						onConversationChange={props.onConversationChange}
 					/>
@@ -278,6 +279,7 @@ function PassageTimeline({
 	fields,
 	summarize,
 	conversation,
+	minimized,
 	disabled,
 	onConversationChange,
 }: {
@@ -286,15 +288,19 @@ function PassageTimeline({
 	fields: readonly RecordField[];
 	summarize: (record: BoxRecord) => string;
 	conversation: ConversationSummary;
+	minimized: boolean;
 	disabled: boolean;
 	onConversationChange: (conversation: ConversationSummary) => void;
 }): ReactNode {
 	const client = useQueryClient();
 	const { id: box } = descriptor;
+	const [restored, setRestored] = useState(() => !minimized || client.getQueryState(boxDigestKey(conversation.id, box)) !== undefined);
+	if (!restored && !minimized) setRestored(true);
 	const read = useBoxDigest(conversation.id, descriptor);
 	const [editing, setEditing] = useState<{ readonly variantId: number; readonly expected: BoxRecord | null } | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [notice, setNotice] = useState<string | null>(null);
+	if (!restored) return null;
 	const locked = disabled || busy;
 	const { label } = boxMetadata(box);
 	const passages = read.data?.passages ?? [];
@@ -397,7 +403,8 @@ function PassageTimeline({
 					</span>
 				)}
 			</div>
-			{!digestReady && (
+			{read.isPending && <p role="status">Reading passages…</p>}
+			{read.data?.digestReady === false && (
 				<p className="box-timeline-note" role="status">
 					Select a {label} Decision Model in Connection Settings to digest passages.
 				</p>
@@ -407,8 +414,8 @@ function PassageTimeline({
 					<AlertDescription>{notice}</AlertDescription>
 				</Alert>
 			)}
-			{read.isError && <p role="alert">The {label} could not be read.</p>}
-			{read.isSuccess && passages.length === 0 && <p className="box-timeline-note">No passages yet.</p>}
+			{(read.isError || read.data === null) && <p role="alert">The {label} could not be read.</p>}
+			{read.data?.passages.length === 0 && <p className="box-timeline-note">No passages yet.</p>}
 			<ol>
 				{passages.map((passage) => (
 					<li key={passage.variantId}>

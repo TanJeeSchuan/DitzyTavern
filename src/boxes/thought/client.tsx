@@ -9,6 +9,7 @@ const useThoughts = (conversation: ConversationSummary) => useBoxRead(conversati
 
 function ThoughtStatus({ conversation }: { conversation: ConversationSummary }) {
 	const read = useThoughts(conversation);
+	if (read.isPending) return <span>Loading…</span>;
 	const count = read.data?.thoughts.length ?? 0;
 	return <span>{read.isError ? "Unavailable" : count === 0 ? "No thoughts" : count === 1 ? "1 thought" : `${count} thoughts`}</span>;
 }

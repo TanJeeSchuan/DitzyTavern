@@ -36,6 +36,16 @@ const admissionLabel = (
 	return "Does not fit the context limit";
 };
 
+// Keep the cached query function out of the render scope that holds the trace and source navigation callback.
+function useMemorySources(conversationId: number, cited: Pick<MemorySources, "messageIds" | "variantIds">, enabled: boolean) {
+	return useQuery({
+		queryKey: ["memory", "sources", conversationId, cited],
+		queryFn: ({ signal }) => loadMemorySources(conversationId, cited, signal),
+		enabled,
+		meta: followsChanges,
+	});
+}
+
 /** @approved Memory's trace view checks the stored schema and links only to sources still in the Chat. */
 export function MemoryActivationDetails({
 	conversationId,
@@ -57,12 +67,7 @@ export function MemoryActivationDetails({
 		}),
 		[record],
 	);
-	const sources = useQuery({
-		queryKey: ["memory", "sources", conversationId, cited],
-		queryFn: ({ signal }) => loadMemorySources(conversationId, cited, signal),
-		enabled: record !== null,
-		meta: followsChanges,
-	});
+	const sources = useMemorySources(conversationId, cited, record !== null);
 	const memorySources = sources.isError || sources.data === undefined ? { messageIds: [], variantIds: [], records: [] } : sources.data;
 	if (record === null)
 		return (

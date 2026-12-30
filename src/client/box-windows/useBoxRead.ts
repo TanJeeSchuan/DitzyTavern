@@ -39,6 +39,7 @@ export const useBoxRead = <Schema extends TSchema>(conversation: ConversationSum
 	return useQuery({
 		queryKey: [box, conversation.id, conversation.revision, landed],
 		queryFn: ({ signal }) => loadBoxRead(conversation.id, box, schema, signal),
-		placeholderData: (previous) => previous,
+		gcTime: 0,
+		placeholderData: (previous, query) => (query?.queryKey[0] === box && query.queryKey[1] === conversation.id ? previous : undefined),
 	});
 };

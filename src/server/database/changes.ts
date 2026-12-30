@@ -12,8 +12,9 @@ type Mark = { changes: number; version: number };
 type Feed = { mark: Mark; seq: number; readonly listeners: Set<Listener> };
 const feeds = new WeakMap<Database, Feed>();
 
+const totalChanges = (database: Database) => database.query<{ changes: number }, []>("SELECT total_changes() AS changes").get()!.changes; // @approved The aggregate always answers one row.
 const markOf = (database: Database): Mark => ({
-	changes: database.query<{ changes: number }, []>("SELECT total_changes() AS changes").get()!.changes, // @approved The aggregate always answers one row.
+	changes: totalChanges(database),
 	version: database.query<{ data_version: number }, []>("PRAGMA data_version").get()!.data_version, // @approved The pragma always answers one row.
 });
 const moved = (from: Mark, to: Mark) => from.changes !== to.changes || from.version !== to.version;
@@ -71,8 +72,8 @@ export const announceChange = (database: Database) => {
 export const withoutAnnouncing = <T>(database: Database, write: () => T): T => {
 	const feed = feeds.get(database);
 	if (feed === undefined) return write();
-	const pending = markOf(database).changes !== feed.mark.changes;
+	const pending = totalChanges(database) !== feed.mark.changes;
 	const result = write();
-	if (!pending) feed.mark = { ...feed.mark, changes: markOf(database).changes };
+	if (!pending) feed.mark.changes = totalChanges(database);
 	return result;
 };

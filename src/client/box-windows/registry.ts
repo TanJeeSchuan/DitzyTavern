@@ -34,6 +34,7 @@ export const boxPresent = ({ boxes }: { readonly boxes: BoxStates }, box: BoxId)
 /** @approved Hidden windows stay mounted; `visible` gates effects that require viewing. `staging` is null while the Box is not enabled. */
 type Panel = ComponentType<{
 	visible: boolean;
+	minimized: boolean;
 	conversation: ConversationSummary;
 	disabled: boolean;
 	staging: MoveStaging | null;
