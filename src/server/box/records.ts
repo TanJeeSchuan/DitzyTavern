@@ -66,7 +66,7 @@ export const effectiveRecord = <S extends RecordSlot>(slot: S | undefined): S["w
 //  stale and an earlier failure no longer counts. A result for this text
 //  wins over a failure on it.
 export const slotStatus = (slot: RecordSlot | undefined, content: string): SlotStatus => {
-	const hash = sha256(content);
+	const hash = slot?.source === undefined && slot?.error === undefined ? null : sha256(content);
 	const automatic: DigestStatus =
 		slot?.source === hash
 			? { kind: "fresh" }

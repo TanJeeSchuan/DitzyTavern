@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import type { Static } from "@sinclair/typebox";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { putChatValue, readChatValue, readMessageAuthors, readParticipants } from "@/box-sdk/server";
-import { memoryChatSettings, memoryLabels, type MemoryIdentities, type MemoryLabelMerge } from "./contract";
+import { memoryChatSettings, memoryLabels } from "./contract";
 
 // @approved
 //  Memory's per-Chat values in conversation_data under `box:memory`, so
@@ -16,22 +16,18 @@ export const readMemoryChatSettings = (database: Database, conversationId: numbe
 export const putMemoryChatSettings = (database: Database, conversationId: number, value: Static<typeof memoryChatSettings>, guard: Guard) =>
 	putChatValue(drizzle(database), conversationId, "memory", { key: "settings", value: JSON.stringify(value) }, guard);
 
+export const readMemoryLabels = (database: Database, conversationId: number) =>
+	readChatValue(drizzle(database), conversationId, "memory", "labels", memoryLabels, { identities: {}, merges: [] });
+
 export const putMemoryLabels = (database: Database, conversationId: number, value: Static<typeof memoryLabels>, guard: Guard) =>
 	putChatValue(drizzle(database), conversationId, "memory", { key: "labels", value: JSON.stringify(value) }, guard);
 
-export interface MemoryLabelState {
-	revision: string;
-	merges: MemoryLabelMerge[];
-	identities: MemoryIdentities;
-	cast: { id: number; names: string[] }[];
-}
+export type MemoryLabelState = ReturnType<typeof readMemoryLabelState>;
 
 /** @approved The Chat's Cast labels, each Participant with every name its Messages were captured under, its current name first. */
-export const readMemoryLabelState = (database: Database, conversationId: number): MemoryLabelState => {
-	const { identities, merges, revision } = readChatValue(drizzle(database), conversationId, "memory", "labels", memoryLabels, {
-		identities: {},
-		merges: [],
-	});
+export const readMemoryLabelState = (database: Database, conversationId: number, scope: "cast" | "claims" = "cast") => {
+	const labels = readMemoryLabels(database, conversationId);
+	if (scope === "claims" && Object.keys(labels.identities).length === 0) return { ...labels, cast: [] };
 	const path = readMessageAuthors(database, conversationId);
 	const cast = readParticipants(database, conversationId).map(({ id, name }) => ({
 		id,
@@ -42,7 +38,7 @@ export const readMemoryLabelState = (database: Database, conversationId: number)
 			]),
 		],
 	}));
-	return { revision, merges, identities, cast };
+	return { ...labels, cast };
 };
 
 /** @approved Whether Memory leaves this author's Messages out: an author who is not in the story is never a source. */

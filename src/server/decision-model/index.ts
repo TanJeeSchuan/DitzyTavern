@@ -158,17 +158,15 @@ export const decisionRequest = (
 	questions: DecisionQuestions,
 ) => {
 	const request = JSON.stringify({ model: selection.model, state, questions });
+	if (new TextEncoder().encode(request).byteLength > REQUEST_BYTE_LIMIT || tokenxEstimator(request) > REQUEST_TOKEN_LIMIT)
+		return { request, questions, fits: false };
 	const questionTokens = Object.values(questions).map((question) => tokenxEstimator(JSON.stringify(question)));
 	const stateLimit = Math.min(
 		selection.stateTokenLimit,
 		STATE_AND_QUESTION_TOKEN_LIMIT - Math.max(0, ...questionTokens),
 		TOTAL_TOKEN_LIMIT - questionTokens.reduce((sum, count) => sum + count, 0),
 	);
-	const fits =
-		new TextEncoder().encode(request).byteLength <= REQUEST_BYTE_LIMIT &&
-		tokenxEstimator(request) <= REQUEST_TOKEN_LIMIT &&
-		tokenxEstimator(JSON.stringify(state)) <= stateLimit;
-	return { request, questions, fits };
+	return { request, questions, fits: tokenxEstimator(JSON.stringify(state)) <= stateLimit };
 };
 
 export const largestFittingBatch = <Item>(
@@ -200,7 +198,11 @@ export const packDecisions = <Item>(
 ) => {
 	const packed: { readonly request: string; readonly questions: DecisionQuestions; readonly items: readonly Item[] }[] = [];
 	for (let start = 0; start < items.length;) {
-		const batch = largestFittingBatch(items.slice(start, start + maxPerBatch), build);
+		const candidates = items.slice(start, start + maxPerBatch);
+		const full = Number.isFinite(maxPerBatch) && candidates.length > 0 ? build(candidates) : undefined;
+		const batch = full?.fits
+			? { request: full.request, questions: full.questions, items: candidates }
+			: largestFittingBatch(full === undefined ? candidates : candidates.slice(0, -1), build);
 		if (batch === undefined) throw new Error(unfittable);
 		packed.push(batch);
 		start += batch.items.length;

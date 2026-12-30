@@ -18,10 +18,10 @@ export const readMemorySources = (
 	conversationId: number,
 	cited: Pick<MemorySources, "messageIds" | "variantIds">,
 ): MemorySources => {
-	const existing = readExistingSources(database, conversationId, cited);
+	const existing = readExistingSources(database, conversationId, { messageIds: [], variantIds: cited.variantIds });
 	const db = drizzle(database);
 	const slots = readRecordSlots(db, "memory", memoryRecord, readBoxLifecycles(db, conversationId).memory?.instance, existing.variantIds);
-	const labels = readMemoryLabelState(database, conversationId);
+	const labels = readMemoryLabelState(database, conversationId, "claims");
 	const records = [...slots].flatMap(([variantId, slot]) => {
 		const record = effectiveRecord(slot);
 		return record === undefined

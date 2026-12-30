@@ -41,9 +41,10 @@ export const resolveBoxDecision = (database: Database, id: BoxId) =>
 
 /** @approved A Box's Decision Model selection as the Box may see it: the stored selection, and the profile it resolves to or why it does not; never its endpoint or credential. */
 export const readBoxDecision = (database: Database, id: BoxId) => {
-	const resolution = resolveBoxDecision(database, id);
+	const selection = readBoxDecisionSettings(database, id);
+	const resolution = tryResolveDecisionSelection(database, selection);
 	return {
-		...readBoxDecisionSettings(database, id),
+		...selection,
 		status: resolution.kind === "ready" ? { kind: "ready" as const, profileName: resolution.decision.profileName } : resolution,
 	};
 };

@@ -25,6 +25,7 @@ import {
 	putMemoryChatSettings,
 	putMemoryLabels,
 	readMemoryChatSettings,
+	readMemoryLabels,
 	readMemoryLabelState,
 	type MemoryLabelState,
 } from "./server-chat";
@@ -120,7 +121,7 @@ const labelsGuard = (database: Database, conversationId: number, expectedRevisio
 export function setMemoryIdentity(database: Database, conversationId: number, command: MemoryIdentityCommand): void {
 	database
 		.transaction(() => {
-			const state = readMemoryLabelState(database, conversationId);
+			const state = readMemoryLabels(database, conversationId);
 			const participant = readParticipants(database, conversationId).find(({ id, removed }) => id === command.participantId && !removed);
 			if (!participant) throw new InvalidMemoryCommandError("This Participant is no longer in the Cast.");
 			const identity =
@@ -142,7 +143,7 @@ export function mergeMemoryLabels(database: Database, conversationId: number, co
 	database
 		.transaction(() => {
 			if (!conversationExists(database, conversationId)) throw new InvalidMemoryCommandError("This Chat no longer exists.");
-			const state = readMemoryLabelState(database, conversationId);
+			const state = readMemoryLabels(database, conversationId);
 			const destination = command.destination.trim();
 			const labels = new Set(command.labels);
 			if (

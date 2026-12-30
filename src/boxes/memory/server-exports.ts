@@ -13,7 +13,7 @@ import { applyMemoryPeople } from "./shared";
 // records and an author who is not in the story are left out, and a Writer
 // override wins.
 const readSelectedPathClaims = (database: Database, conversationId: number): MemorySelectedClaims => {
-	const labels = readMemoryLabelState(database, conversationId);
+	const labels = readMemoryLabelState(database, conversationId, "claims");
 	return readMemorySources(database, conversationId, labels, "selected").flatMap(({ messageId, slot }) =>
 		(effectiveRecord(slot)?.claims ?? []).map((claim) => ({
 			messageId,

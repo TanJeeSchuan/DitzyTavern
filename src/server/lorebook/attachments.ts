@@ -39,11 +39,15 @@ export interface LoreSettings {
 /** @approved Resolve scope before deduplication: an ineligible use cannot veto an eligible use. */
 export const readLorebookAttachmentEligibility = (database: Database, conversationId: number): LoreAttachmentEligibility[] => {
 	const db = drizzle(database);
-	const control = readControlAssignment(db, conversationId);
-	const controlled = new Set(
-		[control.humanParticipantId, control.modelParticipantId].filter((participantId): participantId is number => participantId !== null),
-	);
-	const cast = new Set(readActiveCast(db, conversationId).map((row) => row.id));
+	const readControlAndCast = () => {
+		const control = readControlAssignment(db, conversationId);
+		const controlled = new Set(
+			[control.humanParticipantId, control.modelParticipantId].filter((participantId): participantId is number => participantId !== null),
+		);
+		const cast = new Set(readActiveCast(db, conversationId).map((row) => row.id));
+		return { controlled, cast };
+	};
+	const standalone = database.inTransaction ? undefined : readControlAndCast();
 	const rows: LoreAttachmentEligibility[] = [];
 	for (const row of db
 		.select()
@@ -61,12 +65,15 @@ export const readLorebookAttachmentEligibility = (database: Database, conversati
 			reason: row.enabled ? "eligible" : "disabled",
 		});
 	}
-	for (const row of db
+	const participantAttachments = db
 		.select()
 		.from(participantLorebookAttachmentTable)
 		.innerJoin(participantTable, eq(participantTable.id, participantLorebookAttachmentTable.participant_id))
 		.where(and(eq(participantTable.conversation_id, conversationId), isActive(participantTable)))
-		.all()) {
+		.all();
+	if (participantAttachments.length === 0) return rows;
+	const { controlled, cast } = standalone ?? readControlAndCast();
+	for (const row of participantAttachments) {
 		const attachment = row.participant_lorebook_attachment;
 		const eligible =
 			attachment.enabled && (attachment.scope === "cast" ? cast.has(attachment.participant_id) : controlled.has(attachment.participant_id));
