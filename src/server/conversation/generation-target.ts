@@ -61,6 +61,7 @@ export function requireTerminalTarget(
 	if (variant === undefined || (preceding !== undefined && variant.id !== preceding.precedingVariantId)) {
 		throw new ContinuationUnavailableError("not-terminal-model-message");
 	}
+	const reasoning = variant.content === "" ? readVariantData(db, [variant.id], ["reasoning"]).get(variant.id)?.reasoning : undefined;
 	const reason = continuationEligibility(
 		{
 			authorRole: authorRoleOf(
@@ -68,8 +69,7 @@ export function requireTerminalTarget(
 				control,
 			),
 			content: variant.content,
-			hasReasoning:
-				variant.content.length === 0 && (readVariantData(db, [variant.id], ["reasoning"]).get(variant.id)?.reasoning?.length ?? 0) > 0,
+			hasReasoning: Boolean(reasoning),
 		},
 		strategy,
 	);
