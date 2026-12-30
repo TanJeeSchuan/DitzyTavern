@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, jest, test } from "bun:test";
 import { completionReply } from "../test-fixtures/completion-reply";
 import { authoringServer } from "../test-fixtures/authoring";
 import { Value } from "@sinclair/typebox/value";
@@ -130,19 +130,21 @@ test("Continue lets exactly 20 more steps through before the next pause, and Sto
 //  The server closes a connection idle for 30 seconds, which would cancel a
 // paused turn; a turn's stream sends a blank line every few seconds, so a
 // writer who takes longer than that to answer still has a turn to continue.
-test(
-	"a paused turn's stream keeps sending heartbeats, and Continue still reaches it afterwards",
-	() =>
-		withTurn({ steps: 40 }, async ({ until, settle, heartbeats, post }) => {
+test("a paused turn's stream keeps sending heartbeats, and Continue still reaches it afterwards", async () => {
+	jest.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+	try {
+		await withTurn({ steps: 40 }, async ({ until, settle, heartbeats, post }) => {
 			await until("paused");
-			await Bun.sleep(AUTHORING_HEARTBEAT_MS + 500);
+			jest.advanceTimersByTime(AUTHORING_HEARTBEAT_MS * 2);
 			await settle();
-			expect(heartbeats()).toBeGreaterThan(0);
+			expect(heartbeats()).toBe(2);
 			await post("continue");
 			expect(await until("paused")).toEqual({ type: "paused", steps: 40 + CONTINUE_STEPS });
-		}),
-	AUTHORING_HEARTBEAT_MS * 3,
-);
+		});
+	} finally {
+		jest.useRealTimers();
+	}
+});
 
 test("closing a paused session cancels its turn instead of leaving it waiting", () =>
 	withTurn({ steps: 40 }, async ({ requests, until, close }) => {

@@ -1,5 +1,5 @@
 import { emptyPromptChannels } from "../../shared/definition";
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import {
@@ -23,10 +23,13 @@ import {
 	boxAt,
 	builtInBoxes,
 	chatBox,
+	chatBoxes,
 	checkSandboxedFolder,
 	installVersion,
 	loadBoxes,
 	loadBoxVersion,
+	loadChatVersions,
+	serverBoxes,
 	unversionedBoxIds,
 } from "./registry";
 import { readBoxLifecycles } from "./setup";
@@ -162,6 +165,28 @@ const tippedChat = () => {
 };
 type Tipped = ReturnType<typeof tippedChat>;
 const upgrade = (conversationId: number, version: string) => command(conversationId, { type: "upgrade-box", box: "tally", version });
+
+test("an unavailable Box's pin stays in the Chat summary but needs no lookup to resolve Boxes until Install", async () => {
+	const box = await versioned(same);
+	const { id } = createChat();
+	setBoxState(database, id, "tally", "enabled");
+	await loadBoxes([builtInBoxes]);
+	expect(readConversationSummary(database, id)?.boxVersions).toEqual({ tally: box.v1 });
+
+	const db = drizzle(database);
+	using prepare = spyOn(database, "prepare");
+	await loadChatVersions(database, id);
+	const boxes = chatBoxes(db, id);
+	expect([...boxes.keys()]).toEqual([...serverBoxes().keys()]);
+	expect(chatBoxes(db, id)).not.toBe(boxes);
+	expect(prepare).not.toHaveBeenCalled();
+
+	await writeLatest(box.home, box.v2);
+	installVersion("tally", box.home, box.v2, await checkSandboxedFolder(versionFolder(box.home, box.v2), "tally", unversionedBoxIds()));
+	expect(() => chatBoxes(db, id)).toThrow("is not loaded");
+	await loadChatVersions(database, id);
+	expect(chatBox(db, id, "tally")?.version).toBe(box.v1);
+});
 
 test("the pin is written on first insertion, kept on removal, used on reinsertion and copied by Fork", async () => {
 	const box = await versioned(same);

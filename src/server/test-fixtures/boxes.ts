@@ -1,3 +1,4 @@
+import type { Database } from "bun:sqlite";
 import { afterEach } from "bun:test";
 import { builtInBoxes, installCatalog, loadBoxes } from "../box/registry";
 
@@ -16,7 +17,7 @@ afterEach(async () => {
 	} else installCatalog();
 });
 
-export const loadTestBoxes = (folders: readonly string[]) => {
+export const loadTestBoxes = (folders: readonly string[], database?: Database) => {
 	restoreBuiltIns = true;
-	return loadBoxes(folders);
+	return loadBoxes(folders, database);
 };

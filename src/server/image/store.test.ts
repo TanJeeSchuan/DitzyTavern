@@ -12,7 +12,7 @@ import { acceptGeneration } from "../conversation";
 import { captureGeneration } from "../workflows/generate-capture";
 import { capturedAcceptanceFields } from "../workflows/generate-capture-projections";
 import { gifFixture, pngFixture } from "./image-fixtures";
-import { imageLookup, readThumbnail, sweepOrphanedImages, uploadImage } from ".";
+import { imageLookup, portraitRow, readThumbnail, sweepOrphanedImages, uploadImage } from ".";
 
 describe("Image store and orphan sweep", () => {
 	let database: Database;
@@ -26,7 +26,7 @@ describe("Image store and orphan sweep", () => {
 		try {
 			database.close();
 		} catch {}
-		Bun.gc(true);
+		if (directories.length) Bun.gc(true);
 		for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true });
 	});
 
@@ -48,6 +48,14 @@ describe("Image store and orphan sweep", () => {
 				`SELECT "image_references" FROM "generation_capture" WHERE "image_references" LIKE '%image:%' OR "image_references" GLOB '${"[0-9a-f]".repeat(64)}'`,
 			),
 		).toContain("COVERING INDEX generation_capture_image_references_index");
+	});
+
+	test("validating a Portrait uses a covering index without reading the Image bytes", async () => {
+		const { hash } = await uploadImage(database, pngFixture());
+		const queries: string[] = [];
+		const db = drizzle(database, { logger: { logQuery: (query) => queries.push(query) } });
+		portraitRow(db, { hash, focalX: 0.25, focalY: 0.75 });
+		expect(queries.map(plan)).toEqual([expect.stringContaining("COVERING INDEX")]);
 	});
 
 	test("imageLookup returns dimensions via the covering index", async () => {
