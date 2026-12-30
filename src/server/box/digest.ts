@@ -35,7 +35,7 @@ import { runDelegateAgent } from "./delegate";
 import { readEffectiveBoxDelegateSettings, resolveBoxDelegate } from "./delegate-settings";
 import { withBoxOperations, boxAt, chatBox, chatBoxes, type LoadedBox } from "./registry";
 import { boxServices } from "./services";
-import { isHostChatKey, readBoxLifecycles, readBoxSetups } from "./setup";
+import { isHostChatKey, readBoxLifecycles, readBoxSetups, type BoxLifecycles } from "./setup";
 import { boxSeed } from "./seed";
 import { readBoxWindow, type HostWindowRead } from "./window";
 import { announceChange } from "../database/changes";
@@ -470,15 +470,16 @@ type JobKind = "digest" | "delegate";
 // not run. The Box must be enabled; a digesting version needs its Decision
 // Model selected, and a delegating one a delegate setting, which runs and
 // fails with its reason when it does not resolve.
-const jobTarget = (
+const eligibleTarget = (
 	database: Database,
-	conversationId: number,
 	box: BoxId,
+	lifecycles: BoxLifecycles,
+	getBox: () => LoadedBox | undefined,
 ): { readonly kind: JobKind; readonly instance: string; readonly loaded: LoadedBox } | undefined => {
-	const db = drizzle(database);
-	const lifecycle = readBoxLifecycles(db, conversationId)[box];
-	const loaded = lifecycle?.state === "enabled" ? chatBox(db, conversationId, box) : undefined;
-	if (lifecycle === undefined || loaded === undefined) return undefined;
+	const lifecycle = lifecycles[box];
+	if (lifecycle?.state !== "enabled") return undefined;
+	const loaded = getBox();
+	if (loaded === undefined) return undefined;
 	if (loaded.descriptor.decision !== undefined)
 		return resolveBoxDecision(database, box).kind === "ready" ? { kind: "digest", instance: lifecycle.instance, loaded } : undefined;
 	if (loaded.descriptor.delegate !== undefined)
@@ -486,6 +487,10 @@ const jobTarget = (
 			? { kind: "delegate", instance: lifecycle.instance, loaded }
 			: undefined;
 	return undefined;
+};
+const jobTarget = (database: Database, conversationId: number, box: BoxId) => {
+	const db = drizzle(database);
+	return eligibleTarget(database, box, readBoxLifecycles(db, conversationId), () => chatBox(db, conversationId, box));
 };
 type JobTarget = NonNullable<ReturnType<typeof jobTarget>>;
 
@@ -579,12 +584,17 @@ export function prepareBoxDigests(database: Database, change: ConversationWriteC
 	// text queues nothing, such as a delegate's tag edited away: it stops its
 	// request and no longer holds its Chat and Box's lane.
 	const changed: (readonly [string, string])[] = [];
+	const cancellationHashes: string[] = [];
 	const db = drizzle(database);
 	const lifecycles = readBoxLifecycles(db, change.conversationId);
-	for (const [box, { descriptor }] of chatBoxes(db, change.conversationId)) {
+	for (const [box, loaded] of chatBoxes(db, change.conversationId)) {
+		const { descriptor } = loaded;
 		if (descriptor.decision === undefined && descriptor.delegate === undefined) continue;
 		for (const variantId of change.removedVariantIds) removedKeys.push(keyOf(variantId, box));
-		for (const variant of touched) changed.push([keyOf(variant.variantId, box), sha256(variant.content)]);
+		for (const [index, variant] of touched.entries()) {
+			cancellationHashes[index] ??= sha256(variant.content);
+			changed.push([keyOf(variant.variantId, box), cancellationHashes[index]]);
+		}
 		// @approved
 		//  A digest's stale record folds until its passage is digested again,
 		// but a passage edited to hold no request has no delegate run coming,
@@ -596,7 +606,7 @@ export function prepareBoxDigests(database: Database, change: ConversationWriteC
 				if (delegateRequest(variant.content, delegate.tag, otherBoxTags(delegate.tag)) === undefined)
 					clearAutomaticRecord(db, descriptor, instance, variant.variantId);
 		}
-		const target = change.touchedVariantIds.length === 0 ? undefined : jobTarget(database, change.conversationId, box);
+		const target = change.touchedVariantIds.length === 0 ? undefined : eligibleTarget(database, box, lifecycles, () => loaded);
 		if (target === undefined) continue;
 		jobs.push(...prepareLive(database, queue, change.conversationId, box, target, variants, false));
 	}

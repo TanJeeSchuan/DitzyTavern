@@ -17,6 +17,7 @@ import {
 	insertParticipant,
 	insertVariants,
 	normalizeParticipantName,
+	prepareMessageDataInsert,
 	writeControlAssignment,
 	type ConversationDatabase,
 } from "./internal";
@@ -384,6 +385,7 @@ export function createConversation(database: Database, input: ConversationCreati
 		// transaction under the managed relative path.
 		insertArtifacts(db, conversation.id, artifacts);
 
+		let insertMessageData: ReturnType<typeof prepareMessageDataInsert> | undefined;
 		for (const [messageIndex, message] of messages.entries()) {
 			const greetingMessage = greeting !== null && messageIndex === 0;
 			const authorSeed = greetingMessage
@@ -409,10 +411,14 @@ export function createConversation(database: Database, input: ConversationCreati
 				}),
 			);
 
-			if (message.data?.length)
+			if (message.data?.length === 1) {
+				insertMessageData ??= prepareMessageDataInsert(db);
+				insertMessageData.run({ ...message.data[0], owner: messageId });
+			} else if (message.data?.length) {
 				db.insert(messageDataTable)
 					.values(message.data.map((entry) => ({ ...entry, message_id: messageId })))
 					.run();
+			}
 
 			const variantIds = insertVariants(
 				db,

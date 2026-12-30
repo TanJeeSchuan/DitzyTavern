@@ -2,17 +2,17 @@ import { generationGate } from "../generation-gate";
 import type { ForkConversationBody } from "../../../shared/contract/conversation-schema";
 import type { Database } from "bun:sqlite";
 import type { TSchema } from "@sinclair/typebox";
-import { and, asc, eq, getTableColumns, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, lt, lte, ne, sql } from "drizzle-orm";
 import { alias, type SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { boxIdOf } from "../../../shared/contract/box";
 import type { BoxMoves } from "../../../shared/contract/box-generation";
-import { isImportOwnedDataNamespace } from "../../../shared/import-data";
+import { ARCHIVE_NAMESPACE, isImportOwnedDataNamespace } from "../../../shared/import-data";
 import { boxValueSchema, rewriteRowReferences, type BoxValueScope, type RowIdMaps } from "../../box/row-references";
 import { chatBoxes } from "../../box/registry";
 import { parseStoredBoxJson } from "../../box/stored-json";
 import { authorRoleOf } from "../continuation";
 import { InvalidConversationCommandError } from "../errors";
-import { readControlAssignment, requireConversationRevision } from "../internal";
+import { prepareMessageDataInsert, readControlAssignment, requireConversationRevision } from "../internal";
 import { toHistoricalContext } from "../message-read-projection";
 import { requireConversationSummary, runConversationTransaction } from "./transaction";
 import {
@@ -60,20 +60,23 @@ export function forkConversation(database: Database, input: ForkConversationBody
 		)
 			throw new InvalidConversationCommandError("Only a Human-authored Message can be rewound.");
 
-		const messages = db
-			.select()
-			.from(messageTable)
-			.where(eq(messageTable.conversation_id, input.conversationId))
-			.orderBy(asc(messageTable.position))
-			.all()
-			.filter((m) => ("rewind" in input.at ? m.position < point.position : m.position <= point.position));
+		const lastCopied =
+			"rewind" in input.at
+				? db
+						.select({ position: messageTable.position, timestamp: messageTable.timestamp })
+						.from(messageTable)
+						.where(and(eq(messageTable.conversation_id, input.conversationId), lt(messageTable.position, point.position)))
+						.orderBy(desc(messageTable.position))
+						.limit(1)
+						.get()
+				: point;
 		const now = new Date().toISOString();
 		const fork = db
 			.insert(conversationTable)
 			.values({
 				name: input.name.trim(),
 				creation_time: now,
-				last_message_time: messages.at(-1)?.timestamp ?? now,
+				last_message_time: lastCopied?.timestamp ?? now,
 				background_hash: source.background_hash,
 				forked_from_conversation_id: input.conversationId,
 				forked_from_message_id: point.id,
@@ -140,7 +143,7 @@ export function forkConversation(database: Database, input: ForkConversationBody
 						context_model_participant_id: copyOf(messageTable.context_model_participant_id),
 					})
 					.from(messageTable)
-					.where(and(eq(messageTable.conversation_id, input.conversationId), lte(messageTable.position, messages.at(-1)?.position ?? -1)))
+					.where(and(eq(messageTable.conversation_id, input.conversationId), lte(messageTable.position, lastCopied?.position ?? -1)))
 					.orderBy(asc(messageTable.position)),
 			)
 			.run();
@@ -219,7 +222,7 @@ export function forkConversation(database: Database, input: ForkConversationBody
 		for (const row of db
 			.select()
 			.from(conversationDataTable)
-			.where(eq(conversationDataTable.conversation_id, input.conversationId))
+			.where(and(eq(conversationDataTable.conversation_id, input.conversationId), ne(conversationDataTable.namespace, ARCHIVE_NAMESPACE)))
 			.all()) {
 			const value = boxValue(row.namespace, row.key, row.value, "chat");
 			if (value !== undefined)
@@ -243,15 +246,7 @@ export function forkConversation(database: Database, input: ForkConversationBody
 			.from(messageDataTable)
 			.where(eq(messageDataTable.message_id, sql.placeholder("owner")))
 			.prepare();
-		const insertMessageData = db
-			.insert(messageDataTable)
-			.values({
-				message_id: sql.placeholder("owner"),
-				namespace: sql.placeholder("namespace"),
-				key: sql.placeholder("key"),
-				value: sql.placeholder("value"),
-			})
-			.prepare();
+		const insertMessageData = prepareMessageDataInsert(db);
 		const variantDataOf = db
 			.select()
 			.from(messageVariantDataTable)
@@ -278,7 +273,7 @@ export function forkConversation(database: Database, input: ForkConversationBody
 			}
 			return result;
 		};
-		for (const message of messages) copyMessageDataAndReadMoves(message.id);
+		for (const messageId of messageMap.keys()) copyMessageDataAndReadMoves(messageId);
 		for (const [oldId, newId] of variantMap)
 			for (const row of variantDataOf.all({ owner: oldId })) {
 				const value = boxValue(row.namespace, row.key, row.value, "variant");

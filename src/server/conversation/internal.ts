@@ -1,7 +1,7 @@
 import { isActive } from "../database/is-active";
 import { portraitRow } from "../image";
 import type { Database } from "bun:sqlite";
-import { and, asc, eq, inArray, max, or } from "drizzle-orm";
+import { and, asc, eq, inArray, max, or, placeholder } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import {
 	characterDataTable,
@@ -9,6 +9,7 @@ import {
 	characterTable,
 	conversationControlTable,
 	conversationTable,
+	messageDataTable,
 	messageTable,
 	messageVariantTable,
 	participantDataTable,
@@ -534,6 +535,17 @@ export const insertMessage = (
 	}
 	return inserted.id;
 };
+
+export const prepareMessageDataInsert = (db: ConversationDatabase) =>
+	db
+		.insert(messageDataTable)
+		.values({
+			message_id: placeholder("owner"),
+			namespace: placeholder("namespace"),
+			key: placeholder("key"),
+			value: placeholder("value"),
+		})
+		.prepare();
 
 export interface VariantInsertValues {
 	messageId: number;

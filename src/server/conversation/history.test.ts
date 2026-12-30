@@ -1,4 +1,10 @@
-import { createConversationWithHistory, participantSeed, participantDefinition as adHoc } from "../test-fixtures/conversation";
+import {
+	acceptOpeningSibling,
+	checkpointFromStart,
+	createConversationWithHistory,
+	participantSeed,
+	participantDefinition as adHoc,
+} from "../test-fixtures/conversation";
 import { readChatHistory, readVariantText } from ".";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
@@ -193,6 +199,24 @@ describe("Conversation paginated history", () => {
 			"Once",
 			"Once",
 			"",
+		]);
+	});
+
+	test("counts checkpointed Content on an unselected Swipe and keeps a Reasoning-only Swipe empty", () => {
+		const chat = createHistoryChat(0, {
+			createdAt: "2026-01-01T00:00:00.000Z",
+			participants: [participantSeed("Writer"), participantSeed("Maren", { openings: ["Original"] })],
+		});
+		const first = acceptOpeningSibling(database, chat, "2026-01-01T00:00:01.000Z");
+		const second = acceptOpeningSibling(database, chat, "2026-01-01T00:00:02.000Z");
+		checkpointFromStart(database, { conversationId: chat.id, generationId: first.generationId, content: "\0partial" });
+		checkpointFromStart(database, { conversationId: chat.id, generationId: second.generationId, content: "", reasoning: "Thinking" });
+
+		const variants = readChatHistory(database, chat.id)!.messages[0]!.variants;
+		expect(variants.map(({ selected, content, empty }) => ({ selected, content, empty }))).toEqual([
+			{ selected: false, content: undefined, empty: false },
+			{ selected: false, content: "\0partial", empty: false },
+			{ selected: true, content: "", empty: true },
 		]);
 	});
 

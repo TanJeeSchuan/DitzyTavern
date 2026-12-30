@@ -4,7 +4,7 @@ import { messageTable, messageVariantTable } from "../database/schema";
 import { authorRoleOf, continuationEligibility } from "./continuation";
 import { ContinuationUnavailableError, ConversationNotPlayableError, SiblingVariantUnavailableError } from "./errors";
 import { readActiveCast, readControlAssignment, requireMessage, type ConversationDatabase } from "./internal";
-import { toAuthorStamp, toHistoricalContext } from "./message-read-projection";
+import { toHistoricalContext } from "./message-read-projection";
 import { deriveControlValidity, deriveMessageSwipeEligibility } from "./snapshot";
 import { readVariantData } from "./variant-data";
 import type { CapturedGenerationTarget, ConversationGenerationSettings, HistoricalControlSnapshot } from "./types";
@@ -61,12 +61,15 @@ export function requireTerminalTarget(
 	if (variant === undefined || (preceding !== undefined && variant.id !== preceding.precedingVariantId)) {
 		throw new ContinuationUnavailableError("not-terminal-model-message");
 	}
-	const castIds = new Set(readActiveCast(db, conversationId).map(({ id }) => id));
 	const reason = continuationEligibility(
 		{
-			authorRole: authorRoleOf({ author: toAuthorStamp(latest, castIds), historicalContext: toHistoricalContext(latest) }, control),
+			authorRole: authorRoleOf(
+				{ author: { participantId: latest.author_participant_id }, historicalContext: toHistoricalContext(latest) },
+				control,
+			),
 			content: variant.content,
-			hasReasoning: (readVariantData(db, [variant.id], ["reasoning"]).get(variant.id)?.reasoning?.length ?? 0) > 0,
+			hasReasoning:
+				variant.content.length === 0 && (readVariantData(db, [variant.id], ["reasoning"]).get(variant.id)?.reasoning?.length ?? 0) > 0,
 		},
 		strategy,
 	);
