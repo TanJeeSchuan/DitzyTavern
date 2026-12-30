@@ -1,4 +1,5 @@
 import { testDirectory } from "../test-fixtures/scratch";
+import { loadTestBoxes } from "../test-fixtures/boxes";
 import { afterEach, expect, test, jest } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
@@ -42,7 +43,7 @@ import { readConversationPromptPresetRecipeFromConnection } from "../prompt-pres
 import { recoverActiveGenerations } from "../workflows/generation-recovery";
 import { prepareGenerationInputsSnapshot } from "../workflows/generate-capture";
 import { applyBoxDecisionSettings, readBoxDecisionSettings } from "./decision-settings";
-import { builtInBoxes, captureBoxes, discoverBoxes, fingerprintBoxes, loadBoxes, participatingBoxes, serverBoxes } from "./registry";
+import { builtInBoxes, captureBoxes, discoverBoxes, fingerprintBoxes, participatingBoxes, serverBoxes } from "./registry";
 import { boxExports } from "./exports";
 
 test("the Character Drafter starts enabled without a preset block and cannot participate in a Generation", () => {
@@ -101,8 +102,7 @@ const lantern = {
 	instructions: "",
 };
 const pluginFolders: string[] = [];
-afterEach(async () => {
-	if (pluginFolders.length) await loadBoxes([builtInBoxes]);
+afterEach(() => {
 	for (const folder of pluginFolders.splice(0)) rmSync(folder, { recursive: true, force: true });
 });
 // @approved
@@ -269,7 +269,7 @@ test("a Box's Exports answer through boxExports only while the Box is enabled in
 		},
 	});
 	using database = openObservedDatabase();
-	await loadBoxes([builtInBoxes, plugins]);
+	await loadTestBoxes([builtInBoxes, plugins]);
 	const chat = createConversationWithHistory(database, { name: "Box test" });
 	expect(boxExports(database, chat.id).greeter).toBeUndefined();
 	insertBox(database, chat.id, "greeter");
@@ -290,7 +290,7 @@ test("an Export's input and output are checked against its declared schemas, fai
 		crooked: { fields: exportsField, server: "export default { exports: { greet: ({ name }) => ({ greeting: name.length }) } };" },
 	});
 	using database = openObservedDatabase();
-	await loadBoxes([builtInBoxes, plugins]);
+	await loadTestBoxes([builtInBoxes, plugins]);
 	const chat = createConversationWithHistory(database, { name: "Box test" });
 	insertBox(database, chat.id, "crooked");
 	const greet = boxExports(database, chat.id).crooked?.greet;
@@ -331,7 +331,7 @@ test("an Export with a loose schema still refuses non-JSON answers and names the
 		},
 	});
 	using database = openObservedDatabase();
-	await loadBoxes([builtInBoxes, plugins]);
+	await loadTestBoxes([builtInBoxes, plugins]);
 	const chat = createConversationWithHistory(database, { name: "Box test" });
 	for (const name of ["eager", "dated", "cyclic", "decorated", "subclassed"]) insertBox(database, chat.id, name);
 	const exports = boxExports(database, chat.id);
@@ -354,7 +354,7 @@ test("a Box's routes read another Box's Exports through the exportsOf the host h
 		},
 	});
 	using database = openObservedDatabase();
-	await loadBoxes([builtInBoxes, plugins], database);
+	await loadTestBoxes([builtInBoxes, plugins], database);
 	const chat = createConversationWithHistory(database, { name: "Box test" });
 	insertBox(database, chat.id, "greeter");
 	const response = await serverBoxes()
@@ -366,7 +366,7 @@ test("a Box's routes read another Box's Exports through the exportsOf the host h
 for (const disabledBy of ["chat", "preset"] as const)
 	test(`a Box disabled by its ${disabledBy} neither folds nor decodes records during generation`, async () => {
 		using database = openObservedDatabase();
-		await loadBoxes([
+		await loadTestBoxes([
 			builtInBoxes,
 			installPlugins({
 				lantern: {
@@ -402,7 +402,7 @@ for (const disabledBy of ["chat", "preset"] as const)
 
 test("an unchanged preview of a Box block whose pinned items exceed its allowance sends, as Generation admits it", async () => {
 	using database = openObservedDatabase();
-	await loadBoxes([
+	await loadTestBoxes([
 		builtInBoxes,
 		installPlugins({
 			lantern: {
@@ -440,7 +440,7 @@ test("an unchanged preview of a Box block whose pinned items exceed its allowanc
 
 test("a Generation holding a record of a Box no longer loaded still settles on recovery, keeping the record as captured", async () => {
 	using database = openObservedDatabase();
-	await loadBoxes([
+	await loadTestBoxes([
 		builtInBoxes,
 		installPlugins({
 			lantern: {
@@ -462,7 +462,7 @@ test("a Generation holding a record of a Box no longer loaded still settles on r
 		},
 	);
 	checkpointFromStart(database, { conversationId: conversation.id, generationId: accepted.generationId, content: "The wick catches." });
-	await loadBoxes([builtInBoxes]);
+	await loadTestBoxes([builtInBoxes]);
 	expect(recoverActiveGenerations(database)).toMatchObject({ interrupted: 1, failed: 0 });
 	const stored = database
 		.query<{ value: string }, [number]>("SELECT value FROM message_variant_data WHERE message_variant_id = ? AND namespace = 'box:lantern'")
@@ -472,10 +472,10 @@ test("a Generation holding a record of a Box no longer loaded still settles on r
 
 test("a Chat keeps its preset and its Generations once a Box in it is no longer loaded", async () => {
 	using database = openObservedDatabase();
-	await loadBoxes([builtInBoxes, installPlugins({ lantern: { fields: 'instructions: "The lantern is lit.", alwaysRender: true' } })]);
+	await loadTestBoxes([builtInBoxes, installPlugins({ lantern: { fields: 'instructions: "The lantern is lit.", alwaysRender: true' } })]);
 	const conversation = createChat(database);
 	insertBox(database, conversation.id, "lantern");
-	await loadBoxes([builtInBoxes]);
+	await loadTestBoxes([builtInBoxes]);
 	withProfile(database);
 	const app = createConversationRoutes(database, { masterKey: key, fetch: captureModelFetch().fetch });
 	const preset = await readPreset(app, conversation.id);
@@ -490,7 +490,7 @@ test("a Chat keeps its preset and its Generations once a Box in it is no longer 
 
 test("a non-JSON Box state is refused with the Box's id, and a changed JSON state marks a preview stale", async () => {
 	using database = openObservedDatabase();
-	await loadBoxes([
+	await loadTestBoxes([
 		builtInBoxes,
 		installPlugins({
 			lantern: {
@@ -526,7 +526,7 @@ test("a non-JSON Box state is refused with the Box's id, and a changed JSON stat
 
 test("reinserting a participating Box makes its inspected Prompt Plan stale", async () => {
 	using database = openObservedDatabase();
-	await loadBoxes([
+	await loadTestBoxes([
 		builtInBoxes,
 		installPlugins({
 			lantern: {
@@ -564,7 +564,7 @@ test("a capture reads in one transaction while another connection commits", asyn
 	try {
 		observeConversationWrites(database, () => () => {});
 		const conversation = createChat(database);
-		await loadBoxes([
+		await loadTestBoxes([
 			builtInBoxes,
 			installPlugins({
 				lantern: {
@@ -585,7 +585,7 @@ test("a capture reads in one transaction while another connection commits", asyn
 	} finally {
 		// close(true) finalizes the statements Drizzle prepared, so Windows releases the file before the folder is removed.
 		database.close(true);
-		await loadBoxes([builtInBoxes]);
+		await loadTestBoxes([builtInBoxes]);
 	}
 });
 
@@ -598,7 +598,7 @@ test("a plugin's routes are served as the loader built them, its client module a
 	mkdirSync(join(plugins, "lantern", "dist"));
 	writeFileSync(join(plugins, "lantern", "dist", "client.js"), "export default {};");
 	using database = openObservedDatabase();
-	await loadBoxes([builtInBoxes, plugins], database);
+	await loadTestBoxes([builtInBoxes, plugins], database);
 	const app = createBoxRoutes(database);
 	const served = async (path: string) => {
 		const response = await app.handle(new Request(`http://localhost${path}`));
@@ -617,7 +617,7 @@ test("a Box's client URL changes when its module or its stylesheet does, and onl
 	mkdirSync(dist);
 	writeFileSync(join(dist, "client.js"), "export default {};");
 	using database = openObservedDatabase();
-	await loadBoxes([builtInBoxes, plugins], database);
+	await loadTestBoxes([builtInBoxes, plugins], database);
 	const app = createBoxRoutes(database);
 	const clientUrl = async () => {
 		const boxes: { id: string; client: string }[] = await (await app.handle(new Request("http://localhost/api/boxes"))).json();
@@ -815,7 +815,7 @@ test("set-box-setup reports a throwing plugin hook as an invalid command without
 		},
 	});
 	using database = openObservedDatabase();
-	await loadBoxes([builtInBoxes, plugins], database);
+	await loadTestBoxes([builtInBoxes, plugins], database);
 	const chat = createConversationWithHistory(database, { name: "Throwing setup", participants: [] });
 	insertBox(database, chat.id, "throwing-setup");
 	const refusal = () => {

@@ -573,11 +573,8 @@ export const loadBoxVersion = (id: BoxId, version: string): Promise<LoadedBox> =
 
 /** @approved Loads every version a Chat pins, before anything resolves that Chat's Boxes. */
 export const loadChatVersions = async (database: Database, conversationId: number): Promise<void> => {
-	await Promise.all(
-		Object.entries(readBoxVersions(drizzle(database), conversationId))
-			.filter(([id]) => homes.has(id))
-			.map(([id, version]) => loadBoxVersion(id, version)),
-	);
+	const pins = homes.size === 0 ? [] : Object.entries(readBoxVersions(drizzle(database), conversationId));
+	await Promise.all(pins.filter(([id]) => homes.has(id)).map(([id, version]) => loadBoxVersion(id, version)));
 };
 
 /** @approved One loaded version of a Box: `undefined` names an unversioned Box's only one, or the catalog's for a Chat that pins none. */
@@ -592,6 +589,7 @@ export type ChatBoxes = ReadonlyMap<BoxId, LoadedBox>;
 // A pinned version must be loaded first, and one that is not throws, so no
 // lookup silently reads `latest` for a Chat on another version.
 export const chatBoxes = (db: BunSQLiteDatabase, conversationId: number): ChatBoxes => {
+	if (homes.size === 0) return new Map(loaded);
 	const pins = readBoxVersions(db, conversationId);
 	return new Map(
 		[...loaded].map(([id, latest]) => {

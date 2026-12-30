@@ -4,6 +4,7 @@ type Provisional = { painting: Exclude<Painting, { kind: "illustration" }>; cont
 export const createProvisionalPaintings = () => {
 	const byVariant = new Map<number, Map<string, Provisional>>();
 	return {
+		hasAny: () => byVariant.size > 0,
 		forVariant: (variantId: number) => byVariant.get(variantId)?.values() ?? [],
 		get: (variantId: number, id: string) => byVariant.get(variantId)?.get(id),
 		set(variantId: number, id: string, entry: Provisional) {

@@ -29,7 +29,7 @@ import {
 import { createConnectionSettingsModule, type ConnectionSettingsModuleOptions } from "../connection-settings";
 import { readImageModelSettings } from "./image-model-settings";
 import { paintImage, type ModelFetch } from "../model-client";
-import { imageLoader, ingestImage, readImage, storeImage } from "../image";
+import { imageExists, imageLoader, ingestImage, storeImage } from "../image";
 import { announceChange } from "../database/changes";
 import { processStateFor } from "../application/process-state";
 
@@ -85,7 +85,7 @@ export const createPaintingModule = (database: Database, options: ConnectionSett
 		const row = db.select().from(conversationDataTable).where(chatRow(conversationId, "aspect-ratio")).get();
 		const aspectRatio =
 			row === undefined ? DEFAULT_PAINTING_ASPECT_RATIO : Value.Parse(paintingSettings, JSON.parse(row.value)).aspectRatio;
-		const variantIds = variants(conversationId);
+		const variantIds = provisional.hasAny() ? variants(conversationId) : [];
 		const stored = readChatVariantData(database, conversationId, PAINTING_NAMESPACE);
 		const paintings: Painting[] = stored.map(({ key: id, variantId, value }) => ({
 			kind: "illustration",
@@ -228,7 +228,7 @@ export const createPaintingModule = (database: Database, options: ConnectionSett
 				.immediate();
 		}
 		if (command.type === "add-to-gallery") {
-			if (readImage(db, command.hash) === undefined) throw new InvalidConversationCommandError("The image is missing; upload it again.");
+			if (!imageExists(db, command.hash)) throw new InvalidConversationCommandError("The image is missing; upload it again.");
 			db.insert(conversationDataTable)
 				.values({
 					conversation_id: conversationId,

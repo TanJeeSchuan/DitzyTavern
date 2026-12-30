@@ -106,6 +106,9 @@ export const sweepOrphanedImages = (database: Database, now = Date.now()) =>
 		})
 		.immediate();
 
+export const imageExists = (db: ImageDatabase, hash: string) =>
+	db.select({ hash: imageTable.hash }).from(imageTable).where(eq(imageTable.hash, hash)).get() !== undefined;
+
 export const readImage = (db: ImageDatabase, hash: string) => db.select().from(imageTable).where(eq(imageTable.hash, hash)).get();
 
 const THUMBNAIL_SHORT_SIDE = 160;
@@ -123,7 +126,7 @@ export const readThumbnail = async (db: ImageDatabase, hash: string) => {
 	);
 };
 export const portraitRow = (db: ImageDatabase, portrait: Portrait | undefined): PortraitColumnRow => {
-	if (portrait !== undefined && readImage(db, portrait.hash) === undefined) throw new InvalidImageError("The Portrait image is missing.");
+	if (portrait !== undefined && !imageExists(db, portrait.hash)) throw new InvalidImageError("The Portrait image is missing.");
 	return {
 		portrait_hash: portrait?.hash ?? null,
 		portrait_focal_x: portrait?.focalX ?? null,
