@@ -16,7 +16,7 @@ import {
 import { automaticStatus, isStale, projectImageAnchors, type SlotStatus } from "@/box-sdk/shared";
 import type { MemoryActivationRecord, MemoryRecallCandidateRecord, MemoryRecord } from "./contract";
 import { compareMemoryCandidates, renderMemoryClaim, renderRecalledClaim } from "./shared";
-import { isExcludedAuthor, readMemoryChatSettings, readMemoryLabelState } from "./server-chat";
+import { isExcludedAuthor, readMemoryChatSettings, readMemoryLabels } from "./server-chat";
 import { memoryRecordFingerprint } from "./server-sources";
 import { readMemorySettings } from "./server-settings";
 
@@ -268,7 +268,7 @@ const activationState = (input: {
 //  inspected plan stale: a digest landing in the background does not.
 const scanMemorySources = (read: CaptureRead<MemoryRecord>) => {
 	const active = readActiveVariantIds(read.database, read.conversationId);
-	const labels = readMemoryLabelState(read.database, read.conversationId);
+	const labels = readMemoryLabels(read.database, read.conversationId);
 	const messages = read.messages.filter(
 		(message) => !active.has(message.variantId) && !isExcludedAuthor(labels, message.authorId) && message.prose.trim() !== "",
 	);

@@ -23,6 +23,13 @@ describe("packDecisions", () => {
 		expect(packDecisions(items([1, 1, 1, 1, 1]), build, "too big", 2).map((request) => request.items.length)).toEqual([2, 2, 1]);
 	});
 
+	test("keeps questions in order when one capped batch overflows and the next fits the byte limit exactly", () => {
+		const pair = [50_000, 50_000];
+		const remainder = 128 * 1024 - build(items([...pair, 0])).request.length;
+		const packed = packDecisions(items([...pair, ...pair, remainder, 1]), build, "too big", 3);
+		expect(packed.map(({ questions }) => Object.keys(questions))).toEqual([["q0", "q1"], ["q2", "q3", "q4"], ["q5"]]);
+	});
+
 	test("throws the caller's error when one item cannot fit alone", () => {
 		expect(() => packDecisions(items([10, 200_000]), build, "too big")).toThrow("too big");
 	});
