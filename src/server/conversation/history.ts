@@ -124,7 +124,7 @@ export function readChatHistory(
 						position: messageVariantTable.position,
 						timestamp: messageVariantTable.timestamp,
 						selected: messageVariantTable.selected,
-						empty: sql<boolean>`${liveVariantContent} = ''`.mapWith(Boolean),
+						storedEmpty: sql<boolean>`${messageVariantTable.content} = ''`.mapWith(Boolean),
 						hasReasoning: hasReasoningContent,
 						content: sql<
 							string | null
@@ -175,7 +175,7 @@ export function readChatHistory(
 			const historyVariant: ChatHistoryVariant = {
 				id: variant.id,
 				position: variant.position,
-				empty: variant.empty,
+				empty: variant.content === null ? variant.storedEmpty : variant.content === "",
 				hasReasoning: variant.hasReasoning,
 				timestamp: variant.timestamp,
 				selected: variant.selected,

@@ -123,22 +123,30 @@ describe("Continuation Generation", () => {
 		]);
 	});
 
-	test("continues a reasoning-only terminal Variant without placing reasoning in prompt history", async () => {
+	const setTerminalVariant = (content: string, reasoning: string) => {
 		const before = currentSnapshot();
-		const variant = before.messages[0]?.variants[0];
-		if (variant === undefined) throw new Error("Missing Variant.");
-		executeConversationCommand(database, {
+		const message = before.messages[0]!;
+		const variantId = message.variants[0]!.id;
+		const edited = executeConversationCommand(database, {
 			conversationId,
 			expectedRevision: before.revision,
+			action: { type: "edit-variant", messageId: message.id, variantId, content },
+		});
+		return executeConversationCommand(database, {
+			conversationId,
+			expectedRevision: edited.revision,
 			action: {
 				type: "put-data",
-				scope: { type: "variant", messageId: before.messages[0]!.id, variantId: variant.id },
+				scope: { type: "variant", messageId: message.id, variantId },
 				namespace: "generation",
 				key: "reasoning",
-				value: "Private reasoning.",
+				value: reasoning,
 			},
 		});
-		const current = currentSnapshot();
+	};
+
+	test.each(["", "Visible text."])("continues %j without placing reasoning in prompt history", async (content) => {
+		const current = setTerminalVariant(content, "Private reasoning.");
 		let received: PromptPlan | undefined;
 		await runGenerationLifecycle(database, {
 			connection: null,
@@ -305,30 +313,7 @@ describe("Continuation Generation", () => {
 	});
 
 	test("rejects Assistant prefill for reasoning-only preceding Variants", async () => {
-		const before = currentSnapshot();
-		const variant = before.messages[0]?.variants[0];
-		if (variant === undefined) throw new Error("Missing Variant.");
-		const withoutVisibleText = executeConversationCommand(database, {
-			conversationId,
-			expectedRevision: before.revision,
-			action: {
-				type: "edit-variant",
-				messageId: before.messages[0]!.id,
-				variantId: variant.id,
-				content: "",
-			},
-		});
-		const withReasoning = executeConversationCommand(database, {
-			conversationId,
-			expectedRevision: withoutVisibleText.revision,
-			action: {
-				type: "put-data",
-				scope: { type: "variant", messageId: before.messages[0]!.id, variantId: variant.id },
-				namespace: "generation",
-				key: "reasoning",
-				value: "Private reasoning only.",
-			},
-		});
+		const withReasoning = setTerminalVariant("", "Private reasoning only.");
 		const configured = executeConversationCommand(database, {
 			conversationId,
 			expectedRevision: withReasoning.revision,

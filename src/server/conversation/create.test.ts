@@ -314,6 +314,20 @@ describe("Conversation creation", () => {
 
 		expect(readTestConversationSnapshot(database, snapshot.id)).toEqual(snapshot);
 	});
+
+	test("keeps each Message's data with its owner across single, empty and multiple entries", () => {
+		const timestamp = "2026-08-20T10:00:00Z";
+		const author = { namespace: "source", key: "author", value: "  Maren " };
+		const label = { namespace: "tags", key: "label", value: "" };
+		const entries = [[author], [], [author, label], [label]];
+		const { messages } = createConversationWithHistory(database, {
+			name: "Archive",
+			messages: entries.map((data) => ({ timestamp, data, variants: [{ timestamp, content: "Reply", selected: true }] })),
+		});
+
+		expect(messages.map((message) => message.data)).toEqual(entries);
+	});
+
 	test("creates a Chat with no Box loaded, and one whose Boxes all start off", async () => {
 		const offFolder = resolve(".scratch", `create-${crypto.randomUUID()}`);
 		const boxRows = (conversationId: number) =>

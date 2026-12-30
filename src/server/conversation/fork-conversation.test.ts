@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import {
 	openObservedDatabase,
 	insertBox,
+	insertPassage,
 	readTestConversationSnapshot,
 	requireSnapshot,
 	participantSeed,
@@ -17,6 +18,7 @@ import {
 	readConversationGenerationSettings,
 	readConversationSummary,
 	readChatHistory,
+	listChatSummaries,
 	deleteConversation,
 	forkConversation,
 	readMacroVariables,
@@ -112,6 +114,28 @@ test("rewind returns the original draft and an empty history without changing it
 			.get(fork.conversation.id)!.count,
 	).toBe(0);
 	expect(readConversationSummary(database, source.id)!.revision).toBe(1);
+});
+
+test("Rewind uses the preceding Message in the same Chat across a gap, even with out-of-order timestamps", () => {
+	const source = pairChat(database, "Source");
+	const author = source.cast[0]!;
+	const timestamp = "2025-12-30T00:00:00Z";
+	const previous = insertPassage(database, source.id, { position: 4, content: "Previous", author, timestamp });
+	insertPassage(database, source.id, { position: 1, content: "First", author, timestamp: "2026-01-03T00:00:00Z" });
+	insertPassage(database, pairChat(database, "Other").id, { position: 6, content: "Unrelated" });
+	const point = insertPassage(database, source.id, { position: 7, content: "Draft", author, timestamp: "2026-01-02T00:00:00Z" });
+	const moves = JSON.stringify([{ to: "Maren", text: "Earlier" }]);
+	database
+		.query("INSERT INTO messages_data (message_id, namespace, key, value) VALUES (?, 'box:phone', 'moves', ?)")
+		.run(previous.messageId, moves);
+
+	const { conversation, rewind } = forkAt(source.id, { rewind: point.messageId }, { expectedRevision: source.revision });
+	const copied = requireSnapshot(database, conversation.id).messages;
+	expect(copied.map(({ position }) => position)).toEqual([1, 4]);
+	expect(copied[1]!.data).toEqual([{ namespace: "box:phone", key: "moves", value: moves }]);
+	expect(listChatSummaries(database).find(({ id }) => id === conversation.id)?.lastMessageTime).toBe(timestamp);
+	expect(conversation.forkedFrom?.messageId).toBe(point.messageId);
+	expect(rewind).toEqual({ content: "Draft", moves: {} });
 });
 
 test("Rewind follows ADR-0035's authorship rule after seats swap", () => {
